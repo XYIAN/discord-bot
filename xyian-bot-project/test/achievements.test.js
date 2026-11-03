@@ -46,7 +46,13 @@ test('THE DAB-CORNER CONSTRAINT: no ladder, no leaderboard, no attachments, no c
     assert.strictEqual(t.leaderboard, false);
     assert.ok(!(t.stats || []).includes('attachments'), 'dab-corner must never record attachments');
     for (const a of A.resolveTrack('dab-corner', t)) {
-        assert.ok(!/sesh|smoke|blaze|420|gram|ounce|cart|stash/i.test(`${a.name} ${a.description}`), `forbidden word in ${a.name}`);
+        // Kyle, 2026-11-03: the corner's badges ARE the 420 theme — the joke
+        // lives in names and numbers (4, 42, 210, 420). What stays forbidden
+        // is anything that reads as consumption or acquisition: the stats
+        // whitelist below is the real constraint, and the word filter keeps
+        // out sales/quantity/consumption language (the line that gets servers
+        // actioned — see docs/brainstorms/dab-corner-gamification.md).
+        assert.ok(!/sesh|smoke|blaze|toke|gram|ounce|cart|stash|deal|buy|sell|source/i.test(`${a.name} ${a.description}`), `forbidden word in ${a.name}`);
         assert.ok(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies'].includes(a.stat), `${a.name} uses ${a.stat}`);
     }
 });

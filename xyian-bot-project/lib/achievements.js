@@ -85,6 +85,81 @@ const CATALOG = Object.freeze({
     'recruiter':        { name: 'Recruiter',        emoji: '📜', stat: 'roleGrants',  threshold: 5,   description: '5 members verified or granted access' },
     'roundtable-steward':{ name: 'Roundtable Steward', emoji: '🍷', stat: 'roleGrants', threshold: 25, description: '25 members brought in' },
     'roundtable-marshal':{ name: 'Roundtable Marshal', emoji: '⚔️', stat: 'roleGrants', threshold: 100, description: '100 members brought in' },
+    'realm-builder':    { name: 'Realm Builder',    emoji: '🏰', stat: 'roleGrants',  threshold: 250, description: '250 members brought in' },
+
+    // ── 2026-11-03 expansion ────────────────────────────────────────────────
+    // Calibrated on a full-history replay (scripts/achievements-report.js,
+    // 19,866 messages over ~14 months; per-threshold holder counts recorded
+    // beside each number as "N now"). Design target: the badge catalog was
+    // saturating — most tracks' top badge was within months for an active
+    // member — so every spine gains mid rungs reachable this year and top
+    // rungs sized for the ~5-year horizon at today's measured pace. Badges
+    // are never removed by a rebuild, so a threshold here is a floor forever.
+
+    // Community — days (top member: 260 active days in ~14 months ≈ 18.5/month).
+    'resident':         { name: 'Resident',         emoji: '🏠', stat: 'days',        threshold: 90,  description: 'Active on 90 different days' },   // 10 now
+    'mainstay':         { name: 'Mainstay',         emoji: '🗿', stat: 'days',        threshold: 180, description: 'Active on 180 different days' },  // 2 now
+    'perennial':        { name: 'Perennial',        emoji: '🌳', stat: 'days',        threshold: 730, description: 'Active on 730 different days' },  // 0 now; ~2.5 years for the most consistent member
+    // Community — streaks (top bestStreak: 49; four members have hit 30).
+    'fortnight-flame':  { name: 'Fortnight Flame',  emoji: '🕯️', stat: 'bestStreak',  threshold: 14,  description: '14 days in a row' },              // 9 now
+    'seasoned-streak':  { name: 'Seasoned Streak',  emoji: '⚙️', stat: 'bestStreak',  threshold: 60,  description: '60 days in a row' },              // 0 now; past the best ever recorded (49)
+    'unbroken':         { name: 'Unbroken',         emoji: '🌋', stat: 'bestStreak',  threshold: 120, description: '120 days in a row' },             // 0 now; a multi-year ambition
+    // Community — appreciation (top: 371 ≈ 26/month).
+    'applauded':        { name: 'Applauded',        emoji: '🙌', stat: 'appreciated', threshold: 25,  description: '25 appreciated posts' },          // 14 now
+    'beloved':          { name: 'Beloved',          emoji: '💖', stat: 'appreciated', threshold: 250, description: '250 appreciated posts' },         // 4 now
+    'community-idol':   { name: 'Community Idol',   emoji: '🎖️', stat: 'appreciated', threshold: 500, description: '500 appreciated posts' },         // 0 now; ~6 months past the top member
+    'living-legend':    { name: 'Living Legend',    emoji: '💫', stat: 'appreciated', threshold: 1000, description: '1,000 appreciated posts' },      // 0 now; ~2-3 years for the top member
+    // Community — replies (top: 502 ≈ 36/month).
+    'social-glue':      { name: 'Social Glue',      emoji: '🧩', stat: 'replies',     threshold: 50,  description: 'Replied to other people 50 times' },   // 13 now
+    'voice-of-the-arch':{ name: 'Voice of the Arch',emoji: '📣', stat: 'replies',     threshold: 500, description: '500 replies to others' },         // 1 now
+    'grand-orator':     { name: 'Grand Orator',     emoji: '🎙️', stat: 'replies',     threshold: 1000, description: '1,000 replies to others' },      // 0 now; ~1.5 years for the top member
+
+    // Strategy — theorycrafting ladder (top strategy poster: 226 msgs; 3 members past 100).
+    'lab-assistant':    { name: 'Lab Assistant',    emoji: '🧪', stat: 'msgs',        threshold: 25,  description: '25 strategy-channel messages' },  // 15 now
+    'meta-breaker':     { name: 'Meta Breaker',     emoji: '🧬', stat: 'msgs',        threshold: 250, description: '250 strategy-channel messages' }, // 0 now; just past the top member (226)
+    'archmind':         { name: 'Archmind',         emoji: '🦉', stat: 'msgs',        threshold: 500, description: '500 strategy-channel messages' }, // 0 now; years at today's pace
+    'study-group':      { name: 'Study Group',      emoji: '📚', stat: 'days',        threshold: 30,  description: 'In the strategy channels on 30 different days' },  // 3 now
+    'resident-scholar': { name: 'Resident Scholar', emoji: '🎓', stat: 'days',        threshold: 100, description: 'In the strategy channels on 100 different days' }, // 0 now (top: 69)
+
+    // Cross-server — diplomat ladder beside the Chatterbox medals
+    // (top cross-server days: 140 ≈ 10/month; top appreciated there: 147).
+    'ambassador':       { name: 'Ambassador',       emoji: '🧳', stat: 'days',        threshold: 30,  description: 'In #cross-server on 30 different days' },   // 10 now
+    'envoy':            { name: 'Envoy',            emoji: '🕊️', stat: 'days',        threshold: 100, description: 'In #cross-server on 100 different days' },  // 1 now
+    'world-traveler':   { name: 'World Traveler',   emoji: '🗺️', stat: 'days',        threshold: 365, description: 'In #cross-server on 365 different days' },  // 0 now; ~3 years for the top member
+    'well-received':    { name: 'Well Received',    emoji: '📬', stat: 'appreciated', threshold: 25,  description: '25 appreciated #cross-server posts' },      // 8 now
+    'cross-server-celebrity': { name: 'Cross-Server Celebrity', emoji: '🎇', stat: 'appreciated', threshold: 100, description: '100 appreciated #cross-server posts' }, // 1 now
+    'legend-abroad':    { name: 'Legend Abroad',    emoji: '🌠', stat: 'appreciated', threshold: 365, description: '365 appreciated #cross-server posts' },     // 0 now; ~2+ years for the top member
+
+    // Clips — cinema ladder (top: 30 attachments ≈ 2/month; 21 appreciated).
+    'double-feature':   { name: 'Double Feature',   emoji: '🎟️', stat: 'attachments', threshold: 5,   description: '5 clips or screenshots' },        // 5 now
+    'film-reel':        { name: 'Film Reel',        emoji: '📽️', stat: 'attachments', threshold: 10,  description: '10 clips or screenshots' },       // 2 now
+    'blockbuster':      { name: 'Blockbuster',      emoji: '🍿', stat: 'attachments', threshold: 50,  description: '50 clips or screenshots' },       // 0 now; ~1 year past the top member
+    'hall-of-fame':     { name: 'Hall of Fame',     emoji: '🏆', stat: 'attachments', threshold: 100, description: '100 clips or screenshots' },      // 0 now; the ~4-year reel
+    'audience-favorite':{ name: 'Audience Favorite',emoji: '🎭', stat: 'appreciated', threshold: 10,  description: '10 appreciated clips' },          // 2 now
+    'standing-ovation': { name: 'Standing Ovation', emoji: '🥂', stat: 'appreciated', threshold: 50,  description: '50 appreciated clips' },          // 0 now (top: 21)
+
+    // Dab Corner — 420-themed, within the hard constraint
+    // (docs/brainstorms/dab-corner-gamification.md): every stat is presence,
+    // peer approval or conversation — the THEME is in the names and the
+    // numbers (4, 42, 210, 420), never in what is measured. The channel is
+    // young (created 2026-08-21; 60 messages, 7 members, top 13 msgs / 4
+    // days), so these are the corner's long game; a rebuild recalibrates if
+    // it takes off.
+    'blunt-rotation':   { name: 'Blunt Rotation',   emoji: '🔄', stat: 'bestStreak',  threshold: 4,   description: '4 days in a row — keep the rotation going' },  // 0 now (top streak: 1)
+    'munchie-run':      { name: 'Munchie Run',      emoji: '🍪', stat: 'msgs',        threshold: 42,  description: '42 corner messages' },            // 0 now (top: 13)
+    'half-baked':       { name: 'Half Baked',       emoji: '🥧', stat: 'msgs',        threshold: 210, description: '210 corner messages — halfway to the big one' },
+    'four-twenty-club': { name: 'Four-Twenty Club', emoji: '🏵️', stat: 'msgs',        threshold: 420, description: '420 corner messages. The big one.' },
+    'highdays':         { name: 'Highdays',         emoji: '🌞', stat: 'days',        threshold: 42,  description: 'Around on 42 different days' },   // 0 now (top: 4)
+    'evergreen':        { name: 'Evergreen',        emoji: '🌲', stat: 'days',        threshold: 120, description: 'Around on 120 different days' },
+    'dank-content':     { name: 'Dank Content',     emoji: '💚', stat: 'appreciated', threshold: 10,  description: '10 corner posts someone else appreciated' },   // 0 now (top: 4)
+    'puff-puff-pass':   { name: 'Puff Puff Pass',   emoji: '🌬️', stat: 'replies',     threshold: 10,  description: 'Passed the conversation back 10 times' },      // 1 now
+
+    // Arch AI — wizard ladder above Arch Adept (top asker: 34 questions ≈ 2.4/month).
+    // Distinct from Arch Scholar / Arch Sage, which are the CONTRIBUTION ladder.
+    'curious-mind':     { name: 'Curious Mind',     emoji: '🔍', stat: 'aiQuestions', threshold: 10,  description: '10 Arch AI questions asked' },    // 4 now
+    'scrying-pool':     { name: 'Scrying Pool',     emoji: '🔮', stat: 'aiQuestions', threshold: 50,  description: '50 Arch AI questions asked' },    // 0 now; ~6 months past the top asker
+    'archive-delver':   { name: 'Archive Delver',   emoji: '🗝️', stat: 'aiQuestions', threshold: 100, description: '100 Arch AI questions asked' },   // ~2.5 years for the top asker
+    'oracles-equal':    { name: "Oracle's Equal",   emoji: '🧿', stat: 'aiQuestions', threshold: 250, description: '250 Arch AI questions asked' },   // the ~5-year horizon
 });
 
 // ── state ───────────────────────────────────────────────────────────────────

@@ -101,7 +101,9 @@ write it.
 - **Achievements are one engine, tracks as config.** `lib/achievements.js` is a
   pure reducer (message / reaction / AI-question events → per-(track, member)
   stats; every badge and tier is `stat >= threshold`); `lib/achievement-tracks.js`
-  is the config — a new demographic channel is one entry there. Thresholds are
+  is the config — a new demographic channel is one entry there. Design rules,
+  measured paces and the add-achievement ceremony:
+  `xyian-bot-project/docs/ACHIEVEMENTS.md` + the `achievements` project skill. Thresholds are
   calibrated on measured traffic and the arithmetic sits beside each number:
   the ladder this replaced (100/350/750/1500, strategy channels only) had
   0/0/0/0 holders after five months. `!achievements rebuild` replays history

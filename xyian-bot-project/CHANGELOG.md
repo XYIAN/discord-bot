@@ -4,6 +4,22 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.37.0] - 2026-11-03
+
+### 42 new achievements — every track gets its ladder, built to last five years
+
+The achievement system was working a little too well: active members were on pace to finish most badge ladders within the year. So every track now has a deeper, themed ladder — 74 badges in all — calibrated on a replay of the server's full history (19,866 messages), with each threshold's arithmetic written next to it in the config:
+
+- 🏘️ **Community** fills out all four spines: active days up to **Perennial** (730 days), streaks up to **Unbroken** (120 in a row), appreciation up to **Living Legend** (1,000 appreciated posts), replies up to **Grand Orator** (1,000).
+- 🌿 **Dab Corner** gets its own 420 ladder: **Blunt Rotation** (4-day streak), **Munchie Run** (42 posts), **Half Baked** (210), the **Four-Twenty Club** (420), **Highdays** (42 days), **Evergreen** (120 days), **Dank Content** and **Puff Puff Pass**. The theme is in the names and the numbers — what's measured stays showing up, making people laugh, and keeping the conversation going.
+- 🧠 **Strategy** becomes a theorycrafting ladder: **Lab Assistant** → **Theorycrafter** → **Meta Breaker** → **Archmind**, plus **Study Group** and **Resident Scholar** for showing up.
+- 🌐 **Cross-Server** adds a diplomat track beside the Chatterbox medals: **Ambassador** → **Envoy** → **World Traveler**, and **Well Received** → **Cross-Server Celebrity** → **Legend Abroad**.
+- 🎬 **Clips** goes full cinema: **Double Feature**, **Film Reel**, **Blockbuster**, **Hall of Fame**, **Audience Favorite**, **Standing Ovation**.
+- 🧙 **Arch AI** climbs past Arch Adept: **Curious Mind** → **Scrying Pool** → **Archive Delver** → **Oracle's Equal**.
+- 🛡️ **Leadership** gains **Realm Builder** (250 members brought in).
+
+Nobody loses anything — unlocks are never removed, and a rebuild replays history so badges you already earned the numbers for unlock on the spot. The design method, the measured paces behind every number, and the ceremony for adding more live in `docs/ACHIEVEMENTS.md`, with a project skill (`.claude/skills/achievements/`) so the next addition is routine.
+
 ## [3.36.6] - 2026-11-03
 
 ### Halloween update — Pumpkin Rhapsody, the Plant class, and new chapters

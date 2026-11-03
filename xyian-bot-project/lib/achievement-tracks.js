@@ -37,12 +37,15 @@ function buildTracks(ch) {
                 { role: 'Arch Warlord',   threshold: 5000, emoji: '👑' },
                 { role: 'Arch Legend',    threshold: 20000, emoji: '🌟' },  // gates vision access — stays scarce
             ],
+            // 2026-11-03 expansion: every spine gets mid rungs with holders
+            // today and top rungs at the ~5-year horizon (arithmetic beside
+            // each entry in the catalog, from the full-history replay).
             achievements: [
                 'first-words', 'warming-up',
-                'regular', 'fixture', 'year-rounder',
-                'on-a-roll', 'locked-in', 'iron-streak',
-                'crowd-pleaser', 'fan-favorite',
-                'good-company', 'conversationalist',
+                'regular', 'fixture', 'resident', 'mainstay', 'year-rounder', 'perennial',
+                'on-a-roll', 'locked-in', 'fortnight-flame', 'iron-streak', 'seasoned-streak', 'unbroken',
+                'crowd-pleaser', 'applauded', 'fan-favorite', 'beloved', 'community-idol', 'living-legend',
+                'good-company', 'social-glue', 'conversationalist', 'voice-of-the-arch', 'grand-orator',
             ],
             leaderboard: true,
         },
@@ -52,7 +55,10 @@ function buildTracks(ch) {
         strategy: {
             name: 'Strategy', emoji: '🧠',
             channels: { include: ch.strategy },
-            achievements: ['strategist', 'theorycrafter'],
+            achievements: [
+                'strategist', 'lab-assistant', 'theorycrafter', 'meta-breaker', 'archmind',
+                'study-group', 'resident-scholar',
+            ],
             leaderboard: false,
         },
 
@@ -61,7 +67,11 @@ function buildTracks(ch) {
         'cross-server': {
             name: 'Cross-Server', emoji: '🌐',
             channels: { include: [ch.crossServer] },
-            achievements: ['chatterbox-bronze', 'chatterbox-silver', 'chatterbox-gold', 'chatterbox-platinum'],
+            achievements: [
+                'chatterbox-bronze', 'chatterbox-silver', 'chatterbox-gold', 'chatterbox-platinum',
+                'ambassador', 'envoy', 'world-traveler',
+                'well-received', 'cross-server-celebrity', 'legend-abroad',
+            ],
             leaderboard: true,
         },
 
@@ -72,7 +82,10 @@ function buildTracks(ch) {
             name: 'Clips & Highlights', emoji: '🎬',
             channels: { include: [ch.clips] },
             stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'attachments'],
-            achievements: ['showboat', 'highlight-reel'],
+            achievements: [
+                'showboat', 'double-feature', 'film-reel', 'highlight-reel', 'blockbuster', 'hall-of-fame',
+                'audience-favorite', 'standing-ovation',
+            ],
             leaderboard: false,
         },
 
@@ -84,6 +97,10 @@ function buildTracks(ch) {
             name: 'Dab Corner', emoji: '🌿',
             channels: { include: [ch.dabCorner] },
             stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies'],
+            // 2026-11-03 expansion: the corner's own 420-themed ladder — the
+            // theme lives in names and numbers (4, 42, 210, 420); the stats
+            // stay presence, approval and conversation per the brainstorm's
+            // hard constraint.
             achievements: [
                 'pulled-up-a-chair',
                 'three-timer',
@@ -91,6 +108,10 @@ function buildTracks(ch) {
                 { id: 'fixture',       name: 'Corner Fixture' },
                 { id: 'crowd-pleaser', name: 'Crowd Favorite' },
                 { id: 'good-company',  threshold: 5 },
+                'blunt-rotation',
+                'munchie-run', 'half-baked', 'four-twenty-club',
+                'highdays', 'evergreen',
+                'dank-content', 'puff-puff-pass',
             ],
             leaderboard: false,
         },
@@ -102,7 +123,10 @@ function buildTracks(ch) {
             name: 'Arch AI', emoji: '🧙',
             channels: { include: [ch.archAi] },
             stats: ['aiQuestions'],
-            achievements: [{ id: 'first-question', role: 'Arch Adept' }],
+            achievements: [
+                { id: 'first-question', role: 'Arch Adept' },
+                'curious-mind', 'scrying-pool', 'archive-delver', 'oracles-equal',
+            ],
             leaderboard: false,
         },
 
@@ -116,7 +140,7 @@ function buildTracks(ch) {
             channels: { include: [] },            // never matches a message — fed only by applyRoleGrant
 
             stats: ['roleGrants'],
-            achievements: ['door-opener', 'recruiter', 'roundtable-steward', 'roundtable-marshal'],
+            achievements: ['door-opener', 'recruiter', 'roundtable-steward', 'roundtable-marshal', 'realm-builder'],
             leaderboard: false,
         },
     };
