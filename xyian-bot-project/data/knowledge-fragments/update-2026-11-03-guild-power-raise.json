@@ -1,0 +1,20 @@
+{
+  "_meta": {
+    "source": "XYIAN (Kyle, the guild owner), 2026-11-03, in chat while directing the update: the XYIAN OFFICIAL power requirement is now 12M and the ProjectXY requirement is now 8M. Asked whether the below-floor exception (active-daily Discord members) stays on both guilds or moves to PXY only, Kyle answered 'PXY only' the same day — so XYIAN's 12M+ floor is firm and ProjectXY keeps the exception. lib/guild-requirements.js changed in the same commit; test/guild-requirements.test.js binds every surface to these values.",
+    "confidence": "Owner statement, recorded the day it was given. The old floors (8M+ XYIAN, 4M+ PXY) are kept inside each value as dated history.",
+    "conflictsWithLive": [
+      "guild.requirements.xyian_official_power",
+      "guild.requirements.projectxy_power",
+      "guild.requirements.short_names",
+      "guild.requirements.power_exception"
+    ]
+  },
+  "guild": {
+    "requirements": {
+      "xyian_official_power": "XYIAN OFFICIAL — called XY for short (Guild ID 213797), the founding guild — requires 12M+ power (raised from 8M+ on 3 November 2026, per XYIAN, the guild owner). As of that date the 12M+ floor is firm: XYIAN no longer makes below-floor exceptions. A player below 12M+ who is active daily and active in the Discord community should still not be told a flat no — point them to ProjectXY (8M+), which does make exceptions for exactly that player, via #guild-recruit-chat.",
+      "projectxy_power": "ProjectXY — called PXY for short (Guild ID 214890) — is XYIAN OFFICIAL's sister guild and requires 8M+ power (raised from 4M+ on 3 November 2026, per XYIAN, the guild owner; it had been lowered from 6M+ to 4M+ on 2026-09-07). That floor is not absolute: exceptions are made below it for players who are active daily and active in the Discord community. PXY is where most new members land, and it is a competitive guild in its own right: same standards, same daily expectations, same ambition to climb to the top. One community, two guilds, both competitive — PXY is not a feeder, a starter guild, or a 'little brother'. Do not describe it as a place to start before moving on to XY.",
+      "short_names": "Members use short names for both guilds: XY means XYIAN OFFICIAL and PXY means ProjectXY. A question about 'XY' is about XYIAN OFFICIAL (12M+), NOT about ProjectXY — even though ProjectXY's full name also contains the letters XY. A question about 'PXY' is about ProjectXY (8M+). Use the short names naturally in replies, the way members do.",
+      "power_exception": "Below-floor exceptions are ProjectXY-only as of 3 November 2026 (per XYIAN, the guild owner): ProjectXY (8M+) makes exceptions for lower-power players who are active daily in the game and active in the Discord community — activity is what the guild actually values. XYIAN OFFICIAL's 12M+ floor is firm, with no below-floor exceptions. A player below a floor is never turned away flatly: send them to #guild-recruit-chat with their power and a word about their activity, and point a player below 12M+ at ProjectXY."
+    }
+  }
+}

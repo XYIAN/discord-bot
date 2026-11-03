@@ -88,8 +88,10 @@ test('recruitPointer() asks the XY-or-PXY question and carries the channel ref i
     for (const g of Object.values(GUILDS)) assert.ok(out.includes(g.short));
 });
 test('the power exception renders beside the floor on every surface', () => {
-    // A floor stated without the exception reads as a hard no. Kyle makes
-    // exceptions for daily-active Discord members, so every surface says so.
+    // A floor stated without the exception reads as a hard no. Since
+    // 2026-11-03 the exception is PXY-only (XYIAN's 12M+ floor is firm), and
+    // every surface says exactly that, so a below-floor player is redirected
+    // to PXY rather than flatly refused.
     for (const out of [recruitmentBullets(), welcomeLine(), powerField()]) {
         assert.ok(out.includes(SHARED.powerException), `a surface states the floor without the exception: ${out.slice(0, 60)}…`);
     }

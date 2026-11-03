@@ -32,7 +32,7 @@ const GUILDS = Object.freeze({
         short: 'XY',
         badge: '🏆',
         id: '213797',
-        power: '8M+',
+        power: '12M+',   // raised from 8M+ on 2026-11-03 (Kyle)
         blurb: 'our founding guild',
     }),
     projectxy: Object.freeze({
@@ -40,7 +40,7 @@ const GUILDS = Object.freeze({
         short: 'PXY',
         badge: '🔥',
         id: '214890',
-        power: '4M+',
+        power: '8M+',    // raised from 4M+ on 2026-11-03 (Kyle); was 6M+ until 2026-09-07
         blurb: 'our sister guild — same standards, same ambition, and where most new members land',
     }),
 });
@@ -55,11 +55,14 @@ const GUILDS = Object.freeze({
  */
 const SHARED = Object.freeze({
     /**
-     * The power floors are not absolute. Kyle, 2026-09-07: "we make exceptions
-     * for lower power levels if they are active daily and in our discord
-     * community." Rendered beside every floor so no surface reads as a hard no.
+     * The below-floor exception is ProjectXY-ONLY. Kyle, 2026-11-03, raising
+     * the floors to 12M/8M: exceptions for daily-active Discord members apply
+     * to PXY; XYIAN's floor is firm. (His 2026-09-07 "we make exceptions…"
+     * covered both guilds at the old floors.) Still rendered beside the floors
+     * on every surface, so no surface reads as a hard no — a below-floor
+     * player is pointed at PXY, never turned away flatly.
      */
-    powerException: 'exceptions below the floor for players who are active daily and in our Discord',
+    powerException: 'ProjectXY makes exceptions below its floor for players who are active daily and in our Discord — XYIAN’s floor is firm',
     donations: 2,
     monsterInvasion: 2,
     monsterInvasionAlias: 'MI',
@@ -77,7 +80,7 @@ function powerSummary(separator) {
 function recruitmentBullets() {
     return [
         `• 💪 Power: ${powerSummary()}`,
-        `• ⭐ We make ${SHARED.powerException}`,
+        `• ⭐ ${SHARED.powerException}`,
         `• Daily Monster Invasion (${SHARED.monsterInvasionAlias}) & research — ${SHARED.monsterInvasion}x minimum`,
         `• Daily guild donations — ${SHARED.donations}x minimum`,
         '• Active in Discord',
@@ -93,7 +96,7 @@ function welcomeLine() {
 function powerField() {
     return Object.values(GUILDS)
         .map((g) => `**${g.name}** (\`${g.id}\`) — **${g.power} required**`)
-        .join('\n') + `\n• Minimum power to join and stay active — ${SHARED.powerException}`;
+        .join('\n') + `\n• ${SHARED.powerException}`;
 }
 
 /**

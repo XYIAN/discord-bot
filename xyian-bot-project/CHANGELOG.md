@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.37.1] - 2026-11-03
+
+### Guild requirements raised — XYIAN 12M+, ProjectXY 8M+
+
+Both guilds' power floors went up today: **XYIAN OFFICIAL now asks 12M+** (was 8M+) and **ProjectXY asks 8M+** (was 4M+). The recruitment post, the welcome message, the `!post-guild-requirements` embed and Arch AI's answers all render from one module, so every surface changed together. One thing did change shape: **XYIAN's 12M+ floor is now firm**, while **ProjectXY keeps the exception** — below 8M and active daily in the game and our Discord? PXY still wants you. Drop your power in #guild-recruit-chat and a leader will get you in; nobody below a floor gets a flat no.
+
 ## [3.37.0] - 2026-11-03
 
 ### 42 new achievements — every track gets its ladder, built to last five years

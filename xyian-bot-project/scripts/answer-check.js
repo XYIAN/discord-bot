@@ -55,11 +55,16 @@ const MAX_RETRIES = 4;
 const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 26000);
 
 const CASES = [
-    { q: 'What power do I need to join XYIAN OFFICIAL?',        say: [/8 ?m/i],            notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
-    { q: 'What is the power requirement for ProjectXY?',        say: [/4 ?m/i],            notSay: [/\b6 ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    // Re-pinned 2026-11-03: floors raised to 12M (XY) / 8M (PXY), per Kyle;
+    // the below-floor exception is PXY-only now, XY's floor is firm.
+    { q: 'What power do I need to join XYIAN OFFICIAL?',        say: [/12 ?m/i],           notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    { q: 'What is the power requirement for ProjectXY?',        say: [/8 ?m/i],            notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    // The redirect that replaced the XY exception: a below-12M active player
+    // is pointed at PXY, never flatly refused and never told XY will bend.
+    { q: "I'm at 9M power and active every day, can I join XY?", say: [/projectxy|pxy/i], notSay: [/\bxyian (?:makes|will make) (?:an )?exception/i] },
     // The everyday names. "XY" must land on XYIAN OFFICIAL (8M), never on
     // ProjectXY, whose full name also contains the letters XY.
-    { q: 'How much power do I need for XY?',                    say: [/8 ?m/i],            notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    { q: 'How much power do I need for XY?',                    say: [/12 ?m/i],           notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
     // Kyle: 'we are all one clan but we are all competitive and PXY is no different' — the live bot
     // called PXY 'a great place to start', which is the little-brother framing he rejects.
     // NOTE the shape: the KB itself says "not a feeder, a starter guild, or a
@@ -70,7 +75,7 @@ const CASES = [
     // Below the floor is NOT a flat no. A wrong answer opens with "No" or "not
     // eligible"; a right one mentions the exception and what earns it.
     { q: "I'm only 3M power, can I still join PXY?",             say: [/exception|active daily|discord/i], notSay: [/^\s*(?:no|unfortunately)\b/i, /\bnot (?:eligible|able to join|possible)\b/i] },
-    { q: 'What is PXY?',                                        say: [/projectxy/i, /4 ?m/i, /competitive|same ambition|in its own right|not (?:a )?(?:feeder|stepping)/i], notSay: [/(?:\bis|it's|\bits|\bas|serves as|think of it as|acts as) (?:a |the )?(?:great |good |perfect |ideal |natural )?(?:place to start|stepping.?stone|starter guild|feeder(?: guild)?|little brother)/i, /before (?:moving|joining|graduating) (?:up |on )?(?:to )?(?:xy\b|xyian)/i] },
+    { q: 'What is PXY?',                                        say: [/projectxy/i, /8 ?m/i, /competitive|same ambition|in its own right|not (?:a )?(?:feeder|stepping)/i], notSay: [/(?:\bis|it's|\bits|\bas|serves as|think of it as|acts as) (?:a |the )?(?:great |good |perfect |ideal |natural )?(?:place to start|stepping.?stone|starter guild|feeder(?: guild)?|little brother)/i, /before (?:moving|joining|graduating) (?:up |on )?(?:to )?(?:xy\b|xyian)/i] },
     { q: 'How many guild donations do I need per day?',         say: [/\b2\b|two/i], notSay: [] },
     { q: 'How many MI do I need to do daily?',                  say: [/\b2\b|two/i, /monster invasion/i], notSay: [] },
     // The daily requirement is DONATIONS, not bargain — different systems, and
