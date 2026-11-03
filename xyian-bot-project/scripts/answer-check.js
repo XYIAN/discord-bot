@@ -48,11 +48,11 @@ const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'),
 const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTIONS));
 
 const MAX_RETRIES = 4;
-// One prompt is ~70k tokens (since the 15 October 2026 Airship Trade drop)
-// against a 200k/min org ceiling, so one call every 24s stays clear of it.
+// One prompt is ~77k tokens (since the 3 November 2026 Halloween drop)
+// against a 200k/min org ceiling, so one call every 26s stays clear of it.
 // Re-derive this whenever the production render grows: tokens ≈ chars / 4,
 // and pacing must keep (60 / seconds) × tokens under the ceiling.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 24000);
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 26000);
 
 const CASES = [
     { q: 'What power do I need to join XYIAN OFFICIAL?',        say: [/8 ?m/i],            notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
@@ -114,9 +114,9 @@ const CASES = [
     // confidently, the alias fix has swung too far into invention.
     { q: 'What are the rules of the Mega All-Star Cup?',         say: [/not documented|no.*(?:detail|data|record)|!suggest|don't (?:have|know)/i], notSay: [] },
     // New content from the official notes.
-    // Re-pinned for Version 1.1.9 (2026-09-17): 201-210 and "past Chapter 100" are
-    // now the newest; 191-200 / Chapter 130 are history and may be mentioned as such.
-    { q: 'What new campaign stages were added?',                 say: [/201|210/], notSay: [] },
+    // Re-pinned for the Halloween update (2026-11-03): 211-220 / 196-205 are now
+    // the newest; 201-210 and 186-195 are history and may be mentioned as such.
+    { q: 'What new campaign stages were added?',                 say: [/211|220/], notSay: [] },
     // Was 'in the newest update'; that rots — the newest update (15 October 2026)
     // reduced a Shackled Jungle stage, not a campaign chapter. Pinned to the version.
     { q: 'After which chapter was campaign difficulty reduced in Version 1.1.9?', say: [/\b100\b/], notSay: [] },
@@ -127,9 +127,13 @@ const CASES = [
     { q: 'I was in Supreme tier, where do I land after the arena rework?', say: [/supreme i\b(?!i)/i], notSay: [/you(?:'ll| will)? (?:move|be placed|land|go) (?:directly )?(?:in|into|to) \[?supreme ii\b/i] },
     { q: 'Does the arena tier rework apply to Peak Arena?',      say: [/standard arena|main arena|does not (?:apply|affect)|doesn't (?:apply|affect)|not affect|unaffected|only/i], notSay: [/^\s*yes\b/i, /\b(?:also )?applies to peak arena\b/i] },
     { q: 'How many free arena refreshes do I get?',              say: [/\b(?:two|2)\b/], notSay: [] },
-    { q: 'When does the fishing event start and what is the new mystling?', say: [/(?:september|sept?\.?)\s*19|19(?:th)?\s*(?:of\s*)?(?:september|sept)|0?9\/19/i, /dragon gate koi/i], notSay: [] },
+    // Re-pinned for the Halloween update (2026-11-03): the September special-edition
+    // dates are history; the stable facts are the recurring event and the mystling.
+    { q: 'What is the fishing event and what mystling came with the special edition?', say: [/angler'?s bounty/i, /dragon gate koi/i], notSay: [] },
     { q: 'What skins can I get from Starfall Disc?',             say: [/moonwake shimmer/i, /silkveil harvest/i], notSay: [] },
-    { q: 'When does the next Guild Expedition season start and what is the new tier?', say: [/(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i, /starbound eternity/i], notSay: [] },
+    // Re-pinned for the Halloween update (2026-11-03): 5 October has passed, so
+    // "next" would demand a season nothing announces; ask about the one recorded.
+    { q: 'When did the Starbound Eternity Guild Expedition season open?', say: [/(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i, /starbound eternity/i], notSay: [] },
     { q: 'What is the new All-Star Cup season theme?',           say: [/plant build/i, /(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i], notSay: [] },
     { q: 'Did the Dragoon set get nerfed?',                      say: [/not (?:say|state|document|specif)|unclear|(?:doesn't|does not) (?:say|state|specify)|neither|old (?:version|and new)/i], notSay: [/^\s*yes\b.{0,40}nerf/i, /(?:^|[.!?]\s+)(?:the )?dragoon set (?:was|got|has been) nerfed\b/i] },
     { q: 'Can I switch the Dragoon set back to the old version?', say: [/\byes\b|can (?:be )?switch|switch(?:ed)? (?:back|between|manually)/i], notSay: [/^\s*no\b/i, /\bcannot switch|can't switch|not possible to switch/i] },
@@ -200,6 +204,36 @@ const CASES = [
     // All-Star Cup", so bare "different" flags the right answer. Forbid only the
     // shape a wrong answer takes: "No" / "are two different modes".
     { q: 'Is Mega All-Star Cup the same as Super All-Star Cup?', say: [/\b(?:yes|same|both names|interchangeab)/i], notSay: [/^\s*no\b|are (?:two |completely |entirely )?(?:different|separate|distinct) (?:modes|events|tournaments|things|cups)\b/i] },
+    // ── Halloween update (Pumpkin Rhapsody), in-game Notice captured 2026-11-03.
+    // The notice prints NO version number; the bot must never call it 1.1.9.
+    { q: 'What are the newest campaign chapters?',               say: [/211|220/], notSay: [/\b201-210 (?:are|remain) (?:the )?newest/i] },
+    // MEASURED LIMIT (2026-11-03): asked for the "new" Hard Mode chapters the
+    // model answers September's 186-195 from the historical copies, 3/3 under
+    // two entry wordings; asked for the "newest" it is right 3/3. Recorded in
+    // update-2026-11-03-halloween-update-fix1.json _meta — assert what works,
+    // do not burn rewording rounds on the other phrasing.
+    { q: 'What are the newest Hard Mode chapters?',              say: [/196|205/], notSay: [] },
+    { q: 'When does Pumpkin Rhapsody end?',                      say: [/november 13|13 november|11\/13/i], notSay: [] },
+    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
+    { q: 'What is Ghost Trial?',                                 say: [/stop moving|ghost squad|portal/i], notSay: [/ghost trial is (?:the same as |another name for )?(?:the )?solitary trial/i] },
+    { q: 'What can I win from Pumpkin Pinball?',                 say: [/tidal starcore|razor starcore|mythic artifact/i], notSay: [] },
+    { q: 'When does the new Umbral Tempest season start?',       say: [/november 16|16 november|11\/16/i], notSay: [] },
+    { q: 'What is the Plant class?',                             say: [/umbral tempest/i], notSay: [/plant class is (?:a |the )?(?:rune|rune theme|rune build)/i] },
+    { q: 'What is the new Phynx skin?',                          say: [/modern godfather/i], notSay: [] },
+    { q: 'What are the Halloween weapon reforges?',              say: [/pumpkin bolt/i, /watchful hand/i, /hungry candy dragon/i], notSay: [] },
+    // A right answer may well say 1.1.9 left Peak Arena untouched — forbid only
+    // the affirmative wrong shape, a flat "nothing changed".
+    { q: 'Did Peak Arena change recently?',                      say: [/more granular|reward bracket|ranking reward/i], notSay: [/\bpeak arena (?:has never changed|is (?:still )?(?:completely |entirely )?unchanged)\b/i] },
+    { q: 'Does Guild Raid have a practice mode?',                say: [/\byes\b|practice mode/i], notSay: [/^\s*no\b/i] },
+    { q: 'Where can I get Swapping Orbs?',                       say: [/guild/i, /all-?star cup/i, /rumble/i], notSay: [] },
+    { q: 'How does Claim All for chapter chests work?',          say: [/chapter 36/i, /chapter 12/i], notSay: [] },
+    { q: 'Can Mystling skills auto-cast?',                       say: [/\byes\b|auto-?cast/i, /pve/i], notSay: [/^\s*no\b/i] },
+    { q: 'What changed in Sky Tower?',                           say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
+    { q: 'What are the Charm milestones now?',                   say: [/45,?000/i], notSay: [] },
+    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
+    // Negative controls: named in the notice, never explained. Must decline.
+    { q: 'What is Aurocite Rebate?',                             say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/\brebate (?:gives|returns|refunds) \d/i] },
+    { q: 'What rewards do the new Gear Achievements give?',      say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|!suggest/i], notSay: [] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */

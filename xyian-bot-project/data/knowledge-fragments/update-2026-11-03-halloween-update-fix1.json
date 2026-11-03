@@ -1,0 +1,18 @@
+{
+  "_meta": {
+    "source": "Answer-check failure after the 2026-11-03 Halloween drop: 'What are the new Hard Mode chapters?' answered 186-195 from stage_ranges_version_1_1_9 in 4 of 4 samples (1 answer-check + 3 scripts/ask.js repeats). Cause: the 1.1.9 entry carried the verbatim bait phrase 'added new Campaign chapters … and new Hard Mode chapters …' and renders earlier, while the Halloween entry buried its ranges behind a long provenance parenthesis. Fix: answer-first rewrite of stage_ranges_halloween_2026 and removal of the word 'new' from the 1.1.9 entry's range sentence, with the supersession moved beside the ranges. Every fact in both values is kept; no new facts are introduced.",
+    "confidence": "Wording-only repairs of two existing entries; all facts verbatim from the 2026-11-03 and 2026-09-17 transcripts.",
+    "measured_limit": "This repair did NOT fix the question it was written for, and the miss is recorded as a model limit (playbook failure class 5). 'What are the NEW Hard Mode chapters?' still answers 186-195 from the 1.1.9 entry, 3 of 3 samples under BOTH wordings (before and after this repair), because the historical copies of the ranges (stage_ranges_version_1_1_9, custom_facts 37/44/51) outnumber the Halloween entry and gpt-4o-mini at ~77k prompt tokens answers 'new X' from the first/most-frequent 'added … X' match it finds. 'What are the NEWEST Hard Mode chapters?' and 'newest campaign chapters' are right 3 of 3 (196-205 / 211-220), and the Meeseeks control held at its 2-of-3 baseline throughout, so the repair shipped (it is strictly clearer) and the answer-check asserts the phrasing that works. Do not spend further rewording rounds on this; the real fix is the retrieval stage the prompt-size finding in v3.36.5 calls for.",
+    "transcript": "docs/game-knowledge/updates/2026-11-03-halloween-update.md",
+    "conflictsWithLive": [
+      "game_modes.campaign.stage_ranges_halloween_2026",
+      "game_modes.campaign.stage_ranges_version_1_1_9"
+    ]
+  },
+  "game_modes": {
+    "campaign": {
+      "stage_ranges_halloween_2026": "The newest Campaign (Normal / Main) chapters are 211-220 and the newest Hard Mode (Heroic) chapters are 196-205, as of 3 November 2026. They were added by the Halloween update (Pumpkin Rhapsody; in-game Notice 'Update Log' captured 3 November 2026 — it prints no version number and no release date, and the Pumpkin Rhapsody event it announces runs from 31 October 2026, so the update was live on or before 31 October 2026). They extend the 201-210 and 186-195 ranges added by Version 1.1.9.",
+      "stage_ranges_version_1_1_9": "Version 1.1.9 (in-game Notice captured 17 September 2026) added Campaign chapters 201-210 and Hard Mode chapters 186-195 — these are NOT the newest chapters: the newest are Campaign 211-220 and Hard Mode 196-205, from the Halloween update (in-game Notice captured 3 November 2026, which prints no version number) — see stage_ranges_halloween_2026. Version 1.1.9 also reduced the difficulty of Campaign stages past Chapter 100; its ranges extended the 191-200 and 176-185 added by the August 2026 hotfix. The Version 1.1.9 notice does not print the version's release date; XYIAN (the guild owner) reported the update as received on 17 September 2026."
+    }
+  }
+}

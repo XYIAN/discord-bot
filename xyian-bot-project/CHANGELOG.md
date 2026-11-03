@@ -4,6 +4,24 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.36.6] - 2026-11-03
+
+### Halloween update — Pumpkin Rhapsody, the Plant class, and new chapters
+
+Arch AI now knows the Halloween update, from the in-game notice captured 3 November 2026:
+
+- 🎃 **Pumpkin Rhapsody runs 31 October – 13 November (UTC)**: **Hero Arena** in week 1 (build a lineup with formation paths and let it fight automatic battles), **Ghost Trial** in week 2 (stop moving to shoot, grow a ghost squad through portals, break the Ghost Nest), and **Pumpkin Pinball** with Tidal Starcore, Razor Starcores and Rare Mythic Artifacts up for grabs — plus Life Reborn, Alliance Treasure, Chromatic Parade, Ghost Night Carnival and Aurocite Rebate opening through the event.
+- 🌱 A **new Umbral Tempest season begins 16 November (UTC)** with the all-new **Plant class** — and the bot knows the Plant *class* is not the Plants rune theme, not a Plant rune build, and not Magic Plant Defense.
+- 🗺️ **New Campaign chapters 211-220 and Hard Mode chapters 196-205** are the newest ranges now, and **Claim All for chapter chests** arrives (unlocks after Campaign Chapter 36 / Hard Mode Chapter 12).
+- ⚔️ **Peak Arena reward brackets are now more granular** — the bot no longer answers a flat "Peak Arena is unchanged" — standard Arena matchmaking improved, **Guild Raid got a practice mode**, Guild Bounty screens are clearer, and **Swapping Orbs** can be exchanged in the Guild, All-Star Cup and Rumble shops.
+- 🐱 New **Phynx Halloween skin: Modern Godfather**, three **Halloween Weapon Reforges** (Pumpkin Bolt, The Watchful Hand, Hungry Candy Dragon), and Halloween scenes for Camp and battle.
+- ✨ **Godforged 2-Star for gear is open**, **Charm milestones extend to 45,000**, and the game added **Gear Achievements**.
+- 🐣 Mystling skills can **auto-cast in PvE**, Mystling Codex buff stacks are visible in battle, the Sky Tower HP-restore affix was lowered, and Guild Airships got the Arena's Behavior Preset feature.
+
+The answer check caught the old chapter entries outshouting the new ones, and the entries were reworded answer-first — ask for the *newest* chapters and the bot is now right three times out of three. One blemish ships with its measurement: ask for the *new* Hard Mode chapters, in exactly those words, and it still cites September's — the historical entries outnumber the new one, rewording twice didn't move it, and the fix that would (a retrieval stage in front of the 77k-token prompt) is the v3.36.5 finding, not a wording tweak.
+
+Two kinds of honesty carried over from last month's drops. **This update prints no version number** — the "Version 1.1.9" banner still sitting in the notice carousel is September's artwork, so the bot will not call this update 1.1.9. And where the notice names something without explaining it — what Aurocite Rebate returns, the new Peak Arena brackets, what a Swapping Orb does, the Gear Achievement rewards, the Plant class's skills — the bot says it is not documented and points at `!suggest` rather than inventing an answer.
+
 ## [3.36.5] - 2026-10-15
 
 ### What the live test found, and what we chose not to change

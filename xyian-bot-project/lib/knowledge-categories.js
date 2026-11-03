@@ -42,6 +42,7 @@ const KNOWLEDGE_CATEGORIES = new Set([
     'skin_exchange_shop',
     'reach_rewards',
     'shop',
+    'charm',
 ]);
 
 module.exports = { KNOWLEDGE_CATEGORIES };
