@@ -3,7 +3,7 @@
  * XYIAN Bot - Archero 2 community bot
  *
  * Features:
- *   - Daily reset reminder (5pm Pacific) → general chat
+ *   - Daily reset reminder (midnight UTC — 4pm PST / 5pm PDT) → general chat
  *   - Guild recruitment (every other day) → recruit channel
  *   - OpenAI-powered Q&A in #arch-ai (verified roles + AI Enabled)
  *   - !addfact / !removefact / !listfacts for facts
@@ -42,6 +42,7 @@ const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
 const prompts = require('./lib/prompt');
 const guildReqs = require('./lib/guild-requirements');
+const welcomeCopy = require('./lib/welcome');
 const priceGuard = require('./lib/price-guard');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
@@ -714,14 +715,24 @@ async function announceUnlocks(channel, guild, unlocked) {
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
         try { await target.send({ embeds: [embed] }); }
         catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
+        // DM mirror for EVERY unlock, badges included — tiers used to be the
+        // only DM, so a member who never watched #achievements never learned
+        // they'd earned anything (Kyle, 3 Nov 2026). One DM per batch: the
+        // engine already groups a single event's unlocks per user, so this
+        // cannot send more DMs than events that crossed a threshold.
+        if (member) {
+            const dmEmbed = new EmbedBuilder()
+                .setTitle(tiers.length ? '🏆 You ranked up!' : '🏆 Achievement unlocked!')
+                .setDescription(`${lines.join('\n')}\n\nSee every badge — earned and still locked — with \`!achievements\`, and your overall progress with \`!rank\`. This was also posted in <#${CONFIG.channels.achievements}>.`)
+                .setColor(tiers.length ? 0xffd700 : 0x5865f2)
+                .setFooter({ text: 'Arch 2 Addicts — Achievements' });
+            try { await member.user.send({ embeds: [dmEmbed] }); }
+            catch { /* DMs disabled — the public post already went out */ }
+        }
         if (tiers.length) {
             const last = tiers[tiers.length - 1];
             const t = last.achievement;
             await sendToAdmin({ content: `🏅 **${t.role}** — ${username} (${userId}) reached ${t.threshold} ${achievements.STAT_LABELS[t.stat]} in ${TRACKS[last.trackId].name}` });
-            if (member) {
-                try { await member.user.send(`${t.emoji} **You've been promoted to ${t.role}!** ${t.description} in the ${TRACKS[last.trackId].name} track. Check \`!rank\` any time.`); }
-                catch { /* DMs disabled — the public post already went out */ }
-            }
         }
     }
 }
@@ -1744,32 +1755,22 @@ function setupDailyResetMessaging() {
     // Named scheduleNext, not schedule — the schedule module is imported at the
     // top of this file and a local `schedule` would shadow it inside here.
     const scheduleNext = () => {
-        const now = new Date();
-        // Target next 5:00 PM America/Los_Angeles. In PST that's 01:00 UTC (next day), in PDT that's 00:00 UTC.
-        let next = null;
-        for (const utcHour of [0, 1]) {
-            const candidate = new Date(now);
-            candidate.setUTCHours(utcHour, 0, 0, 0);
-            if (candidate <= now) candidate.setUTCDate(candidate.getUTCDate() + 1);
-            const laHour = candidate.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false });
-            if (laHour === '17') {
-                next = candidate;
-                break;
-            }
-        }
-        if (!next) next = new Date(now.getTime() + 60 * 60 * 1000); // fallback: 1 hour from now
-        const ms = Math.max(0, next.getTime() - now.getTime());
-        console.log(`⏰ Next daily reset: ${next.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })} (5pm Pacific)`);
+        const now = Date.now();
+        // The game resets at midnight UTC — 4pm Pacific in winter, 5pm in
+        // summer. lib/schedule.js owns the anchor and the DST story.
+        const next = schedule.nextDailyReset(now);
+        const ms = Math.max(0, next.getTime() - now);
+        console.log(`⏰ Next daily reset: ${next.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })} (${schedule.resetTimeLabel(now)} / midnight UTC)`);
         setTimeout(() => { sendGeneralResetMessage(); scheduleNext(); }, ms);
     };
     scheduleNext();
-    console.log('✅ Daily reset scheduled (5:00 PM Pacific Standard Time / 1:00 AM UTC)');
+    console.log(`✅ Daily reset scheduled (midnight UTC — currently ${schedule.resetTimeLabel(Date.now())})`);
 }
 
 let resetLock = false;
 async function sendGeneralResetMessage({ force = false } = {}) {
     if (resetLock) return;
-    // A restart inside the 5pm window used to be able to post the reset twice;
+    // A restart inside the reset window used to be able to post the reset twice;
     // a restart just after it could skip the day entirely. The day key makes
     // the post idempotent per Pacific calendar day.
     if (!force && schedule.alreadyPostedToday(scheduleState.lastResetDayKey, Date.now())) {
@@ -1781,7 +1782,9 @@ async function sendGeneralResetMessage({ force = false } = {}) {
         const embed = new EmbedBuilder()
             .setTitle('🔄 Daily Reset Reminder!')
             .setDescription(
-                '**Daily reset is here! Complete your daily tasks before 5:00 PM Pacific Standard Time (1:00 AM UTC).**\n\n' +
+                // Label computed at send time: "4:00 PM PST" in winter,
+                // "5:00 PM PDT" in summer — never stale across a DST flip.
+                `**Daily reset is here! You have until tomorrow's reset at ${schedule.resetTimeLabel(Date.now())} (midnight UTC) to finish today's tasks.**\n\n` +
                 '✨ **What\'s new today:**\n' +
                 '• Fresh daily quests with great rewards\n' +
                 '• New challenges to conquer\n' +
@@ -2199,25 +2202,16 @@ client.on('guildMemberAdd', async (member) => {
 
     const emoji = CONFIG.reactionRole.emoji;
     const roleName = CONFIG.reactionRole.roleName;
+    // Copy lives in lib/welcome.js (one source for both surfaces, tested
+    // against Discord's embed limits) — only transport stays here.
+    const pub = welcomeCopy.publicWelcome({ memberMention: `${member}`, username: member.user.username, emoji, roleName });
     const embed = new EmbedBuilder()
-        .setTitle(`Welcome to Arch 2 Addicts, ${member.user.username}!`)
-        .setDescription(
-            `Hey ${member}! Glad to have you here.\n\n` +
-            '**Where to go:**\n' +
-            '💬 <#1425322796820725760> — **Start here!** cross-server day-to-day chat\n' +
-            `🤖 <#1424785709914521701> — AI-powered Q&A for Archero 2\n` +
-            '🎬 <#1419944149410648116> — Share your best clips and highlights\n\n' +
-            `**${emoji} Want AI access?**\n` +
-            `React with ${emoji} on this message to get the **${roleName}** role and start asking Archero 2 questions in <#${CONFIG.channels.archAi}>!\n\n` +
-            '**Our guilds — both recruiting:**\n' +
-            guildReqs.guildLines() + '\n' +
-            guildReqs.welcomeLine() + '\n\n' +
-            guildReqs.recruitPointer(`<#${CONFIG.channels.guildRecruit}>`)
-        )
+        .setTitle(pub.title)
+        .setDescription(pub.description)
         .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
         .setColor(0x00ff88)
         .setTimestamp()
-        .setFooter({ text: 'Arch 2 Addicts — React 🤖 for AI access!' });
+        .setFooter({ text: pub.footer });
 
     try {
         // Sent with the BOT TOKEN, not the #general webhook. This is one
@@ -2264,37 +2258,13 @@ client.on('guildMemberAdd', async (member) => {
         });
     }
 
-    // Personal welcome DM
+    // Personal welcome DM — copy in lib/welcome.js, same reason as above.
+    const dm = welcomeCopy.dmWelcome({ username: member.user.username, emoji, roleName, guildId: member.guild.id });
     const dmEmbed = new EmbedBuilder()
-            .setTitle(`Welcome to Arch 2 Addicts!`)
-            .setDescription(
-                `Hey ${member.user.username}, thanks for joining — seriously. This community is small but it's full of people who genuinely help each other out, and that's what makes it special.\n\n` +
-                `We're building something here that doesn't really exist for Archero 2 — a real, accurate knowledge base powered by the players themselves. No outdated wikis, no scattered info, no guesswork. Every fact in the bot was verified by someone in this community. And we'd love your help making it even better.\n\n` +
-                '**Where to hang out:**\n' +
-                '💬 <#1425322796820725760> — cross-server, jump in anytime\n' +
-                '🤖 <#1424785709914521701> — **Community AI discussion** (get AI access here)\n' +
-                '🎬 <#1419944149410648116> — Clips and highlights\n\n' +
-                `**Getting AI access:**\n` +
-                `Go to **<#1424785709914521701>** (community AI discussion) and react with ${emoji} on the message there to get the **${roleName}** role. Once you have it, head to <#${CONFIG.channels.archAi}> and ask any Archero 2 question — no command needed.\n\n` +
-                '**Role tiers — contribute and level up:**\n' +
-                `🤖 **AI Enabled** — Get it by reacting in <#1424785709914521701>. Then ask questions + \`!suggest\`\n` +
-                '🎓 **Arch Scholar** (5 approved suggestions) — Unlock `!addfact`, `!opinion`, `!faq`, `!listfacts`, `!listopinions`\n' +
-                '🧙 **Arch Sage** (15 approved suggestions) — Unlock `!removefact`, `!removeopinion`\n\n' +
-                '**Useful commands:**\n' +
-                '`!suggest <text>` — Submit a correction or new info\n' +
-                '`!help` — Full command list\n' +
-                '`!contributors` — See top contributors\n\n' +
-                '**Our guilds — both recruiting:**\n' +
-                guildReqs.guildLines() + '\n' +
-                guildReqs.welcomeLine() + '\n' +
-                // A full URL, not <#id>: channel mentions do not reliably resolve in DMs.
-                guildReqs.recruitPointer(`https://discord.com/channels/${member.guild.id}/${CONFIG.channels.guildRecruit}`) + '\n\n' +
-                '⚔️ **Already in XYIAN OFFICIAL or ProjectXY?**\n' +
-                'React with ⚔️ on this message to request **guild verification**. An admin will confirm and get you set up.\n\n' +
-                '*Thank you in advance for being here. Whether you ask a question, drop a suggestion, or just hang out — you\'re making this community better.*'
-            )
+            .setTitle(dm.title)
+            .setDescription(dm.description)
             .setColor(0x5a017a)
-            .setFooter({ text: 'Arch 2 Addicts — Built by the community, for the community' });
+            .setFooter({ text: dm.footer });
     try {
         const dmMsg = await member.user.send({ embeds: [dmEmbed] });
         await dmMsg.react('⚔️');

@@ -56,4 +56,32 @@ function alreadyPostedToday(lastPostedDayKey, now, timeZone = 'America/Los_Angel
     return lastPostedDayKey === dayKey(now, timeZone);
 }
 
-module.exports = { dayKey, isDue, msUntilDue, alreadyPostedToday, HOUR_MS };
+/**
+ * Next game daily reset: midnight UTC.
+ *
+ * Archero 2 resets at a fixed UTC time, not a fixed Pacific time — which is
+ * why the reset "moved" from 5pm to 4pm Pacific when DST ended on
+ * 1 November 2026 (confirmed by Kyle, 3 Nov 2026). The old scheduler hunted
+ * for "17:00 America/Los_Angeles", so after that weekend it fired an hour
+ * AFTER the real reset. Anchoring on UTC midnight is both the truth and
+ * DST-proof: the Pacific label shifts on its own, the trigger never does.
+ */
+function nextDailyReset(now) {
+    const next = new Date(now);
+    next.setUTCHours(0, 0, 0, 0);
+    if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
+    return next;
+}
+
+/**
+ * Human label for the reset moment in a timezone: "4:00 PM PST" in winter,
+ * "5:00 PM PDT" in summer. Rendered at send time so the embed is never stale
+ * across a DST transition.
+ */
+function resetTimeLabel(now, timeZone = 'America/Los_Angeles') {
+    return nextDailyReset(now).toLocaleTimeString('en-US', {
+        timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    });
+}
+
+module.exports = { dayKey, isDue, msUntilDue, alreadyPostedToday, nextDailyReset, resetTimeLabel, HOUR_MS };

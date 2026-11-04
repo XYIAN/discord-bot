@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.0] - 2026-11-03
+
+### Daily reset on time, a real server tour for new members, and DMs for every badge
+
+- ⏰ **The daily reset reminder now fires at the game's actual reset — midnight UTC, which is 4:00 PM PST.** When daylight saving ended this weekend the game's reset moved from 5pm to 4pm Pacific, and the reminder was arriving an hour late. The bot now anchors on UTC like the game does, and the time printed in the message updates itself when the clocks change again — 4:00 PM PST all winter, 5:00 PM PDT next summer.
+- 🗺️ **New members get a real tour.** The welcome message in #general and the welcome DM now walk newcomers through the whole server — the strategy channels for every game mode, #achievements, #dab-corner, the rules, and how to get AI access — instead of naming three channels and hoping. Both read from one tested source, so they can never drift apart.
+- 📬 **Every achievement now lands in your DMs too.** Rank-ups already did; now every badge you unlock arrives as a DM the moment you earn it, alongside the public post in #achievements — so you'll never miss one just because you weren't watching the feed.
+
 ## [3.37.1] - 2026-11-03
 
 ### Guild requirements raised — XYIAN 12M+, ProjectXY 8M+

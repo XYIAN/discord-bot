@@ -8,7 +8,7 @@
 // deploy. Real history: 32 deploys in a fortnight, only 2 gaps over 48h. So the
 // ad had effectively never posted by itself; only !recruit ever ran it.
 const assert = require('assert');
-const { dayKey, isDue, msUntilDue, alreadyPostedToday, HOUR_MS } = require('../lib/schedule');
+const { dayKey, isDue, msUntilDue, alreadyPostedToday, nextDailyReset, resetTimeLabel, HOUR_MS } = require('../lib/schedule');
 
 let passed = 0;
 function test(name, fn) {
@@ -77,6 +77,29 @@ test('a new Pacific day releases the guard', () => {
     const posted = dayKey(Date.parse('2026-08-06T20:00:00Z'));
     const nextDay = Date.parse('2026-08-07T20:00:00Z');
     assert.strictEqual(alreadyPostedToday(posted, nextDay), false);
+});
+
+test('daily reset anchors on midnight UTC, not a Pacific wall-clock hour', () => {
+    // 3 Nov 2026, 10:00 UTC → next reset is midnight UTC on the 4th.
+    const next = nextDailyReset(Date.parse('2026-11-03T10:00:00Z'));
+    assert.strictEqual(next.toISOString(), '2026-11-04T00:00:00.000Z');
+    // Exactly at the reset moment, the NEXT one is a full day away — the
+    // trigger must not re-fire on its own timestamp.
+    const atReset = nextDailyReset(Date.parse('2026-11-04T00:00:00Z'));
+    assert.strictEqual(atReset.toISOString(), '2026-11-05T00:00:00.000Z');
+});
+
+test('THE BUG: hunting for "17:00 Pacific" fired an hour late once DST ended', () => {
+    // After 1 Nov 2026, midnight UTC is 4pm PST. The old scheduler targeted
+    // 5pm Pacific = 01:00 UTC — an hour after the real game reset.
+    const next = nextDailyReset(Date.parse('2026-11-03T10:00:00Z'));
+    const laHour = next.toLocaleString('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false });
+    assert.strictEqual(laHour, '16');
+});
+
+test('the reset label follows DST on its own: 4pm PST in winter, 5pm PDT in summer', () => {
+    assert.strictEqual(resetTimeLabel(Date.parse('2026-11-03T10:00:00Z')), '4:00 PM PST');
+    assert.strictEqual(resetTimeLabel(Date.parse('2026-07-15T10:00:00Z')), '5:00 PM PDT');
 });
 
 console.log(`  ${passed} passed`);
