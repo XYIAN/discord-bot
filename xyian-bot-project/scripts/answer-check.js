@@ -239,6 +239,12 @@ const CASES = [
     // Negative controls: named in the notice, never explained. Must decline.
     { q: 'What is Aurocite Rebate?',                             say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/\brebate (?:gives|returns|refunds) \d/i] },
     { q: 'What rewards do the new Gear Achievements give?',      say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|!suggest/i], notSay: [] },
+    // 2026-11-28 fact sync — two owner !addfact posts of 25 November 2026.
+    // The first is papixl's real question of 23 November, which the live bot
+    // answered "Oracle Armor and Oracle Helmet" from nothing; faria88pt
+    // corrected it in channel. Order matters: necklace, helmet, then chest.
+    { q: 'What oracle gear should i godforge after the weapon?', say: [/necklace|amulet/i, /helmet/i], notSay: [/\b(?:next|first|1\.)[^.\n]{0,40}\boracle armor\b/i] },
+    { q: 'How many tiers of Godforge are there?',                say: [/\btwo\b|\b2\b/i, /\b(?:five|5)\b/i], notSay: [] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */

@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.1] - 2026-11-28
+
+### Fact sync — Godforge order for Oracle, and the two Godforge tiers
+
+- 📦 Synced 2 community-contributed facts from the live bot into permanent memory, so they survive every redeploy.
+- 🔨 **Godforging Oracle gear:** after the weapon, the best pieces to godforge are the **necklace, then the helmet, then the chest piece**. Arch AI had been guessing at this one — thanks to faria88pt for catching it in #arch-ai.
+- ⭐ **Godforge has two tiers**, each with its own set of 5 levels.
+- Contributors: XYIAN
+
 ## [3.38.0] - 2026-11-03
 
 ### Daily reset on time, a real server tour for new members, and DMs for every badge

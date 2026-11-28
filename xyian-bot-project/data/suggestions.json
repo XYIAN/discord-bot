@@ -529,5 +529,23 @@
     "at": "2026-08-17T00:00:00.000Z",
     "status": "approved",
     "approvedVia": "fact_sync"
+  },
+  {
+    "id": 59,
+    "text": "Best oracle pieces to godforge after weapon are necklace and then helmet then chest piece",
+    "by": "_xyian",
+    "userId": "528059607826825226",
+    "at": "2026-11-26T00:00:00.000Z",
+    "status": "approved",
+    "approvedVia": "fact_sync"
+  },
+  {
+    "id": 60,
+    "text": "there are two tiers of Godforge each with its own set of 5 levels",
+    "by": "_xyian",
+    "userId": "528059607826825226",
+    "at": "2026-11-26T00:00:00.000Z",
+    "status": "approved",
+    "approvedVia": "fact_sync"
   }
 ]
