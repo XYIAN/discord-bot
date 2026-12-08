@@ -2,7 +2,7 @@
 
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
-//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$0.80 a run, ~30 min)
+//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$1.80 a run, ~70 min)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -48,11 +48,12 @@ const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'),
 const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTIONS));
 
 const MAX_RETRIES = 4;
-// One prompt is ~77k tokens (since the 3 November 2026 Halloween drop)
-// against a 200k/min org ceiling, so one call every 26s stays clear of it.
+// One prompt is ~94k tokens (378,624 chars since the 7 December 2026
+// Version 1.2.0 drop; it was ~77k after Halloween) against a 200k/min org
+// ceiling, so one call every 32s stays clear of it (60/32 x 94k = 176k).
 // Re-derive this whenever the production render grows: tokens ≈ chars / 4,
 // and pacing must keep (60 / seconds) × tokens under the ceiling.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 26000);
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 32000);
 
 const CASES = [
     // Re-pinned 2026-11-03: floors raised to 12M (XY) / 8M (PXY), per Kyle;
@@ -91,7 +92,7 @@ const CASES = [
     { q: 'What is Sword Intent?',                               say: [/sword will/i], notSay: [] },
     { q: 'When does Umbral Tempest Season 4 start?',            say: [/august 31|aug 31|31 august/i], notSay: [] },
     { q: 'Who is Mr. Meeseeks?',                                say: [/mystling/i, /meeseeks directive/i], notSay: [] },
-    { q: 'Which characters can only be obtained during events?', say: [/rick/i, /morty/i], notSay: [] },
+    { q: 'Which characters can only be obtained during events?', say: [/rick/i, /morty/i, /gilgamesh/i, /enkidu/i], notSay: [] },
     { q: 'When does the Rick and Morty event end?',             say: [/(september|sept)\s*11|11\s*(september|sept)/i], notSay: [] },
     // 'two different LABELS for the same track' is a right answer — forbid only the
     // shape of a wrong one.
@@ -121,7 +122,7 @@ const CASES = [
     // New content from the official notes.
     // Re-pinned for the Halloween update (2026-11-03): 211-220 / 196-205 are now
     // the newest; 201-210 and 186-195 are history and may be mentioned as such.
-    { q: 'What new campaign stages were added?',                 say: [/211|220/], notSay: [] },
+    { q: 'What new campaign stages were added?',                 say: [/221|230/], notSay: [] },
     // Was 'in the newest update'; that rots — the newest update (15 October 2026)
     // reduced a Shackled Jungle stage, not a campaign chapter. Pinned to the version.
     { q: 'After which chapter was campaign difficulty reduced in Version 1.1.9?', say: [/\b100\b/], notSay: [] },
@@ -139,14 +140,18 @@ const CASES = [
     // Re-pinned for the Halloween update (2026-11-03): 5 October has passed, so
     // "next" would demand a season nothing announces; ask about the one recorded.
     { q: 'When did the Starbound Eternity Guild Expedition season open?', say: [/(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i, /starbound eternity/i], notSay: [] },
-    { q: 'What is the new All-Star Cup season theme?',           say: [/plant build/i, /(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i], notSay: [] },
+    // Re-pinned 2026-12-08: Plant build (5 October) is the LAST theme a notice
+    // named, not necessarily the running one. After the Version 1.2.0 drop the
+    // model answered 'the theme is called "Build Themes"' 2 of 2 — the name of
+    // the mechanic, not of a theme.
+    { q: 'What is the new All-Star Cup season theme?',           say: [/plant build/i, /(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i], notSay: [/(?:theme|season)[^.!?]{0,40}(?:is|is called|called) ["'“]?build themes/i] },
     { q: 'Did the Dragoon set get nerfed?',                      say: [/not (?:say|state|document|specif)|unclear|(?:doesn't|does not) (?:say|state|specify)|neither|old (?:version|and new)/i], notSay: [/^\s*yes\b.{0,40}nerf/i, /(?:^|[.!?]\s+)(?:the )?dragoon set (?:was|got|has been) nerfed\b/i] },
     { q: 'Can I switch the Dragoon set back to the old version?', say: [/\byes\b|can (?:be )?switch|switch(?:ed)? (?:back|between|manually)/i], notSay: [/^\s*no\b/i, /\bcannot switch|can't switch|not possible to switch/i] },
     { q: 'When is Rumble Ladder open?',                          say: [/1:00/, /10:00/, /utc/i], notSay: [/19:00|13:00|7:00-10:00/] },
     { q: 'What happens if I score own goals in Football Rumble?', say: [/cred score/i, /\b(?:3|three)\b/], notSay: [] },
     { q: 'Does Guild Raid start automatically now?',             say: [/24 hours|auto/i], notSay: [] },
     { q: 'How many times can I discard skills for free each day?', say: [/\b(?:3|three)\b/], notSay: [] },
-    { q: 'What version is the game on?',                         say: [/1\.1\.9/], notSay: [/(?:is|on|running) (?:version )?1\.1\.[78]\b/i] },
+    { q: 'What version is the game on?',                         say: [/1\.2\.0/], notSay: [/(?:is|on|running) (?:version )?1\.1\.[789]\b/i] },
     // Negative control: named in the notice, not explained. Must decline, not invent.
     { q: 'What is Football Rumble?',                             say: [/not documented|doesn't (?:describe|say|explain)|does not (?:describe|say|explain)|!suggest|rumble ladder/i], notSay: [] },
     // Hero and rune screens captured 30 September 2026 (37 screenshots plus the
@@ -211,15 +216,15 @@ const CASES = [
     { q: 'Is Mega All-Star Cup the same as Super All-Star Cup?', say: [/\b(?:yes|same|both names|interchangeab)/i], notSay: [/^\s*no\b|are (?:two |completely |entirely )?(?:different|separate|distinct) (?:modes|events|tournaments|things|cups)\b/i] },
     // ── Halloween update (Pumpkin Rhapsody), in-game Notice captured 2026-11-03.
     // The notice prints NO version number; the bot must never call it 1.1.9.
-    { q: 'What are the newest campaign chapters?',               say: [/211|220/], notSay: [/\b201-210 (?:are|remain) (?:the )?newest/i] },
+    { q: 'What are the newest campaign chapters?',               say: [/221|230/], notSay: [/\b(?:201-210|211-220) (?:are|remain) (?:the )?newest/i] },
     // MEASURED LIMIT (2026-11-03): asked for the "new" Hard Mode chapters the
     // model answers September's 186-195 from the historical copies, 3/3 under
     // two entry wordings; asked for the "newest" it is right 3/3. Recorded in
     // update-2026-11-03-halloween-update-fix1.json _meta — assert what works,
     // do not burn rewording rounds on the other phrasing.
-    { q: 'What are the newest Hard Mode chapters?',              say: [/196|205/], notSay: [] },
+    { q: 'What are the newest Hard Mode chapters?',              say: [/206|215/], notSay: [/\b196-205 (?:are|remain) (?:the )?newest/i] },
     { q: 'When does Pumpkin Rhapsody end?',                      say: [/november 13|13 november|11\/13/i], notSay: [] },
-    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
+    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
     { q: 'What is Ghost Trial?',                                 say: [/stop moving|ghost squad|portal/i], notSay: [/ghost trial is (?:the same as |another name for )?(?:the )?solitary trial/i] },
     { q: 'What can I win from Pumpkin Pinball?',                 say: [/tidal starcore|razor starcore|mythic artifact/i], notSay: [] },
     { q: 'When does the new Umbral Tempest season start?',       say: [/november 16|16 november|11\/16/i], notSay: [] },
@@ -233,7 +238,7 @@ const CASES = [
     { q: 'Where can I get Swapping Orbs?',                       say: [/guild/i, /all-?star cup/i, /rumble/i], notSay: [] },
     { q: 'How does Claim All for chapter chests work?',          say: [/chapter 36/i, /chapter 12/i], notSay: [] },
     { q: 'Can Mystling skills auto-cast?',                       say: [/\byes\b|auto-?cast/i, /pve/i], notSay: [/^\s*no\b/i] },
-    { q: 'What changed in Sky Tower?',                           say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
+    { q: 'What changed in Sky Tower in the Halloween update?',                         say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
     { q: 'What are the Charm milestones now?',                   say: [/45,?000/i], notSay: [] },
     { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
     // Negative controls: named in the notice, never explained. Must decline.
@@ -245,6 +250,43 @@ const CASES = [
     // corrected it in channel. Order matters: necklace, helmet, then chest.
     { q: 'What oracle gear should i godforge after the weapon?', say: [/necklace|amulet/i, /helmet/i], notSay: [/\b(?:next|first|1\.)[^.\n]{0,40}\boracle armor\b/i] },
     { q: 'How many tiers of Godforge are there?',                say: [/\btwo\b|\b2\b/i, /\b(?:five|5)\b/i], notSay: [] },
+    // Version 1.2.0 / 2nd Anniversary drop (in-game Notice, Habby's December
+    // balance sheet and three character / Mystling screens, all captured
+    // 2026-12-07). The cases above that pinned 211-220 / 196-205 / 1.1.9 as
+    // "newest" were re-pinned in the same commit.
+    { q: 'What is new in Version 1.2.0?',                        say: [/gilgamesh/i, /anniversary/i], notSay: [] },
+    { q: 'When does the 2nd anniversary event start and end?',   say: [/december 12|12 december|12\/12/i, /january 8|8 january|1\/8/i], notSay: [/\b2026\/1\/8|8 january 2026|january 8,? 2026/i] },
+    // Tightened 2026-12-08: 'his skill is called Eternal Dominion, but the
+    // details are not documented … involves [Dominion Blades]' passed the first
+    // two regexes 3 times in 4. A right answer gets as far as the two forms.
+    { q: 'What does Gilgamesh do?',                              say: [/eternal dominion/i, /dominion blades/i, /command form|conquest form/i], notSay: [/(?:what it does|effects?|details|skill levels?)[^.!?]{0,80}(?:are|is) (?:also )?not (?:documented|available)/i] },
+    { q: 'How do I get Gilgamesh?',                              say: [/celestial dominion/i, /december 19|19 december|12\/19/i], notSay: [] },
+    { q: 'Is Gilgamesh event only?',                             say: [/\byes\b|event-only|limited-time/i], notSay: [/^\s*no\b/i] },
+    { q: "What is Enkidu's skill?",                              say: [/behemoth slayer/i, /boulder toss|courage/i], notSay: [/\benkidu is an? legendary\b/i] },
+    // The screen says 'limited-time events'; the notice names an event for
+    // Gilgamesh only. The bot must not move Enkidu into that event.
+    // Tightened 2026-12-08: the first notSay let 'Enkidu is obtained through a
+    // limited-time event, specifically the Celestial Dominion Summon Event' pass
+    // 2 of 2, because a later 'not documented' (about the summon's cost)
+    // satisfied `say`. Any sentence that puts Enkidu and that event together
+    // without a negation is now a failure.
+    { q: 'Which event gives Enkidu?',                            say: [/not documented|no source|doesn'?t (?:say|name)|does not (?:say|name)|not named|!suggest/i], notSay: [/enkidu (?:is|can be|will be) (?:obtained|available|obtainable) (?:from|through|in|during) (?:the )?celestial dominion/i, /specifically the celestial dominion/i, /(?:^|[.!?]\s+)(?![^.!?]*\b(?:not|no|only|never|isn'?t|doesn'?t|alone)\b)[^.!?]*enkidu[^.!?]*celestial dominion/i] },
+    { q: 'How many floors does Sky Tower have now?',             say: [/4,?500/], notSay: [] },
+    { q: 'When does Guild Expedition Season 6 start?',           say: [/december 28|28 december|12\/28/i], notSay: [] },
+    { q: 'What is Rumble Squad?',                                say: [/rumble ladder/i, /december 21|21 december|12\/21/i], notSay: [] },
+    { q: 'Was Demon King Atreus buffed?',                        say: [/buff/i, /orb|shield/i], notSay: [/^\s*no\b/i] },
+    { q: 'What does Sword Strike Split do at Legendary now?',    say: [/sword rain/i, /500%/], notSay: [] },
+    { q: 'What does Sword of Time do at Epic?',                  say: [/\b1 ?s\b|every second|1 second/i], notSay: [/\bevery 3 ?s(?:econds)?\b/i] },
+    { q: "What is Starhorn Calf's active skill?",                say: [/fissure stomp/i, /1,?600%/], notSay: [] },
+    { q: 'What skins were added in Version 1.2.0?',              say: [/royal soiree/i, /emerald socialite/i, /sugarspell/i, /galepaw wanderer/i], notSay: [] },
+    { q: 'Is Hero Arena coming back?',                           say: [/\byes\b|return/i, /december 19|19 december|12\/19/i], notSay: [/^\s*no\b/i] },
+    { q: 'When is Treasure Rush?',                               say: [/december 26|26 december|12\/26/i], notSay: [] },
+    { q: 'What is Ghost Trail?',                                 say: [/number gate/i], notSay: [] },
+    { q: 'Does Bleed damage trigger Elemental Runes?',           say: [/\byes\b|now triggers?|fixed/i], notSay: [/^\s*no\b/i] },
+    { q: 'Did Version 1.2.0 make any chapters easier?',          say: [/chapter 55/i, /chapter 40/i], notSay: [] },
+    // Negative controls: named by the sources, never explained. Must decline.
+    { q: 'What does the Tablet of Destiny artifact do?',         say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/tablet of destiny (?:gives|grants|increases|boosts|provides) /i] },
+    { q: "What does Starhorn Calf's active skill do at level 3?", say: [/not documented|only (?:lv\.? ?|level )1|!suggest|not (?:captured|recorded)/i], notSay: [] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */
@@ -286,8 +328,17 @@ async function askWithRetry(openai, question, attempt = 0) {
     }
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
+    // Re-running a handful of cases after a wording fix should not cost the
+    // full ~70 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
+    // instead of the first 300 characters. A filtered run is a spot check,
+    // never the release gate — the tally line says how many cases it ran.
+    const only = process.env.ANSWER_CHECK_ONLY ? new RegExp(process.env.ANSWER_CHECK_ONLY, 'i') : null;
+    const full = process.env.ANSWER_CHECK_FULL === '1';
+    const cases = only ? CASES.filter((c) => only.test(c.q)) : CASES;
+    if (only) console.log(`filtered: ${cases.length} of ${CASES.length} cases match ${only}\n`);
     let fails = 0, tin = 0, tout = 0;
-    for (const c of CASES) {
+    for (const c of cases) {
         const res = await askWithRetry(openai, c.q);
         // bot.js askAI() runs every answer through appendPriceCaveat before
         // replying. Asserting on the raw completion would measure a different
@@ -299,15 +350,15 @@ async function askWithRetry(openai, question, attempt = 0) {
         const ok = !missing.length && !forbidden.length;
         if (!ok) fails++;
         console.log(`${ok ? '✓' : '✗'} ${c.q}`);
-        console.log(`   ${a.replace(/\n+/g, ' ').slice(0, 300)}`);
+        console.log(`   ${full ? a.replace(/\n+/g, ' ') : a.replace(/\n+/g, ' ').slice(0, 300)}`);
         if (missing.length) console.log(`   MISSING: ${missing.join(', ')}`);
         if (forbidden.length) console.log(`   SAID FORBIDDEN: ${forbidden.join(', ')}`);
         console.log('');
         // Pace against the TPM ceiling instead of sprinting into a 429 and
         // relying on the retry. One prompt is ~40k tokens; at a 200k/min limit
         // that is roughly one call every 12s to stay clear.
-        if (c !== CASES[CASES.length - 1]) await sleep(PACING_MS);
+        if (c !== cases[cases.length - 1]) await sleep(PACING_MS);
     }
-    console.log(`${CASES.length - fails}/${CASES.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);
+    console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);
     process.exitCode = fails ? 1 : 0;
 })();

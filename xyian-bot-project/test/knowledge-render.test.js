@@ -35,10 +35,10 @@ test('renders the live knowledge base to the pinned length and hash', () => {
     // message what moved. If it fails after you edited lib/knowledge-render.js,
     // stop: you have changed what the bot is allowed to say.
     const out = renderKnowledge(KNOWLEDGE);
-    assert.strictEqual(out.length, 316440, 'rendered length changed');
+    assert.strictEqual(out.length, 386529, 'rendered length changed');
     assert.strictEqual(
         sha(out),
-        '3305b8383e6fd2429cdd0aacc9cb4b930a6d2b959645177cbd7271b0660acb70',
+        '3a92838f3692e87b860057725f1cd08f15459461f3f88a585538bb1b0dce6e1b',
         'rendered content changed',
     );
 });
@@ -209,9 +209,11 @@ test('all 26 enchantment-unlock lines survive', () => {
     const out = renderKnowledge(KNOWLEDGE, { compact: true });
     assert.strictEqual((out.match(/No additional buff but/g) || []).length, 26);
 });
-test('all 24 real Legendary +N buff lines survive', () => {
+test('all 25 real Legendary +N buff lines survive', () => {
+    // 24 -> 25 with the Version 1.2.0 drop (2026-12-07): Swordstrike Aerie's
+    // 'Legendary +2' line, from Habby's balance sheet, joined runes.etched_strikes.
     const out = renderKnowledge(KNOWLEDGE, { compact: true });
-    assert.strictEqual((out.match(/Legendary \+\d+: (?!No additional buff)/g) || []).length, 24);
+    assert.strictEqual((out.match(/Legendary \+\d+: (?!No additional buff)/g) || []).length, 25);
 });
 test('all 7 weapons no-op lines survive', () => {
     // Render the category alone rather than slicing it out of the full text:
@@ -235,10 +237,10 @@ test('pins the production configuration, not just the defaults', () => {
     // { suppress, compact }. Pinning only the default left the real prompt
     // unpinned — a change to suppression or compaction would not have moved it.
     const out = renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS);
-    assert.strictEqual(out.length, 308623, 'production render length changed');
+    assert.strictEqual(out.length, 378624, 'production render length changed');
     assert.strictEqual(
         sha(out),
-        '3185ab0dba9a2ee13658f4f6f93b02b286c31e6b826b4eb14c5f79b810ca13ce',
+        '18ccaf227cd48140da4b49295161bda60b5a8c9ceba3e67158030ac12e255362',
         'production render content changed',
     );
 });

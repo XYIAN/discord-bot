@@ -425,7 +425,23 @@ The tool re-invokes you when it exits (no `&`, no `nohup`, no trailing
 
 Read every answer, not only the ✓ — an embellishment the regex did not catch
 ("later refreshes cost gems", which the notice never said) is a wording fix in
-the entry.
+the entry. A ✓ can be a WRONG answer: in the Version 1.2.0 drop 'Which event
+gives Enkidu?' passed while saying "specifically the Celestial Dominion Summon
+Event" (Gilgamesh's event), because a later "not documented" about the
+summon's cost satisfied `say`. The log shows 300 characters, which was enough
+to see it — only because every ✓ was read.
+
+After a wording fix, re-ask only the affected cases and their neighbours
+instead of paying for the whole run again:
+
+```bash
+ANSWER_CHECK_FULL=1 ANSWER_CHECK_ONLY='gives Enkidu|get Gilgamesh' node scripts/answer-check.js
+```
+
+`ANSWER_CHECK_ONLY` is a case-insensitive regex on the question;
+`ANSWER_CHECK_FULL=1` prints whole answers. A filtered run is a spot check —
+the full run before it is the gate, and the tally you report is the full run's
+plus what the re-asks changed.
 
 ## Step 8 — release
 
@@ -579,11 +595,33 @@ batches, v3.36.3):
      `scripts/ask.js`, both before and after. If the fix is cosmetic and the
      control moves, keep the blemish. Prompt size is the real defect here —
      see the prompt-budget bullet in Step 3.
+  7. *A neighbour's name inside the entry.* 8 December 2026, Version 1.2.0.
+     `characters.enkidu.acquisition` read "No source names the event: the
+     notice names the Celestial Dominion Summon Event as the source of
+     Gilgamesh only" and the bot answered "Enkidu is obtained through …
+     specifically the Celestial Dominion Summon Event", 2 times in 2. A
+     negated or "only" clause still puts the name beside the wrong subject.
+     Say what is unknown WITHOUT naming the thing it is not; the entry that
+     owns the name carries the "and nothing else" sentence. Fixed 1 of 1.
+  8. *A gap stated at the front of an object.* Same drop. Both new hero
+     objects opened `stat_boost: "Not documented — …"`, the first long string
+     after the skill name, and "What does Gilgamesh do?" answered "his skill
+     is called Eternal Dominion, but the details are not documented" 3 times
+     in 4 with all four levels sitting in the next key. Opening the value with
+     WHAT is missing ("Star-up stat: not shown") and one sentence saying the
+     skill levels are recorded made it 3 of 3. A field that says "not
+     documented" must say of what, in its first words.
+  9. *A sub-item dated by its parent.* Same drop. "How do I get Gilgamesh?"
+     gave the celebration's 12 December – 8 January range instead of the
+     event's own 19 December, because the date sat behind a path reference in
+     a parenthesis. Put the date directly after the name it belongs to.
   And two regexes failed on CORRECT answers ("two different labels for the same
   track", "cannot say it was nerfed") — fix the regex, never the entry.
 - **Answer-check pacing scales with the prompt.** tokens ≈ render chars ÷ 4;
   keep (60 ÷ pacing seconds) × tokens under the 200k/min ceiling. At 278k
-  chars that is 24 s a call, ~30 min and ~$0.80 for 75 cases.
+  chars that is 24 s a call, ~30 min and ~$0.80 for 75 cases. At 378k
+  chars (after the Version 1.2.0 drop, 7 December 2026) it is 32 s a call,
+  ~70 min and ~$1.80 for 125 cases.
 
 Steps 5–8 stay in the main loop: they are mechanical, sequential, and the paid
 check should run exactly once. Timings from v3.36.1: ~55 min workflow, ~5 min

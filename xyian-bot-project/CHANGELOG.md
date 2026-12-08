@@ -4,6 +4,25 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.4] - 2026-12-08
+
+### Version 1.2.0 — the 2nd Anniversary update
+
+Arch AI now knows Version 1.2.0, from the in-game notice captured 7 December 2026, Habby's December balance sheet, and the new hero and Mystling screens:
+
+- 🎂 **The 2nd Anniversary Celebration [Two Years Together] runs 12 December – 8 January (UTC)**: **Timed Hunt** from 12 December; the **Celestial Dominion Summon Event**, **Hero Arena** returning and Guild Raid from 19 December; **Treasure Rush**, **Calamity Rift** and Guild Bounty from 26 December; **Contract Mystling** and **Ghost Trail** from 2 January — plus three phases of Carnival Tasks, and the login, pass, rebate and shop events open throughout.
+- 🗡️ **Two new heroes, every skill level recorded**: **Gilgamesh** (Legendary — *Eternal Dominion*: orbiting Dominion Blades that strike in Command Form and Conquest Form) and **Enkidu** (Epic — *Behemoth Slayer*: Boulder Toss, and Courage stacks that hit bosses harder). Both are event-only; Gilgamesh comes from the Celestial Dominion Summon Event on 19 December.
+- 🐂 The new Legendary Mystling **Starhorn Calf** and its Fissure Stomp, selectable in Contract Mystling from 2 January.
+- ⚖️ **Demon King Atreus is buffed at every skill level** and the **Sword Strike build is buffed** — the bot has the changed lines for Ricocheting Strike, Sword of Time, Strike Potion, Sword Strike Split and Swordstrike Aerie (Sword of Time at Epic is now a strike every second, not every three).
+- 🗺️ **Campaign chapters 221-230 and Hard Mode chapters 206-215** are the newest, some stages after Campaign Chapter 55 and Hard Mode Chapter 40 got easier, and **Sky Tower now goes to 4500 floors**.
+- 🏟️ **Rumble Squad** arrives with the new Rumble Ladder season on 21 December, **Guild Expedition Season 6** starts 28 December, and All-Star Cup themes now buff two builds each season.
+- 🎨 Four new skins — Royal Soiree (Gilgamesh), Emerald Socialite (Enkidu), Sugarspell (Rolla), Galepaw Wanderer (Nyanja) — and the **Anniversary Artifact Series**: Tablet of Destiny, Shattered Lapis Horn, Rejuvenation Herb and Cedar Bough.
+- 🐛 The update's quality-of-life changes and bug fixes — including Bleed damage now triggering Elemental Runes.
+
+The answer check put 125 questions to the real model before this shipped. Four answers built on the new entries were wrong: the bot put Enkidu in Gilgamesh's summon event, gave the whole celebration's dates instead of 19 December for Gilgamesh, said the Demon King Atreus buff had no recorded detail, and named the All-Star Cup theme as "Build Themes". A fifth turned up while fixing those — "What does Gilgamesh do?" answered "not documented" with all four skill levels on file. Each entry was reworded and then re-asked two to four times, and every repeat came back right. One known miss ships unchanged: "Who is Mr. Meeseeks?" still comes up empty.
+
+What the bot will not tell you, because no source says it yet. The celebration has not opened, so how Timed Hunt, Calamity Rift, the Carnival Tasks and Ghost Trail are played, what the summon costs, and what the Anniversary Artifacts and new skins do are not documented. Nothing names the event that gives Enkidu. Habby's sheet describes the new Demon King Atreus mechanics with every number left blank. Starhorn Calf is recorded at level 1 only. And the notice spells the January mode "Ghost Trail", a number gate game — the bot files it beside Halloween's Ghost Trial and says that link is a reading, not something the notice states. For all of these it says "not documented" and points at `!suggest`; the event screens follow once the celebration starts.
+
 ## [3.38.3] - 2026-12-07
 
 ### Every change to the bot is now tested automatically

@@ -41,8 +41,8 @@ better structured — worth copying *decisions* from, not its architecture.
   itself: Railway deploys on push regardless unless "Wait for CI" is enabled on
   the service. A red run after a push means production is already running it.
 - `node xyian-bot-project/scripts/answer-check.js` — asks the REAL model the real
-  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$0.80 and ~30
-  minutes for 75 cases (it paces itself under the 200k/min TPM ceiling) — run
+  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$1.80 and ~70
+  minutes for 125 cases (it paces itself under the 200k/min TPM ceiling) — run
   it in the background and read the log. **Run it before
   shipping any change to `data/knowledge.json` or to a prompt.** Every other
   test checks what was RENDERED into the prompt; only this checks what the bot
