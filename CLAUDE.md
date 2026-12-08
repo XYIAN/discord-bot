@@ -78,13 +78,22 @@ write it.
 - **`bot.js` is a monolith.** The pattern for anything worth testing is to
   extract it to `lib/` with a `test/*.test.js` beside it — see `changelog.js`,
   `usage.js`, `price-guard.js`, `knowledge-render.js`, `vision-response.js`,
-  `rotating-post.js`, `state-store.js`, `prompt.js`, `guild-requirements.js`.
+  `rotating-post.js`, `state-store.js`, `prompt.js`, `guild-requirements.js`,
+  `arch-ai-intake.js`.
 - **Anything a member READS in a channel and can also ASK the bot must have one
   source.** The guild power minimums lived in three bot.js strings and again in
   `knowledge.json` with nothing comparing them, so the bot could state a number
   the recruitment ad contradicted. `lib/guild-requirements.js` owns them and
   `test/guild-requirements.test.js` fails if any surface drifts. Same reasoning
   put both system prompts in `lib/prompt.js`.
+- **A message that is not a question must not reach the model.** Only a message
+  that STARTS with `!` is a command; `addfact! <fact>` went to gpt-4o-mini, which
+  answered "Noted! … now updated" with nothing saved, then "came up empty" to the
+  same syntax three days later. `lib/arch-ai-intake.js` sits in front of the Q&A
+  path: it catches mistyped knowledge commands, owns the one copy of the
+  access-gate text (self-serve 🤖, not "ask an admin"), and keeps the gate quiet
+  when a member without the role is replying to another member. Kept narrow on
+  purpose — "suggest a build" is a question; its test pins the real messages.
 - **Messaging goes through per-channel WEBHOOKS**, not the bot token. This is
   historical and Kyle dislikes it ("webhook spaghetti"). Notable consequences: a
   rotated webhook returns 404 and `sendViaWebhook` swallows it into a `null`

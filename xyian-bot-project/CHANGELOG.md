@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.2] - 2026-12-07
+
+### Arch AI stops pretending to save facts, and tells you how to get access
+
+- 📝 **A mistyped command no longer gets a made-up answer.** Type `addfact! …` (bang on the wrong side), `addfact …` with no bang, or `suggest! …` in #arch-ai and the message used to go to the AI as a question — which once replied "Noted! … now updated" when nothing had been saved, and other times said it "came up empty". Now the bot catches it before the AI ever sees it, says plainly that **nothing was saved**, and hands your text back as a ready-to-send line. If you don't have the role to add facts directly yet, it gives you the `!suggest` version instead, so it works first time.
+- 🔓 **The "you need AI access" message now tells you how to get it.** It used to say "ask an admin". The role is self-serve: react with 🤖 on the pinned message in #community-ai-discussion and you have it straight away. `!suggest` shows the same instructions.
+- 🤫 **The bot stays out of conversations in #arch-ai.** If you don't have AI access and you're replying to another member, the bot no longer answers every line with the access notice. Replying to the bot itself still gets it.
+
 ## [3.38.1] - 2026-11-28
 
 ### Fact sync — Godforge order for Oracle, and the two Godforge tiers

@@ -49,6 +49,7 @@ const stateStore = require('./lib/state-store');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const schedule = require('./lib/schedule');
+const archAiIntake = require('./lib/arch-ai-intake');
 require('dotenv').config();
 
 // Single source of truth: version + changelog are parsed from CHANGELOG.md.
@@ -2966,7 +2967,7 @@ client.on('messageCreate', async (message) => {
 
             case 'suggest': {
                 if (!hasAIAccess(message.member)) {
-                    return message.reply('❌ You need the **AI Enabled** role or a verified guild role to use this.');
+                    return message.reply(archAiIntake.accessGateText(CONFIG.reactionRole));
                 }
                 if (!argText || argText.length < 10) {
                     return message.reply('Usage: `!suggest <your correction or suggestion>` (at least 10 characters)');
@@ -3301,10 +3302,29 @@ client.on('messageCreate', async (message) => {
 
     // Role check
     if (!hasAIAccess(message.member)) {
+        // One member replying to another is a conversation, not a question for
+        // the bot — stay out of it rather than gate every line of it.
+        if (archAiIntake.isMemberToMemberReply(message.mentions && message.mentions.repliedUser)) return;
         const embed = new EmbedBuilder()
-            .setDescription('You need the **AI Enabled** role or a verified guild role to ask questions here. Ask an admin for access!')
+            .setDescription(archAiIntake.accessGateText(CONFIG.reactionRole))
             .setColor(0xff6b6b).setFooter({ text: 'XYIAN Bot' });
         return message.reply({ embeds: [embed] });
+    }
+
+    // A mistyped knowledge command ("addfact! …") must never reach the model:
+    // it has answered "Noted! … now updated" to one, with nothing saved.
+    // Before the kill switch on purpose — this needs no AI.
+    const bareCommand = archAiIntake.detectBareCommand(message.content);
+    if (bareCommand) {
+        return message.reply({
+            content: archAiIntake.bareCommandReply({
+                ...bareCommand,
+                canAddFact: canMemberDo(message.member, 'canAddFact'),
+                canAddOpinion: canMemberDo(message.member, 'canAddOpinion'),
+                scholarTier: CONFIG.roleTiers.find(t => t.canAddFact),
+            }),
+            allowedMentions: { parse: [], repliedUser: true },
+        });
     }
 
     // Owner-controlled global kill switch (toggleable via !ai on / !ai off).
