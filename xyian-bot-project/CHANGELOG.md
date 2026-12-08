@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.3] - 2026-12-07
+
+### Every change to the bot is now tested automatically
+
+- 🛡️ **Behind the scenes:** the bot's full test suite (21 test files, several hundred checks) now runs by itself on every change, instead of relying on someone remembering to run it. Nothing changes in how the bot behaves today — this is a safety net for the updates that follow, starting with the new game version.
+
 ## [3.38.2] - 2026-12-07
 
 ### Arch AI stops pretending to save facts, and tells you how to get access

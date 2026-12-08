@@ -1,0 +1,39 @@
+# Runs the same two checks CLAUDE.md asks for before every commit, on a clean
+# checkout: bot.js parses, and every test/*.test.js passes.
+#
+# Why this exists: Railway deploys `main` on push whether or not the tests
+# pass, and until 2026-12-07 nothing ran them except whoever remembered to.
+# The suite is free and offline by design (the paid, model-calling check is
+# scripts/answer-check.js and is deliberately NOT run here).
+#
+# This does not block a deploy by itself. To make Railway wait for a green
+# run, enable "Wait for CI" on the service in the Railway dashboard.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: bot.js parses
+        run: node --check xyian-bot-project/bot.js
+      - name: npm test (discovers every test/*.test.js)
+        run: npm test

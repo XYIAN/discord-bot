@@ -79,6 +79,7 @@ Copy this for each release:
 - [ ] knowledge.json valid (if edited)
 - [ ] Commit message starts with version number
 - [ ] Pushed to main
+- [ ] CI green for the pushed commit (`gh run list --limit 1`)
 - [ ] Verified deploy in #debug-logs
 - [ ] Verified changelog posted (or correctly skipped) in #changelog
 ```
