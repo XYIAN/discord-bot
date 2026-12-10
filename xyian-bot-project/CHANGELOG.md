@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.5] - 2026-12-10
+
+### Guild verification says which guild and which role
+
+- ⚔️ **`!verify`, `!newxy` and `!newpxy` now word their confirmation clearly.** Our main guild's in-game name is XYIAN OFFICIAL, which is also the name of the leadership role, so "verified as **XYIAN OFFICIAL**" looked like the bot had made someone an officer. It never did: it gives only the Guild Verified role. The reply now reads "added to the **XYIAN OFFICIAL** guild (213797) — role: **XYIAN Guild Verified**", and the welcome DM says "a member of the XYIAN OFFICIAL guild".
+
 ## [3.38.4] - 2026-12-08
 
 ### Version 1.2.0 — the 2nd Anniversary update

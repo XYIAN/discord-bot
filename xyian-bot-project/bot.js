@@ -3186,16 +3186,18 @@ client.on('messageCreate', async (message) => {
                     return message.reply(`${found.error ? found.error + '\n' : ''}Usage: ${guildVerify.usageLine()} — or \`!newxy @user\` / \`!newpxy @user\`. Pick the member from the @ popup so it turns blue; an exact username also works.`);
                 }
                 const target = found.member;
+                // Say "the X guild" and "role:" — the main guild is NAMED "XYIAN OFFICIAL", same as the
+                // leadership role, and "verified as XYIAN OFFICIAL" read as handing out the officer role.
                 const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via: cmd, reason: `guild verification: ${guild.label}` });
                 if (!ok) return;
                 try {
                     await target.user.send(
-                        `⚔️ **You're verified as a ${guild.label} guild member!**\n\n` +
+                        `⚔️ **You're verified as a member of the ${guild.label} guild!**\n\n` +
                         `You now have the **${guild.roleName}** role and access to the private guild channels here.\n\n` +
                         `Welcome to the family — see you in the guild chat!`
                     );
                 } catch { /* DMs disabled */ }
-                return message.reply(`✅ **${target.user.username}** verified as **${guild.label}** (${guild.gameGuildId}) — assigned **${guild.roleName}**.`);
+                return message.reply(`✅ **${target.user.username}** added to the **${guild.label}** guild (${guild.gameGuildId}) — role: **${guild.roleName}**.`);
             }
 
             case 'grant': {
