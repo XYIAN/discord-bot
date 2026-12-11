@@ -3,7 +3,7 @@
 // Tests for guild-verification argument parsing. Run:
 //   node xyian-bot-project/test/guild-verify.test.js
 const assert = require('assert');
-const { GUILDS, resolveGuildArg } = require('../lib/guild-verify');
+const { GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, mismatchReply } = require('../lib/guild-verify');
 
 let passed = 0;
 function test(name, fn) {
@@ -48,6 +48,104 @@ test('descriptors carry what the DM and admin log need', () => {
     assert.strictEqual(GUILDS.xyian.gameGuildId, '213797');
     assert.strictEqual(GUILDS.projectxy.gameGuildId, '214890');
     assert.strictEqual(GUILDS.projectxy.label, 'ProjectXY');
+});
+
+// ── Wording ─────────────────────────────────────────────────────────────────
+// The main guild is NAMED "XYIAN OFFICIAL", the same as the leadership role.
+// "verified as **XYIAN OFFICIAL**" left the leader who ran it unsure and the
+// owner asking how to take the leadership role off; "added to the XYIAN OFFICIAL
+// guild" claimed the bot adds people to the in-game guild. These pin the fix.
+
+const ALL = [GUILDS.xyian, GUILDS.projectxy];
+const bold = (s) => `**${s}**`;
+const MISMATCHES = [
+    mismatchReply({ cmd: 'newxy', fixed: GUILDS.xyian, named: GUILDS.projectxy }),
+    mismatchReply({ cmd: 'newpxy', fixed: GUILDS.projectxy, named: GUILDS.xyian }),
+];
+const everyText = () => [
+    ...ALL.map((guild) => verifiedReply({ displayName: 'Name', username: 'name', guild })),
+    ...ALL.map((guild) => verifiedDm(guild, 'ARCH2 Addicts')),
+    ...ALL.map((guild) => verifiedDm(guild)),
+    ...MISMATCHES,
+    usageLine(),
+];
+
+test('the verify reply names the ROLE it gave, in bold', () => {
+    for (const guild of ALL) {
+        const reply = verifiedReply({ displayName: 'Name', username: 'name', guild });
+        assert.ok(reply.includes(`the ${bold(guild.roleName)} role`), reply);
+    }
+});
+
+test('a guild name always reads as a guild: never bold, never bare, never "verified as"', () => {
+    for (const text of everyText()) {
+        for (const guild of ALL) {
+            assert.ok(!text.includes(bold(guild.label)), `guild name is bold: ${text}`);
+            // "XYIAN OFFICIAL" on its own is the leadership role's name. Every use must be
+            // "the XYIAN OFFICIAL guild" (or part of a role name like "ProjectXY Guild Verified").
+            const bare = new RegExp(`${guild.label}(?! guild| Guild Verified)`);
+            assert.ok(!bare.test(text), `bare "${guild.label}" in: ${text}`);
+        }
+        assert.ok(!/verified as \*\*/i.test(text), text);
+    }
+});
+
+test('the verify reply does not claim the bot added anyone to the in-game guild', () => {
+    for (const guild of ALL) {
+        const reply = verifiedReply({ displayName: 'Name', username: 'name', guild });
+        assert.ok(!/added to|joined|accepted/i.test(reply), reply);
+        assert.ok(reply.includes(`the ${guild.label} guild (Guild ID ${guild.gameGuildId})`), reply);
+    }
+});
+
+test('the reply shows the name the leader tagged, with the exact username in code style', () => {
+    const reply = verifiedReply({ displayName: 'TenAgent', username: 'agentnegro23.', guild: GUILDS.xyian });
+    assert.strictEqual(reply,
+        '✅ Gave **TenAgent** (`agentnegro23.`) the **XYIAN Guild Verified** role. '
+        + "They're a verified member of the XYIAN OFFICIAL guild (Guild ID 213797).");
+    assert.strictEqual(memberLabel({ displayName: 'blanco12374', username: 'blanco12374' }), '`blanco12374`');
+    assert.strictEqual(memberLabel({ displayName: '', username: 'solo' }), '`solo`');
+});
+
+test('names cannot turn into formatting, masked links or mention tokens', () => {
+    // A live member is "._qahnaarin_.": in bold, Discord italicises it and drops both underscores.
+    assert.strictEqual(memberLabel({ displayName: '._qahnaarin_.', username: '._qahnaarin_.' }), '`._qahnaarin_.`');
+    assert.strictEqual(memberLabel({ displayName: '*Ten*_Agent_', username: 'ten_agent' }), '**\\*Ten\\*\\_Agent\\_** (`ten_agent`)');
+    assert.strictEqual(memberLabel({ displayName: '[free gems](https://x.y)', username: 'x' }), '**\\[free gems\\](https://x.y)** (`x`)');
+    assert.strictEqual(memberLabel({ displayName: '<@123456789012345678>', username: 'x' }), '**\\<@123456789012345678\\>** (`x`)');
+    assert.strictEqual(escapeMarkdown('a\\b|c~d`e'), 'a\\\\b\\|c\\~d\\`e');
+});
+
+test('the member DM names their role, their guild as a guild, and the server it means', () => {
+    for (const guild of ALL) {
+        const dm = verifiedDm(guild, 'ARCH2 Addicts');
+        assert.ok(dm.includes(`the ${bold(guild.roleName)} role`), dm);
+        assert.ok(dm.includes(`member of the ${guild.label} guild`), dm);
+        assert.ok(dm.includes('private guild channels in the ARCH2 Addicts server'), dm);
+        assert.ok(!/ here\b/.test(dm), `a DM is not "here": ${dm}`);
+        assert.ok(!/guild chat/.test(dm), `#guild-chat is XYIAN-only: ${dm}`);
+        assert.ok(verifiedDm(guild).includes('in our Discord server'), verifiedDm(guild));
+    }
+});
+
+test('the wrong-guild error, both directions: guilds as guilds, and the role each command gives', () => {
+    assert.ok(MISMATCHES[0].startsWith('❌ `!newxy` is for the XYIAN OFFICIAL guild, but you also named the ProjectXY guild.'), MISMATCHES[0]);
+    assert.ok(MISMATCHES[1].startsWith('❌ `!newpxy` is for the ProjectXY guild, but you also named the XYIAN OFFICIAL guild.'), MISMATCHES[1]);
+    for (const msg of MISMATCHES) {
+        assert.ok(msg.includes(`\`!newxy @user\` (gives ${bold('XYIAN Guild Verified')})`), msg);
+        assert.ok(msg.includes(`\`!newpxy @user\` (gives ${bold('ProjectXY Guild Verified')})`), msg);
+    }
+});
+
+test('the usage hint gives the role for all four forms', () => {
+    const line = usageLine();
+    assert.ok(line.includes(`\`!verify @user xy\` or \`!newxy @user\` gives ${bold('XYIAN Guild Verified')}`), line);
+    assert.ok(line.includes(`\`!verify @user pxy\` or \`!newpxy @user\` gives ${bold('ProjectXY Guild Verified')}`), line);
+});
+
+test('every alias in the usage hint resolves to the guild whose role it names', () => {
+    assert.strictEqual(resolveGuildArg('xy').roleName, 'XYIAN Guild Verified');
+    assert.strictEqual(resolveGuildArg('pxy').roleName, 'ProjectXY Guild Verified');
 });
 
 console.log(`  ${passed} passed`);

@@ -982,7 +982,7 @@ async function grantRoleAudited({ message, target, roleName, via, reason }) {
     }
     if (target.roles.cache.has(role.id)) {
         await sendToAdmin({ content: `ℹ️ **Already held** \`!${via}\` — ${who} already has **${roleName}** — attempted by ${actor}` });
-        await message.reply(`ℹ️ **${target.user.username}** already has **${roleName}** — nothing to do.`);
+        await message.reply(`ℹ️ \`${target.user.username}\` already has **${roleName}** — nothing to do.`);
         return false;
     }
     const botTop = message.guild.members.me ? message.guild.members.me.roles.highest.position : 0;
@@ -2115,8 +2115,8 @@ client.on('messageReactionAdd', async (reaction, user) => {
         saveWelcomeDmMessages();
         try {
             const request = `⚔️ **Guild verification request**\n` +
-                `User: **${info.username}** (<@${info.userId}>)\n` +
-                `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL \`213797\` or ProjectXY \`214890\`) and run \`!newxy @${info.username}\` or \`!newpxy @${info.username}\`. Add \`!grant @${info.username}\` too if they still need AI access.`;
+                `User: <@${info.userId}> (\`${info.username}\`)\n` +
+                `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`) and run \`!newxy @${info.username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${info.username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
             await sendToAdmin({ content: request });
             // Officials read #leadership-roundtable, not #debug-logs — post it where it can be acted on.
             if (CONFIG.channels.leadership) {
@@ -2334,9 +2334,9 @@ client.on('messageCreate', async (message) => {
                         '`!achievements` / `!badges` — Every badge, unlocked and locked, with progress\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
-                        '**🤖 AI Enabled** (in **#arch-ai**):\n' +
+                        '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
                         'Just type your Archero 2 question — no command needed!\n' +
-                        '📸 *Screenshot Q&A:* limited to **XYIAN OFFICIAL · Admin · Moderator · Arch Legend** (cooldown applies). Everyone else, ask in text.\n' +
+                        '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
                         '`!suggest <text>` — Suggest a correction or new info\n\n' +
                         '**🎓 Arch Scholar** (5 approved suggestions):\n' +
                         '`!addfact <text>` — Add a fact to the knowledge base\n' +
@@ -2347,24 +2347,24 @@ client.on('messageCreate', async (message) => {
                         '**🧙 Arch Sage** (15 approved suggestions):\n' +
                         '`!removefact <number>` — Remove a custom fact\n' +
                         '`!removeopinion <number>` — Remove an opinion\n\n' +
-                        '**Moderator+:**\n' +
+                        '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
                         '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
                         '`!edit <#> <text>` — Fix typos / clean OCR errors before approval\n' +
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
+                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give a guild member their Guild Verified role (xy → XYIAN Guild Verified, pxy → ProjectXY Guild Verified)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
                         '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
-                        '**XYIAN OFFICIAL / Admin:**\n' +
+                        '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
                         '`!ban @user [reason]` — Ban a member\n' +
                         '`!unban <user id> [reason]` — Lift a ban\n' +
                         '`!setupreaction` — Post a reaction-role message\n' +
                         '`!recruit` — Send guild recruitment now\n' +
-                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Verify a guild member (Guild Verified role); officials of either guild can run it\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n\n' +
                         '**Owner only:**\n' +
@@ -2671,7 +2671,7 @@ client.on('messageCreate', async (message) => {
 
             case 'recruit': {
                 if (!isAdmin(message.member)) {
-                    return message.reply('❌ This command requires the **XYIAN OFFICIAL** or **Admin** role.');
+                    return message.reply('❌ This command requires the **XYIAN OFFICIAL**, **ProjectXY Official** or **Admin** role.');
                 }
                 await maybeSendRecruitment({ force: true });
                 return message.reply('🏰 Guild recruitment sent!');
@@ -2679,7 +2679,7 @@ client.on('messageCreate', async (message) => {
 
             case 'post-guild-requirements': {
                 if (!isAdmin(message.member)) {
-                    return message.reply('❌ This command requires the **XYIAN OFFICIAL** or **Admin** role.');
+                    return message.reply('❌ This command requires the **XYIAN OFFICIAL**, **ProjectXY Official** or **Admin** role.');
                 }
                 const reqEmbed = new EmbedBuilder()
                     .setTitle('🏰 Guild Requirements — XYIAN OFFICIAL & ProjectXY')
@@ -2703,7 +2703,7 @@ client.on('messageCreate', async (message) => {
 
             case 'reset': {
                 if (!isAdmin(message.member)) {
-                    return message.reply('❌ This command requires the **XYIAN OFFICIAL** or **Admin** role.');
+                    return message.reply('❌ This command requires the **XYIAN OFFICIAL**, **ProjectXY Official** or **Admin** role.');
                 }
                 await sendGeneralResetMessage({ force: true });
                 return message.reply('🔄 Daily reset message sent!');
@@ -2897,7 +2897,7 @@ client.on('messageCreate', async (message) => {
                 // Moderator+: re-apply earned contributor roles from the ledger.
                 // `!reconcile dry` previews without changing anything.
                 if (!isModerator(message.member)) {
-                    return message.reply('❌ Moderators only.');
+                    return message.reply(`❌ \`!reconcile\` needs ${MOD_ROLES_TEXT}.`);
                 }
                 if (!message.guild) return message.reply('❌ Run this in the server.');
                 const dryRun = /^\s*dry/i.test(argText || '');
@@ -3178,26 +3178,26 @@ client.on('messageCreate', async (message) => {
                 const fixed = cmd === 'newxy' ? guildVerify.GUILDS.xyian : cmd === 'newpxy' ? guildVerify.GUILDS.projectxy : null;
                 const named = guildVerify.resolveGuildArg(argText);
                 if (fixed && named && named.key !== fixed.key) {
-                    return message.reply(`❌ \`!${cmd}\` verifies into **${fixed.label}**, but you also wrote **${named.label}**. Use \`!newxy\`, \`!newpxy\`, or \`!verify @user xy|pxy\` — no guessing with two guilds.`);
+                    return message.reply(guildVerify.mismatchReply({ cmd, fixed, named }));
                 }
                 const guild = fixed || named;
                 const found = await resolveMemberArg(message, argText);
                 if (!found.member || !guild) {
-                    return message.reply(`${found.error ? found.error + '\n' : ''}Usage: ${guildVerify.usageLine()} — or \`!newxy @user\` / \`!newpxy @user\`. Pick the member from the @ popup so it turns blue; an exact username also works.`);
+                    return message.reply(`${found.error ? found.error + '\n' : ''}Usage: ${guildVerify.usageLine()}. Pick the member from the @ popup so it turns blue; an exact username also works.`);
                 }
                 const target = found.member;
-                // Say "the X guild" and "role:" — the main guild is NAMED "XYIAN OFFICIAL", same as the
-                // leadership role, and "verified as XYIAN OFFICIAL" read as handing out the officer role.
+                // Wording lives in lib/guild-verify.js: the guild "XYIAN OFFICIAL" shares its name with
+                // the leadership role, and this reply has been wrong twice.
                 const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via: cmd, reason: `guild verification: ${guild.label}` });
                 if (!ok) return;
                 try {
-                    await target.user.send(
-                        `⚔️ **You're verified as a member of the ${guild.label} guild!**\n\n` +
-                        `You now have the **${guild.roleName}** role and access to the private guild channels here.\n\n` +
-                        `Welcome to the family — see you in the guild chat!`
-                    );
+                    await target.user.send(guildVerify.verifiedDm(guild, message.guild && message.guild.name));
                 } catch { /* DMs disabled */ }
-                return message.reply(`✅ **${target.user.username}** added to the **${guild.label}** guild (${guild.gameGuildId}) — role: **${guild.roleName}**.`);
+                // It echoes a self-set display name, so no mention in it may ping (an "@everyone" nickname).
+                return message.reply({
+                    content: guildVerify.verifiedReply({ displayName: target.displayName, username: target.user.username, guild }),
+                    allowedMentions: { parse: [], repliedUser: true },
+                });
             }
 
             case 'grant': {
@@ -3228,7 +3228,7 @@ client.on('messageCreate', async (message) => {
                 // written on every OpenAI call — real token counts from the API,
                 // not an estimate of the prompt size.
                 if (!isModerator(message.member) && !isAdmin(message.member) && !isOwner(message.author)) {
-                    return message.reply('❌ This command requires Moderator access.');
+                    return message.reply(`❌ \`!usage\` needs ${MOD_ROLES_TEXT}.`);
                 }
                 const windowDays = Math.min(60, Math.max(1, parseInt(argText, 10) || 7));
                 const sum = usageLib.summarise(usageState, { days: windowDays });
@@ -3254,7 +3254,7 @@ client.on('messageCreate', async (message) => {
 
             case 'setupreaction': {
                 if (!isOwner(message.author) && !isAdmin(message.member)) {
-                    return message.reply('❌ This command requires Admin access.');
+                    return message.reply('❌ This command requires the **XYIAN OFFICIAL**, **ProjectXY Official** or **Admin** role.');
                 }
                 const roleName = CONFIG.reactionRole.roleName;
                 const emoji = CONFIG.reactionRole.emoji;

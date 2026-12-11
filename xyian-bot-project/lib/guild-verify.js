@@ -54,9 +54,70 @@ function resolveGuildArg(argText) {
     return null;
 }
 
-/** For usage messages and the ⚔️ admin ping. */
+// ── What leaders and members read ───────────────────────────────────────────
+// The main guild's in-game name, "XYIAN OFFICIAL", is ALSO the name of the
+// leadership role. Every message below therefore names the ROLE each command
+// gives, in bold, and mentions a guild only as "the <name> guild", never bold.
+//   ≤ v3.38.4  "verified as **XYIAN OFFICIAL**" read as giving a new member the
+//              leadership role. The leader who ran it couldn't tell whether they
+//              had done it right, and the owner asked how to take the role off.
+//   v3.38.5    "added to the XYIAN OFFICIAL guild" claimed the bot adds people to
+//              the in-game guild. A leader does that in game; the bot only gives
+//              the Discord role.
+// The bot cannot give XYIAN OFFICIAL at all: it is the bot's own highest role,
+// and Discord forbids managing a role at or above that.
+// test/guild-verify.test.js pins all of it.
+
+/** Both ways to verify into each guild, and the role they give. */
 function usageLine() {
-    return '`!verify @user xy` or `!verify @user pxy`';
+    return `\`!verify @user xy\` or \`!newxy @user\` gives **${GUILDS.xyian.roleName}**; `
+        + `\`!verify @user pxy\` or \`!newpxy @user\` gives **${GUILDS.projectxy.roleName}**`;
 }
 
-module.exports = { GUILDS, resolveGuildArg, usageLine };
+/**
+ * Display names are free text: stop * _ ~ ` | < > [ ] turning into formatting,
+ * masked links or <@…> mention tokens. A bare URL still autolinks, and an
+ * "@everyone" stays text; bot.js sends the reply with mentions switched off.
+ */
+function escapeMarkdown(text) {
+    return String(text).replace(/[\\*_~`|<>[\]]/g, '\\$&');
+}
+
+/**
+ * "**TenAgent** (`agentnegro23.`)": the name the leader tagged, then the unique
+ * username in code style so it shows exactly. Usernames are only a-z, 0-9, _
+ * and ., but in bold "._name_." loses its underscores to italics. A leader
+ * tagged @TenAgent and the old reply answered only "agentnegro23.".
+ */
+function memberLabel({ displayName, username }) {
+    const user = `\`${String(username).replace(/`/g, "'")}\``;
+    if (!displayName || displayName === username) return user;
+    return `**${escapeMarkdown(displayName)}** (${user})`;
+}
+
+/** The channel reply after a successful verify. bot.js sends it with mentions switched off. */
+function verifiedReply({ displayName, username, guild }) {
+    return `✅ Gave ${memberLabel({ displayName, username })} the **${guild.roleName}** role. `
+        + `They're a verified member of the ${guild.label} guild (Guild ID ${guild.gameGuildId}).`;
+}
+
+/** The DM the verified member gets. It arrives outside the server, so it names the server. */
+function verifiedDm(guild, serverName) {
+    const where = serverName ? `the ${serverName} server` : 'our Discord server';
+    return `⚔️ **You're verified as a member of the ${guild.label} guild!**\n\n`
+        + `You now have the **${guild.roleName}** role and access to the private guild channels in ${where}.\n\n`
+        + 'Welcome to the family — see you in the guild!';
+}
+
+/**
+ * `!newpxy @user xy`: the command fixes one guild and the text names the other.
+ * "named", not "wrote": the leader typed an alias (xy, pxy, 213797 …), not the label.
+ */
+function mismatchReply({ cmd, fixed, named }) {
+    return `❌ \`!${cmd}\` is for the ${fixed.label} guild, but you also named the ${named.label} guild. `
+        + `Use \`!newxy @user\` (gives **${GUILDS.xyian.roleName}**) or \`!newpxy @user\` (gives **${GUILDS.projectxy.roleName}**).`;
+}
+
+module.exports = {
+    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, mismatchReply,
+};

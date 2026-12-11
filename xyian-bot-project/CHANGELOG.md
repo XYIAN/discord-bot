@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.38.6] - 2026-12-10
+
+### Guild verification says exactly what it did
+
+- ⚔️ **The `!verify` reply now leads with the role it gave, and shows the name you tagged.** It reads: "✅ Gave **Name** (`username`) the **XYIAN Guild Verified** role. They're a verified member of the XYIAN OFFICIAL guild (Guild ID 213797)." The old reply put "verified as **XYIAN OFFICIAL**" before the role it gave, and that phrase read like the leadership role. v3.38.5's "added to the XYIAN OFFICIAL guild" wasn't right either: the bot never adds anyone to the in-game guild. A leader does that in game, and the bot only gives the Discord role. With the tagged name beside the username, you can see the role went to the right person.
+- 🧭 **The usage hint, the wrong-guild error and the ⚔️ verification request now say which role each command gives:** `!newxy @user` or `!verify @user xy` gives **XYIAN Guild Verified**, and `!newpxy @user` or `!verify @user pxy` gives **ProjectXY Guild Verified**. The request no longer suggests running `!grant` too, because either Guild Verified role already opens Arch AI.
+- 📋 **`!help` lists the verify commands under Moderator+, and names ProjectXY Official beside XYIAN OFFICIAL.** Moderator+ is Moderator, XYIAN OFFICIAL, ProjectXY Official or Admin, which is who can run them. The screenshot Q&A line now includes ProjectXY Official too, and the Arch AI section says Guild Verified members have it.
+
 ## [3.38.5] - 2026-12-10
 
 ### Guild verification says which guild and which role
