@@ -65,7 +65,13 @@ Full rule in `xyian-bot-project/docs/coding-standards/debugging.md`.
 node xyian-bot-project/scripts/read-channel.js arch-ai 40
 node xyian-bot-project/scripts/read-channel.js --list
 gh api repos/XYIAN/discord-bot/deployments   # deploy status
+node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <id>   # speak AS XY Elder
 ```
+
+**Replies to members come from XY Elder, sent with `post-message.js`** (bot token,
+CLI). When Kyle says "respond to <member>", post it. A draft left in chat doesn't
+count, and neither does typing it as Kyle through Chrome. `read-channel.js`
+prints the message ids that `--reply-to` and `--edit` take.
 
 Reviewing member conversations by screenshotting the Discord app is slow, takes
 a dozen round trips to read what one command prints, and has already typed into

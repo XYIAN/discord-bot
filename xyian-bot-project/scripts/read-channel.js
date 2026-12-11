@@ -8,6 +8,7 @@
 //   node xyian-bot-project/scripts/read-channel.js --list       # channel names
 //
 // Reads DISCORD_TOKEN and GUILD_ID from xyian-bot-project/.env. Read-only.
+// Each header line ends with the message id: post-message.js --reply-to / --edit take it.
 //
 // Written after reviewing an AI channel by driving the Discord desktop app with
 // screenshots — scrolling, zooming, reading text off images. It took a dozen
@@ -72,7 +73,7 @@ async function api(p) {
             timeZone: 'America/Los_Angeles',
             month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
         });
-        console.log(`\n-- ${m.author.username}${m.author.bot ? ' [BOT]' : ''} · ${when}`);
+        console.log(`\n-- ${m.author.username}${m.author.bot ? ' [BOT]' : ''} · ${when} · ${m.id}`);
         if (m.referenced_message) {
             const r = m.referenced_message;
             console.log(`   ^ replying to ${r.author.username}: "${(r.content || '').slice(0, 90)}"`);
