@@ -31,7 +31,7 @@
 const { Client, GatewayIntentBits, Partials, EmbedBuilder, WebhookClient } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
-const express = require('express');
+const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
 const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
 const achievements = require('./lib/achievements');
@@ -3648,19 +3648,22 @@ client.once('clientReady', async () => {
 
 // ── Health check (Railway) ──────────────────────────────────────────────────
 
-const app = express();
+const app = createHealthApp(() => ({
+    status: 'ok',
+    version: BOT_VERSION,
+    uptime: process.uptime(),
+    facts: countFacts(),
+    discord: client.isReady() ? 'connected' : 'disconnected',
+    openai: openai ? 'configured' : 'not configured',
+}));
 const port = process.env.PORT || 3000;
-app.get('/health', (_req, res) => {
-    res.json({
-        status: 'ok',
-        version: BOT_VERSION,
-        uptime: process.uptime(),
-        facts: countFacts(),
-        discord: client.isReady() ? 'connected' : 'disconnected',
-        openai: openai ? 'configured' : 'not configured',
-    });
+// Express 5 hands a bind failure (EADDRINUSE, EACCES) to this callback instead
+// of emitting an unhandled 'error' as Express 4 did. Rethrow it: a bot with no
+// health server must crash and be restarted, not run on reporting nothing.
+app.listen(port, (err) => {
+    if (err) throw err;
+    console.log(`🏥 Health check on port ${port}`);
 });
-app.listen(port, () => console.log(`🏥 Health check on port ${port}`));
 
 // ── Login ───────────────────────────────────────────────────────────────────
 
