@@ -1,13 +1,12 @@
 # Env vars and channel IDs (single reference)
 
-Use this when setting up `.env` / `.env.local` or Railway. Scripts and the bot load `.env` then `.env.local` (`.env.local` overrides); keep secrets in `.env.local`. See **RESTART-PLAN.md** for how each is used.
+Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` from the directory it is started in, normally the repo root. The scripts in `scripts/` load `xyian-bot-project/.env`, and several also load `.env.local` beside it as an override. A template is in `xyian-bot-project/.env.example`. See **RESTART-PLAN.md** for how each is used.
 
 ## Required to run the skeleton bot
 
 | Variable | Description |
 |----------|-------------|
 | `DISCORD_TOKEN` | Bot token from Discord Developer Portal → Bot |
-| `CLIENT_ID` | Application ID (Developer Portal → General Information) |
 | `GENERAL_CHAT_WEBHOOK` | Webhook URL for channel that gets daily reset |
 | `GUILD_RECRUIT_WEBHOOK` | Webhook URL for guild recruitment channel |
 | `ADMIN_WEBHOOK` | Webhook URL for debug/errors channel |
@@ -18,6 +17,7 @@ Use this when setting up `.env` / `.env.local` or Railway. Scripts and the bot l
 |----------|-------------|
 | `OPENAI_API_KEY` | Only if you add AI (e.g. welcome messages) |
 | `OWNER_ID` | Your Discord user ID for owner-only commands |
+| `GUILD_ID` | Server ID. Not read by the bot; required by most scripts in `scripts/` |
 | `XYIAN_GUILD_WEBHOOK` | Guild-specific webhook |
 | `GUILD_EXPEDITION_WEBHOOK` | Expedition channel webhook |
 | `GUILD_ARENA_WEBHOOK` | Arena channel webhook |
