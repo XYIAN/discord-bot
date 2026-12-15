@@ -33,7 +33,7 @@
 const path = require('path');
 const fs = require('fs');
 const ROOT = path.join(__dirname, '..');
-require('dotenv').config({ path: path.join(ROOT, '.env') });
+require('dotenv').config({ quiet: true, path: path.join(ROOT, '.env') });
 const OpenAI = require('openai');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', 'knowledge-render'));
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));

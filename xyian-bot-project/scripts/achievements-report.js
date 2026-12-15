@@ -16,7 +16,7 @@
  * the bot). If CONFIG changes, change these.
  */
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env') });
 const fs = require('fs');
 const achievements = require('../lib/achievements');
 const { buildTracks } = require('../lib/achievement-tracks');
