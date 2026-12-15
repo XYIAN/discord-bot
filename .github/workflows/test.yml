@@ -26,11 +26,17 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        # 26 is the pin in .nvmrc. 24 is what Railway runs: Nixpacks resolves
+        # engines.node (>=24) to its newest Node, and it has no 26 yet.
+        node-version: [24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node-version }}
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: bot.js parses
