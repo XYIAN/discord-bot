@@ -446,9 +446,9 @@ plus what the re-asks changed.
 ## Step 8 — release
 
 1. `CHANGELOG.md` is the ONLY version source (`lib/changelog.js` parses the
-   first `## [x.y.z]` heading; both package.json files are stale — 3.22.2 at
-   the root, 3.12.3 in `xyian-bot-project/` — and never consulted: do not bump
-   them, whatever the sibling repo's CLAUDE.md says). Add the new
+   first `## [x.y.z]` heading; the `version` in the root `package.json` is
+   stale at 3.22.2 and never consulted: do not bump it, whatever the sibling
+   repo's CLAUDE.md says). Add the new
    `## [x.y.z] - YYYY-MM-DD` at the TOP (patch for knowledge-only), a
    member-facing title and bullets — this is what #changelog posts.
 2. `README.md` only if commands/roles/channels/docs changed.

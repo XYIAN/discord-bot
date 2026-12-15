@@ -7,7 +7,7 @@
 - **Knowledge:** `xyian-bot-project/data/knowledge.json` — curated game facts + custom facts added via Discord.
 - **Feedback log:** `xyian-bot-project/data/feedback.json` — Q&A reaction feedback (auto-created).
 - **Documentation:** `xyian-bot-project/docs/` — ENV reference, restart plan.
-- **Archive:** `archive/` — old code kept for reference only. Never run or import from archive.
+- **Old code:** the pre-v3 bots, scrapers and research scripts that used to sit in `archive/` were removed from `main`. They remain in git history (last present in commit `32cfbba`).
 
 ## Railway deployment
 

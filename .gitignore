@@ -81,10 +81,6 @@ jspm_packages/
 # TernJS port file
 .tern-port
 
-# Research tools (separate from main deployment)
-research-tools/node_modules/
-research-tools/*.json
-research-tools/*.log
 
 # Scraped data files (but keep essential files)
 archero2-*.json

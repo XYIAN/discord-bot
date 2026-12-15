@@ -1,9 +1,0 @@
-{
-  "name": "xyian-discord-bot",
-  "version": "3.12.3",
-  "description": "XYIAN Discord Bot - Archero 2 community bot",
-  "main": "bot.js",
-  "private": true,
-  "author": "Kyle",
-  "license": "MIT"
-}
