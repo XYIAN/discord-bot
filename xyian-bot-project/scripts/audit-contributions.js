@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env') });
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const ARCH_AI_CHANNEL = '1424322391160393790';

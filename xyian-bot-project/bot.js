@@ -50,7 +50,7 @@ const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const schedule = require('./lib/schedule');
 const archAiIntake = require('./lib/arch-ai-intake');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 // Single source of truth: version + changelog are parsed from CHANGELOG.md.
 // The parsing itself lives in lib/changelog.js so it can be tested — it

@@ -8,8 +8,8 @@
 const path = require('path');
 const fs = require('fs');
 const envDir = path.join(__dirname, '..');
-require('dotenv').config({ path: path.join(envDir, '.env') });
-require('dotenv').config({ path: path.join(envDir, '.env.local'), override: true });
+require('dotenv').config({ quiet: true, path: path.join(envDir, '.env') });
+require('dotenv').config({ quiet: true, path: path.join(envDir, '.env.local'), override: true });
 
 const KNOWLEDGE_PATH = path.join(envDir, 'data', 'knowledge.json');
 const SUGGESTIONS_PATH = path.join(envDir, 'data', 'suggestions.json');

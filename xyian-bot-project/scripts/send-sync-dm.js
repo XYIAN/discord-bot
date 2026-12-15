@@ -9,8 +9,8 @@
 
 const path = require('path');
 const envDir = path.join(__dirname, '..');
-require('dotenv').config({ path: path.join(envDir, '.env') });
-require('dotenv').config({ path: path.join(envDir, '.env.local'), override: true });
+require('dotenv').config({ quiet: true, path: path.join(envDir, '.env') });
+require('dotenv').config({ quiet: true, path: path.join(envDir, '.env.local'), override: true });
 const fs = require('fs');
 const https = require('https');
 

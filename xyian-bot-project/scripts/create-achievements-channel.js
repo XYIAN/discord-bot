@@ -8,7 +8,7 @@
  *   node scripts/create-achievements-channel.js
  */
 const path = require('path');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env') });
 const TOKEN = process.env.DISCORD_TOKEN, GUILD_ID = process.env.GUILD_ID;
 if (!TOKEN || !GUILD_ID) { console.error('DISCORD_TOKEN and GUILD_ID must be set'); process.exit(1); }
 const isDry = process.argv.includes('--dry');
