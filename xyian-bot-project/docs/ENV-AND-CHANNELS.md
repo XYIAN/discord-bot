@@ -15,9 +15,15 @@ longer read and can be removed from Railway. Do not add a webhook for a new
 channel: add its ID to `CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
-`#general`, the recruit channel and `#debug-logs`, plus **Attach Files** in
-`#debug-logs`. It checks this at every start and logs
+`#general`, the recruit channel and `#debug-logs`, plus **Read Message
+History** in `#general` (the daily reset checks whether a member has posted
+before it cleans up the previous one) and **Attach Files** in `#debug-logs`.
+It checks these at every start and logs
 `✅ Post channels healthy: general, recruit, admin`, or names what is missing.
+
+Not checked at start: **Manage Messages** in `#general` and the recruit
+channel. It is needed only to delete the daily resets and recruitment ads that
+the old webhooks wrote before v3.39.0; the bot can always delete its own.
 
 ## Optional (for full bot or future features)
 
@@ -67,7 +73,7 @@ Image attachments in `#arch-ai` only trigger the vision pipeline for members hol
 
 ### XYIAN Guild category (`XYIAN-Guild`)
 
-Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). Not listed in bot code unless a webhook is added later.
+Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). Not listed in bot code unless the bot starts posting there, in which case add the channel ID to `CONFIG.channels`.
 
 | Channel | ID |
 |---------|-----|

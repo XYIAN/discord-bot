@@ -244,8 +244,14 @@ async function checkPostTargets() {
         targets: postTargets(),
         fetchChannel: (id) => client.channels.fetch(id),
         permissionsFor: (channel) => (typeof channel.permissionsFor === 'function' ? channel.permissionsFor(client.user) : null),
-        // The weekly knowledge backup is posted to #debug-logs as a file.
-        extra: { admin: ['AttachFiles'] },
+        extra: {
+            // The daily reset reads what was posted since the last one before
+            // it cleans up; without history that check fails closed and the
+            // resets pile up.
+            general: ['ReadMessageHistory'],
+            // The weekly knowledge backup is posted to #debug-logs as a file.
+            admin: ['AttachFiles'],
+        },
     });
 
     const broken = results.filter((r) => !r.ok);
@@ -1438,8 +1444,11 @@ async function sendToChannel(target, trackingKey, content) {
     try {
         outcome = await rotatingPost.replacePrevious({
             send: () => channel.send(payload),
-            // Works for the old webhook-authored posts too: the bot holds
-            // Manage Messages, so ids tracked before v3.39.0 stay deletable.
+            // The bot's own posts need no permission to delete. The posts
+            // tracked before v3.39.0 were written by the webhooks, and
+            // deleting those needs Manage Messages (held in both channels,
+            // checked 2026-12-15). Without it the delete fails and the id is
+            // kept for the next cycle; nothing is lost.
             deleteMessage: (id) => channel.messages.delete(id),
             pending: backlog,
             mayDelete,
