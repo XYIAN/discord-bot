@@ -2,14 +2,28 @@
 
 Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` from the directory it is started in, normally the repo root. The scripts in `scripts/` load `xyian-bot-project/.env`, and several also load `.env.local` beside it as an override. A template is in `xyian-bot-project/.env.example`. See **RESTART-PLAN.md** for how each is used.
 
-## Required to run the skeleton bot
+## Required to run the bot
 
 | Variable | Description |
 |----------|-------------|
 | `DISCORD_TOKEN` | Bot token from Discord Developer Portal → Bot |
-| `GENERAL_CHAT_WEBHOOK` | Webhook URL for channel that gets daily reset |
-| `GUILD_RECRUIT_WEBHOOK` | Webhook URL for guild recruitment channel |
-| `ADMIN_WEBHOOK` | Webhook URL for debug/errors channel |
+
+That is the only credential. Since v3.39.0 the bot posts the daily reset, the
+recruitment ad and its `#debug-logs` lines with the bot token, to channel IDs.
+`GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK` and `ADMIN_WEBHOOK` are no
+longer read and can be removed from Railway. Do not add a webhook for a new
+channel: add its ID to `CONFIG.channels` and post as the bot.
+
+The bot needs **View Channel**, **Send Messages** and **Embed Links** in
+`#general`, the recruit channel and `#debug-logs`, plus **Read Message
+History** in `#general` (the daily reset checks whether a member has posted
+before it cleans up the previous one) and **Attach Files** in `#debug-logs`.
+It checks these at every start and logs
+`✅ Post channels healthy: general, recruit, admin`, or names what is missing.
+
+Not checked at start: **Manage Messages** in `#general` and the recruit
+channel. It is needed only to delete the daily resets and recruitment ads that
+the old webhooks wrote before v3.39.0; the bot can always delete its own.
 
 ## Optional (for full bot or future features)
 
@@ -18,12 +32,6 @@ Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` f
 | `OPENAI_API_KEY` | Only if you add AI (e.g. welcome messages) |
 | `OWNER_ID` | Your Discord user ID for owner-only commands |
 | `GUILD_ID` | Server ID. Not read by the bot; required by most scripts in `scripts/` |
-| `XYIAN_GUILD_WEBHOOK` | Guild-specific webhook |
-| `GUILD_EXPEDITION_WEBHOOK` | Expedition channel webhook |
-| `GUILD_ARENA_WEBHOOK` | Arena channel webhook |
-| `AI_QUESTIONS_WEBHOOK` | Can post to arch-ai via webhook (skeleton doesn’t use) |
-| `UMBRAL_TEMPEST_WEBHOOK` | Event channel |
-| `GEAR_RUNE_WEBHOOK` | Gear/rune channel |
 | `PORT` | HTTP port for /health (default 3000) |
 
 ## Channel IDs (hardcoded in bot)
@@ -33,7 +41,9 @@ Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` f
 | Main Q&A (only channel we reply to for normal messages) | arch-ai | `1424322391160393790` |
 | AI discussion + reaction-role (vision redirect target) | community-ai-discussion | `1424785709914521701` |
 | cross-server (main/day-to-day chat; was Lobby) | cross-server | `1425322796820725760` |
-| Guild recruit (never reply; only cron sends) | (your recruit channel) | `1419944464608268410` |
+| Guild recruit (never reply; only cron sends) | guild-recruit-chat | `1419944464608268410` |
+| Daily reset (re-resolved by name at start; this ID is the fallback) | general | `1419944149410648115` |
+| Debug, errors and deploy notices | debug-logs | `1424329611969433703` |
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 
@@ -63,7 +73,7 @@ Image attachments in `#arch-ai` only trigger the vision pipeline for members hol
 
 ### XYIAN Guild category (`XYIAN-Guild`)
 
-Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). Not listed in bot code unless a webhook is added later.
+Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). Not listed in bot code unless the bot starts posting there, in which case add the channel ID to `CONFIG.channels`.
 
 | Channel | ID |
 |---------|-----|

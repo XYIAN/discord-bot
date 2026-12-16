@@ -118,9 +118,9 @@ the ad-hoc traffic count above can be rebuilt from the Discord API directly.
   variables are lost — Railway redeployed 32 times in one fortnight, and this
   has already broken reaction roles, the recruitment clock, and welcome DMs.
 - New runtime state files need a `.gitignore` entry and no seed.
-- **Messaging goes through per-channel webhooks** (historical, Kyle dislikes
-  it). A new channel needs a webhook env var if the bot posts there on a
-  schedule — or use the bot token, as the `#dab-corner` scripts do.
+- **Messaging goes out with the bot token** (webhooks were removed in
+  v3.39.0). A new channel the bot posts to on a schedule needs its ID in
+  `CONFIG.channels`, nothing else.
 - **No `Co-Authored-By` / `Generated with` trailers in commits** — they surface
   to members in the deploy notice and `#changelog`.
 - `bot.js` is a monolith; anything worth testing gets extracted to `lib/` with a
