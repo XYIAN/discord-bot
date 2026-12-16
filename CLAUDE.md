@@ -104,14 +104,21 @@ write it.
   access-gate text (self-serve 🤖, not "ask an admin"), and keeps the gate quiet
   when a member without the role is replying to another member. Kept narrow on
   purpose — "suggest a build" is a question; its test pins the real messages.
-- **Messaging goes through per-channel WEBHOOKS**, not the bot token. This is
-  historical and Kyle dislikes it ("webhook spaghetti"). Notable consequences: a
-  rotated webhook returns 404 and `sendViaWebhook` swallows it into a `null`
-  that almost no caller distinguishes from success; webhook messages are owned
-  by the webhook, so the bot cannot recover their ids after a restart. A boot
-  health check now catches a dead webhook. No send anywhere sets `username` or
-  `avatarURL`, so the webhooks buy nothing over the bot token — a migration is
-  viable but is ~30 call sites and invalidates every tracked message id.
+- **Every post goes out with the BOT TOKEN. There are no channel webhooks, and
+  none may be added** (Kyle's rule, v3.39.0). The daily reset, the recruitment
+  ad and `#debug-logs` used three webhook URLs until 2026-12-15, when the
+  `#general` one was deleted from Discord while the bot still depended on it and
+  the daily reset did not post. `sendToGeneral` / `sendToRecruit` /
+  `sendToAdmin` now go through `sendToChannel`, which posts to a channel id from
+  `postTargets()`; `lib/channel-post.js` holds the channel resolution and the
+  boot check (`✅ Post channels healthy: …`). A new channel is an id in
+  `CONFIG.channels`, never an env var. Still true: a failed send returns `null`,
+  which almost no caller distinguishes from success, so read the log line it
+  leaves. Nothing can be posted before the first `ready` (no guild in the
+  cache); those lines reach Railway's log only.
+- **Never delete or rotate a credential the running bot might read to find out
+  whether it is in use.** Check first (the boot log names what it uses), get the
+  replacement deployed and verified, then remove the old one.
 - **Recurring posts** (`daily-reset`, `recruitment`) rotate: the new one
   replaces the old. Keyed by WHAT THE POST IS, never by channel — keying on the
   channel is what made welcome messages inherit the daily reset's delete slot

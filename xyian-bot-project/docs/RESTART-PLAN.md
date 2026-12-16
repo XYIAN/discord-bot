@@ -1,5 +1,10 @@
 # XYIAN Bot Restart Plan
 
+> **Historical.** This is the plan the bot was rebuilt from. Its webhook
+> sections are out of date: since v3.39.0 every post goes out with the bot
+> token and no `*_WEBHOOK` variable is read. Current setup:
+> [ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md).
+
 **Goal:** Keep the parts that work (daily reset, guild recruit, debug channel, one main Q&A channel), drop the failed knowledge-bot approach, and rebuild with small features one at a time.
 
 ---
@@ -10,8 +15,8 @@
 
 | What | When | Where it goes |
 |------|------|----------------|
-| **Daily reset reminder** | 4:00 PM Pacific every day | General chat (via `GENERAL_CHAT_WEBHOOK`) |
-| **Guild recruitment** | Every other day (day 2, 4, 6…) | Guild recruit channel (via `GUILD_RECRUIT_WEBHOOK`) |
+| **Daily reset reminder** | 4:00 PM Pacific every day | General chat (as the bot, since v3.39.0) |
+| **Guild recruitment** | Every other day (day 2, 4, 6…) | Guild recruit channel (as the bot, since v3.39.0) |
 
 - No startup blast: nothing is sent when the bot starts.
 - Locks prevent duplicate sends (e.g. 5-minute cooldown after sending).

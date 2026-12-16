@@ -68,8 +68,8 @@ A few decisions that shaped the code:
 ## Run it locally
 
 The bot is written for one Discord server: channel and role IDs are in the
-code. To run your own copy you need a Discord application, a server, and three
-channel webhooks.
+code. To run your own copy you need a Discord application and a server. The bot
+posts with its own token; there are no channel webhooks.
 
 ```bash
 nvm use                       # the Node version in .nvmrc

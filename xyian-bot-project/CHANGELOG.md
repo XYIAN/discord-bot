@@ -4,6 +4,16 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.39.0] - 2026-12-15
+
+### XY Elder posts the daily reset and the recruitment ad itself
+
+- ⏰ **The 15 December daily reset reminder did not go out at 4:00 PM Pacific.** It was sent through a separate posting link for #general (a webhook), and that link was removed during a clean-up of old credentials while the bot still depended on it. Sorry for the late reminder.
+- 🤖 **The daily reset in #general and the recruitment ad in the recruit channel are now posted by XY Elder directly.** Same time and same content as before, and each new one still replaces the last. There is no separate link left to break.
+- 🩺 **Every time the bot starts it now checks that it can post in each of those channels,** and tells the admins at once if it cannot, instead of finding out when a post is due.
+
+For maintainers: `GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK` and `ADMIN_WEBHOOK` are no longer read, and #debug-logs is posted with the bot token too. The channel lookup and the start-up check are in `lib/channel-post.js`, with 14 tests. Before this shipped the new path was run against the live server: the bot holds the permissions it needs in all three channels, and a test line was posted to #debug-logs and deleted again.
+
 ## [3.38.6] - 2026-12-10
 
 ### Guild verification says exactly what it did

@@ -13,9 +13,9 @@
  *   - !rank / !leaderboard for activity progress
  *   - Welcome message for new members
  *   - Thumbs-up/down feedback on Q&A replies
- *   - Deploy notification → admin webhook on startup
+ *   - Deploy notification → #debug-logs on startup
  *   - Auto-delete stale scheduled messages when no user activity
- *   - Debug/errors → admin webhook
+ *   - Debug/errors → #debug-logs
  *
  * ⚠️  CHANGELOG RULE: ALWAYS update CHANGELOG.md BEFORE pushing to main.
  *     The bot parses CHANGELOG.md on startup to determine the version and
@@ -23,12 +23,13 @@
  *     If the changelog is wrong, the deploy is invisible (no debug log, no
  *     release notes). See .cursorrules and README for full rules.
  *
- * Env (required): DISCORD_TOKEN, GENERAL_CHAT_WEBHOOK, GUILD_RECRUIT_WEBHOOK, ADMIN_WEBHOOK
+ * Env (required): DISCORD_TOKEN. Every post goes out with the bot token; there
+ *   are no channel webhooks (removed in v3.39.0, see lib/channel-post.js).
  * Env (optional): OPENAI_API_KEY, OWNER_ID, PORT
  * See docs/ENV-AND-CHANNELS.md for the full list.
  */
 
-const { Client, GatewayIntentBits, Partials, EmbedBuilder, WebhookClient } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
@@ -48,6 +49,7 @@ const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
+const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
 const archAiIntake = require('./lib/arch-ai-intake');
 require('dotenv').config({ quiet: true });
@@ -150,7 +152,9 @@ const CONFIG = {
         archAiDiscussion: '1424785709914521701',
         guildRecruit: '1419944464608268410',
         changelog: '1424784471395274803',
-        general: null,  // resolved on ready by channel name
+        // Re-resolved on ready by channel name. The id is the fallback, so the
+        // daily reset still has somewhere to go if that lookup fails.
+        general: '1419944149410648115',
         crossServer: '1425322796820725760',
         clips: '1419944149410648116',
         dabCorner: '1540418122996121720',
@@ -207,71 +211,58 @@ const CONFIG = {
     ]),
 };
 
-const webhooks = {
-    general: process.env.GENERAL_CHAT_WEBHOOK,
-    recruit: process.env.GUILD_RECRUIT_WEBHOOK,
-    admin: process.env.ADMIN_WEBHOOK,
-};
-
 /**
- * One WebhookClient per URL, built once.
+ * The channels the bot posts to on its own: the daily reset, the recruitment
+ * ad, and every #debug-logs line.
  *
- * These used to be constructed on every send. Each `new WebhookClient` builds
- * its own REST manager with two sweep intervals that are never cleared, and —
- * more importantly — rate-limit buckets are per-instance, so a fresh client per
- * send meant cross-send backoff could not function at all. Under a burst the
- * bot would keep firing straight into a 429 with no memory of the last one.
+ * These were three webhook URLs in the environment until v3.39.0. They are
+ * channel ids now and the bot posts as itself — see lib/channel-post.js for
+ * why. A function, not a constant, because #general is re-resolved by name on
+ * ready.
  */
-const webhookClients = new Map();
-function webhookClientFor(url) {
-    if (!url) return null;
-    let client = webhookClients.get(url);
-    if (!client) {
-        client = new WebhookClient({ url });
-        webhookClients.set(url, client);
-    }
-    return client;
+function postTargets() {
+    return {
+        general: CONFIG.channels.general,
+        recruit: CONFIG.channels.guildRecruit,
+        admin: CONFIG.channels.debugLogs,
+    };
 }
 
 /**
- * Check every configured webhook once at boot.
+ * Check, once at boot, that the bot can post in each of those channels.
  *
- * A rotated or deleted webhook makes sendViaWebhook return null, which almost
- * no caller distinguishes from success — that is what hid the #general outage
- * long enough for it to need its own changelog entry. ADMIN_WEBHOOK is the
- * worst case: it is the alert channel, so its failure silences the very
- * mechanism that would report a failure. That one is logged hard to stdout,
- * where Railway will still show it.
+ * A failed post returns null, which almost no caller distinguishes from
+ * success — that is what hid a #general outage long enough for it to need its
+ * own changelog entry. This reads the bot's real permissions, so a channel it
+ * cannot see or speak in is named at boot, not at 4pm when the reset is due.
+ * #debug-logs is the worst case: it is the alert channel, so its failure
+ * silences the very mechanism that would report a failure. That one is logged
+ * hard to stdout, where Railway will still show it.
  */
-async function checkWebhookHealth() {
-    const results = [];
-    for (const [name, url] of Object.entries(webhooks)) {
-        if (!url) { results.push({ name, ok: false, reason: 'not configured' }); continue; }
-        try {
-            const res = await fetch(url, { method: 'GET' });
-            results.push(res.ok
-                ? { name, ok: true }
-                : { name, ok: false, reason: `HTTP ${res.status} — likely rotated or deleted` });
-        } catch (e) {
-            results.push({ name, ok: false, reason: e.message });
-        }
-    }
+async function checkPostTargets() {
+    const results = await channelPost.checkTargets({
+        targets: postTargets(),
+        fetchChannel: (id) => client.channels.fetch(id),
+        permissionsFor: (channel) => (typeof channel.permissionsFor === 'function' ? channel.permissionsFor(client.user) : null),
+        // The weekly knowledge backup is posted to #debug-logs as a file.
+        extra: { admin: ['AttachFiles'] },
+    });
 
     const broken = results.filter((r) => !r.ok);
     if (!broken.length) {
-        console.log(`✅ Webhooks healthy: ${results.map((r) => r.name).join(', ')}`);
+        console.log(`✅ Post channels healthy: ${results.map((r) => r.name).join(', ')}`);
         return results;
     }
 
     for (const b of broken) {
         // stdout, unconditionally — if admin is the broken one, this is the
         // only place the problem can surface.
-        console.error(`🚨 WEBHOOK DEGRADED: ${b.name} — ${b.reason}`);
+        console.error(`🚨 POST CHANNEL DEGRADED: ${b.name} — ${b.reason}`);
     }
     const adminBroken = broken.some((b) => b.name === 'admin');
     if (!adminBroken) {
         await sendToAdmin({
-            content: `🚨 **Webhook degraded at boot**\n${broken.map((b) => `• \`${b.name}\` — ${b.reason}`).join('\n')}\n\nVerify the Railway env vars match live webhooks in Discord.`,
+            content: `🚨 **Post channel degraded at boot**\n${broken.map((b) => `• \`${b.name}\` — ${b.reason}`).join('\n')}\n\nCheck the channel still exists and that XY Elder can view it, send messages and embed links there.`,
         });
     }
     return results;
@@ -812,7 +803,7 @@ async function reconcileAchievementRoles(guild, { dryRun = false, reason = 'sche
     return { granted };
 }
 
-/** Discord's 2000-char message cap; sendViaWebhook drops an oversized post silently. */
+/** Discord's 2000-char message cap; sendToChannel drops an oversized post with only a log line. */
 function clip(text, max = 1900) {
     return text.length <= max ? text : `${text.slice(0, max)}\n… (${text.length - max} more chars)`;
 }
@@ -1340,7 +1331,7 @@ async function checkTierUpgrade(guild, userId, username) {
     }
 }
 
-// ── Webhook senders (with stale-message cleanup) ────────────────────────────
+// ── Channel senders (with stale-message cleanup) ────────────────────────────
 
 // Track the last message ID we sent per channel so we can delete it if
 // nobody else posted since then (keeps channels tidy).
@@ -1382,9 +1373,10 @@ async function memberPostedSinceOurs(channelId, previousId) {
         const channel = await client.channels.fetch(channelId);
         if (!channel) return false;
         const after = await channel.messages.fetch({ after: previousId, limit: 50 });
+        // No webhook is ours any more, so any webhook post counts as someone.
         return rotatingPost.memberPostedSince(
             [...after.values()].map((m) => ({ webhookId: m.webhookId, authorId: m.author?.id })),
-            { webhookIds: knownWebhookIds(), botUserId: client.user?.id },
+            { botUserId: client.user?.id },
         );
     } catch (e) {
         // Unknown means unsafe: assume a member posted rather than risk
@@ -1394,25 +1386,38 @@ async function memberPostedSinceOurs(channelId, previousId) {
     }
 }
 
-/** Webhook ids we own, so our own posts are not mistaken for a member's. */
-function knownWebhookIds() {
-    return Object.values(webhooks)
-        .filter(Boolean)
-        .map((url) => (url.match(/webhooks\/(\d+)\//) || [])[1])
-        .filter(Boolean);
-}
-
-async function sendViaWebhook(webhookUrl, channelId, trackingKey, content) {
-    if (!webhookUrl) return null;
-    const wh = webhookClientFor(webhookUrl);
+/**
+ * Post to one of postTargets() as the bot. Returns the sent message, or null
+ * when it could not be sent — the contract the webhook sender had, so the 49
+ * call sites did not change. The reason is always logged first.
+ *
+ * The channel comes from the cache, which survives a gateway reconnect, and
+ * send() is plain REST: a post still goes out while the websocket is down.
+ * Before the first ready there is no guild in the cache and nothing can be
+ * posted; those lines reach Railway's log only.
+ *
+ * @param {'general'|'recruit'|'admin'} target
+ * @param {string|null} trackingKey  a lib/rotating-post.js key, or null for a permanent post
+ */
+async function sendToChannel(target, trackingKey, content) {
+    const label = trackingKey || target;
+    const channelId = postTargets()[target];
+    let channel;
+    try {
+        channel = await channelPost.resolveChannel({ fetchChannel: (id) => client.channels.fetch(id), channelId });
+    } catch (e) {
+        console.error(`❌ sendToChannel(${label}) failed:`, e.message);
+        return null;
+    }
+    const payload = channelPost.toPayload(content);
 
     // Permanent posts — welcomes, admin alerts — are a plain send. They neither
     // delete anything nor become deletable.
     if (!rotatingPost.isRotatingPost(trackingKey)) {
         try {
-            return await wh.send({ ...content, wait: true });
+            return await channel.send(payload);
         } catch (e) {
-            console.error(`❌ sendViaWebhook(${trackingKey || 'admin'}) failed:`, e.message);
+            console.error(`❌ sendToChannel(${label}) failed:`, e.message);
             return null;
         }
     }
@@ -1432,13 +1437,15 @@ async function sendViaWebhook(webhookUrl, channelId, trackingKey, content) {
     let outcome;
     try {
         outcome = await rotatingPost.replacePrevious({
-            send: () => wh.send({ ...content, wait: true }),
-            deleteMessage: (id) => wh.deleteMessage(id),
+            send: () => channel.send(payload),
+            // Works for the old webhook-authored posts too: the bot holds
+            // Manage Messages, so ids tracked before v3.39.0 stay deletable.
+            deleteMessage: (id) => channel.messages.delete(id),
             pending: backlog,
             mayDelete,
         });
     } catch (e) {
-        console.error(`❌ sendViaWebhook(${trackingKey}) failed:`, e.message);
+        console.error(`❌ sendToChannel(${label}) failed:`, e.message);
         return null;
     }
 
@@ -1468,14 +1475,16 @@ async function sendViaWebhook(webhookUrl, channelId, trackingKey, content) {
 
 // Continuous debug-log forwarder: streams console errors/warnings to
 // #debug-logs, deduped against the explicit sendToAdmin alerts below so the
-// same event isn't posted twice. Sends via a direct webhook (never through the
-// intercepted console) so a failing send can't feed itself.
+// same event isn't posted twice. Sends straight to the channel (never through
+// sendToAdmin, which logs its failures to the intercepted console) so a failing
+// send can't feed itself. A throw here is swallowed by the forwarder.
 const logForwarder = createLogForwarder({
     send: async (text) => {
-        if (!webhooks.admin) return;
-        const wh = webhookClientFor(webhooks.admin);
-        if (!wh) return;
-        await wh.send({ content: text, allowedMentions: { parse: [] } });
+        const channel = await channelPost.resolveChannel({
+            fetchChannel: (id) => client.channels.fetch(id),
+            channelId: postTargets().admin,
+        });
+        await channel.send({ content: text, allowedMentions: { parse: [] } });
     },
 });
 
@@ -1487,13 +1496,13 @@ function installConsoleForwarding() {
 }
 
 async function sendToAdmin(content) {
-    // A bare string used to be object-spread into an empty webhook payload and
+    // A bare string used to be object-spread into an empty payload and
     // swallowed — every logModAction() line (timeout, kick, ban, role remove)
     // silently never reached #debug-logs. Normalise here so no caller can repeat it.
     if (typeof content === 'string') content = { content };
     // Record for dedup, but never let it block the actual alert.
     try { logForwarder.noteExplicitAlert(content); } catch { /* best effort */ }
-    return sendViaWebhook(webhooks.admin, null, null, content);
+    return sendToChannel('admin', null, content);
 }
 
 /**
@@ -1508,11 +1517,11 @@ async function sendToAdmin(content) {
  * @param {string|null} trackingKey  'daily-reset' to rotate; omit for permanent
  */
 async function sendToGeneral(content, trackingKey = null) {
-    return sendViaWebhook(webhooks.general, CONFIG.channels.general, trackingKey, content);
+    return sendToChannel('general', trackingKey, content);
 }
 
 async function sendToRecruit(content) {
-    return sendViaWebhook(webhooks.recruit, CONFIG.channels.guildRecruit, 'recruitment', content);
+    return sendToChannel('recruit', 'recruitment', content);
 }
 
 async function sendToChangelog(content) {
@@ -1815,12 +1824,12 @@ async function sendGeneralResetMessage({ force = false } = {}) {
         embed.setColor(0x00ff88).setTimestamp().setFooter({ text: 'Arch 2 Addicts — Daily Reset' });
         const sent = await sendToGeneral({ embeds: [embed] }, 'daily-reset');
         if (!sent) {
-            // sendViaWebhook swallows webhook errors and returns null (e.g. a
-            // rotated/deleted GENERAL_CHAT_WEBHOOK → 404). Surface it loudly
-            // instead of logging a false success — this is what hid the outage.
-            const reason = webhooks.general
-                ? 'GENERAL_CHAT_WEBHOOK send returned null — webhook likely rotated/deleted. Verify Railway env matches a live #general webhook in Discord.'
-                : 'GENERAL_CHAT_WEBHOOK is not set in the environment.';
+            // sendToChannel swallows send errors and returns null (a missing
+            // channel, a lost permission). Surface it loudly instead of
+            // logging a false success — this is what hid the outage.
+            const reason = CONFIG.channels.general
+                ? `the send to channel ${CONFIG.channels.general} failed — the error is logged just above. Check XY Elder can still view #general, send messages and embed links there.`
+                : '#general has no channel id: it was not resolved by name at boot.';
             console.error(`❌ Daily reset NOT delivered: ${reason}`);
             await sendToAdmin({ content: `🚨 Daily reset NOT delivered to #general — ${reason}` });
             return;
@@ -1898,7 +1907,7 @@ async function sendGuildRecruitment() {
         .setTimestamp()
         .setFooter({ text: 'XYIAN OFFICIAL + ProjectXY — Arch 2 Addicts' });
     // Returned so the caller can tell a real send from a swallowed failure.
-    // sendViaWebhook returns null on a rotated webhook, and without this the
+    // sendToChannel returns null on a failed send, and without this the
     // schedule clock would advance on a post that never happened — or, worse,
     // never advance and re-post every check.
     return sendToRecruit({ embeds: [embed] });
@@ -1906,7 +1915,7 @@ async function sendGuildRecruitment() {
 
 // ── Weekly knowledge sync report ────────────────────────────────────────────
 // Read-only: summarizes what the knowledge base gained this week and posts a
-// digest + full-knowledge backup to #debug-logs (admin webhook). Never writes
+// digest + full-knowledge backup to #debug-logs. Never writes
 // knowledge/suggestions — ingestion stays the job of scripts/sync-facts.js.
 
 const SYNC_REPORT_PATH = path.join(__dirname, 'data', 'sync-report-state.json');
@@ -2215,8 +2224,8 @@ client.on('guildMemberAdd', async (member) => {
         .setFooter({ text: pub.footer });
 
     try {
-        // Sent with the BOT TOKEN, not the #general webhook. This is one
-        // message, not a transport migration — but for this message it matters:
+        // Sent with the bot token since before v3.39.0 moved every other post
+        // off webhooks too. Why it mattered for this message first:
         //
         //  - we get a real Message back, so .react() works directly with no
         //    second fetch and no second permission surface to fail on;
@@ -3460,7 +3469,7 @@ client.on('messageCreate', async (message) => {
                     answer +
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
-                // Notify admin webhook so mods know the queue grew.
+                // Notify #debug-logs so mods know the queue grew.
                 const adminLines = queuedCandidates.map(c =>
                     `  • #${c.id} [${c.confidence}] ${c.proposed_category ? `→ \`${c.proposed_category}.${c.proposed_key || 'auto'}\` ` : ''}${c.text.slice(0, 200)}`
                 ).join('\n');
@@ -3614,7 +3623,7 @@ client.once('clientReady', async () => {
     // so there is nothing to seed here — just report what survived the deploy.
     console.log(`📌 Tracking ${reactionRoleMessages.size} reaction-role message(s) (persisted across deploys)`);
 
-    checkWebhookHealth().catch((e) => console.error('⚠️  Webhook health check failed:', e.message));
+    checkPostTargets().catch((e) => console.error('⚠️  Post channel check failed:', e.message));
 
     setupDailyResetMessaging();
     setupDailyMessaging();
