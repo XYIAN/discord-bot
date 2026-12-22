@@ -17,7 +17,9 @@ class Coll extends Map {
     some(fn) { return [...this.values()].some(fn); }
     last() { return [...this.values()].pop(); }
 }
-const reaction = (count, me, userIds = []) => ({ count, me, users: { fetch: async () => new Coll(userIds.map((id) => [id, { id, bot: id.startsWith('bot') }])) } });
+/** `supers` left a Super Reaction. Like Discord: the count has both kinds, a lookup returns one, normal by default. */
+const reaction = (count, me, userIds = [], supers = []) => ({ count, me, countDetails: { normal: count - supers.length, burst: supers.length },
+    users: { fetch: async ({ type = 0 } = {}) => new Coll((type === 1 ? supers : userIds).map((id) => [id, { id, bot: id.startsWith('bot') }])) } });
 let id = 100000;
 function message(over = {}) {
     return { id: String(id--), author: { id: 'u1', username: 'ana', bot: false }, guildId: 'g', content: 'hello', createdTimestamp: 1000, reactions: { cache: new Coll() }, ...over };
@@ -33,8 +35,8 @@ function channel(chId, messages, extra = {}) {
 }
 const guild = (...chs) => ({ members: { me: null }, channels: { cache: new Coll(chs.map((c) => [c.id, c])), fetch: async () => { throw new Error('unknown channel'); } } });
 
-test('an exclude list means every other TEXT channel; include lists are taken as written', () => {
-    const g = guild(channel('a', []), channel('b', []), { id: 'voice', type: 2 });
+test('an exclude list means every other channel people post in, forums included; include lists are taken as written', () => {
+    const g = guild(channel('a', []), channel('b', []), { id: 'voice', type: 2 }, { id: 'category', type: 4 }, { id: 'thread', type: 11 });
     assert.deepStrictEqual([...channelsFor(g, [{ channels: { exclude: ['b'] } }, { channels: { include: ['z'] } }])], ['a', 'z']);
 });
 test('it pages to the end of a channel', async () => {
@@ -63,9 +65,27 @@ test('a channel the bot cannot read is reported, not replayed as empty', async (
     assert.deepStrictEqual(r.skipped, ['a (no read access)', 'gone']);
     assert.strictEqual(r.events.length, 0);
 });
+test('forum posts reach Community and the monthly award, as they do live', async () => {
+    const post = channel('post', [message()]);
+    const forum = { id: 'wiki', name: 'wiki', type: 15, threads: { fetchActive: async () => ({ threads: new Coll([['post', post]]) }), fetchArchived: async () => ({ threads: new Coll() }) } };
+    const g = guild(forum);
+    const r = await collectHistory(g, channelsFor(g, [{ channels: { exclude: [] } }]));
+    assert.deepStrictEqual(r.events.map((e) => [e.channelId, e.parentId]), [['post', 'wiki']]);
+});
+test('a thread list that keeps failing THROWS too, and one that recovers does not', async () => {
+    let calls = 0;
+    const c = (failures) => { calls = 0; return channel('a', [message()], { threads: { fetchActive: async () => { if (++calls <= failures) throw new Error('503'); return { threads: new Coll() }; }, fetchArchived: async () => ({ threads: new Coll(), hasMore: true }) } }); };
+    const realTimeout = global.setTimeout; global.setTimeout = (fn) => realTimeout(fn, 0);
+    try {
+        await assert.rejects(collectHistory(guild(c(9)), new Set(['a'])), /#a: 503/);
+        const r = await collectHistory(guild(c(2)), new Set(['a']));
+        assert.strictEqual(r.events.length, 1);
+        assert.deepStrictEqual(r.skipped, ['a (threads past the newest 100 archived)'], 'a cut-off list is reported');
+    } finally { global.setTimeout = realTimeout; }
+});
 test('thread posts are keyed to the parent channel', async () => {
     const th = channel('thread', [message()]);
-    const c = channel('a', [], { threads: { fetchActive: async () => ({ threads: new Coll([['thread', th]]) }), fetchArchived: async () => null } });
+    const c = channel('a', [], { threads: { fetchActive: async () => ({ threads: new Coll([['thread', th]]) }), fetchArchived: async () => ({ threads: new Coll() }) } });
     const r = await collectHistory(guild(c), new Set(['a']));
     assert.deepStrictEqual(r.events.map((e) => [e.channelId, e.parentId]), [['thread', 'a']]);
 });
@@ -91,7 +111,9 @@ test('reactedByOthers: only a self-reaction or a bot does not count', async () =
     assert.strictEqual(await reactedByOthers(m(reaction(2, true, ['bot-me', 'u1']))), false, 'the author and this bot');
     assert.strictEqual(await reactedByOthers(m(reaction(1, false, ['bot-x']))), false, 'another bot');
     assert.strictEqual(await reactedByOthers(m(reaction(1, false, ['u1']), reaction(1, false, ['u2']))), true, 'the author and a peer');
-    assert.strictEqual(await reactedByOthers(m(reaction(2, false))), true, 'two people on one emoji needs no lookup');
+    assert.strictEqual(await reactedByOthers(m(reaction(2, false, ['u1', 'bot-x']))), false, 'the author and another bot on one emoji');
+    assert.strictEqual(await reactedByOthers(m(reaction(1, false, [], ['u2']))), true, 'a Super Reaction from a peer');
+    assert.strictEqual(await reactedByOthers(m(reaction(1, false, [], ['u1']))), false, 'a Super Reaction from the author');
 });
 
 (async () => {

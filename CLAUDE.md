@@ -136,7 +136,9 @@ write it.
   through the same reducer, so a threshold is a number plus a rebuild, never a
   reset. Unlocks are merged on rebuild, never removed. A badge that grants a
   role needs an entry in `ACHIEVEMENT_ROLES` and
-  `scripts/create-achievement-roles.js` run BEFORE the deploy.
+  `scripts/create-achievement-roles.js` run BEFORE the deploy. A new TRACK
+  counts from zero until `!achievements rebuild` runs; the deploy notice names
+  any track still waiting for it.
 - **Member of the Month** (`lib/monthly-award.js`) replays the month from
   history on the first, 9 AM Pacific, rather than counting live. The walk is
   `lib/history.js`, shared with the achievements rebuild.

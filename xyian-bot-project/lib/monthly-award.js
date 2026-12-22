@@ -110,6 +110,26 @@ async function pickWinner(rows, { excluded, verify }) {
     }
 }
 
+/**
+ * Make a month final: the role goes to the winner and comes off everyone else,
+ * then the month is saved. `winner` is null when nobody cleared the bar; the
+ * role is then vacant, because it stands for the month before, not the last win.
+ *
+ * Throws when any step fails, and leaves the month unsettled so the hourly check
+ * tries again. Every step can be repeated. Announce only after this returns:
+ * a month that could not be saved would be announced again after a restart.
+ */
+async function settleMonth({ state, month, winner, member, role, holders, save }) {
+    if (winner) await member.roles.add(role);
+    for (const old of holders) if (!winner || old.id !== winner.userId) await old.roles.remove(role);
+    const at = new Date().toISOString();
+    state.months[month] = winner ? { userId: winner.userId, username: winner.username, posts: winner.posts, at } : { userId: null, at };
+    if (!save(state)) {
+        delete state.months[month];
+        throw new Error('could not save the result');
+    }
+}
+
 /** Settled months, newest first, for `!motm`. */
 function pastWinners(state, limit = 6) {
     return Object.entries((state && state.months) || {})
@@ -121,5 +141,5 @@ function pastWinners(state, limit = 6) {
 
 module.exports = {
     AWARD_ROLE, MIN_POSTS, COOLDOWN_MONTHS, WINDOW_DAYS,
-    monthKey, shiftMonth, monthLabel, dueMonth, fetchFrom, rankMonth, restingWinners, pickWinner, pastWinners,
+    monthKey, shiftMonth, monthLabel, dueMonth, fetchFrom, rankMonth, restingWinners, pickWinner, settleMonth, pastWinners,
 };

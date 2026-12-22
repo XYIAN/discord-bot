@@ -111,6 +111,17 @@ test('the five channel roles unlock where they should: 50 / 25 messages, 30 days
     assert.deepStrictEqual(at('guild-hall', 'Hearthguard'), ['days', 30]);
     assert.deepStrictEqual(at('clips', 'Clip Director'), ['attachments', 5]);
 });
+test('a new track is reported until a rebuild covers it, even after live messages create it', () => {
+    const { 'rune-forge': rune, ...before } = TRACKS;
+    const old = A.rebuild(null, before, [], '2026-11-01T00:00:00Z');
+    delete old.rebuiltTracks;                                   // a store from before v3.40.0
+    old.tracks = Object.fromEntries(Object.keys(before).map((id) => [id, { users: {} }]));
+    assert.deepStrictEqual(A.tracksNotReplayed(old, TRACKS), ['rune-forge']);
+    old.tracks['rune-forge'] = { users: { u1: {} } };
+    assert.deepStrictEqual(A.tracksNotReplayed(old, TRACKS), ['rune-forge'], 'one live message is not a replay');
+    assert.deepStrictEqual(A.tracksNotReplayed(A.rebuild(old, TRACKS, [], 'x'), TRACKS), []);
+    assert.ok(!A.tracksNotReplayed(A.emptyState(), TRACKS).includes('leadership'), 'nothing to replay there');
+});
 test('helper badges count replies to OTHER people in strategy channels only', () => {
     const s = A.emptyState();
     let got = [];

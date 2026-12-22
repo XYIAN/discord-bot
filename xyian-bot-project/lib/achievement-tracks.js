@@ -13,7 +13,7 @@
 
 /**
  * @param {object} ch  channel ids
- * @param {string[]} ch.strategy         the 13 strategy channels
+ * @param {string[]} ch.strategy         the 14 strategy channels
  * @param {string[]} ch.communityExclude channels that never count for the community track
  * @param {string}   ch.crossServer
  * @param {string}   ch.clips
@@ -139,7 +139,7 @@ function buildTracks(ch) {
                 { id: 'regular',       name: 'Corner Regular', role: 'Dab Corner Regular' },
                 { id: 'fixture',       name: 'Corner Fixture' },
                 { id: 'crowd-pleaser', name: 'Crowd Favorite' },
-                { id: 'good-company',  threshold: 5 },
+                { id: 'good-company',  threshold: 5, description: 'Replied to other people 5 times' },
                 'blunt-rotation',
                 'munchie-run', 'half-baked', 'four-twenty-club',
                 'highdays', 'evergreen',

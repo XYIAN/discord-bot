@@ -78,7 +78,7 @@ const CATALOG = Object.freeze({
     'chatterbox-platinum':{ name: 'Chatterbox Platinum', emoji: '💎', stat: 'msgs',    threshold: 10000,description: '10,000 cross-server messages' },
     // #clips-and-highlights: the only track allowed to record attachments (see validateTracks).
     'showboat':         { name: 'Showboat',         emoji: '🎬', stat: 'attachments', threshold: 1,   description: 'Posted your first clip or screenshot' },
-    'highlight-reel':   { name: 'Highlight Reel',   emoji: '🎞️', stat: 'attachments', threshold: 25,  description: '25 clips or screenshots' },
+    'highlight-reel':   { name: 'Highlight Reel',   emoji: '🎞️', stat: 'attachments', threshold: 25,  description: '25 posts with a clip or screenshot' },
     // Leadership (roundtable theme): earned by verifying members and granting access via the
     // bot's commands. Starts easy, gets hard — no history to replay, so it counts from launch.
     'door-opener':      { name: 'Door Opener',      emoji: '🚪', stat: 'roleGrants',  threshold: 1,   description: 'Verified your first member or granted their access' },
@@ -115,10 +115,10 @@ const CATALOG = Object.freeze({
     'grand-orator':     { name: 'Grand Orator',     emoji: '🎙️', stat: 'replies',     threshold: 1000, description: '1,000 replies to others' },      // 0 now; ~1.5 years for the top member
 
     // Strategy — theorycrafting ladder (top strategy poster: 226 msgs; 3 members past 100).
-    'lab-assistant':    { name: 'Lab Assistant',    emoji: '🧪', stat: 'msgs',        threshold: 25,  description: '25 strategy-channel messages' },  // 15 now
-    'meta-breaker':     { name: 'Meta Breaker',     emoji: '🧬', stat: 'msgs',        threshold: 250, description: '250 strategy-channel messages' }, // 0 now; just past the top member (226)
+    'lab-assistant':    { name: 'Lab Assistant',    emoji: '🧪', stat: 'msgs',        threshold: 25,  description: '25 strategy-channel messages' },  // 18 now
+    'meta-breaker':     { name: 'Meta Breaker',     emoji: '🧬', stat: 'msgs',        threshold: 250, description: '250 strategy-channel messages' }, // 2 now; just past the top member (226)
     'archmind':         { name: 'Archmind',         emoji: '🦉', stat: 'msgs',        threshold: 500, description: '500 strategy-channel messages' }, // 0 now; years at today's pace
-    'study-group':      { name: 'Study Group',      emoji: '📚', stat: 'days',        threshold: 30,  description: 'In the strategy channels on 30 different days' },  // 3 now
+    'study-group':      { name: 'Study Group',      emoji: '📚', stat: 'days',        threshold: 30,  description: 'In the strategy channels on 30 different days' },  // 5 now
     'resident-scholar': { name: 'Resident Scholar', emoji: '🎓', stat: 'days',        threshold: 100, description: 'In the strategy channels on 100 different days' }, // 0 now (top: 69)
 
     // Cross-server — diplomat ladder beside the Chatterbox medals
@@ -131,10 +131,10 @@ const CATALOG = Object.freeze({
     'legend-abroad':    { name: 'Legend Abroad',    emoji: '🌠', stat: 'appreciated', threshold: 365, description: '365 appreciated #cross-server posts' },     // 0 now; ~2+ years for the top member
 
     // Clips — cinema ladder (top: 30 attachments ≈ 2/month; 21 appreciated).
-    'double-feature':   { name: 'Double Feature',   emoji: '🎟️', stat: 'attachments', threshold: 5,   description: '5 clips or screenshots' },        // 5 now
-    'film-reel':        { name: 'Film Reel',        emoji: '📽️', stat: 'attachments', threshold: 10,  description: '10 clips or screenshots' },       // 2 now
-    'blockbuster':      { name: 'Blockbuster',      emoji: '🍿', stat: 'attachments', threshold: 50,  description: '50 clips or screenshots' },       // 0 now; ~1 year past the top member
-    'hall-of-fame':     { name: 'Hall of Fame',     emoji: '🏆', stat: 'attachments', threshold: 100, description: '100 clips or screenshots' },      // 0 now; the ~4-year reel
+    'double-feature':   { name: 'Double Feature',   emoji: '🎟️', stat: 'attachments', threshold: 5,   description: '5 posts with a clip or screenshot' },        // 5 now
+    'film-reel':        { name: 'Film Reel',        emoji: '📽️', stat: 'attachments', threshold: 10,  description: '10 posts with a clip or screenshot' },       // 2 now
+    'blockbuster':      { name: 'Blockbuster',      emoji: '🍿', stat: 'attachments', threshold: 50,  description: '50 posts with a clip or screenshot' },       // 0 now; ~1 year past the top member
+    'hall-of-fame':     { name: 'Hall of Fame',     emoji: '🏆', stat: 'attachments', threshold: 100, description: '100 posts with a clip or screenshot' },      // 0 now; the ~4-year reel
     'audience-favorite':{ name: 'Audience Favorite',emoji: '🎭', stat: 'appreciated', threshold: 10,  description: '10 appreciated clips' },          // 2 now
     'standing-ovation': { name: 'Standing Ovation', emoji: '🥂', stat: 'appreciated', threshold: 50,  description: '50 appreciated clips' },          // 0 now (top: 21)
 
@@ -169,7 +169,7 @@ const CATALOG = Object.freeze({
 
     // Strategy — messages (top: 294 at 45/mo; the fastest poster does 51/mo). Archmind (500)
     // was "years away" in November; it is now ~5 months away, hence the rungs above it.
-    'build-theorist':   { name: 'Build Theorist',   emoji: '🔭', stat: 'msgs',        threshold: 50,   description: '50 strategy-channel messages' },    // 9 now — the role rung
+    'build-theorist':   { name: 'Build Theorist',   emoji: '🔭', stat: 'msgs',        threshold: 50,   description: '50 strategy-channel messages' },    // 10 now — the role rung
     'walking-wiki':     { name: 'Walking Wiki',     emoji: '📖', stat: 'msgs',        threshold: 1000, description: '1,000 strategy-channel messages' }, // 0 now; ~15 months for the top member
     'unified-theory':   { name: 'Unified Theory',   emoji: '🌌', stat: 'msgs',        threshold: 2500, description: '2,500 strategy-channel messages' }, // 0 now; ~4 years
     // Strategy — days (top: 88 at 13/mo, so Resident Scholar's 100 is a month away).
@@ -494,7 +494,24 @@ function rebuild(oldState, tracks, events, nowIso) {
         }
     }
     state.rebuiltAt = nowIso || new Date().toISOString();
+    state.rebuiltTracks = Object.keys(tracks);
     return state;
+}
+
+/**
+ * Tracks whose channels were never replayed. A track added in a release starts
+ * everyone at zero, whatever they posted before, until someone runs the rebuild,
+ * and nothing else shows that it is due. Tracks fed by no channel (Leadership)
+ * have nothing to replay.
+ *
+ * A store from before v3.40.0 has no list, so it gets one here, once: the tracks
+ * it holds if it was ever rebuilt. Call it at load, before live messages add more.
+ */
+function tracksNotReplayed(state, tracks) {
+    if (!Array.isArray(state.rebuiltTracks)) state.rebuiltTracks = state.rebuiltAt ? Object.keys(state.tracks || {}) : [];
+    return Object.entries(tracks)
+        .filter(([id, t]) => !state.rebuiltTracks.includes(id) && !(t.channels && Array.isArray(t.channels.include) && !t.channels.include.length))
+        .map(([id]) => id);
 }
 
 // ── recalibration ───────────────────────────────────────────────────────────
@@ -695,7 +712,7 @@ module.exports = {
     COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS,
     emptyState, emptyUser, ensureUser,
     channelKey, prevDayKey, tracksForChannel, eligibleMessage, resolveTrack,
-    applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild,
+    applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild, tracksNotReplayed,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,

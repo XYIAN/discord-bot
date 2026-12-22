@@ -1,7 +1,7 @@
 # Brainstorm brief — #dab-corner roles, achievements & gamification
 
 > **Historical, and shipped.** The badges this led to went live in v3.35.0 and
-> grew in v3.38.0; the current design is in [ACHIEVEMENTS.md](../ACHIEVEMENTS.md).
+> grew in v3.37.0; the current design is in [ACHIEVEMENTS.md](../ACHIEVEMENTS.md).
 > "What exists right now" below describes August 2026. **The hard constraint
 > still applies** and `test/achievements.test.js` enforces it.
 

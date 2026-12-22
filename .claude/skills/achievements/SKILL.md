@@ -46,9 +46,12 @@ year, top rungs that the TOP member needs years to reach.
 
 6. **Rebuild.** Owner runs `!achievements rebuild dry`, reads it, then
    `!achievements rebuild` (merges unlocks, never removes; `roleGrants`
-   carries over). Run it soon after the deploy: until then, every badge a
-   member already qualifies for is announced one by one as they post. Only a RAISED tier threshold needs `!achievements
-   recalibrate`, and that is the only operation that removes anything.
+   carries over). Run it right after the deploy. Until then a NEW TRACK
+   starts everyone at zero, whatever they posted before (the deploy notice in
+   #debug-logs says so on every boot), and new badges on an existing track are
+   announced one by one as members post. Only a RAISED tier threshold needs
+   `!achievements recalibrate`, and that is the only operation that removes
+   anything.
 
 7. **Verify.** `!achievements` / `!rank` for a member with known stats;
    rebuild summary in #debug-logs. Roles are granted by NAME — a badge with a

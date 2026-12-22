@@ -105,6 +105,38 @@ test('a tie goes to whoever was around on more days', async () => {
     assert.strictEqual(w.userId, 'b');
 });
 
+/** A member and a role that remember what was done to them. */
+const person = (id, log, fail) => ({ id, roles: { add: async () => { if (fail === 'add') throw new Error('add'); log.push(`+${id}`); }, remove: async () => { if (fail === 'remove') throw new Error('remove'); log.push(`-${id}`); } } });
+const WIN = { userId: 'new', username: 'new', posts: 20 };
+test('settling moves the role, then saves: one holder, whoever had it before', async () => {
+    const log = []; const state = { months: {} };
+    await M.settleMonth({ state, month: '2027-01', winner: WIN, member: person('new', log), role: {}, holders: [person('old', log), person('older', log), person('new', log)], save: () => { log.push('saved'); return true; } });
+    assert.deepStrictEqual(log, ['+new', '-old', '-older', 'saved']);
+    assert.strictEqual(state.months['2027-01'].userId, 'new');
+});
+test('a month nobody wins leaves the role vacant', async () => {
+    const log = []; const state = { months: {} };
+    await M.settleMonth({ state, month: '2027-01', winner: null, member: null, role: {}, holders: [person('old', log)], save: () => true });
+    assert.deepStrictEqual(log, ['-old']);
+    assert.strictEqual(state.months['2027-01'].userId, null);
+});
+test('any failure leaves the month unsettled, so the hourly check tries again', async () => {
+    const now = T('2027-02-01T20:00:00Z');
+    for (const [member, holder, save, error] of [['add', null, true, /add/], [null, 'remove', true, /remove/], [null, null, false, /could not save/]]) {
+        const state = { months: {} };
+        await assert.rejects(M.settleMonth({ state, month: '2027-01', winner: WIN, member: person('new', [], member), role: {}, holders: [person('old', [], holder)], save: () => save }), error);
+        assert.strictEqual(M.dueMonth(state, now), '2027-01', String(error));
+    }
+});
+test('bot.js announces only after the month is settled, and a preview can never leave the award blocked', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'bot.js'), 'utf8');
+    const run = src.slice(src.indexOf('async function runMonthlyAward('), src.indexOf('async function maybeRunMonthlyAward('));
+    assert.ok(run.indexOf('await monthlyAward.settleMonth(') > 0 && run.indexOf('await monthlyAward.settleMonth(') < run.indexOf('feed.send('));
+    const preview = src.slice(src.indexOf("case 'motm':"), src.indexOf('computeMonthlyAward(message.guild'));
+    assert.match(preview.slice(preview.indexOf('monthlyAwardRunning = true')), /await message\.reply\([^\n]*\n\s*\.catch\(/, 'the reply between setting the flag and the chain that clears it must not throw');
+    assert.match(src, /GENERAL_OK = \[[^\]]*'motm'/, '#general drops any command not on this list');
+});
+
 (async () => {
     let passed = 0;
     for (const [name, fn] of tests) {

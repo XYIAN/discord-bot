@@ -99,10 +99,13 @@ bot.js (`runMonthlyAward`), state in `data/monthly-award.json`.
 - **Not eligible:** the server owner, anyone who has left, and the winners of
   the previous two months. Without that rest one member would have won four
   months running (July to October 2026).
-- **Fewer than 10 appreciated posts, no award.** Winners in the July to
-  November replay had 20 to 45.
+- **Fewer than 10 appreciated posts, no award,** and the role is vacant for
+  that month. Winners in the July to November replay had 20 to 45.
 - **Reacting to your own posts does not help.** History shows how many people
   reacted, not who, so the leader's posts are looked up before they win.
+- **Settled in one go or not at all** (`settleMonth`). If the role cannot be
+  granted, taken off the last holder, or saved, nothing is announced, the first
+  failure is posted to #debug-logs, and it is retried every hour.
 - **Only the first seven days of a month can award the last one.** After an
   outage it catches up; a first deploy on the 23rd announces nothing.
 - `!motm` shows past winners. `!motm preview` (owner) sends the month so far to

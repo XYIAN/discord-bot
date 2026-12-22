@@ -112,7 +112,7 @@ Public channels (no permission overwrites — @everyone can view and post). Welc
 | rune-and-gear-builds | `1487582861912444979` |
 | event-guides | `1487582867822215300` |
 | all-star-cup | `1487582873094721789` |
-| airship-trade-mode (not in the strategy badge track) | `1563903165903016058` |
+| airship-trade-mode | `1563903165903016058` |
 
 ### Achievement roles
 
@@ -192,8 +192,8 @@ number). Roles the engine grants, resolved BY NAME:
 | Role | Track | Earned by |
 |---|---|---|
 | Arch Tactician / Veteran / Warlord / Legend | community | 100 / 300 / 5,000 / 20,000 community points (1 per message, once a minute, anywhere but bot plumbing and #guild-recruit-chat) |
-| Arch Adept | arch-ai | first answered Arch AI question |
-| Dab Corner Regular | dab-corner | 7 distinct active days in #dab-corner |
+
+The badge roles are listed under [Achievement roles](#achievement-roles) above.
 
 Arch Scholar / Arch Sage remain the CONTRIBUTION ladder (approved suggestions,
 `lib/contributions.js`) — a different thing, shown side by side in `!rank`.

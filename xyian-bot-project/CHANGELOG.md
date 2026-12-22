@@ -8,13 +8,13 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 ### Five new roles, for the channels you actually use
 
-Most of our chat happens in the guild channels, #cross-server and #rune-and-gear-builds, and none of them earned you a role. Now they do. Everything you already posted counts.
+Most of our chat happens in the guild channels, #cross-server and #rune-and-gear-builds, and none of them had a role of its own. Now they do. What you already posted counts too: it is added by a scan of the channel history shortly after this update.
 
 - 🔭 **Build Theorist** — 50 messages in the strategy channels
 - ⚒️ **Runesmith** — 25 messages in #rune-and-gear-builds
 - 🧳 **Ambassador** — active in #cross-server on 30 different days
 - 🏮 **Hearthguard** — active in your guild's channels on 30 different days
-- 🎬 **Clip Director** — 5 clips or screenshots in #clips-and-highlights
+- 🎬 **Clip Director** — 5 posts with a clip or screenshot in #clips-and-highlights
 
 ### Member of the Month
 
@@ -25,13 +25,14 @@ Most of our chat happens in the guild channels, #cross-server and #rune-and-gear
 - 🩺 **Helping people now counts.** Reply to others in the strategy channels to climb from Lab Partner (10) through Build Doctor (25) to Nobel Material (1,000).
 - 🔨 **Two new sets:** Rune Forge for #rune-and-gear-builds, and Guild Hall for both guilds' channels.
 - 📖 **Longer strategy ladder,** since a few of you were closing in on the top.
-- 🏆 **`!achievements` shows everything again.** It was cutting long lists short and hiding the Leadership badges. It now lists what you earned and the next one to aim for.
+- 🏆 **`!achievements` shows every set again.** It was cutting long lists short and hiding the Leadership badges. It now lists what you earned and the next ones to aim for.
+- 🛩️ **#airship-trade-mode counts as a strategy channel** for badges and Build Theorist.
 
 ## [3.39.1] - 2026-12-22
 
 ### Old daily resets no longer pile up in #general
 
-- 🧹 **Only the newest daily reset stays in #general again.** The bot clears the old one unless a member has posted since, so nobody's reply loses its context. It was counting Discord's own "X joined the server" notices as a member posting, so on days when someone joined, the old resets stayed and stacked up. Real messages still protect a reset from being cleared.
+- 🧹 **Only the newest daily reset stays in #general again.** The bot clears the old one unless a member has posted since; then it waits for the next quiet day. It was counting Discord's own "X joined the server" notices as a member posting, so on days when someone joined, the old resets stayed and stacked up.
 - 🛡️ **Ranks now show properly in the member list.** Every Arch Veteran was being listed under Arch Tactician. The order is now Legend, Warlord, Veteran, Tactician.
 
 For maintainers: the docs were checked against the live server and the code. The docs index linked to nine files that do not exist, and the README and channel reference still had the old rank thresholds, power minimums and screenshot Q&A roles.
