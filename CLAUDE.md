@@ -29,6 +29,19 @@ better structured — worth copying *decisions* from, not its architecture.
   by fifty facts about X. Every contradiction in `data/knowledge.json` is a
   coin-flip on the answer. The system has to do the reasoning, not the model.
 
+## Skills
+
+Short procedures in `.claude/skills/`. Each points at the doc that owns the
+detail; when a step changes, fix the doc.
+
+- `elder-awaken` — start or restart the lead session: read live state, reconcile the local handoff file, report, ask once.
+- `elder-threads` — split work across threads, what two threads must not share, and what to do while Kyle is away.
+- `knowledge-drop` — new game facts, from an official notice, screenshots or community advice, to release.
+- `elder-release` — ship a version and prove it works. Read it before merging anything to `main`.
+- `elder-health` — read-only health check of the bot and the repo.
+- `achievements` — add or retune badges, ranks and tracks.
+- `official-discord` — read the official Archero 2 server safely. Read it before opening any Discord server in Chrome.
+
 ## Commands
 
 - `npm test` — `test/run-all.js` DISCOVERS every `test/*.test.js`. Do not chain

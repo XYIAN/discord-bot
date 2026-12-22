@@ -1,0 +1,104 @@
+---
+name: elder-threads
+description: "Split work on the Arch 2 Addicts bot across threads: choose between a subagent, a background command, a workflow and a separate session, write a brief that works cold, keep two threads off the same resource, check reports against the diff, and archive. Also covers Kyle being away (afk, dinner, sleep, \"keep going while I'm out\") and coming back. Use on /elder-threads, when two or more independent pieces of work are waiting, before starting any session for this repo, or when Kyle says he is leaving."
+---
+
+# Threads for XY Elder
+
+For the lead session (`elder-awaken`). If you were given one task by another
+session, you are a thread: do it, and start no sessions of your own unless the
+task says to. "The handoff" here is `.claude/HANDOFF.md` in the main checkout;
+`elder-awaken` says what goes in it.
+
+## 1. Count, then choose
+
+Count the pieces of work with no owner that need no other piece's result and
+touch no other piece's files. One piece: do it here.
+
+| The piece | Use |
+|---|---|
+| A read, sweep, investigation or review that ends in an answer, not a change | **Subagent**, several in one message |
+| A command over about two minutes: `answer-check.js`, `achievements-report.js` | **Background command**, then keep working |
+| Many screenshots, or many findings that each need checking | **Workflow**, only if Kyle asked for one ("ultracode", "use a workflow") |
+| Work that ends in its own PR | **Session**, in its own worktree |
+
+## 2. One holder at a time
+
+Two threads must never use one of these at once. Write the holder in the handoff
+under **In use** before the work starts, and clear it after. An open PR that
+changes one of the files below holds it until it is merged or closed.
+
+| Resource | Why |
+|---|---|
+| OpenAI, through `answer-check.js` and `ask.js` | 200,000 tokens a minute for the whole organisation, and one prompt is about 96,000. A second run anywhere, even one `ask.js` question, can make both fail |
+| Kyle's Chrome on the Mac | One signed-in browser. All Discord work that acts as Kyle goes through it |
+| `data/knowledge.json`, its `seeds/` mirror, and the pinned numbers in `test/knowledge-render.test.js` | They change together. Two drops at once cannot be merged by hand |
+| The top of `CHANGELOG.md` | The first heading is the version the bot runs. Only the PR being released adds one. Other threads put their release note in the PR description |
+| `main` | Every merge deploys. One release at a time, each checked before the next |
+
+**One writer per set of files.** A reviewer or tester only reads.
+
+## 3. Start a session
+
+- `start_session` with `use_worktree: true` and `context: "fresh"`. Name it after
+  the job. `initiation` is `user_asked` when Kyle asked for the work or for
+  threads, and `own_initiative` (a card Kyle can start) for something you noticed.
+- **A worktree has no `.env`.** Read-only scripts run from the main checkout. To
+  run the worktree's own copy, see "From a worktree" in
+  [`scripts/README.md`](../../../xyian-bot-project/scripts/README.md).
+
+**The brief has to work for someone who has seen nothing.** Include:
+
+1. The job, and what done looks like. First step: `git fetch origin`, then
+   `git merge --ff-only origin/main`, so it does not start from an old `main`.
+2. What is already true, with the date: version live, branch, what was ruled out.
+3. Files it owns, and files it must not touch because someone else has them.
+4. Resources from the table above that it may not use.
+5. The rules that get missed: questions only through the picker; no merge, no
+   deploy, no post to Discord; no `Co-Authored-By` or `Generated with` lines in
+   commits; `git add` by name; the repo is public, so no usernames, session ids
+   or tokens in a tracked file.
+6. What to report: PR link, what was run, what was not verified.
+
+## 4. A report is a claim
+
+Before you repeat it to Kyle, look: `gh pr diff <n>`, `gh pr checks <n>`, and the
+output of the one command that proves the point. No test covers it, as with help
+text? Compare the changed lines with the code they describe. Then check the diff
+for files the brief did not allow. When you pass on an answer from Kyle, quote it exactly.
+
+## 5. Archive
+
+A session is finished when its PR is merged or closed, nothing is running, and
+the handoff has its result. List finished sessions in the next picker and archive
+the ones Kyle agrees to. Look at `git -C <worktree> status --short` first:
+archiving removes the worktree, and ignored files such as screenshots go with it.
+
+## 6. When Kyle is away
+
+**Before Kyle goes,** if there is time: ask what is unclear in one picker, and get
+the yes for any paid run. Then say in one line that it is on, write
+`AFK ON <time>` in the handoff, and tell each live thread. Work you start now gets
+a brief that says Kyle is away.
+
+**While it lasts:**
+
+- No picker, from you or from a thread. A question nobody answers stops the work.
+  This beats the picker rule in the brief.
+- **Never do these, even if Kyle approved something like it before:** merge,
+  deploy, create a Discord role, post anything to Discord, type as Kyle, change a
+  Railway or server setting, delete, revoke a credential.
+- Paid model runs only if Kyle approved that run before leaving.
+- For a decision only Kyle can make, take the assumption that is cheapest to undo,
+  add it to **Held for Kyle**, and move to the next piece.
+- Work continues on branches and open PRs.
+- **Urgent** means the live bot is down, or saying something harmful, and only
+  Kyle can stop it. Send one push notification. Nothing else earns one.
+
+**Kyle is back** when Kyle sends a message, not when a thread reports. Write
+`AFK OFF`, drop held items that live state has settled, ask the rest in one
+picker (four questions at most, most urgent first), and tell the threads.
+
+## 7. Close with one line
+
+`THREADS: <n> unowned, started <names>, finished <names>, live <n>, held for Kyle <n>.`
