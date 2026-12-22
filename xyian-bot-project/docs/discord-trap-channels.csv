@@ -1,0 +1,2 @@
+server,server_id,channel,channel_id,trigger,consequence,how_to_spot,found_on,status
+Archero 2 Official,1268830572743102505,only-nonparticipation,1507120948669841479,Sending any message,Softban (kicked and recent messages deleted),"Pinned embed from the Honeypot app: DO NOT SEND MESSAGES IN THIS CHANNEL, with a Kicks counter. Listed under Suggested, above the rules",2026-12-22,active

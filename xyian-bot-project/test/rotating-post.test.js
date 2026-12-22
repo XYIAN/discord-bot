@@ -122,6 +122,28 @@ await test('a webhook that is not ours counts as someone', () => {
     assert.strictEqual(memberPostedSince([{ webhookId: 'some-other-app' }], OURS), true);
 });
 
+await test("Discord's own join notice does NOT count, though the new member is its author", () => {
+    // 2026-12-19 to 22: three resets stacked up in #general with nothing but
+    // "X joined the server" between them.
+    assert.strictEqual(memberPostedSince([{ authorId: 'member-9', system: true }], OURS), false);
+});
+
+await test('a real message after a join notice still counts', () => {
+    const after = [{ authorId: 'member-9', system: true }, { authorId: 'member-9', system: false }];
+    assert.strictEqual(memberPostedSince(after, OURS), true);
+});
+
+await test('opening a thread DOES count: deleting the message it hangs off would orphan it', () => {
+    assert.strictEqual(memberPostedSince([{ authorId: 'member-9', system: true, type: 18 }], OURS), true);
+    assert.strictEqual(memberPostedSince([{ authorId: 'member-9', system: true, type: 7 }], OURS), false, 'a join notice');
+});
+
+await test('bot.js hands the system flag and type over, or the rules above never see them', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'bot.js'), 'utf8');
+    const call = src.slice(src.indexOf('rotatingPost.memberPostedSince('));
+    assert.match(call.slice(0, 300), /system: m\.system, type: m\.type/);
+});
+
 // ── the pending list ────────────────────────────────────────────────────────
 
 await test('a blocked cycle defers every id rather than dropping them', () => {

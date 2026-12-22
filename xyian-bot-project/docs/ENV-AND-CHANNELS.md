@@ -29,8 +29,8 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 
 | Variable | Description |
 |----------|-------------|
-| `OPENAI_API_KEY` | Only if you add AI (e.g. welcome messages) |
-| `OWNER_ID` | Your Discord user ID for owner-only commands |
+| `OPENAI_API_KEY` | Turns on Q&A in `#arch-ai`. Without it the bot runs with Q&A off |
+| `OWNER_ID` | Discord user ID for owner-only commands. Unset, they are disabled for everyone |
 | `GUILD_ID` | Server ID. Not read by the bot; required by most scripts in `scripts/` |
 | `PORT` | HTTP port for /health (default 3000) |
 
@@ -46,10 +46,15 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | Debug, errors and deploy notices | debug-logs | `1424329611969433703` |
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
+| Achievements feed (every badge and rank-up) | achievements | `1547116531161497600` |
+| Clips track | clips-and-highlights | `1419944149410648116` |
+| Dab Corner track | dab-corner | `1540418122996121720` |
+| Verification requests for officials | leadership-roundtable | `1498069222801277038` |
+| Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)
 
-In-memory feature flags. The owner can toggle some at runtime via `!ai on/off`. Static defaults live in `bot.js` and reset on every Railway redeploy.
+Defaults live in `bot.js`. The owner can switch `aiEnabled` at runtime with `!ai on/off`; that choice is saved to `data/ai-switch.json` and survives redeploys. The others change only in code.
 
 | Flag | Default | Owner-toggleable | What it controls |
 |------|---------|------------------|-------------------|
@@ -67,13 +72,14 @@ Image attachments in `#arch-ai` only trigger the vision pipeline for members hol
 | Role | Source |
 |------|--------|
 | `XYIAN OFFICIAL` | Server role |
+| `ProjectXY Official` | Server role |
 | `Admin` | Server role |
 | `Moderator` | Server role |
-| `Arch Legend` | Activity tier (1500 XP) |
+| `Arch Legend` | Top community rank (20,000 points) |
 
 ### XYIAN Guild category (`XYIAN-Guild`)
 
-Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). Not listed in bot code unless the bot starts posting there, in which case add the channel ID to `CONFIG.channels`.
+Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). `#official-projectxy-guild` is also open to **ProjectXY Official** and **ProjectXY Guild Verified**. `#leadership-roundtable` is in `CONFIG.channels`; add another one there only if the bot starts posting in it.
 
 | Channel | ID |
 |---------|-----|
@@ -82,6 +88,10 @@ Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot 
 | shackled-jungle | `1487167728556052752` |
 | rune-gear-strategy-and-presets | `1487167729910677564` |
 | leadership-roundtable | `1498069222801277038` |
+| official-xyian-guild | `1424140203152375989` |
+| official-projectxy-guild | `1539266485648760844` |
+| requests | `1487099280228614194` |
+| a2-strategy-forum (forum) | `1487095169743327303` |
 
 ### Strategy category (`Strategy`)
 
@@ -102,22 +112,26 @@ Public channels (no permission overwrites — @everyone can view and post). Welc
 | rune-and-gear-builds | `1487582861912444979` |
 | event-guides | `1487582867822215300` |
 | all-star-cup | `1487582873094721789` |
+| airship-trade-mode (not in the strategy badge track) | `1563903165903016058` |
 
-### Strategy Activity Tiers
+### Community rank roles
 
-Activity-based leveling system for strategy channels. Users earn 1 XP per message (60s cooldown). All 13 Strategy channels award points.
+What earns each rank is in the [Achievements section](#achievements-v3350) below.
+The strategy-only XP ladder (100 / 350 / 750 / 1500) was replaced in v3.35.0.
 
-| Tier | Threshold | Role Name | Color |
-|------|-----------|-----------|-------|
-| Base | 0 | ArchAddict | (existing) |
-| 1 | 100 | Arch Tactician | `#7289DA` (Steel blue) |
-| 2 | 350 | Arch Veteran | `#2ECC71` (Emerald) |
-| 3 | 750 | Arch Warlord | `#FFD700` (Gold) |
-| 4 | 1500 | Arch Legend | `#00FFFF` (Bright cyan) |
+| Role | ID | Color |
+|------|-----|-------|
+| ArchAddict (everyone, on join) | `1424599883502977024` | `#5A017A` (Purple) |
+| Arch Tactician | `1488667635326386226` | `#7289DA` (Steel blue) |
+| Arch Veteran | `1488667640384979012` | `#2ECC71` (Emerald) |
+| Arch Warlord | `1488667645741105203` | `#FFD700` (Gold) |
+| Arch Legend | `1488667650841116693` | `#00FFFF` (Bright cyan) |
 
-Role IDs: Arch Tactician `1488667635326386226`, Arch Veteran `1488667640384979012`, Arch Warlord `1488667645741105203`, Arch Legend `1488667650841116693`.
-
-Commands: `!rank` / `!level` (check progress), `!leaderboard` / `!lb` (top 10).
+**Order matters.** Discord lists a member under their highest displayed role and
+colors their name from their highest colored one. Until 2026-12-22 all four ranks
+sat below ArchAddict with Tactician on top, so every Veteran was listed as a
+Tactician. Keep them Legend, Warlord, Veteran, Tactician, just above ArchAddict.
+A role the bot creates lands at the bottom: move it if it should show.
 
 ### Read-only channels (Rules & Requirements category)
 
@@ -137,6 +151,8 @@ These channels have `@everyone` denied SEND_MESSAGES, ADD_REACTIONS, and CREATE_
 | Admin | `1424144920096014448` | Full admin — kick/ban/manage channels/roles (AI channels protected) |
 | Moderator | `1492192809426620566` | Mod duties — kick, mute/timeout, delete messages, manage suggestions |
 | XYIAN Guild Verified | `1424146498475659415` | Verified guild members — Q&A access, bypasses tier checks |
+| ProjectXY Official | `1539266483022987275` | ProjectXY leadership — same bot commands as XYIAN OFFICIAL |
+| ProjectXY Guild Verified | `1539266483794747452` | Verified ProjectXY members — same access as XYIAN Guild Verified |
 
 ### AI channel protection
 

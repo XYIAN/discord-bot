@@ -1,46 +1,41 @@
-# Discord Bot Development Documentation
+# Docs index
 
-**Add research notes, Discord/bot learnings, and feature docs here as we build.** This folder is the single place to add to as we do research and add features incrementally.
+Everything written down about the bot. Start with the row that matches what you
+are about to do. The repo's working rules are in [`CLAUDE.md`](../../CLAUDE.md).
 
-This documentation also covers Discord applications, APIs, bots, and community management.
+## Running and shipping
 
-## Table of Contents
+| Doc | Read it when |
+|---|---|
+| [RELEASE-GUIDE.md](RELEASE-GUIDE.md) | You are about to push. Every push to `main` is a production deploy |
+| [OFFICIAL-DISCORD.md](OFFICIAL-DISCORD.md) | You are about to open the official Archero 2 server, or any Discord server in Chrome. Lists its channels and the ones that ban you for posting ([trap list](discord-trap-channels.csv)) |
+| [ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md) | You need an environment variable, a channel ID, a role, or a feature flag |
+| [coding-standards/debugging.md](coding-standards/debugging.md) | You want to see what the live bot said or did. Read text, not screenshots |
+| [../scripts/README.md](../scripts/README.md) | You are looking for a maintenance script |
 
-1. [Getting Started](./getting-started.md) - Initial setup and configuration
-2. [Discord API Reference](./discord-api.md) - Complete API documentation
-3. [Bot Development Guide](./bot-development.md) - Building Discord bots
-4. [Interactions & Commands](./interactions-commands.md) - Slash commands and interactions
-5. [Community Management](./community-management.md) - Server setup and role management
-6. [Security Best Practices](./security.md) - Keeping your bot and server secure
-7. [Arch 2 Addicts Project](./arch2-project.md) - Specific implementation for your community
-8. [Learning & Analytics Roadmap](./LEARNING-AND-ANALYTICS-ROADMAP.md) - Bot learning and data collection plan
-9. [Examples & Tutorials](./examples.md) - Code examples and tutorials
+## Community features
 
-## Quick Links
+| Doc | Read it when |
+|---|---|
+| [ACHIEVEMENTS.md](ACHIEVEMENTS.md) | You are adding or retuning a badge, rank, or track |
+| [PERSONA.md](PERSONA.md) | You are writing anything in Arch AI's voice |
+| [recruitment/](recruitment/) | You need the recruitment copy and its images |
+| [brainstorms/dab-corner-gamification.md](brainstorms/dab-corner-gamification.md) | You want the reasoning behind the #dab-corner rules |
 
-- [Discord Developer Portal](https://discord.com/developers/applications)
-- [Discord.js Documentation](https://discord.js.org/)
-- [Discord.py Documentation](https://discordpy.readthedocs.io/)
-- [Discord API Reference](https://discord.com/developers/docs/reference)
+## Game knowledge
 
-## Project Overview
+| Doc | Read it when |
+|---|---|
+| [KNOWLEDGE-DROP-PLAYBOOK.md](KNOWLEDGE-DROP-PLAYBOOK.md) | A game update landed and the bot has to learn it. The full procedure |
+| [KNOWLEDGE-GUIDE.md](KNOWLEDGE-GUIDE.md) | You need the format or category for one entry in `knowledge.json` |
+| [FACT-SYNC.md](FACT-SYNC.md) | You are pulling members' `!addfact` entries into the repo |
+| [ARCH-AI-AUDIT.md](ARCH-AI-AUDIT.md) | You suspect a member's contribution was never credited |
+| [game-knowledge/INDEX.md](game-knowledge/INDEX.md) | You want the human-readable source notes and update transcripts |
+| [prompts/knowledge-drop-agent.md](prompts/knowledge-drop-agent.md) | You want the copy-paste prompt for a knowledge drop |
 
-This repository contains documentation and implementation for the Arch 2 Addicts Discord community, including:
-- General community channels
-- Guild-specific channels (XYIAN OFFICIAL role required)
-- Bot automation and moderation
-- AI-powered Q&A system with real community knowledge
-- Comprehensive analytics and learning system
-- Crash prevention and duplicate instance management
+## History
 
-## Getting Started
-
-1. Read the [Getting Started Guide](./getting-started.md)
-2. Set up your development environment
-3. Create a Discord application
-4. Configure your bot permissions
-5. Implement community-specific features
-
----
-
-*Last updated: $(date)*
+| Doc | What it is |
+|---|---|
+| [RESTART-PLAN.md](RESTART-PLAN.md) | The 2026 rebuild plan. Describes files and commands that no longer exist |
+| [../CHANGELOG.md](../CHANGELOG.md) | Every release. The bot reads its version from the top entry |

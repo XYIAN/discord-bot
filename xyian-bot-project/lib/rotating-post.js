@@ -23,6 +23,9 @@
 /** Discord's code for "this message no longer exists". */
 const UNKNOWN_MESSAGE = 10008;
 
+/** Message type of the "X started a thread" notice. */
+const THREAD_CREATED = 18;
+
 /**
  * Tracking keys whose posts rotate — a newer one supersedes the older.
  *
@@ -72,7 +75,13 @@ function mayDeleteFor(trackingKey, memberPosted) {
  * used to block cleanup forever; Kyle's phrasing was "if SOMEONE posts", and a
  * welcome is the bot, not someone.
  *
- * @param {Array<{webhookId?: string|null, authorId?: string|null}>} messagesAfter
+ * Discord's own notices do not count either. "X joined the server" is a system
+ * message AUTHORED BY THE NEW MEMBER, so every join looked like a member
+ * posting: three resets were stacked in #general on 2026-12-22 with only join
+ * notices between them. The exception is "X started a thread": the thread hangs
+ * off a message here, and deleting that message orphans it.
+ *
+ * @param {Array<{webhookId?: string|null, authorId?: string|null, system?: boolean|null, type?: number}>} messagesAfter
  * @param {{webhookIds?: string[], botUserId?: string|null}} ours
  */
 function memberPostedSince(messagesAfter, ours = {}) {
@@ -80,6 +89,7 @@ function memberPostedSince(messagesAfter, ours = {}) {
     const botUserId = ours.botUserId || null;
     return (messagesAfter || []).some((m) => {
         if (!m) return false;
+        if (m.system && m.type !== THREAD_CREATED) return false;
         if (m.webhookId && webhookIds.includes(m.webhookId)) return false;
         if (botUserId && m.authorId === botUserId) return false;
         return true;

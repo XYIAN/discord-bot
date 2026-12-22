@@ -19,15 +19,15 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 ## What it does
 
 - **Q&A in #arch-ai** — Ask any Archero 2 question; the bot answers using OpenAI + curated facts, in the Arch AI persona voice (cybernetic wizard with dry wit)
-- **Screenshot Q&A (vision)** — Trusted contributors (XYIAN OFFICIAL · Admin · Moderator · Arch Legend) can attach an Archero 2 screenshot in #arch-ai and Arch AI will read gear, stats, runes, and answer questions about what it sees. Universal facts spotted in the screenshot get queued for admin approval. Cost-bound: max 2 images, low detail, 60s per-user cooldown.
+- **Screenshot Q&A (vision)** — Trusted contributors (XYIAN OFFICIAL · ProjectXY Official · Admin · Moderator · Arch Legend) can attach an Archero 2 screenshot in #arch-ai and Arch AI will read gear, stats, runes, and answer questions about what it sees. Universal facts spotted in the screenshot get queued for admin approval. Cost-bound: max 2 images, low detail, 60s per-user cooldown.
 - **Reputation-based role tiers** — Contributors earn roles (Arch Scholar, Arch Sage) by getting suggestions approved
-- **Reaction-role access** — React with 🤖 in #cross-server or on welcome messages to get AI Enabled
+- **Reaction-role access** — React with 🤖 on the pinned message in #community-ai-discussion, or on your welcome message, to get AI Enabled
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
-- **Daily reset reminder** — 4pm Pacific every day in general chat, with Arch AI's daily knowledge gap question
+- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with Arch AI's daily knowledge gap question. Each new one replaces the last, unless a member posted in between
 - **Guild recruitment** — Every other day in the recruit channel
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
-- **Forum guides** — Verified character list in #gear-rune-loadouts with all 17 characters, skills, and star system
+- **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
 - **Feedback** — Thumbs-up/down reactions on Q&A answers, logged for review
@@ -38,7 +38,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 
 | Tier | Role | How to earn | Access |
 |------|------|-------------|--------|
-| 1 | 🤖 **AI Enabled** | React with 🤖 in #cross-server or welcome message | Q&A in #arch-ai, `!suggest` |
+| 1 | 🤖 **AI Enabled** | React with 🤖 on the pinned message in #community-ai-discussion or on your welcome message | Q&A in #arch-ai, `!suggest` |
 | 2 | 🎓 **Arch Scholar** | 5 approved suggestions | + `!addfact`, `!opinion`, `!faq`, `!listfacts`, `!listopinions` |
 | 3 | 🧙 **Arch Sage** | 15 approved suggestions | + `!removefact`, `!removeopinion` |
 
@@ -51,6 +51,7 @@ Image attachments in `#arch-ai` are gated tighter than text Q&A — they're the 
 | Role | Vision access |
 |------|---------------|
 | **XYIAN OFFICIAL** | ✅ |
+| **ProjectXY Official** | ✅ |
 | **Admin** | ✅ |
 | **Moderator** | ✅ |
 | **Arch Legend** (top community tier, 20,000 points) | ✅ |
@@ -61,16 +62,17 @@ Cost guardrails enforced in code:
 - **`detail: 'low'`** (~85 tokens/image, vs. thousands at high detail)
 - **60-second per-user cooldown** between vision calls
 
-Owner can flip the master switch any time via `!ai off` (in-memory; resets on Railway redeploy).
+Owner can flip the master switch any time via `!ai off`. The choice is saved to `data/ai-switch.json`, so it stays off across redeploys until `!ai on`.
 
 ## Server Roles
 
 | Role | Discord Permissions | Bot Commands |
 |------|-------------------|-------------|
 | **XYIAN OFFICIAL** | Pin/delete messages in all channels | All admin bot commands |
+| **ProjectXY Official** | Mirror of XYIAN OFFICIAL for our sister guild | All admin bot commands |
 | **Admin** | Kick, ban, manage channels/roles/messages, mute/timeout (AI channels protected) | All admin bot commands |
-| **Moderator** | Kick, delete messages, mute/timeout, manage nicknames/threads | `!suggestions`, `!approve`, `!reject`, `!grant` |
-| **XYIAN Guild Verified** | Standard member | Bypasses tier checks for Q&A |
+| **Moderator** | Kick, delete messages, mute/timeout, manage nicknames/threads | `!suggestions`, `!edit`, `!approve`, `!reject`, `!grant`, `!verify`, `!role`, `!timeout`, `!usage` |
+| **XYIAN Guild Verified** / **ProjectXY Guild Verified** | Standard member, plus their guild's private channels | Arch AI, and every Arch Scholar / Arch Sage command without the approvals |
 
 AI channels (#arch-ai, #community-ai-discussion) are protected — Admin and Moderator cannot delete or modify them. Rules & Requirements channels (#guild-requirements, #community-rules, #privacy-policy) are read-only for everyone except the bot.
 
@@ -84,7 +86,7 @@ AI channels (#arch-ai, #community-ai-discussion) are protected — Admin and Mod
 | 3 | 👑 **Arch Warlord** | 5,000 | Gold |
 | 4 | 🌟 **Arch Legend** | 20,000 | Bright cyan |
 
-Users earn 1 XP per message in any of the 13 Strategy channels (60-second cooldown). Tiers auto-promote with a DM and admin log. Separate from the AI suggestion tiers — users can hold both. Roles stack.
+Members earn 1 point per message anywhere in the server except the bot's own channels and #guild-recruit-chat (60-second cooldown). Ranks auto-promote with a post in #achievements, a DM and an admin log. Separate from the contribution tiers (Arch Scholar / Arch Sage), so members can hold both. Roles stack. Per-channel badges are in [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md).
 
 ## Commands
 
@@ -93,13 +95,12 @@ Users earn 1 XP per message in any of the 13 Strategy channels (60-second cooldo
 | `!ping` | Everyone | Bot status |
 | `!help` / `!menu` | Everyone | Command list |
 | `!contributors` | Everyone | Leaderboard of top contributors |
-| `!rank` / `!level` | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
-| `!leaderboard` / `!lb [cross]` | Top 10 by community points; `!lb cross` for the #cross-server board |
-| `!achievements` / `!badges [@user]` | Every badge per track, unlocked and locked with progress, plus perk status |
-| `!cheer @user [why]` | Perk (Regular or Arch Tactician): post a celebration |
-| `!spotlight @user` | Perk (Fixture or Arch Veteran): show someone's rank and badges |
-| `!invite-ai @user` | Perk (Arch Veteran): grant a member AI access yourself, once a day |
-| `!achievements rebuild [dry]` | Owner: recompute every badge and rank from channel history |
+| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
+| `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
+| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, and your perks |
+| `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
+| `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
+| `!invite-ai @user` | Arch Veteran | Perk: grant a member AI access yourself, once a day |
 | `!suggest <text>` | 🤖 AI Enabled+ | Suggest a correction or new info |
 | `!addfact <text>` | 🎓 Arch Scholar+ | Add a fact to the knowledge base |
 | `!opinion <text>` | 🎓 Arch Scholar+ | Share a gameplay opinion or theory |
@@ -112,8 +113,23 @@ Users earn 1 XP per message in any of the 13 Strategy channels (60-second cooldo
 | `!edit <#> <text>` | Moderator+ | Replace a pending suggestion's text in place (preserves original) |
 | `!approve <#> [category] [key] [\| override]` | Moderator+ | Approve into the right knowledge category (no args → custom_facts) |
 | `!reject <#> [reason]` | Moderator+ | Reject suggestion, DMs user with reason |
-| `!grant @user` | Moderator+ | Manually assign a role, DMs user |
+| `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
+| `!verify @user xy\|pxy` · `!newxy @user` · `!newpxy @user` | Moderator+ | Give a guild member their Guild Verified role |
+| `!reconcile [dry]` | Moderator+ | Re-apply earned contributor roles from the ledger |
+| `!role @user add\|remove <role>` | Moderator+ | Add or remove a role |
+| `!timeout @user <30m\|2h\|7d> [reason]` / `!untimeout @user` | Moderator+ | Mute a member, or lift it early |
+| `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
+| `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
+| `!setupreaction` | Officials / Admin | Post a reaction-role message |
+| `!recruit` | Officials / Admin | Send recruitment now |
+| `!post-guild-requirements` | Officials / Admin | Post the guild requirements embed in the current channel (for #guild-requirements) |
+| `!reset` | Officials / Admin | Send daily reset now |
+| `!achievements rebuild [dry]` | Owner only | Recompute every badge and rank from channel history |
+| `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
+| `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
+
+Officials = XYIAN OFFICIAL or ProjectXY Official. Moderator+ also includes them and Admin.
 
 ### How to see and approve suggestions (Discord)
 
@@ -130,10 +146,6 @@ Users earn 1 XP per message in any of the 13 Strategy channels (60-second cooldo
    Example: `!reject 9 Off-topic`. The user gets a DM with the reason.
 
 Pending suggestions are stored in the bot’s `data/suggestions.json` (on Railway for the live bot). The sync script only credits **!addfact** from #arch-ai into that file; it does not create “pending” items. So the queue you see with `!suggestions` is only from users who used **!suggest** in Discord.
-| `!setupreaction` | XYIAN OFFICIAL / Admin | Post a reaction-role message |
-| `!recruit` | XYIAN OFFICIAL / Admin | Send recruitment now |
-| `!post-guild-requirements` | XYIAN OFFICIAL / Admin | Post guild requirements embed in current channel (for #guild-requirements) |
-| `!reset` | XYIAN OFFICIAL / Admin | Send daily reset now |
 
 ## Personal DMs
 
@@ -162,7 +174,7 @@ npm start
 
 ## Fact Sync Workflow
 
-Members add facts via `!addfact` on the live bot — these are stored in `knowledge.json` on Railway's server. Since Railway can wipe the filesystem on redeploy, facts need to be synced to the repo periodically.
+Members add facts via `!addfact` on the live bot — these are stored in `knowledge.json` on the Railway volume, which survives redeploys. Syncing them into the repo keeps a reviewed, committed copy that can rebuild the volume if it is ever lost.
 
 **How to sync:**
 1. Ask the dev to "sync facts" or "check what's on the bot"
@@ -181,7 +193,7 @@ The #arch-ai notification is important — it lets users know their `!addfact` c
 > 📊 Knowledge base: 35 facts | Custom facts queue: 0 pending
 > _Keep using `!addfact` or `!suggest` to contribute!_
 
-This ensures custom facts survive redeployments. Each fact sync counts as a patch version bump (e.g. 3.4.1 → 3.4.2) and gets its own CHANGELOG entry.
+Each fact sync counts as a patch version bump (e.g. 3.4.1 → 3.4.2) and gets its own CHANGELOG entry.
 
 ### Categorizing new facts (for contributors & maintainers)
 
@@ -228,11 +240,11 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 
 | Channel | Content |
 |---------|---------|
-| #guild-requirements | Power minimum (XYIAN OFFICIAL 8M+ / ProjectXY 4M+, exceptions for daily-active Discord members), daily boss battles, donation requirements and costs |
+| #guild-requirements | Power minimums, daily boss battles, donation requirements and costs. The numbers live in `lib/guild-requirements.js`, not here |
 | #community-rules-and-safety | Community guidelines, prohibited behavior, violation consequences |
 | #arch-ai-privacy-policy | AI data disclosure, OpenAI processing, what's not private |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
-| #arch-wiki | Forum: Complete Character List (17 verified characters) |
+| #achievements | Every badge and rank-up as it happens |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel
@@ -264,14 +276,17 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 | [`docs/KNOWLEDGE-DROP-PLAYBOOK.md`](docs/KNOWLEDGE-DROP-PLAYBOOK.md) | Folding a game update (patch notes, screenshots of runes / characters / events) into the knowledge base and releasing it — the step-by-step procedure, entry shapes, review lenses; `docs/prompts/knowledge-drop-agent.md` is the copy-paste prompt and `docs/workflows/knowledge-drop.workflow.js` the orchestration |
 | [`docs/PERSONA.md`](docs/PERSONA.md) | Arch AI's voice, tone, humor style, and inspiration references |
 | [`docs/ENV-AND-CHANNELS.md`](docs/ENV-AND-CHANNELS.md) | Environment variables and Discord channel IDs |
-| [`docs/RESTART-PLAN.md`](docs/RESTART-PLAN.md) | Original restart plan from the rebuild |
+| [`docs/ACHIEVEMENTS.md`](docs/ACHIEVEMENTS.md) | The badge and rank system: design rules, calibration, how to add one |
+| [`docs/README.md`](docs/README.md) | Index of every doc |
+| [`docs/RESTART-PLAN.md`](docs/RESTART-PLAN.md) | Original restart plan from the rebuild (historical) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Full release history (bot reads version + notes from this on startup) |
 
 ## Files
 
-- `bot.js` — The bot (single file)
+- `bot.js` — The bot: Discord client, commands, schedulers
+- `lib/` — Logic extracted from `bot.js`, each file with a test in `test/`
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
-- `data/activity.json` — Strategy channel XP tracking (auto-created)
+- `data/achievements.json` — Badge and rank stats per member (auto-created)
 - `data/suggestions.json` — User suggestion queue (auto-created)
 - `data/feedback.json` — Q&A feedback log (auto-created)
 - `CHANGELOG.md` — Release history (bot reads version + notes from this on startup)

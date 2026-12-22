@@ -2,7 +2,7 @@
 
 ## Why This Exists
 
-Users add facts to the bot via `!addfact` and admins approve suggestions via `!approve`. These get stored in `knowledge.json` on Railway's filesystem. But Railway can wipe the filesystem on redeploy, so facts must be synced back into the repo to become permanent.
+Users add facts to the bot via `!addfact` and admins approve suggestions via `!approve`. These get stored in `knowledge.json` on the Railway volume, which survives redeploys. Syncing them back gives the repo a reviewed copy, and `seeds/knowledge.json` is what rebuilds the volume if it is ever lost.
 
 The script also **credits contributors** — every `!addfact` message is linked to its author and recorded in `suggestions.json` as an approved contribution. This is how the role tier system (Arch Scholar @ 5, Arch Sage @ 15) tracks progress regardless of whether a user contributed via `!suggest` or `!addfact`.
 

@@ -1381,7 +1381,7 @@ async function memberPostedSinceOurs(channelId, previousId) {
         const after = await channel.messages.fetch({ after: previousId, limit: 50 });
         // No webhook is ours any more, so any webhook post counts as someone.
         return rotatingPost.memberPostedSince(
-            [...after.values()].map((m) => ({ webhookId: m.webhookId, authorId: m.author?.id })),
+            [...after.values()].map((m) => ({ webhookId: m.webhookId, authorId: m.author?.id, system: m.system, type: m.type })),
             { botUserId: client.user?.id },
         );
     } catch (e) {
