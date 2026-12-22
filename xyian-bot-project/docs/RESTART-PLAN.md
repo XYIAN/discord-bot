@@ -2,7 +2,8 @@
 
 > **Historical.** This is the plan the bot was rebuilt from. Its webhook
 > sections are out of date: since v3.39.0 every post goes out with the bot
-> token and no `*_WEBHOOK` variable is read. Current setup:
+> token and no `*_WEBHOOK` variable is read. `bot-skeleton.js` and
+> `npm run start:full` no longer exist: `npm start` runs `bot.js`. Current setup:
 > [ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md).
 
 **Goal:** Keep the parts that work (daily reset, guild recruit, debug channel, one main Q&A channel), drop the failed knowledge-bot approach, and rebuild with small features one at a time.

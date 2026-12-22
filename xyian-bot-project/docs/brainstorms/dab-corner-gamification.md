@@ -1,6 +1,11 @@
 # Brainstorm brief — #dab-corner roles, achievements & gamification
 
-**Status:** the channel is live and empty of features. This document is the
+> **Historical, and shipped.** The badges this led to went live in v3.35.0 and
+> grew in v3.38.0; the current design is in [ACHIEVEMENTS.md](../ACHIEVEMENTS.md).
+> "What exists right now" below describes August 2026. **The hard constraint
+> still applies** and `test/achievements.test.js` enforces it.
+
+**Status when written:** the channel is live and empty of features. This document is the
 starting prompt for a design conversation, not a plan. Nothing here is decided.
 
 Paste-able kickoff for a fresh chat:

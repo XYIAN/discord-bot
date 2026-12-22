@@ -42,4 +42,5 @@ base through a fragment under `data/knowledge-fragments/`:
 - **gear.md → Dragoon set** — no screenshots in `Gear/Gear/Dragoon/` yet
 - **collectible.md** — Collectible bottom-nav tab not yet documented (no screenshots provided)
 
-For specific item-level gaps within existing files (Mythic Specialized Enchantments, Lifetime card prices, Hard Mode Clear Reward, etc.), see [`../CHECKLIST.md`](../CHECKLIST.md).
+For what was merged from these files and the contradictions still open, see
+[`MERGE-REVIEW.md`](MERGE-REVIEW.md).

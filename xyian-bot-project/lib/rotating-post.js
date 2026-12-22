@@ -72,7 +72,12 @@ function mayDeleteFor(trackingKey, memberPosted) {
  * used to block cleanup forever; Kyle's phrasing was "if SOMEONE posts", and a
  * welcome is the bot, not someone.
  *
- * @param {Array<{webhookId?: string|null, authorId?: string|null}>} messagesAfter
+ * Discord's own notices do not count either. "X joined the server" is a system
+ * message AUTHORED BY THE NEW MEMBER, so every join looked like a member
+ * posting: three resets were stacked in #general on 2026-12-22 with only join
+ * notices between them. Nobody replies to a notice, so there is nothing to orphan.
+ *
+ * @param {Array<{webhookId?: string|null, authorId?: string|null, system?: boolean|null}>} messagesAfter
  * @param {{webhookIds?: string[], botUserId?: string|null}} ours
  */
 function memberPostedSince(messagesAfter, ours = {}) {
@@ -80,6 +85,7 @@ function memberPostedSince(messagesAfter, ours = {}) {
     const botUserId = ours.botUserId || null;
     return (messagesAfter || []).some((m) => {
         if (!m) return false;
+        if (m.system) return false;
         if (m.webhookId && webhookIds.includes(m.webhookId)) return false;
         if (botUserId && m.authorId === botUserId) return false;
         return true;
