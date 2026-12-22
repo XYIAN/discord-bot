@@ -78,7 +78,7 @@ this may improve. They also said gift codes will not be: codes are for members
 of their server, so do not republish them from there.
 
 **2. The official channel, in Chrome.** The complete record. Use Claude in
-Chrome on Kyle's **Mac**, where he is signed in to Discord. More than one
+Chrome on Kyle's **Mac**, which is signed in to Discord. More than one
 browser can be connected: list them and select the `macOS` one, never the
 Windows one. A login form means you are on the wrong one. Read the page's text
 rather than screenshots.
