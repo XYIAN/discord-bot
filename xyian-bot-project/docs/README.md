@@ -8,6 +8,7 @@ are about to do. The repo's working rules are in [`CLAUDE.md`](../../CLAUDE.md).
 | Doc | Read it when |
 |---|---|
 | [RELEASE-GUIDE.md](RELEASE-GUIDE.md) | You are about to push. Every push to `main` is a production deploy |
+| [OFFICIAL-DISCORD.md](OFFICIAL-DISCORD.md) | You are about to open the official Archero 2 server, or any Discord server in Chrome. Lists its channels and the ones that ban you for posting ([trap list](discord-trap-channels.csv)) |
 | [ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md) | You need an environment variable, a channel ID, a role, or a feature flag |
 | [coding-standards/debugging.md](coding-standards/debugging.md) | You want to see what the live bot said or did. Read text, not screenshots |
 | [../scripts/README.md](../scripts/README.md) | You are looking for a maintenance script |
