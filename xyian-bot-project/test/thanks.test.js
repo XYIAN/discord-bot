@@ -63,6 +63,16 @@ test('"no thanks" and "no thank you" do not count, but a thank-you after one doe
     assert.strictEqual(saysThanks('no thanks needed, but thank you for the build'), true);
     assert.strictEqual(saysThanks('casino thanks'), true, 'a word that ends in "no" is not a no');
 });
+test('asking for help is not thanking for it, but a real thank-you next to a request counts', () => {
+    for (const t of ["I'd appreciate it if you could post your build", 'I’d appreciate it', 'id appreciate it', 'would appreciate it if someone told me the best rune for Oracle', 'I would really appreciate it',
+        "I'd very much appreciate it", "we'd appreciate you if you joined", 'Really appreciate it if you can check', 'appreciate it, if you have time', 'If you could post your build I would appreciate it', 'WOULD APPRECIATE IT IF', "I'd appreciate it, we would all appreciate it, id appreciate it"]) {
+        assert.strictEqual(saysThanks(t), false, t);
+    }
+    for (const t of ["Thanks! I'd appreciate it if you could post the runes too", "no, I'd appreciate it, thanks", 'I really appreciate it', 'that would be great, appreciate it', 'that would help appreciate it',
+        'appreciate it! If I find more I will post it', "I'd like to say thank you", 'appreciate it iffy phone but it worked', 'madrid appreciate it']) {
+        assert.strictEqual(saysThanks(t), true, t);
+    }
+});
 test('a link, a quote or the name of an emoji is not the member saying it', () => {
     assert.strictEqual(saysThanks('https://example.com/thanks/ty'), false);
     for (const t of ['<:no_thanks:1234567890123>', '<a:pretty_ty:1>', 'sure <:thanks:1234567890123>', '>>> how do I do it\nthanks', 'look:\n>>> a\nthanks']) assert.strictEqual(saysThanks(t), false, t);
@@ -80,9 +90,10 @@ test('a reply thanks the person it replies to, also with the reply ping turned o
     assert.strictEqual(who(message({ replied: ben, mentions: [] })), 'ben', 'ping off: Discord leaves them out of the mentions');
     assert.strictEqual(who(message({ replied: ben, mentions: [ben, cal], text: 'thanks, <@cal> look' })), 'ben', 'the reply decides');
 });
-test('without a reply it has to name exactly one member', () => {
+test('without a reply it has to @mention exactly one member; a name in plain text is not a mention', () => {
     assert.strictEqual(who(message({ mentions: [ben] })), 'ben');
     assert.strictEqual(who(message({})), null, 'a loose thanks credits nobody');
+    assert.strictEqual(who(message({ text: 'Thanks user-ben! thanks @user-ben' })), null, 'plain text');
     assert.strictEqual(who(message({ mentions: [ben, cal] })), null, 'two named: nobody');
     assert.strictEqual(who(message({ mentions: [ben], text: 'hello <@ben>' })), null, 'no thanks in it');
 });
@@ -152,6 +163,18 @@ test('only #dab-corner is quiet about thanks, and the point counts there all the
     const quiet = (ch, i) => live(s, message({ replied: ben, ts: NOON + i * 86400e3 }), ch).thanks.quiet;
     assert.deepStrictEqual(['dab', 'general', 'runes', 'clips', 'hall', 'ai'].map(quiet), [true, false, false, false, false, false]);
     assert.strictEqual(s.tracks.community.users.ben.thanked, 6);
+});
+test('hiding a stat leaves its badges, totals and progress out of both views, and changes nothing else', () => {
+    const s = A.emptyState();
+    for (let i = 0; i < 5; i++) live(s, message({ replied: ben, ts: NOON + i * 86400e3 }));
+    live(s, message({ from: ben, text: 'hi' }));
+    const hide = ['thanked'];
+    const all = A.achievementsView(s, TRACKS, 'ben'), hidden = A.achievementsView(s, TRACKS, 'ben', { hide });
+    const without = (list) => list.filter((a) => a.stat !== 'thanked');
+    assert.deepStrictEqual(hidden, all.map((t) => ({ ...t, unlocked: without(t.unlocked), locked: without(t.locked) })));
+    const rank = A.rankView(s, TRACKS, 'ben').badges, rankHidden = A.rankView(s, TRACKS, 'ben', { hide }).badges;
+    assert.deepStrictEqual(rankHidden, { unlocked: rank.unlocked - 2, total: rank.total - 6 });
+    assert.ok(rankHidden.unlocked > 0);
 });
 test('a channel that counts for nothing gives no point and does not use up the day', () => {
     const s = A.emptyState();

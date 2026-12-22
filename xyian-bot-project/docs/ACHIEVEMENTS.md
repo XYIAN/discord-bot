@@ -99,13 +99,16 @@ Say thanks to a member and they get a point (Kyle's design, 2026-12-22). Who is
 thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
 `lib/achievements.js`. The message: `announceThanks` in bot.js.
 
-- **It has to be aimed at someone:** a reply to a member, or a message that names
-  exactly one. In a reply, the person replied to gets the point even if somebody
-  else is named. A loose "thanks" credits nobody, and that is most of them: 213
-  of the 351 in the server's history.
+- **It has to be aimed at someone:** a reply to a member, or a message that
+  @mentions exactly one. In a reply, the person replied to gets the point even if
+  somebody else is mentioned. A name typed as plain text ("Thanks Ben!") is not a
+  mention. A loose "thanks" credits nobody, and that is most of them: 212 of the
+  350 in the server's history.
 - **What counts as thanks:** thanks, thank you, thank u, thankyou, thx, ty, tysm,
   tyvm, cheers, appreciate it, appreciate you. Whole words, any case. "No thanks"
-  and "no thank you" do not count; neither does a quote, a link or the name of a custom emoji.
+  and "no thank you" do not count; neither does a quote, a link or the name of a
+  custom emoji. Nor does asking: "I'd appreciate it", "would really appreciate it",
+  "appreciate it if you could".
 - **One point per thanker and helper per day,** on the Pacific day the badges use.
   A second thanks that day is silent. The pairs are saved with the achievements
   (`thanksToday`, two days at most), so a redeploy does not reopen the day.
@@ -115,14 +118,18 @@ thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
   thank-you posted in #dab-corner counts for Community, like any other post there.
 - **Quiet in #dab-corner, for the same reason.** The point counts and any role, DM
   and #achievements post still happen, but the bot posts nothing about it in the
-  channel or its threads, and the #achievements post does not say where it was. The
-  switch is `quietThanks: true` on the track in `lib/achievement-tracks.js`.
+  channel or its threads, and the #achievements post does not say where it was.
+  Commands run there (`!rank`, `!achievements`, `!spotlight`, the rebuild summary)
+  leave out the total, the thank-you badges and their progress. The switch is
+  `quietThanks: true` on the track in `lib/achievement-tracks.js`; a new command
+  that prints badges or stats has to pass `hiddenStats(channel)` as `hide`.
 - **One message in the channel, and it pings nobody:** "Name got a thank-you point!
   7 so far.", with the badge on a second line when there is one. The badge also gets
   its #achievements post and DM, as every badge does.
-- **In #arch-ai the bot stays out of it:** thanks to a member gets no AI answer and
-  no access notice, even with a question in it, because the question is for that
-  member too. The rebuild does not count those messages as AI questions either.
+- **In #arch-ai the bot stays out of it:** a thank-you that replies to or @mentions
+  another member gets no AI answer and no access notice, even with a question in
+  it, because the question is for that member too. The rebuild does not count it as
+  an AI question either. "Thanks Ben!" in plain text is answered like any message.
 - **A rebuild reads what is in Discord now,** so it can differ from live counting: a
   deleted thank-you is gone, an edited one counts as it reads now, and when the
   message replied to was deleted, the point survives only if the reply had its ping

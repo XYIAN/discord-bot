@@ -281,6 +281,15 @@ function tracksForChannel(tracks, key) {
     return out;
 }
 
+/**
+ * Does this channel, or the parent of this thread, belong to a track that keeps
+ * thank-yous out of sight (`quietThanks`)? There the bot posts nothing about a
+ * point, and its commands leave the `thanked` stat out (`hide` in the views).
+ */
+function quietAboutThanks(tracks, channel) {
+    return tracksForChannel(tracks, channelKey(channel)).some((id) => tracks[id].quietThanks === true);
+}
+
 /** Bots, webhooks, system messages (joins!), DMs and commands never count. */
 function eligibleMessage(m) {
     if (!m || m.authorBot || m.webhookId || m.system || !m.guildId) return false;
@@ -396,7 +405,7 @@ function applyThanks(state, tracks, trackIds, evt, nowIso) {
         count = user.thanked;
         for (const a of evaluate(trackId, tracks[trackId], user, nowIso)) unlocked.push({ trackId, userId: evt.thankedUserId, username: user.username, achievement: a });
     }
-    return { userId: evt.thankedUserId, username: evt.thankedUsername, count, unlocked, quiet: trackIds.some((id) => tracks[id].quietThanks === true) };
+    return { userId: evt.thankedUserId, username: evt.thankedUsername, count, unlocked, quiet: quietAboutThanks(tracks, { id: evt.channelId, parentId: evt.parentId }) };
 }
 
 /**
@@ -670,6 +679,7 @@ function reconcilePlan(state, tracks, heldRoles) {
 }
 
 // ── views ───────────────────────────────────────────────────────────────────
+// `hide` lists stats to leave out, badges, totals and progress alike.
 
 function progressText(a, user) {
     return `${Math.min(user[a.stat] || 0, a.threshold)}/${a.threshold} ${STAT_LABELS[a.stat]}`;
@@ -692,12 +702,12 @@ function tierStatus(track, user) {
     return { pts, current, next, bar: '█'.repeat(filled) + '░'.repeat(10 - filled), stat };
 }
 
-function rankView(state, tracks, userId) {
+function rankView(state, tracks, userId, { hide = [] } = {}) {
     const out = { tracks: [], badges: { unlocked: 0, total: 0 } };
     for (const [trackId, track] of Object.entries(tracks || {})) {
         const user = state.tracks[trackId] && state.tracks[trackId].users[userId];
         const resolved = resolveTrack(trackId, track);
-        const badges = resolved.filter((a) => !a.tier);
+        const badges = resolved.filter((a) => !a.tier && !hide.includes(a.stat));
         const unlockedCount = user ? badges.filter((a) => user.unlocked[a.key]).length : 0;
         out.badges.unlocked += unlockedCount;
         out.badges.total += badges.length;
@@ -718,14 +728,14 @@ function leaderboard(state, tracks, trackId, n) {
         .slice(0, n || 10);
 }
 
-function achievementsView(state, tracks, userId) {
+function achievementsView(state, tracks, userId, { hide = [] } = {}) {
     const out = [];
     for (const [trackId, track] of Object.entries(tracks || {})) {
         const user = (state.tracks[trackId] && state.tracks[trackId].users[userId]) || emptyUser('');
         const unlocked = [];
         const locked = [];
         for (const a of resolveTrack(trackId, track)) {
-            if (a.tier) continue;
+            if (a.tier || hide.includes(a.stat)) continue;
             if (user.unlocked[a.key]) unlocked.push({ ...a, when: user.unlocked[a.key] });
             else locked.push({ ...a, progress: progressText(a, user) });
         }
@@ -797,7 +807,7 @@ function validateTracks(tracks) {
 module.exports = {
     COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS,
     emptyState, emptyUser, ensureUser,
-    channelKey, prevDayKey, tracksForChannel, eligibleMessage, resolveTrack,
+    channelKey, prevDayKey, tracksForChannel, quietAboutThanks, eligibleMessage, resolveTrack,
     applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,

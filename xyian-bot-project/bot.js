@@ -683,12 +683,12 @@ const AI_SWITCH_STORE = 'ai-switch';
  * Not called where the track config says `quietThanks` (#dab-corner).
  */
 async function announceThanks(message, thanks) {
+    // Before the first await: a rebuild can replace the state while the member is looked up,
+    // and this point was counted in the old one.
+    const count = achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? thanks.count : null;
+    const badges = achievementState.rebuiltAt ? thanks.unlocked.map((u) => u.achievement) : [];
     const member = await message.guild.members.fetch(thanks.userId).catch(() => null);
-    const content = thanksReply({
-        name: member ? member.displayName : thanks.username,
-        count: achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? thanks.count : null,
-        badges: achievementState.rebuiltAt ? thanks.unlocked.map((u) => u.achievement) : [],
-    });
+    const content = thanksReply({ name: member ? member.displayName : thanks.username, count, badges });
     try { await message.channel.send({ content, allowedMentions: { parse: [] } }); }
     catch (e) { console.error(`❌ Thank-you message failed in #${message.channel.name || message.channel.id}: ${e.message}`); }
 }
@@ -698,6 +698,11 @@ function thanksTotal(userId) {
     const community = achievementState.tracks.community;
     const user = community && community.users[userId];
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
+}
+
+/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`. */
+function hiddenStats(channel) {
+    return achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) }) ? ['thanked'] : [];
 }
 
 /**
@@ -857,8 +862,10 @@ function clip(text, max = 1900) {
 /**
  * Replay channel history through the engine. Stats are recomputed; unlocks are
  * merged (never removed). Announces NOTHING per user — one admin summary only.
+ * `hide` leaves stats out of the summary it returns, which is posted where the
+ * command was run; the one in #debug-logs is always complete.
  */
-async function rebuildAchievements(guild, { dryRun = false } = {}) {
+async function rebuildAchievements(guild, { dryRun = false, hide = [] } = {}) {
     const live = [];
     liveDuringRebuild.add(live);
     let walk;
@@ -868,23 +875,22 @@ async function rebuildAchievements(guild, { dryRun = false } = {}) {
     const events = withLive(walk.events, live);
     const next = achievements.rebuild(achievementState, TRACKS, events, new Date().toISOString());
     next.perkUse = achievementState.perkUse || {};
-    const summary = [];
-    for (const [trackId, t] of Object.entries(TRACKS)) {
+    const summarize = (hidden = []) => Object.entries(TRACKS).map(([trackId, t]) => {
         const users = (next.tracks[trackId] && next.tracks[trackId].users) || {};
         const line = [];
         for (const a of achievements.resolveTrack(trackId, t)) {
             const n = Object.values(users).filter((u) => u.unlocked[a.key]).length;
-            if (n) line.push(`${a.emoji} ${a.name} ${n}`);
+            if (n && !hidden.includes(a.stat)) line.push(`${a.emoji} ${a.name} ${n}`);
         }
-        summary.push(`**${t.emoji} ${t.name}** — ${Object.keys(users).length} members${line.length ? ' · ' + line.join(' · ') : ''}`);
-    }
+        return `**${t.emoji} ${t.name}** — ${Object.keys(users).length} members${line.length ? ' · ' + line.join(' · ') : ''}`;
+    });
     if (!dryRun) {
         achievementState = next;
         saveAchievements();
         await reconcileAchievementRoles(guild, { reason: 'rebuild' });
     }
-    await sendToAdmin({ content: clip(`🏆 **Achievements rebuild${dryRun ? ' — DRY RUN' : ''}** — ${fetched} messages scanned, ${events.length} events${skipped.length ? `, ${skipped.length} channel(s) unreadable` : ''}\n${summary.join('\n')}`) });
-    return { fetched, events: events.length, summary };
+    await sendToAdmin({ content: clip(`🏆 **Achievements rebuild${dryRun ? ' — DRY RUN' : ''}** — ${fetched} messages scanned, ${events.length} events${skipped.length ? `, ${skipped.length} channel(s) unreadable` : ''}\n${summarize().join('\n')}`) });
+    return { fetched, events: events.length, summary: summarize(hide) };
 }
 
 // ── Member of the Month ─────────────────────────────────────────────────────
@@ -2512,7 +2518,8 @@ client.on('messageCreate', async (message) => {
             case 'rank':
             case 'level': {
                 const targetUser = message.mentions.users.first() || message.author;
-                const view = achievements.rankView(achievementState, TRACKS, targetUser.id);
+                const hide = hiddenStats(message.channel);
+                const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
                 const community = view.tracks.find((t) => t.id === 'community');
                 const ladder = community.ladder;
                 const tierName = ladder.current ? ladder.current.role : 'ArchAddict';
@@ -2537,7 +2544,7 @@ client.on('messageCreate', async (message) => {
                     .setDescription(
                         `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
                         `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
-                        `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n` +
+                        (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
                         (others.length ? others.join('\n') + '\n' : '') +
                         `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
                         (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
@@ -2595,17 +2602,18 @@ client.on('messageCreate', async (message) => {
                     if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!achievements rebuild\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                     const dryRun = /dry/.test(sub);
                     await message.reply(`🏆 Rebuilding achievements from channel history${dryRun ? ' (dry run)' : ''} — this scans every tracked channel and takes a few minutes. Summary lands in <#${CONFIG.channels.debugLogs}>.`);
-                    rebuildAchievements(message.guild, { dryRun })
+                    rebuildAchievements(message.guild, { dryRun, hide: hiddenStats(message.channel) })
                         .then((r) => message.reply(clip(`✅ Rebuild${dryRun ? ' (dry run)' : ''} done — ${r.fetched} messages scanned, ${r.events} events.\n${r.summary.join('\n')}`)))
                         .catch((e) => { console.error(`❌ Achievements rebuild failed: ${e.message}`); message.reply(`❌ Rebuild failed: ${e.message}`); });
                     return;
                 }
                 const targetUser = message.mentions.users.first() || message.author;
-                const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id);
+                const hide = hiddenStats(message.channel);
+                const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
                 const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
                 const embed = new EmbedBuilder()
                     .setTitle(`🏆 ${targetUser.username}'s achievements`)
-                    .setDescription(`🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
+                    .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
                     .addFields(achievements.achievementFields(view))
                     .addFields({ name: '🔑 Perks', value: perks.join('\n') })
                     .setColor(0x5865f2)
@@ -2657,7 +2665,7 @@ client.on('messageCreate', async (message) => {
                 if (!target) return message.reply('Usage: `!spotlight @user`');
                 const view = achievements.rankView(achievementState, TRACKS, target.id);
                 const ladder = view.tracks.find((t) => t.id === 'community').ladder;
-                const badges = achievements.achievementsView(achievementState, TRACKS, target.id).flatMap((t) => t.unlocked.map((a) => `${a.emoji} ${a.name}`));
+                const badges = achievements.achievementsView(achievementState, TRACKS, target.id, { hide: hiddenStats(message.channel) }).flatMap((t) => t.unlocked.map((a) => `${a.emoji} ${a.name}`));
                 const embed = new EmbedBuilder()
                     .setTitle(`🔦 Spotlight on ${target.username}`)
                     .setDescription(`Put there by <@${message.author.id}>.\n\n🏅 **${ladder.current ? ladder.current.role : 'ArchAddict'}** · ${ladder.pts} community points\n${badges.length ? badges.join(' · ') : 'No badges yet — the story starts today.'}`)

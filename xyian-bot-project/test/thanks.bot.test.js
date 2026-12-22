@@ -163,6 +163,25 @@ test('#dab-corner stays quiet when #achievements is gone, instead of getting the
     finally { channels[FEED] = feed; }
     assert.strictEqual(saved.achievements.tracks.community.users.oli.thanked, 1);
 });
+test('commands in #dab-corner and its threads show nothing about thanks; elsewhere they do', async () => {
+    A.ensureUser(store, 'community', 'kim', 'kim').unlocked.fixture = 'x';                  // !spotlight is a perk
+    const names = Object.values(A.CATALOG).filter((a) => a.stat === 'thanked').map((a) => a.name);
+    const about = new RegExp(['thank', '🙏', ...names].join('|'), 'i');
+    assert.strictEqual(names.length, 6);
+    const run = async (text, channel) => {
+        const posts = inChannel(await say({ from: 'kim', text: `${text} <@jo>`, mentions: [members.jo], channel }), channel);
+        assert.strictEqual(posts.length, 1, `${text} answers in ${channel}`);
+        return JSON.stringify(posts[0].embeds);
+    };
+    for (const text of ['!rank', '!level', '!achievements', '!badges', '!spotlight']) {
+        assert.match(await run(text, GENERAL), about, `${text} elsewhere`);
+        for (const channel of [DAB, DAB_THREAD]) assert.doesNotMatch(await run(text, channel), about, `${text} in ${channel}`);
+    }
+    // The totals shrink too: "2 of 90" beside a list of none would give it away.
+    const badges = (json) => json.match(/Badges: \*\*(\d+)\/(\d+)/).slice(1).map(Number);
+    const [had, of] = badges(await run('!rank', GENERAL));
+    assert.deepStrictEqual(badges(await run('!rank', DAB)), [had - 2, of - 6]);
+});
 test('elsewhere the #achievements post still says where it happened', async () => {
     const posts = await say({ from: 'kim', text: 'thanks', replied: member('pat', 'Pat'), channel: RUNES });
     assert.ok(JSON.stringify(inChannel(posts, FEED)[0].embeds).includes(`in <#${RUNES}>`));
@@ -174,6 +193,12 @@ test('#arch-ai: thanks to a member brings no AI answer, with or without AI acces
     const without = await say({ from: 'dee', text: 'thanks <@cal>', mentions: [members.cal], channel: ARCH_AI });
     assert.strictEqual(inChannel(without, ARCH_AI).length, 1, 'no "you need the AI Enabled role" notice');
     assert.match(inChannel(without, ARCH_AI)[0].content, /Cal\*\* got a thank-you point/);
+});
+test('#arch-ai: a request in a reply is a question, not a thank-you', async () => {
+    member('rae', 'Rae', [aiRole]);
+    const posts = await say({ from: 'rae', text: "I'd appreciate it if someone told me the best rune for Oracle", replied: members.dee, channel: ARCH_AI });
+    assert.ok(posts.some((p) => JSON.stringify(p.embeds || '').includes('AI features are currently offline')), 'reached the Q&A path');
+    assert.ok(!posts.some((p) => /thank-you point/.test(p.content || '')));
 });
 test('#arch-ai: a capped thanks is silent too, not passed on to the model', async () => {
     assert.deepStrictEqual(await say({ from: 'cal', text: 'ty', replied: members.dee, channel: ARCH_AI }), []);
@@ -194,20 +219,63 @@ test('!rank and !achievements show the count', async () => {
     assert.match(JSON.stringify(nobody[0].embeds), /Thank-you points: \*\*0\*\*/);
 });
 
+const page = (messages) => new Collection(messages.map((m) => [m.id, m]));
+/** Runs an owner's rebuild to its end and returns every post made meanwhile. */
+async function rebuild(text, channel = GENERAL) {
+    await say({ from: 'owner', text, channel });
+    const done = () => sent.find((p) => p.reply && /Rebuild (\(dry run\) )?done/.test(p.content || ''));
+    for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(done(), JSON.stringify(sent.map((p) => p.content)));
+    return sent;
+}
+member('owner', 'Owner');
+
+test('a point given as the first rebuild ends never says "1 so far" to somebody with more', async () => {
+    delete store.rebuiltStats;                         // the first rebuild since the release
+    member('quin', 'Quin'); member('late', 'Late');
+    const past = ['kim', 'lou', 'mia'].map((from) => build({ from, text: 'thanks', replied: members.quin }));
+    const fetch = guild.members.fetch;
+    let slow = false, lookup;
+    // An uncached member is a request to Discord. This one takes until after the rebuild has replaced the state.
+    guild.members.fetch = async (id) => { if (slow && id === 'quin') await new Promise((r) => setTimeout(r, 60)); return fetch(id); };
+    channels[GENERAL].messages = { fetch: async () => page(past) };
+    channels[RUNES].messages = { fetch: async () => {
+        slow = true;
+        const m = build({ from: 'late', text: 'ty', replied: members.quin });
+        lookup = Promise.all(client.listeners('messageCreate').map((fn) => fn(m)));
+        return page([]);
+    } };
+    guild.channels.cache.set(GENERAL, channels[GENERAL]).set(RUNES, channels[RUNES]);
+    try {
+        await rebuild('!achievements rebuild');
+        await lookup;
+    } finally { guild.members.fetch = fetch; }
+    assert.strictEqual(saved.achievements.tracks.community.users.quin.thanked, 4);
+    const said = inChannel(sent, GENERAL).map((p) => p.content).filter((c) => /thank-you point!/.test(c || ''));
+    assert.deepStrictEqual(said, ['🙏 **Quin** got a thank-you point!\n🪖 New badge: **Battle Buddy**']);
+});
 test('a thank-you said while a rebuild runs is kept, counted once, and still uses up the day', async () => {
-    member('owner', 'Owner'); member('gus', 'Gus'); member('hal', 'Hal'); member('ida', 'Ida');
-    const page = (messages) => new Collection(messages.map((m) => [m.id, m]));
+    member('gus', 'Gus'); member('hal', 'Hal'); member('ida', 'Ida');
     const past = build({ from: 'hal', text: 'thanks', replied: members.gus });
     const inRunes = build({ from: 'ida', text: 'thx', replied: members.gus, channel: RUNES, at: past.createdTimestamp + 2000 });
     channels[GENERAL].messages = { fetch: async () => page([past]) };
     // #general has been read by now. Two more arrive: one there, which the walk missed, and one here, which it will also see.
     channels[RUNES].messages = { fetch: async () => { await deliver(build({ from: 'ana', text: 'ty', replied: members.gus, at: past.createdTimestamp + 1000 })); await deliver(inRunes); return page([inRunes]); } };
     guild.channels.cache.set(GENERAL, channels[GENERAL]).set(RUNES, channels[RUNES]);
-    await say({ from: 'owner', text: '!achievements rebuild' });
-    for (let i = 0; i < 200 && !sent.some((p) => /Rebuild done/.test(p.content || '')); i++) await new Promise((r) => setTimeout(r, 5));
-    assert.ok(sent.some((p) => /Rebuild done/.test(p.content || '')), JSON.stringify(sent.map((p) => p.content)));
+    await rebuild('!achievements rebuild');
     assert.strictEqual(saved.achievements.tracks.community.users.gus.thanked, 3, 'one from history, one the walk missed, one it saw twice');
     assert.deepStrictEqual(await say({ from: 'ana', text: 'ty again', replied: members.gus, at: past.createdTimestamp + 3000 }), []);
+});
+test('the rebuild summary names no thank-you badge when it is asked for in #dab-corner; #debug-logs has it all', async () => {
+    channels[GENERAL].messages = { fetch: async () => page([build({ from: 'hal', text: 'thanks', replied: members.gus })]) };
+    channels[RUNES].messages = { fetch: async () => page([]) };
+    for (const [channel, shown] of [[GENERAL, true], [DAB, false], [DAB_THREAD, false]]) {
+        const posts = await rebuild('!achievements rebuild dry', channel);
+        const answer = inChannel(posts, channel).map((p) => p.content).join('\n');
+        assert.match(answer, /First Words/);
+        assert.strictEqual(/Battle Buddy|Arch Mentor/.test(answer), shown, answer);
+        assert.match(inChannel(posts, DEBUG).map((p) => p.content).join('\n'), /Battle Buddy/);
+    }
 });
 test('the deploy notice asks the engine what still waits for a rebuild, tracks and stats alike', () => {
     // The boot code posts to Discord and merges knowledge, so this one reads the source.
