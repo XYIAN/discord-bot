@@ -81,7 +81,14 @@ commands like `!recruit`) via Claude in Chrome — his real logged-in browser,
 never the desktop app — and iPhone Mirroring via desktop control, for game
 data capture only.**
 Everything else — reading, checking, measuring — has a text path. Find it or
-write it.
+write it. The one exception is reading the **official Archero 2 Discord**, where
+the bot is not a member: use the `official-discord` project skill.
+
+**Trap channels.** Some servers run a honeypot: send one message there and the
+account is banned. The official server's is `#only-nonparticipation`. Before
+opening ANY Discord server in Chrome, check
+`xyian-bot-project/docs/discord-trap-channels.csv`; never click into or type in
+a message box unless Kyle asked for that post; add new traps to the list.
 
 ## Architecture notes
 
