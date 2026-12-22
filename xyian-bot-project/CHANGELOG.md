@@ -8,7 +8,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 ### Old daily resets no longer pile up in #general
 
-- 🧹 **Only the newest daily reset stays in #general again.** The bot clears the old one unless a member has posted since, so nobody's reply loses its context. It was counting Discord's own "X joined the server" notices as a member posting, so on days when someone joined, the old resets stayed and stacked up. Real messages still protect a reset from being cleared.
+- 🧹 **Only the newest daily reset stays in #general again.** The bot clears the old one unless a member has posted since; then it waits for the next quiet day. It was counting Discord's own "X joined the server" notices as a member posting, so on days when someone joined, the old resets stayed and stacked up.
 - 🛡️ **Ranks now show properly in the member list.** Every Arch Veteran was being listed under Arch Tactician. The order is now Legend, Warlord, Veteran, Tactician.
 
 For maintainers: the docs were checked against the live server and the code. The docs index linked to nine files that do not exist, and the README and channel reference still had the old rank thresholds, power minimums and screenshot Q&A roles.

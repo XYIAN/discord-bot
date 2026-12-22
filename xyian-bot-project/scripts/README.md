@@ -12,7 +12,7 @@
 | **`merge-knowledge.js`** | **The one way to fold knowledge in.** Applies a fragment from `data/knowledge-fragments/` — structured topics *and* `custom_facts` — additively. `--repair <path>` overwrites one reviewed value; `--dry-run` first. Backs up and validates before writing. |
 | **`read-channel.js`** | Print a channel's recent messages as text, each with its message id. `--list` for channel names. Read-only. |
 | **`post-message.js`** | **Post or edit as XY Elder** with the bot token: `<channel> --file <text> [--reply-to <id> \| --edit <id>] [--dry]`. Member-facing replies go out this way, never typed as Kyle. |
-| **`achievements-report.js`** | Replay all channel history through the achievements engine and print who holds what. Read-only. `--since <date>`, `--json <file>`. Run before and after any badge change. |
+| **`achievements-report.js`** | Replay all channel history through the achievements engine and print who holds what. Read-only. `--since <date>`, `--json <file>`. Run before and after any badge change. Does not read threads or forum posts, so it can undercount slightly; `!achievements rebuild dry` is the exact preview. |
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that were never credited. Read-only. |
 | **`credit-missing-contributions.js`** | Credit what the audit found. `--dry-run` first, then `--apply`. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |

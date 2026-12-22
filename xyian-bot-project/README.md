@@ -97,7 +97,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!contributors` | Everyone | Leaderboard of top contributors |
 | `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
-| `!achievements` / `!badges [@user]` | Everyone | Every badge per track, unlocked and locked with progress, plus perk status |
+| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, and your perks |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
 | `!invite-ai @user` | Arch Veteran | Perk: grant a member AI access yourself, once a day |
