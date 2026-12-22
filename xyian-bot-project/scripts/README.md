@@ -13,6 +13,7 @@
 | **`read-channel.js`** | Print a channel's recent messages as text, each with its message id. `--list` for channel names. Read-only. |
 | **`post-message.js`** | **Post or edit as XY Elder** with the bot token: `<channel> --file <text> [--reply-to <id> \| --edit <id>] [--dry]`. Member-facing replies go out this way, never typed as Kyle. |
 | **`achievements-report.js`** | Replay all channel history through the achievements engine and print who holds what. Read-only. `--since <date>`, `--json <file>`. Run before and after any badge change. |
+| **`create-achievement-roles.js`** | Create any missing role from `ACHIEVEMENT_ROLES` and put it above ArchAddict so its color shows. Skips roles that exist. `--dry` first; run it BEFORE deploying a version that grants a new role. |
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that were never credited. Read-only. |
 | **`credit-missing-contributions.js`** | Credit what the audit found. `--dry-run` first, then `--apply`. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |
@@ -24,7 +25,6 @@ for the next one. The `create-*` scripts skip what already exists.
 
 | Script | What it made |
 |--------|--------------|
-| `create-achievement-roles.js` | The Arch Adept and Dab Corner Regular roles |
 | `create-achievements-channel.js` | #achievements |
 | `create-dab-corner.js`, `post-dab-corner-intro.js` | #dab-corner and its pinned welcome |
 | `create-projectxy-roles-channel.js`, `post-projectxy-announcements.js` | The ProjectXY roles and channel, and the launch posts |

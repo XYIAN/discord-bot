@@ -160,6 +160,54 @@ const CATALOG = Object.freeze({
     'scrying-pool':     { name: 'Scrying Pool',     emoji: '🔮', stat: 'aiQuestions', threshold: 50,  description: '50 Arch AI questions asked' },    // 0 now; ~6 months past the top asker
     'archive-delver':   { name: 'Archive Delver',   emoji: '🗝️', stat: 'aiQuestions', threshold: 100, description: '100 Arch AI questions asked' },   // ~2.5 years for the top asker
     'oracles-equal':    { name: "Oracle's Equal",   emoji: '🧿', stat: 'aiQuestions', threshold: 250, description: '250 Arch AI questions asked' },   // the ~5-year horizon
+
+    // ── 2026-12-22 expansion: the channels people actually use ──────────────
+    // Measured over the previous 90 days: guild channels 37% of all chat,
+    // #cross-server 23%, #rune-and-gear-builds 15%, #arch-ai 1.4%. None of the
+    // busy three earned a role. "N now" and paces are from a full-history
+    // replay on 2026-12-22; paces are the last 90 days, per month.
+
+    // Strategy — messages (top: 294 at 45/mo; the fastest poster does 51/mo). Archmind (500)
+    // was "years away" in November; it is now ~5 months away, hence the rungs above it.
+    'build-theorist':   { name: 'Build Theorist',   emoji: '🔭', stat: 'msgs',        threshold: 50,   description: '50 strategy-channel messages' },    // 9 now — the role rung
+    'walking-wiki':     { name: 'Walking Wiki',     emoji: '📖', stat: 'msgs',        threshold: 1000, description: '1,000 strategy-channel messages' }, // 0 now; ~15 months for the top member
+    'unified-theory':   { name: 'Unified Theory',   emoji: '🌌', stat: 'msgs',        threshold: 2500, description: '2,500 strategy-channel messages' }, // 0 now; ~4 years
+    // Strategy — days (top: 88 at 13/mo, so Resident Scholar's 100 is a month away).
+    'tenured':          { name: 'Tenured',          emoji: '🪶', stat: 'days',        threshold: 365,  description: 'In the strategy channels on 365 different days' }, // 0 now; ~21 months
+    // Strategy — replies to other people: the helper ladder (top: 107 at 19/mo).
+    'lab-partner':      { name: 'Lab Partner',      emoji: '🥽', stat: 'replies',     threshold: 10,   description: '10 replies to others in the strategy channels' },     // 13 now
+    'build-doctor':     { name: 'Build Doctor',     emoji: '🩺', stat: 'replies',     threshold: 25,   description: '25 replies to others in the strategy channels' },     // 4 now
+    'lead-researcher':  { name: 'Lead Researcher',  emoji: '🔬', stat: 'replies',     threshold: 100,  description: '100 replies to others in the strategy channels' },    // 1 now
+    'head-of-the-lab':  { name: 'Head of the Lab',  emoji: '🥼', stat: 'replies',     threshold: 250,  description: '250 replies to others in the strategy channels' },    // 0 now; ~8 months for the top helper
+    'nobel-material':   { name: 'Nobel Material',   emoji: '🏅', stat: 'replies',     threshold: 1000, description: '1,000 replies to others in the strategy channels' },  // 0 now; ~4 years
+
+    // Rune Forge — #rune-and-gear-builds on its own (top: 121 msgs at 30/mo, 39 days at 8/mo,
+    // 17 appreciated at 2-3/mo). Quiet until October 2026, 190-290 messages a month since.
+    'forge-apprentice': { name: 'Forge Apprentice', emoji: '🔨', stat: 'days',        threshold: 7,    description: 'In #rune-and-gear-builds on 7 different days' },     // 13 now
+    'keeper-of-the-forge': { name: 'Keeper of the Forge', emoji: '🧯', stat: 'days',  threshold: 30,   description: 'In #rune-and-gear-builds on 30 different days' },    // 1 now
+    'forgemaster':      { name: 'Forgemaster',      emoji: '🏗️', stat: 'days',        threshold: 100,  description: 'In #rune-and-gear-builds on 100 different days' },   // 0 now; ~8 months
+    'everburning-forge':{ name: 'Everburning Forge',emoji: '☄️', stat: 'days',        threshold: 365,  description: 'In #rune-and-gear-builds on 365 different days' },   // 0 now; ~3.5 years
+    'runesmith':        { name: 'Runesmith',        emoji: '⚒️', stat: 'msgs',        threshold: 25,   description: '25 messages in #rune-and-gear-builds' },             // 7 now — the role rung
+    'rune-engraver':    { name: 'Rune Engraver',    emoji: '🪨', stat: 'msgs',        threshold: 100,  description: '100 messages in #rune-and-gear-builds' },            // 1 now, second place at 95
+    'master-engraver':  { name: 'Master Engraver',  emoji: '💠', stat: 'msgs',        threshold: 500,  description: '500 messages in #rune-and-gear-builds' },            // 0 now; ~13 months
+    'runelord':         { name: 'Runelord',         emoji: '🌀', stat: 'msgs',        threshold: 1500, description: '1,500 messages in #rune-and-gear-builds' },          // 0 now; ~4 years
+    'fine-craft':       { name: 'Fine Craft',       emoji: '💍', stat: 'appreciated', threshold: 10,   description: '10 appreciated #rune-and-gear-builds posts' },       // 2 now
+    'masterwork':       { name: 'Masterwork',       emoji: '👁️', stat: 'appreciated', threshold: 100,  description: '100 appreciated #rune-and-gear-builds posts' },      // 0 now; ~2.5 years
+
+    // Guild Hall — both guilds' own channels, counted together (top: 228 days at 24/mo,
+    // 280 replies at 45/mo, 230 appreciated; the fastest earns 20/mo). Days carry the ladder:
+    // turning up for your guild is the point, not how much you type.
+    'seat-by-the-fire': { name: 'Seat by the Fire', emoji: '🪵', stat: 'days',        threshold: 7,    description: 'In your guild channels on 7 different days' },       // 19 now
+    'hearthguard':      { name: 'Hearthguard',      emoji: '🏮', stat: 'days',        threshold: 30,   description: 'In your guild channels on 30 different days' },      // 12 now — the role rung
+    'banner-bearer':    { name: 'Banner Bearer',    emoji: '🚩', stat: 'days',        threshold: 100,  description: 'In your guild channels on 100 different days' },     // 5 now
+    'pillar-of-the-hall':{ name: 'Pillar of the Hall', emoji: '🏟️', stat: 'days',     threshold: 365,  description: 'In your guild channels on 365 different days' },     // 0 now; ~6 months for the top member
+    'hall-eternal':     { name: 'Hall Eternal',     emoji: '♾️', stat: 'days',        threshold: 1000, description: 'In your guild channels on 1,000 different days' },   // 0 now; ~2.5 years for the top member, more for anyone else
+    'war-council':      { name: 'War Council',      emoji: '🗡️', stat: 'replies',     threshold: 50,   description: '50 replies to guildmates' },                         // 8 now
+    'right-hand':       { name: 'Right Hand',       emoji: '🫱', stat: 'replies',     threshold: 200,  description: '200 replies to guildmates' },                        // 3 now
+    'voice-of-the-hall':{ name: 'Voice of the Hall',emoji: '📯', stat: 'replies',     threshold: 1000, description: '1,000 replies to guildmates' },                      // 0 now; ~16 months
+    'hall-favorite':    { name: 'Hall Favorite',    emoji: '🍗', stat: 'appreciated', threshold: 25,   description: '25 appreciated guild-channel posts' },               // 10 now
+    'hall-hero':        { name: 'Hall Hero',        emoji: '🦸', stat: 'appreciated', threshold: 100,  description: '100 appreciated guild-channel posts' },              // 6 now
+    'saga-of-the-hall': { name: 'Saga of the Hall', emoji: '🎻', stat: 'appreciated', threshold: 500,  description: '500 appreciated guild-channel posts' },              // 0 now; ~14 months
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -583,6 +631,34 @@ function achievementsView(state, tracks, userId) {
     return out;
 }
 
+/**
+ * The `!achievements` embed fields, one per track. Earned badges by name, then
+ * the NEXT locked rung on each stat, so a member always sees what is close.
+ *
+ * It used to list every earned badge with its description, cut at 1,024
+ * characters, and show six tracks at most: a member with 18 community badges
+ * lost the locked list mid-line, and the seventh track (Leadership) was never
+ * shown at all. Discord rejects an embed over 6,000 characters in total, so the
+ * test renders the worst case for the real config.
+ */
+function achievementFields(view) {
+    return view.filter((t) => t.unlocked.length || t.locked.length).map((t) => {
+        const next = [];
+        const seen = new Set();
+        for (const a of [...t.locked].sort((x, y) => x.threshold - y.threshold)) {
+            if (seen.has(a.stat)) continue;
+            seen.add(a.stat);
+            next.push(a);
+        }
+        const rest = t.locked.length - next.length;
+        const lines = [];
+        if (t.unlocked.length) lines.push(t.unlocked.map((a) => `${a.emoji} ${a.name}`).join(' · '));
+        for (const a of next) lines.push(`🔒 **${a.name}** — ${a.progress}`);
+        if (rest) lines.push(`-# and ${rest} more after ${next.length === 1 ? 'that' : 'those'}`);
+        return { name: `${t.emoji} ${t.name} — ${t.unlocked.length}/${t.unlocked.length + t.locked.length}`, value: lines.join('\n').slice(0, 1024) };
+    });
+}
+
 // ── config guard ────────────────────────────────────────────────────────────
 
 /**
@@ -621,6 +697,6 @@ module.exports = {
     channelKey, prevDayKey, tracksForChannel, eligibleMessage, resolveTrack,
     applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
-    tierStatus, rankView, leaderboard, achievementsView, progressText,
+    tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,
 };

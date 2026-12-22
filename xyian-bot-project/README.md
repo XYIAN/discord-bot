@@ -28,6 +28,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
+- **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
 - **Feedback** — Thumbs-up/down reactions on Q&A answers, logged for review
@@ -98,6 +99,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
 | `!achievements` / `!badges [@user]` | Everyone | Every badge per track, unlocked and locked with progress, plus perk status |
+| `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
 | `!invite-ai @user` | Arch Veteran | Perk: grant a member AI access yourself, once a day |
@@ -126,6 +128,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!reset` | Officials / Admin | Send daily reset now |
 | `!achievements rebuild [dry]` | Owner only | Recompute every badge and rank from channel history |
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
+| `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 
@@ -287,6 +290,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 - `lib/` — Logic extracted from `bot.js`, each file with a test in `test/`
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
 - `data/achievements.json` — Badge and rank stats per member (auto-created)
+- `data/monthly-award.json` — Past Members of the Month (auto-created)
 - `data/suggestions.json` — User suggestion queue (auto-created)
 - `data/feedback.json` — Q&A feedback log (auto-created)
 - `CHANGELOG.md` — Release history (bot reads version + notes from this on startup)
