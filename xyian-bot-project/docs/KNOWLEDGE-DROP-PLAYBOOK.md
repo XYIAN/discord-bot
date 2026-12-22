@@ -27,12 +27,19 @@ Read in this order, then start:
    `xyian-bot-project/`) — hard rules and gotchas;
 5. the worked example: [`game-knowledge/updates/2026-09-17-version-1.1.9.md`](game-knowledge/updates/2026-09-17-version-1.1.9.md)
    and its fragment `data/knowledge-fragments/update-2026-09-17-version-1-1-9.json`.
-   Its dry run reports one conflict today, `gold.community_weapon_cap` — see
-   the replay invariant below; that is expected.
+   Its dry run reports many conflicts today, because later drops repaired the
+   same paths. That is expected: see the replay invariant below.
 
 Paths below are relative to `xyian-bot-project/` unless they start with `/`.
 The repo root is `/Users/kyle/code/discord/discord-bot`; the bot lives in
 `/Users/kyle/code/discord/discord-bot/xyian-bot-project`.
+
+**In a git worktree, put your own folder wherever a command below names that
+one,** and pass its `xyian-bot-project` path as `repo` to the workflow (see
+"Orchestration"). The commands `cd` into the main checkout, so copied as they are they change somebody else's tree.
+Two things still live only in the main checkout: the `.env` (see "From a
+worktree" in [`scripts/README.md`](../scripts/README.md)) and `screenshots/`,
+because a worktree's ignored files are deleted with it.
 
 ## The invariants (break one and the drop is wrong)
 
@@ -410,10 +417,9 @@ the ANSWER. Before running:
   must be answered "not documented", not invented.
 
 Run it with the Bash tool's `run_in_background: true` — foreground calls time
-out at 2 min (10 max) and this takes ~14 min for the 45 existing cases, ~18
-min once yours are added (18 s pacing). Cost ≈ $0.40 for 45 cases, ≈ $0.50
-with yours; the script header is authoritative (KNOWLEDGE-GUIDE's "~$0.05"
-predates the 1.1.9 prompt size). Log to your scratchpad, not `/tmp`:
+out at 2 min (10 max) and this takes over an hour. The script header and
+[`scripts/README.md`](../scripts/README.md) carry the current cost and time;
+both grow with every drop. Log to your scratchpad, not `/tmp`:
 
 ```bash
 cd /Users/kyle/code/discord/discord-bot/xyian-bot-project && node scripts/answer-check.js > "$SCRATCH/answer-check.log" 2>&1
@@ -454,7 +460,9 @@ plus what the re-asks changed.
 3. If the drop taught a mechanism (as the repair chain did in v3.36.1), add
    the gotcha to `../CLAUDE.md` and KNOWLEDGE-GUIDE in the same commit — the
    next agent reads those, not the commit message.
-4. Commit (subject starts with the version, no trailers), push `main`.
+4. Commit (subject starts with the version, no trailers), open a pull request,
+   and merge it after Kyle's yes ([`RELEASE-GUIDE.md`](RELEASE-GUIDE.md), "The
+   Push").
 5. Watch for the boot notice — poll every ~30 s (expect ~2.5 min), do not
    screenshot:
    ```bash

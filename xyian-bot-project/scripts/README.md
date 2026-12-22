@@ -9,6 +9,7 @@
 | **`send-sync-dm.js`** | Retroactive DM to one user by username after a sync. |
 | **`answer-check.js`** | Asks the REAL model the real questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`; ~$1.80 and ~70 minutes for 125 cases (it paces under the 200k/min TPM ceiling and retries 429s) — run it in the background. Run before shipping any `knowledge.json` or prompt change. |
 | **`ask.js`** | Ask the real model a few questions with the production prompt and print the FULL answers; `--repeat N` to sample. For diagnosing one failed answer-check case in two minutes instead of re-running all of them. |
+| **`check-links.js`** | Find dead relative links in every tracked `.md` file, and dead repo paths in `CLAUDE.md` and the skills. Offline, exits 1 if it finds any. |
 | **`merge-knowledge.js`** | **The one way to fold knowledge in.** Applies a fragment from `data/knowledge-fragments/` — structured topics *and* `custom_facts` — additively. `--repair <path>` overwrites one reviewed value; `--dry-run` first. Backs up and validates before writing. |
 | **`read-channel.js`** | Print a channel's recent messages as text, each with its message id. `--list` for channel names. Read-only. |
 | **`post-message.js`** | **Post or edit as XY Elder** with the bot token: `<channel> --file <text> [--reply-to <id> \| --edit <id>] [--dry]`. Member-facing replies go out this way, never typed as Kyle. |
@@ -17,6 +18,20 @@
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that were never credited. Read-only. |
 | **`credit-missing-contributions.js`** | Credit what the audit found. `--dry-run` first, then `--apply`. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |
+
+## From a worktree
+
+A git worktree has no `.env`, because git ignores it. To run a worktree's own copy
+of a script, for example to preview a badge change with `achievements-report.js`,
+borrow the main checkout's file:
+
+```bash
+MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+node --env-file="$MAIN/xyian-bot-project/.env" xyian-bot-project/scripts/achievements-report.js
+```
+
+If the code in the worktree does not matter, run the main checkout's copy:
+`node "$MAIN/xyian-bot-project/scripts/read-channel.js" debug-logs 40`.
 
 ## One-off setup and announcement scripts
 

@@ -80,8 +80,12 @@ Add a patch entry:
 
 ### Step 5: Commit and push
 ```bash
-git add -A && git commit -m "vX.Y.Z: Fact sync" && git push
+git add xyian-bot-project/data/knowledge.json xyian-bot-project/data/suggestions.json \
+        xyian-bot-project/seeds/knowledge.json xyian-bot-project/CHANGELOG.md
+git commit -m "vX.Y.Z: Fact sync"
 ```
+Name the files, never `git add -A`. Then release it the usual way
+([RELEASE-GUIDE.md](RELEASE-GUIDE.md), "The Push").
 
 ### Step 6: Deploy and changelog post (required)
 **Every knowledge-base update must result in a #changelog post.** The bot posts release notes to `#changelog` on startup when the version in `CHANGELOG.md` is new. So after pushing:

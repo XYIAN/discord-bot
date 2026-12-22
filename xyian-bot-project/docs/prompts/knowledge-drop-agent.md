@@ -1,5 +1,9 @@
 # Prompt — knowledge drop agent
 
+In a Claude Code session opened on this repo, the project skill
+`knowledge-drop` does the same job and is kept current. Use this prompt only
+when skills are not available.
+
 Precondition: v3.36.2 (this playbook, prompt, workflow, the sync-prefix repair
 and the re-pinned render hashes) must be committed and pushed first — `git
 status` on the repo must be clean before this prompt is handed over.
