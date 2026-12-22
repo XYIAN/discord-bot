@@ -46,7 +46,7 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | Debug, errors and deploy notices | debug-logs | `1424329611969433703` |
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
-| Achievements feed (every badge and rank-up) | achievements | `1547116531161497600` |
+| Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
 | Verification requests for officials | leadership-roundtable | `1498069222801277038` |
@@ -112,7 +112,24 @@ Public channels (no permission overwrites — @everyone can view and post). Welc
 | rune-and-gear-builds | `1487582861912444979` |
 | event-guides | `1487582867822215300` |
 | all-star-cup | `1487582873094721789` |
-| airship-trade-mode (not in the strategy badge track) | `1563903165903016058` |
+| airship-trade-mode | `1563903165903016058` |
+
+### Achievement roles
+
+Listed in `ACHIEVEMENT_ROLES` (`lib/achievement-tracks.js`) and created by
+`scripts/create-achievement-roles.js`. The bot finds them by NAME, so do not
+rename them in Discord.
+
+| Role | Earned by |
+|------|-----------|
+| Build Theorist | 50 strategy-channel messages |
+| Runesmith | 25 messages in #rune-and-gear-builds |
+| Ambassador | 30 different days in #cross-server |
+| Hearthguard | 30 different days in either guild's channels |
+| Clip Director | 5 posts with a clip or screenshot in #clips-and-highlights |
+| Member of the Month | Most appreciated posts last month; one holder at a time |
+| Arch Adept | First Arch AI question |
+| Dab Corner Regular | 7 different days in #dab-corner |
 
 ### Community rank roles
 
@@ -175,8 +192,8 @@ number). Roles the engine grants, resolved BY NAME:
 | Role | Track | Earned by |
 |---|---|---|
 | Arch Tactician / Veteran / Warlord / Legend | community | 100 / 300 / 5,000 / 20,000 community points (1 per message, once a minute, anywhere but bot plumbing and #guild-recruit-chat) |
-| Arch Adept | arch-ai | first answered Arch AI question |
-| Dab Corner Regular | dab-corner | 7 distinct active days in #dab-corner |
+
+The badge roles are listed under [Achievement roles](#achievement-roles) above.
 
 Arch Scholar / Arch Sage remain the CONTRIBUTION ladder (approved suggestions,
 `lib/contributions.js`) — a different thing, shown side by side in `!rank`.

@@ -37,6 +37,8 @@ const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
 const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
+const monthlyAward = require('./lib/monthly-award');
+const { countMediaAttachments, threadParentId, channelsFor, collectHistory, reactedByOthers } = require('./lib/history');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
@@ -163,13 +165,14 @@ const CONFIG = {
         betaTesting: '1429497007814479903',
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
+        runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
     features: {
         tipOfTheDay: false,
         // Master kill switch for the OpenAI-backed Q&A in #arch-ai (text + vision).
-        // Toggleable at runtime by the owner via !ai on / !ai off (in-memory only).
+        // Toggleable at runtime by the owner via !ai on / !ai off; the choice persists (data/ai-switch.json).
         aiEnabled: true,
         // Vision-specific flag. If false but aiEnabled is true, image attachments
         // are stripped and the message is treated as a text-only question.
@@ -193,7 +196,7 @@ const CONFIG = {
         { name: 'Arch Scholar',  threshold: 5,  canAsk: true,  canSuggest: true,  canAddFact: true,  canAddOpinion: true,  canRemoveFact: false, canListFacts: true  },
         { name: 'Arch Sage',    threshold: 15, canAsk: true,  canSuggest: true,  canAddFact: true,  canAddOpinion: true,  canRemoveFact: true,  canListFacts: true  },
     ],
-    // The 13 strategy channels — the old XP ladder's scope, now the `strategy` achievement track.
+    // The 14 strategy channels — the old XP ladder's scope plus airship-trade-mode, now the `strategy` achievement track.
     strategyChannelIds: new Set([
         '1421930658737164531', // arch2-wiki
         '1419944602651197511', // umbral-tempest
@@ -208,7 +211,17 @@ const CONFIG = {
         '1487582861912444979', // rune-and-gear-builds
         '1487582867822215300', // event-guides
         '1487582873094721789', // all-star-cup
+        '1563903165903016058', // airship-trade-mode
     ]),
+    // Both guilds' own channels, for the Guild Hall achievements track.
+    guildHallChannelIds: [
+        '1424140203152375989', // official-xyian-guild
+        '1539266485648760844', // official-projectxy-guild
+        '1424147322811580518', // gvg-expedition-strategy
+        '1487167727608266863', // boss-strategy (the guild one; the public one is in strategyChannelIds)
+        '1487167728556052752', // shackled-jungle
+        '1487167729910677564', // rune-gear-strategy-and-presets
+    ],
 };
 
 /**
@@ -641,12 +654,15 @@ const TRACKS = achievementTracks.buildTracks({
     clips: CONFIG.channels.clips,
     dabCorner: CONFIG.channels.dabCorner,
     archAi: CONFIG.channels.archAi,
+    runeBuilds: CONFIG.channels.runeBuilds,
+    guildHalls: CONFIG.guildHallChannelIds,
 });
 for (const problem of achievements.validateTracks(TRACKS)) console.error(`❌ achievement tracks: ${problem}`);
 
 const ACHIEVEMENTS_STORE = 'achievements';
 let achievementState = stateStore.loadState(ACHIEVEMENTS_STORE, achievements.emptyState());
 if (!achievementState.perkUse) achievementState.perkUse = {};
+achievements.tracksNotReplayed(achievementState, TRACKS);      // records which tracks the store covers, before live messages add more
 function saveAchievements() { stateStore.saveState(ACHIEVEMENTS_STORE, achievementState); }
 
 // The owner's !ai on/off choice outlives a redeploy.
@@ -657,16 +673,6 @@ const AI_SWITCH_STORE = 'ai-switch';
         CONFIG.features.aiEnabled = sw.aiEnabled;
         if (!sw.aiEnabled) console.error(`🤖 AI Q&A is OFF (persisted by ${sw.by || 'owner'} at ${sw.at || '?'}) — \`!ai on\` to re-enable.`);
     }
-}
-
-/** Uploaded files only. Link unfurls arrive later via MESSAGE_UPDATE, which nothing hooks, so counting embeds would make live and rebuild disagree. */
-function countMediaAttachments(message) {
-    return message.attachments ? message.attachments.size : 0;
-}
-
-/** The engine's `parentId` means THREAD parent. A text channel's discord.js parentId is its category — never pass that. */
-function threadParentId(channel) {
-    return channel && typeof channel.isThread === 'function' && channel.isThread() ? channel.parentId : null;
 }
 
 /** Persist first, announce second — a crash in between loses an embed, never duplicates one. */
@@ -721,7 +727,7 @@ async function announceUnlocks(channel, guild, unlocked) {
         if (member) {
             const dmEmbed = new EmbedBuilder()
                 .setTitle(tiers.length ? '🏆 You ranked up!' : '🏆 Achievement unlocked!')
-                .setDescription(`${lines.join('\n')}\n\nSee every badge — earned and still locked — with \`!achievements\`, and your overall progress with \`!rank\`. This was also posted in <#${CONFIG.channels.achievements}>.`)
+                .setDescription(`${lines.join('\n')}\n\nSee your badges and the next ones to aim for with \`!achievements\`, and your overall progress with \`!rank\`. This was also posted in <#${CONFIG.channels.achievements}>.`)
                 .setColor(tiers.length ? 0xffd700 : 0x5865f2)
                 .setFooter({ text: 'Arch 2 Addicts — Achievements' });
             try { await member.user.send({ embeds: [dmEmbed] }); }
@@ -819,66 +825,7 @@ function clip(text, max = 1900) {
  * merged (never removed). Announces NOTHING per user — one admin summary only.
  */
 async function rebuildAchievements(guild, { dryRun = false } = {}) {
-    const wanted = new Set();
-    for (const t of Object.values(TRACKS)) {
-        const c = t.channels || {};
-        if (Array.isArray(c.include)) c.include.forEach((id) => wanted.add(id));
-        else if (Array.isArray(c.exclude)) guild.channels.cache.filter((ch) => ch.type === 0 && !c.exclude.includes(ch.id)).forEach((ch) => wanted.add(ch.id));
-    }
-    const events = [];
-    let fetched = 0;
-    const skipped = [];
-    // Threads and forum posts count for their parent, live — so the replay must walk them too,
-    // or every rebuild would wipe what members earned there.
-    const targets = [];
-    const me = guild.members.me;
-    for (const id of wanted) {
-        const ch = guild.channels.cache.get(id) || await guild.channels.fetch(id).catch(() => null);
-        if (!ch) { skipped.push(id); continue; }
-        // A channel the bot cannot read is REPORTED, not replayed as empty — an empty replay would erase what members earned there.
-        const perms = me && typeof ch.permissionsFor === 'function' ? ch.permissionsFor(me) : null;
-        if (perms && !(perms.has('ViewChannel') && perms.has('ReadMessageHistory'))) { skipped.push(`${ch.name || id} (no read access)`); continue; }
-        if (ch.messages && typeof ch.messages.fetch === 'function') targets.push({ ch, parentId: null });
-        if (ch.threads && typeof ch.threads.fetchActive === 'function') {
-            const active = await ch.threads.fetchActive().catch(() => null);
-            if (active) for (const th of active.threads.values()) targets.push({ ch: th, parentId: ch.id });
-            const archived = await ch.threads.fetchArchived({ limit: 100 }).catch(() => null);
-            if (archived) for (const th of archived.threads.values()) targets.push({ ch: th, parentId: ch.id });
-        }
-    }
-    async function fetchPage(ch, before) {
-        for (let attempt = 1; attempt <= 3; attempt++) {
-            try { return await ch.messages.fetch({ limit: 100, ...(before ? { before } : {}) }); }
-            catch (e) { if (attempt === 3) throw new Error(`#${ch.name || ch.id}: ${e.message}`); await new Promise((r) => setTimeout(r, 1500 * attempt)); }
-        }
-        return null;
-    }
-    for (const { ch, parentId } of targets) {
-        const keyChannel = parentId || ch.id;
-        let before;
-        for (let page = 0; page < 200; page++) {                         // ≤ 20k messages per channel
-            // A failed page THROWS — replacing everyone's stats with a truncated replay is the one thing a rebuild must never do.
-            const batch = await fetchPage(ch, before);
-            if (!batch || batch.size === 0) break;
-            for (const m of batch.values()) {
-                fetched++;
-                if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) continue;
-                const repliedUser = m.mentions && m.mentions.repliedUser;
-                events.push({ type: 'message', userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp,
-                    isReply: Boolean(m.reference && m.reference.messageId), repliedToUserId: repliedUser ? repliedUser.id : null, attachments: countMediaAttachments(m) });
-                if (keyChannel === CONFIG.channels.archAi) {
-                    // History cannot tell which messages were answered; a member's message in #arch-ai IS a question.
-                    events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
-                }
-                if (m.reactions.cache.some((r) => r.count > (r.me ? 1 : 0))) {
-                    // Who reacted is not in the history payload; ≥1 reaction (not the bot's own) counts as appreciated once.
-                    events.push({ type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: 'history', channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
-                }
-            }
-            before = batch.last().id;
-            if (batch.size < 100) break;
-        }
-    }
+    const { events, fetched, skipped } = await collectHistory(guild, channelsFor(guild, Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi });
     const next = achievements.rebuild(achievementState, TRACKS, events, new Date().toISOString());
     next.perkUse = achievementState.perkUse || {};
     const summary = [];
@@ -898,6 +845,93 @@ async function rebuildAchievements(guild, { dryRun = false } = {}) {
     }
     await sendToAdmin({ content: clip(`🏆 **Achievements rebuild${dryRun ? ' — DRY RUN' : ''}** — ${fetched} messages scanned, ${events.length} events${skipped.length ? `, ${skipped.length} channel(s) unreadable` : ''}\n${summary.join('\n')}`) });
     return { fetched, events: events.length, summary };
+}
+
+// ── Member of the Month ─────────────────────────────────────────────────────
+// Rules and arithmetic live in lib/monthly-award.js. This half reads Discord,
+// moves the role and posts.
+
+const MONTHLY_AWARD_STORE = 'monthly-award';
+const monthlyAwardState = stateStore.loadState(MONTHLY_AWARD_STORE, { months: {} });
+if (!monthlyAwardState.months) monthlyAwardState.months = {};
+const MONTHLY_AWARD_CHECK_MS = 60 * 60 * 1000;
+let monthlyAwardRunning = false;
+
+/** Rank a month from history. `winner` is null when nobody clears the bar. */
+async function computeMonthlyAward(guild, month) {
+    const { events, fetched, skipped } = await collectHistory(guild, channelsFor(guild, [TRACKS.community]), { since: monthlyAward.fetchFrom(month), keepMessages: true });
+    const rows = monthlyAward.rankMonth(events, month, TRACKS.community);
+    const excluded = monthlyAward.restingWinners(monthlyAwardState, month);
+    excluded.add(guild.ownerId);
+    if (configuredOwnerId()) excluded.add(configuredOwnerId());
+    // The whole member list in one request: whoever is not on it has left. A failed request throws, so it cannot cost anyone the award.
+    const members = await guild.members.fetch();
+    for (const r of rows) if (!members.has(r.userId)) excluded.add(r.userId);
+    const winner = await monthlyAward.pickWinner(rows, {
+        excluded,
+        verify: async (row) => {
+            const posts = events.filter((e) => e.type === 'reaction' && e.authorId === row.userId && monthlyAward.monthKey(e.ts) === month);
+            let n = 0;
+            for (const e of posts) if (await reactedByOthers(e.message)) n++;
+            return n;
+        },
+    });
+    return { winner, rows, excluded, members, fetched, skipped };
+}
+
+async function runMonthlyAward(guild, month) {
+    // Checked before the replay: without the role there is nothing to award, and the hourly check would redo the work.
+    const role = guild.roles.cache.find((r) => r.name === monthlyAward.AWARD_ROLE);
+    if (!role) { console.error(`❌ Monthly award: role "${monthlyAward.AWARD_ROLE}" not found in guild — run scripts/create-achievement-roles.js`); return; }
+    const { winner, members, skipped } = await computeMonthlyAward(guild, month);
+    const label = monthlyAward.monthLabel(month);
+    const unread = skipped.length ? ` · ${skipped.length} channel(s) unreadable` : '';
+    const member = winner && members.get(winner.userId);
+    await monthlyAward.settleMonth({
+        state: monthlyAwardState, month, winner, member, role,
+        holders: [...members.filter((m) => m.roles.cache.has(role.id)).values()],
+        save: (state) => stateStore.saveState(MONTHLY_AWARD_STORE, state),
+    });
+    if (!winner) {
+        await sendToAdmin({ content: `🌟 **${monthlyAward.AWARD_ROLE}** — nobody reached ${monthlyAward.MIN_POSTS} appreciated posts in ${label}, so there is no award this month.${unread}` });
+        return;
+    }
+    const embed = new EmbedBuilder()
+        .setTitle(`🌟 ${monthlyAward.AWARD_ROLE}: ${label}`)
+        .setDescription(`<@${winner.userId}> had **${winner.posts}** posts other members reacted to in ${label}.\n\nThey hold the **${monthlyAward.AWARD_ROLE}** role until next month. Want it next? Help people out and post things worth reacting to.`)
+        .setColor(role.color || 0x7cffcb)
+        .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
+        .setFooter({ text: '!motm for past winners' });
+    try {
+        const feed = await client.channels.fetch(CONFIG.channels.achievements);
+        await feed.send({ embeds: [embed] });
+    } catch (e) { console.error(`❌ Monthly award announce failed: ${e.message}`); }
+    try { await member.user.send({ embeds: [embed] }); }
+    catch { /* DMs disabled — the public post already went out */ }
+    await sendToAdmin({ content: `🌟 **${monthlyAward.AWARD_ROLE}** — ${label}: ${winner.username} (${winner.userId}), ${winner.posts} appreciated posts${unread}` });
+}
+
+async function maybeRunMonthlyAward() {
+    const month = monthlyAward.dueMonth(monthlyAwardState, Date.now());
+    const guild = client.guilds.cache.first();
+    if (!month || !guild || monthlyAwardRunning) return;
+    monthlyAwardRunning = true;
+    try { await runMonthlyAward(guild, month); }
+    finally { monthlyAwardRunning = false; }
+}
+
+function setupMonthlyAward() {
+    let reported = false;
+    const check = () => {
+        maybeRunMonthlyAward().catch((e) => {
+            console.error(`❌ Monthly award failed (will retry within the hour): ${e.message}`);
+            if (!reported) sendToAdmin({ content: clip(`❌ **${monthlyAward.AWARD_ROLE}** could not be settled and is retried every hour until the ${monthlyAward.WINDOW_DAYS}th: ${e.message}`) });
+            reported = true;
+        });
+    };
+    setInterval(check, MONTHLY_AWARD_CHECK_MS);
+    check();
+    console.log(`✅ ${monthlyAward.AWARD_ROLE} scheduled (first of each month, 9 AM Pacific)`);
 }
 
 // ── Role helpers ────────────────────────────────────────────────────────────
@@ -2317,7 +2351,7 @@ client.on('messageCreate', async (message) => {
 
     // General chat: only !help and !menu
     if (message.channel.name && (CONFIG.generalChatNames.includes(message.channel.name) || message.channel.name.toLowerCase().includes('general'))) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2349,7 +2383,8 @@ client.on('messageCreate', async (message) => {
                         '`!contributions` — Approved contributions + each member\'s tier\n' +
                         '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
                         '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
-                        '`!achievements` / `!badges` — Every badge, unlocked and locked, with progress\n' +
+                        '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
+                        '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2389,7 +2424,8 @@ client.on('messageCreate', async (message) => {
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
-                        '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it'
+                        '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
+                        '`!motm preview` — This month so far, sent to #debug-logs'
                     )
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2451,6 +2487,7 @@ client.on('messageCreate', async (message) => {
                     const u = t.user;
                     const bits = [];
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
+                    else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -2524,24 +2561,37 @@ client.on('messageCreate', async (message) => {
                 }
                 const targetUser = message.mentions.users.first() || message.author;
                 const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id);
-                const fields = view
-                    .filter((t) => t.unlocked.length || t.locked.length)
-                    .map((t) => ({
-                        name: `${t.emoji} ${t.name} — ${t.unlocked.length}/${t.unlocked.length + t.locked.length}`,
-                        value: [
-                            ...t.unlocked.map((a) => `${a.emoji} **${a.name}** — ${a.description}`),
-                            ...t.locked.slice(0, 4).map((a) => `🔒 ${a.name} — ${a.progress}`),
-                            ...(t.locked.length > 4 ? [`🔒 …and ${t.locked.length - 4} more`] : []),
-                        ].join('\n').slice(0, 1024) || '—',
-                    }));
                 const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
                 const embed = new EmbedBuilder()
                     .setTitle(`🏆 ${targetUser.username}'s achievements`)
-                    .addFields(fields.slice(0, 6))
+                    .addFields(achievements.achievementFields(view))
                     .addFields({ name: '🔑 Perks', value: perks.join('\n') })
                     .setColor(0x5865f2)
                     .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
                     .setFooter({ text: 'Badges unlock on the spot; perks unlock commands' });
+                return message.reply({ embeds: [embed] });
+            }
+            case 'motm': {
+                if (/^preview/i.test(argText.trim())) {
+                    // Owner-only: live standings would turn the award into a race for reactions.
+                    if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!motm preview\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                    if (monthlyAwardRunning) return message.reply('⏳ A monthly award run is already in progress.');
+                    monthlyAwardRunning = true;
+                    const month = monthlyAward.monthKey(Date.now());
+                    // Must not throw: the flag above is only cleared by the chain below, and while it is set the real award cannot run.
+                    await message.reply(`🌟 Working out ${monthlyAward.monthLabel(month)} so far. The result lands in <#${CONFIG.channels.debugLogs}>; nothing is awarded.`)
+                        .catch((e) => console.error(`⚠️  !motm preview: could not reply: ${e.message}`));
+                    computeMonthlyAward(message.guild, month)
+                        .then(({ winner, rows, excluded }) => sendToAdmin({ content: clip(`🌟 **${monthlyAward.AWARD_ROLE} preview** — ${monthlyAward.monthLabel(month)} so far: ${winner ? `**${winner.username}** (${winner.posts})` : 'nobody over the bar yet'}\n${rows.slice(0, 8).map((r) => `• ${r.username} — ${r.posts}${excluded.has(r.userId) ? ' (not eligible)' : ''}`).join('\n')}`) }))
+                        .catch((e) => { console.error(`❌ Monthly award preview failed: ${e.message}`); return sendToAdmin({ content: clip(`❌ Monthly award preview failed: ${e.message}`) }); })
+                        .finally(() => { monthlyAwardRunning = false; });
+                    return;
+                }
+                const past = monthlyAward.pastWinners(monthlyAwardState);
+                const embed = new EmbedBuilder()
+                    .setTitle(`🌟 ${monthlyAward.AWARD_ROLE}`)
+                    .setDescription(`On the first of each month, the member with the most posts others reacted to holds the **${monthlyAward.AWARD_ROLE}** role for the month. One reaction or ten, a post counts once. Winners sit out the next two months, and the server owner is not in the running.\n\n${past.length ? past.map((w) => `**${monthlyAward.monthLabel(w.month)}** — <@${w.userId}> (${w.posts} posts)`).join('\n') : 'No winner yet. The next one is announced on the first of the month.'}`)
+                    .setColor(0x7cffcb);
                 return message.reply({ embeds: [embed] });
             }
             case 'cheer': {
@@ -3618,6 +3668,10 @@ client.once('clientReady', async () => {
         console.log('⚠️  OWNER_ID not set — owner-only commands are disabled for everyone');
     }
 
+    // A new track counts from zero until the rebuild, and members see their old posts missing. Said on every boot until it is run.
+    const notReplayed = achievements.tracksNotReplayed(achievementState, TRACKS).map((id) => TRACKS[id].name);
+    if (notReplayed.length) console.error(`🏆 Past posts are not counted yet for: ${notReplayed.join(', ')} — run \`!achievements rebuild dry\`, then \`!achievements rebuild\``);
+
     // Deploy notification → debug channel (includes changelog status)
     await sendToAdmin({
         content: `🚀 **Bot deployed!** v${BOT_VERSION}\n` +
@@ -3625,6 +3679,7 @@ client.once('clientReady', async () => {
             `🤖 OpenAI: ${openai ? '✅ ready' : '❌ not configured'}\n` +
             `${changelogStatus}\n` +
             (ownerIdConfigured() ? '' : '⚠️ `OWNER_ID` unset — owner-only commands disabled\n') +
+            (notReplayed.length ? `⚠️ Past posts are not counted yet for **${notReplayed.join(', ')}**. Run \`!achievements rebuild dry\`, then \`!achievements rebuild\`.\n` : '') +
             `⏰ ${new Date().toLocaleString('en-US', { timeZone: 'America/Los_Angeles' })} Pacific`,
     });
 
@@ -3636,6 +3691,7 @@ client.once('clientReady', async () => {
 
     setupDailyResetMessaging();
     setupDailyMessaging();
+    setupMonthlyAward();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

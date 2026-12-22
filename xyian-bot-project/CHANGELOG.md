@@ -4,6 +4,30 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.40.0] - 2026-12-22
+
+### Five new roles, for the channels you actually use
+
+Most of our chat happens in the guild channels, #cross-server and #rune-and-gear-builds, and none of them had a role of its own. Now they do. What you already posted counts too: it is added by a scan of the channel history shortly after this update.
+
+- 🔭 **Build Theorist** — 50 messages in the strategy channels
+- ⚒️ **Runesmith** — 25 messages in #rune-and-gear-builds
+- 🧳 **Ambassador** — active in #cross-server on 30 different days
+- 🏮 **Hearthguard** — active in your guild's channels on 30 different days
+- 🎬 **Clip Director** — 5 posts with a clip or screenshot in #clips-and-highlights
+
+### Member of the Month
+
+- 🌟 **One role, one holder, every month.** On the first, it goes to the member with the most posts other people reacted to. A post counts once, however many reactions it gets, and reacting to your own does nothing. Winners sit out the next two months so it moves around. The first one is announced on January 1. `!motm` shows past winners.
+
+### 30 new badges
+
+- 🩺 **Helping people now counts.** Reply to others in the strategy channels to climb from Lab Partner (10) through Build Doctor (25) to Nobel Material (1,000).
+- 🔨 **Two new sets:** Rune Forge for #rune-and-gear-builds, and Guild Hall for both guilds' channels.
+- 📖 **Longer strategy ladder,** since a few of you were closing in on the top.
+- 🏆 **`!achievements` shows every set again.** It was cutting long lists short and hiding the Leadership badges. It now lists what you earned and the next ones to aim for.
+- 🛩️ **#airship-trade-mode counts as a strategy channel** for badges and Build Theorist.
+
 ## [3.39.1] - 2026-12-22
 
 ### Old daily resets no longer pile up in #general

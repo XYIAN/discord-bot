@@ -115,4 +115,5 @@ xyian-bot-project/data/welcome-dm-messages.json
 xyian-bot-project/data/*.json.tmp
 xyian-bot-project/data/achievements.json
 xyian-bot-project/data/ai-switch.json
+xyian-bot-project/data/monthly-award.json
 xyian-bot-project/data/activity.json

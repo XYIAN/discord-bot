@@ -25,8 +25,8 @@ year, top rungs that the TOP member needs years to reach.
    `xyian-bot-project/lib/achievements.js` + the track's `achievements` list
    in `lib/achievement-tracks.js`. The comment beside every number says "N
    now" and the pace math. Keep the track's THEME in names and numbers only:
-   community = Arch military, strategy = theorycrafting, cross-server =
-   medals/diplomacy, clips = cinema, dab-corner = 420 culture, arch-ai =
+   community = Arch military, strategy = theorycrafting, rune-forge =
+   blacksmith, guild-hall = hall and hearth, cross-server = medals/diplomacy, clips = cinema, dab-corner = 420 culture, arch-ai =
    wizardry, leadership = roundtable. Dab-corner hard lines: no tiers, no
    leaderboard, never `attachments`, stats only from {msgs, days, streak,
    bestStreak, appreciated, replies}, and no sales/quantity/consumption words
@@ -46,13 +46,17 @@ year, top rungs that the TOP member needs years to reach.
 
 6. **Rebuild.** Owner runs `!achievements rebuild dry`, reads it, then
    `!achievements rebuild` (merges unlocks, never removes; `roleGrants`
-   carries over). Only a RAISED tier threshold needs `!achievements
-   recalibrate`, and that is the only operation that removes anything.
+   carries over). Run it right after the deploy. Until then a NEW TRACK
+   starts everyone at zero, whatever they posted before (the deploy notice in
+   #debug-logs says so on every boot), and new badges on an existing track are
+   announced one by one as members post. Only a RAISED tier threshold needs
+   `!achievements recalibrate`, and that is the only operation that removes
+   anything.
 
 7. **Verify.** `!achievements` / `!rank` for a member with known stats;
    rebuild summary in #debug-logs. Roles are granted by NAME — a badge with a
-   `role` needs that role to exist first (`scripts/create-achievement-roles.js`
-   precedent).
+   `role` needs an entry in `ACHIEVEMENT_ROLES` and the role created first
+   (`scripts/create-achievement-roles.js --dry`, then without `--dry`).
 
 A new TRACK additionally needs: channel ids in bot.js `buildTracks` call AND
 in `scripts/achievements-report.js`'s CH map (it is a deliberate copy),

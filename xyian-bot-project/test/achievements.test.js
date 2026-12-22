@@ -9,7 +9,7 @@
 // the engine must keep so that never happens quietly again.
 const assert = require('assert');
 const A = require('../lib/achievements');
-const { buildTracks, perksFor, perkAllowed } = require('../lib/achievement-tracks');
+const { buildTracks, ACHIEVEMENT_ROLES, perksFor, perkAllowed } = require('../lib/achievement-tracks');
 
 let passed = 0;
 function test(name, fn) {
@@ -19,12 +19,14 @@ function test(name, fn) {
 
 // Stand-in channel ids; shapes match the real CONFIG exactly.
 const CH = {
-    strategy: ['s1', 's2'],
+    strategy: ['s1', 's2', 'runes'],
     communityExclude: ['debug', 'changelog', 'recruit'],
     crossServer: 'cs',
     clips: 'clips',
     dabCorner: 'dab',
     archAi: 'ai',
+    runeBuilds: 'runes',
+    guildHalls: ['hall-xy', 'hall-pxy'],
 };
 const TRACKS = buildTracks(CH);
 const T = (iso) => Date.parse(iso);
@@ -62,6 +64,72 @@ test('attachments is OPT-IN: only a track that names it records it', () => {
     assert.strictEqual(s.tracks.community.users.u1.attachments, 0, 'community must not count attachments');
     A.applyMessage(s, TRACKS, msg({ channelId: 'clips', attachments: 2, ts: T('2026-09-07T18:05:00Z') }));
     assert.strictEqual(s.tracks.clips.users.u1.attachments, 1, 'one per message, however many files');
+});
+
+test('every role a track grants is one the setup script creates — a grant by an unknown name never happens', () => {
+    const known = new Set(ACHIEVEMENT_ROLES.map((r) => r.name));
+    const granted = Object.entries(TRACKS).flatMap(([id, t]) => A.resolveTrack(id, t)).filter((a) => a.role && !a.tier).map((a) => a.role);
+    assert.deepStrictEqual(granted.filter((r) => !known.has(r)), []);
+    assert.deepStrictEqual([...granted].sort(), ['Ambassador', 'Arch Adept', 'Build Theorist', 'Clip Director', 'Dab Corner Regular', 'Hearthguard', 'Runesmith']);
+    assert.strictEqual(new Set(ACHIEVEMENT_ROLES.map((r) => r.name)).size, ACHIEVEMENT_ROLES.length);
+});
+test('no badge or role can be mistaken for the CONTRIBUTION ladder (Arch Scholar / Arch Sage)', () => {
+    const names = Object.entries(TRACKS).flatMap(([id, t]) => A.resolveTrack(id, t)).map((a) => a.name).concat(ACHIEVEMENT_ROLES.map((r) => r.name));
+    assert.deepStrictEqual(names.filter((n) => /^arch (scholar|sage)$/i.test(n)), []);
+});
+test("scripts/achievements-report.js counts the same channels as bot.js (its CH map is a copy)", () => {
+    const fs = require('fs'); const path = require('path');
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    const bot = read('bot.js'); const report = read('scripts/achievements-report.js');
+    const ids = (text) => [...text.matchAll(/'(\d{17,20})'/g)].map((m) => m[1]).sort();
+    const between = (text, a, b) => { const i = text.indexOf(a); assert.ok(i >= 0, a); return text.slice(i, text.indexOf(b, i)); };
+    const key = (k) => ids(between(report, `    ${k}:`, '\n'));
+    assert.deepStrictEqual(key('guildHalls'), ids(between(bot, 'guildHallChannelIds: [', '],')));
+    assert.deepStrictEqual(key('strategy'), ids(between(bot, 'strategyChannelIds: new Set([', '])')));
+    for (const k of ['crossServer', 'clips', 'dabCorner', 'archAi', 'runeBuilds']) assert.deepStrictEqual(key(k), ids(between(bot, `        ${k}: '`, '\n')), k);
+});
+
+console.log('achievements — channel tracks (2026-12-22)');
+test('a rune-channel post counts for Rune Forge AND Strategy AND Community, once each', () => {
+    const s = A.emptyState();
+    A.applyMessage(s, TRACKS, msg({ channelId: 'runes' }));
+    for (const t of ['rune-forge', 'strategy', 'community']) assert.strictEqual(s.tracks[t].users.u1.msgs, 1, t);
+    assert.strictEqual(s.tracks['guild-hall'], undefined);
+});
+test('both guilds share one Guild Hall track, and it has no leaderboard to compare them on', () => {
+    const s = A.emptyState();
+    A.applyMessage(s, TRACKS, msg({ channelId: 'hall-xy', ts: T('2026-09-07T18:00:00Z') }));
+    A.applyMessage(s, TRACKS, msg({ channelId: 'hall-pxy', ts: T('2026-09-08T18:00:00Z') }));
+    assert.strictEqual(s.tracks['guild-hall'].users.u1.days, 2);
+    assert.strictEqual(A.leaderboard(s, TRACKS, 'guild-hall', 10), null);
+});
+test('the five channel roles unlock where they should: 50 / 25 messages, 30 days, 5 clips', () => {
+    const at = (track, role) => { const a = A.resolveTrack(track, TRACKS[track]).find((x) => x.role === role); return [a.stat, a.threshold]; };
+    assert.deepStrictEqual(at('strategy', 'Build Theorist'), ['msgs', 50]);
+    assert.deepStrictEqual(at('rune-forge', 'Runesmith'), ['msgs', 25]);
+    assert.deepStrictEqual(at('cross-server', 'Ambassador'), ['days', 30]);
+    assert.deepStrictEqual(at('guild-hall', 'Hearthguard'), ['days', 30]);
+    assert.deepStrictEqual(at('clips', 'Clip Director'), ['attachments', 5]);
+});
+test('a new track is reported until a rebuild covers it, even after live messages create it', () => {
+    const { 'rune-forge': rune, ...before } = TRACKS;
+    const old = A.rebuild(null, before, [], '2026-11-01T00:00:00Z');
+    delete old.rebuiltTracks;                                   // a store from before v3.40.0
+    old.tracks = Object.fromEntries(Object.keys(before).map((id) => [id, { users: {} }]));
+    assert.deepStrictEqual(A.tracksNotReplayed(old, TRACKS), ['rune-forge']);
+    old.tracks['rune-forge'] = { users: { u1: {} } };
+    assert.deepStrictEqual(A.tracksNotReplayed(old, TRACKS), ['rune-forge'], 'one live message is not a replay');
+    assert.deepStrictEqual(A.tracksNotReplayed(A.rebuild(old, TRACKS, [], 'x'), TRACKS), []);
+    assert.ok(!A.tracksNotReplayed(A.emptyState(), TRACKS).includes('leadership'), 'nothing to replay there');
+});
+test('helper badges count replies to OTHER people in strategy channels only', () => {
+    const s = A.emptyState();
+    let got = [];
+    for (let i = 0; i < 10; i++) got = got.concat(A.applyMessage(s, TRACKS, msg({ channelId: 's1', isReply: true, repliedToUserId: 'u2', ts: T('2026-09-07T00:00:00Z') + i * 61000 })).unlocked);
+    assert.ok(got.some((u) => u.trackId === 'strategy' && u.achievement.id === 'lab-partner'));
+    const s2 = A.emptyState();
+    for (let i = 0; i < 10; i++) A.applyMessage(s2, TRACKS, msg({ channelId: 'general', isReply: true, repliedToUserId: 'u2', ts: T('2026-09-07T00:00:00Z') + i * 61000 }));
+    assert.strictEqual(s2.tracks.strategy, undefined);
 });
 
 console.log('achievements — eligibility');
@@ -315,6 +383,32 @@ test('achievementsView renders locked badges with mechanical progress', () => {
     const regular = community.locked.find((a) => a.id === 'regular');
     assert.strictEqual(regular.progress, '4/7 active days');
     assert.ok(community.unlocked.some((a) => a.id === 'on-a-roll'), '4 days in a row unlocks On a Roll');
+});
+
+test('the !achievements embed fits Discord\'s limits for the real config, whatever a member has earned', () => {
+    // 1,024 per field, 25 fields, 6,000 in total. bot.js adds a title, a footer and the perks field (~600).
+    const everything = A.emptyState(); const half = A.emptyState();
+    for (const [id, t] of Object.entries(TRACKS)) A.resolveTrack(id, t).forEach((a, i) => {
+        A.ensureUser(everything, id, 'u1', 'kyle').unlocked[a.key] = 'x';
+        const u = A.ensureUser(half, id, 'u1', 'kyle');
+        if (i % 2) u.unlocked[a.key] = 'x';
+    });
+    for (const [label, s] of [['nothing', A.emptyState()], ['half', half], ['everything', everything]]) {
+        const fields = A.achievementFields(A.achievementsView(s, TRACKS, 'u1'));
+        assert.strictEqual(fields.length, Object.keys(TRACKS).length, `${label}: every track is shown`);
+        for (const f of fields) assert.ok(f.value.length > 0 && f.value.length < 1024, `${label}: ${f.name} is ${f.value.length} long, so it was cut`);
+        const total = fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
+        assert.ok(total < 5300, `${label}: ${total} characters`);
+    }
+});
+test('achievementFields shows the NEXT rung on each stat, not the first four locked badges', () => {
+    const s = A.emptyState();
+    for (const d of ['01', '02', '03', '04']) A.applyMessage(s, TRACKS, msg({ channelId: 'runes', ts: T(`2026-09-${d}T18:00:00Z`) }));
+    const f = A.achievementFields(A.achievementsView(s, TRACKS, 'u1')).find((x) => /Rune Forge/.test(x.name));
+    assert.match(f.value, /🔒 \*\*Forge Apprentice\*\* — 4\/7 active days/);
+    assert.match(f.value, /🔒 \*\*Runesmith\*\* — 4\/25 messages/);
+    assert.ok(!/Rune Engraver/.test(f.value), 'the rung after next is only counted');
+    assert.match(f.value, /and 7 more after those/);
 });
 
 test('every perk points at a real achievement key on its track', () => {

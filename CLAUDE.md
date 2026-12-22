@@ -96,7 +96,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   extract it to `lib/` with a `test/*.test.js` beside it — see `changelog.js`,
   `usage.js`, `price-guard.js`, `knowledge-render.js`, `vision-response.js`,
   `rotating-post.js`, `state-store.js`, `prompt.js`, `guild-requirements.js`,
-  `arch-ai-intake.js`.
+  `arch-ai-intake.js`, `history.js`, `monthly-award.js`.
 - **Anything a member READS in a channel and can also ASK the bot must have one
   source.** The guild power minimums lived in three bot.js strings and again in
   `knowledge.json` with nothing comparing them, so the bot could state a number
@@ -141,7 +141,14 @@ a message box unless Kyle asked for that post; add new traps to the list.
   the ladder this replaced (100/350/750/1500, strategy channels only) had
   0/0/0/0 holders after five months. `!achievements rebuild` replays history
   through the same reducer, so a threshold is a number plus a rebuild, never a
-  reset. Unlocks are merged on rebuild, never removed.
+  reset. Unlocks are merged on rebuild, never removed. A badge that grants a
+  role needs an entry in `ACHIEVEMENT_ROLES` and
+  `scripts/create-achievement-roles.js` run BEFORE the deploy. A new TRACK
+  counts from zero until `!achievements rebuild` runs; the deploy notice names
+  any track still waiting for it.
+- **Member of the Month** (`lib/monthly-award.js`) replays the month from
+  history on the first, 9 AM Pacific, rather than counting live. The walk is
+  `lib/history.js`, shared with the achievements rebuild.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

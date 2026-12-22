@@ -13,12 +13,14 @@
 
 /**
  * @param {object} ch  channel ids
- * @param {string[]} ch.strategy         the 13 strategy channels
+ * @param {string[]} ch.strategy         the 14 strategy channels
  * @param {string[]} ch.communityExclude channels that never count for the community track
  * @param {string}   ch.crossServer
  * @param {string}   ch.clips
  * @param {string}   ch.dabCorner
  * @param {string}   ch.archAi
+ * @param {string}   ch.runeBuilds       #rune-and-gear-builds (also one of the strategy channels)
+ * @param {string[]} ch.guildHalls       both guilds' own channels
  */
 function buildTracks(ch) {
     return {
@@ -56,8 +58,38 @@ function buildTracks(ch) {
             name: 'Strategy', emoji: '🧠',
             channels: { include: ch.strategy },
             achievements: [
-                'strategist', 'lab-assistant', 'theorycrafter', 'meta-breaker', 'archmind',
-                'study-group', 'resident-scholar',
+                'strategist', 'lab-assistant', { id: 'build-theorist', role: 'Build Theorist' },
+                'theorycrafter', 'meta-breaker', 'archmind', 'walking-wiki', 'unified-theory',
+                'study-group', 'resident-scholar', 'tenured',
+                'lab-partner', 'build-doctor', 'lead-researcher', 'head-of-the-lab', 'nobel-material',
+            ],
+            leaderboard: false,
+        },
+
+        // 15% of all chat (90 days to 2026-12-22) and the busiest strategy
+        // channel by far, so it gets its own ladder. A post here counts for
+        // Strategy as well: same message, two different questions.
+        'rune-forge': {
+            name: 'Rune Forge', emoji: '⚒️',
+            channels: { include: [ch.runeBuilds] },
+            achievements: [
+                { id: 'runesmith', role: 'Runesmith' }, 'rune-engraver', 'master-engraver', 'runelord',
+                'forge-apprentice', 'keeper-of-the-forge', 'forgemaster', 'everburning-forge',
+                'fine-craft', 'masterwork',
+            ],
+            leaderboard: false,
+        },
+
+        // 37% of all chat, more than any public channel. Both guilds share one
+        // track on purpose: nobody is ranked against the other guild, and a
+        // member who moves between them keeps their days. No leaderboard.
+        'guild-hall': {
+            name: 'Guild Hall', emoji: '🏮',
+            channels: { include: ch.guildHalls },
+            achievements: [
+                'seat-by-the-fire', { id: 'hearthguard', role: 'Hearthguard' }, 'banner-bearer', 'pillar-of-the-hall', 'hall-eternal',
+                'war-council', 'right-hand', 'voice-of-the-hall',
+                'hall-favorite', 'hall-hero', 'saga-of-the-hall',
             ],
             leaderboard: false,
         },
@@ -69,7 +101,7 @@ function buildTracks(ch) {
             channels: { include: [ch.crossServer] },
             achievements: [
                 'chatterbox-bronze', 'chatterbox-silver', 'chatterbox-gold', 'chatterbox-platinum',
-                'ambassador', 'envoy', 'world-traveler',
+                { id: 'ambassador', role: 'Ambassador' }, 'envoy', 'world-traveler',
                 'well-received', 'cross-server-celebrity', 'legend-abroad',
             ],
             leaderboard: true,
@@ -83,7 +115,7 @@ function buildTracks(ch) {
             channels: { include: [ch.clips] },
             stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'attachments'],
             achievements: [
-                'showboat', 'double-feature', 'film-reel', 'highlight-reel', 'blockbuster', 'hall-of-fame',
+                'showboat', { id: 'double-feature', role: 'Clip Director' }, 'film-reel', 'highlight-reel', 'blockbuster', 'hall-of-fame',
                 'audience-favorite', 'standing-ovation',
             ],
             leaderboard: false,
@@ -107,7 +139,7 @@ function buildTracks(ch) {
                 { id: 'regular',       name: 'Corner Regular', role: 'Dab Corner Regular' },
                 { id: 'fixture',       name: 'Corner Fixture' },
                 { id: 'crowd-pleaser', name: 'Crowd Favorite' },
-                { id: 'good-company',  threshold: 5 },
+                { id: 'good-company',  threshold: 5, description: 'Replied to other people 5 times' },
                 'blunt-rotation',
                 'munchie-run', 'half-baked', 'four-twenty-club',
                 'highdays', 'evergreen',
@@ -145,6 +177,30 @@ function buildTracks(ch) {
         },
     };
 }
+
+/**
+ * Every Discord role this system hands out, besides the four community ranks.
+ * One list for scripts/create-achievement-roles.js (which makes them) and the
+ * tests (which fail if a track grants a role that is not here): roles are
+ * granted BY NAME, and a role nobody created is a grant that never happens.
+ *
+ * `place` is where the script puts a new one. Discord drops a new role at the
+ * very bottom, under ArchAddict, which everyone has and which has a color, so
+ * its own color would never show.
+ *   'channel' — between ArchAddict and the lowest rank
+ *   'top'     — right under the bot's own role: above the ranks, below every staff role
+ */
+const ACHIEVEMENT_ROLES = Object.freeze([
+    { name: 'Arch Adept',         color: 0x3498db },
+    { name: 'Dab Corner Regular', color: 0x3ba55d },
+    { name: 'Runesmith',          color: 0xd98e4a, place: 'channel' },
+    { name: 'Build Theorist',     color: 0xa29bfe, place: 'channel' },
+    { name: 'Ambassador',         color: 0x85c1e9, place: 'channel' },
+    { name: 'Hearthguard',        color: 0xff7f6b, place: 'channel' },
+    { name: 'Clip Director',      color: 0xff9ec7, place: 'channel' },
+    // Not a badge: one holder at a time, moved by lib/monthly-award.js.
+    { name: 'Member of the Month', color: 0x7cffcb, place: 'top', hoist: true },
+]);
 
 /**
  * Perks: commands an achievement unlocks. Kyle: "it would be cool if each one
@@ -205,4 +261,4 @@ function validatePerks(tracks) {
     return errors;
 }
 
-module.exports = { buildTracks, PERKS, perksFor, perkAllowed, perkByCommand, validatePerks };
+module.exports = { buildTracks, ACHIEVEMENT_ROLES, PERKS, perksFor, perkAllowed, perkByCommand, validatePerks };
