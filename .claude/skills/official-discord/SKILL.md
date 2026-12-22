@@ -26,10 +26,11 @@ reactions, no buttons, no Follow, no joining threads.
    Something new here is real. Nothing new here proves nothing: only posts
    Habby publishes reach us, and whole versions have been missed.
 
-3. **Full look, in Chrome.** Load the Claude in Chrome tools and list the
-   connected browsers. A login page usually means the wrong browser, so try the
-   other one before asking Kyle to sign in. Never type a password. Then, in a
-   new tab, open by URL:
+3. **Full look, in Chrome.** Load the Claude in Chrome tools, list the
+   connected browsers and select the one on Kyle's **Mac** (`macOS`): all
+   Discord work goes through it, never the Windows one. A login page means you
+   are on the wrong browser. Never type a password. Chrome is the only way into
+   this server: no bot, token or script. Then, in a new tab, open by URL:
    - `https://discord.com/channels/1268830572743102505/1268897602645000235` (game-updates)
    - `https://discord.com/channels/1268830572743102505/1351173174792032306` (devs-feedback)
    - `https://discord.com/channels/1268830572743102505/1279024218473758770` (announcements)

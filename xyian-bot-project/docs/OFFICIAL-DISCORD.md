@@ -78,9 +78,14 @@ this may improve. They also said gift codes will not be: codes are for members
 of their server, so do not republish them from there.
 
 **2. The official channel, in Chrome.** The complete record. Use Claude in
-Chrome on the browser where Kyle is signed in to Discord. More than one can be
-connected: list them, and if the page shows a login form you are probably on
-the wrong one. Read the page's text rather than screenshots.
+Chrome on Kyle's **Mac**, where he is signed in to Discord. More than one
+browser can be connected: list them and select the `macOS` one, never the
+Windows one. A login form means you are on the wrong one. Read the page's text
+rather than screenshots.
+
+**Chrome is the only way into that server** (Kyle's rule, 2026-12-22). No bot,
+no token, no script against Discord's API: automated accounts there are what
+the trap channel is for.
 
 The notes also appear in the game under Notice, sometimes with small
 differences. `#game-updates` itself says the in-game text is final.
