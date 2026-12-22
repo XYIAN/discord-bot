@@ -1,6 +1,6 @@
 # ProjectXY (PXY) — recruitment post, September 2026
 
-Posting target: Archero 2 Official server → #guild-recruiting (forum), as a SEPARATE thread from the XYIAN one.
+Posting target: Archero 2 Official server → #guild-recruiting (forum), as a SEPARATE thread from the XYIAN one. **Do not do this again:** that forum allows one recruitment thread per guild family (its pinned rules, read 2026-12-22; see `../OFFICIAL-DISCORD.md`).
 Forum bot requires the title format `{GuildName} - {GL-XX} - [Range x-y]`.
 Discord limit: 4,000 chars with Nitro (this body is ~2,400 — over the 2,000 non-Nitro limit). Needs its own crest in the XYIAN style — "GUILD PROJECTXY · 4M+ POWER".
 Server GL-1471 confirmed by Kyle 2026-09-07 (same range as XY).

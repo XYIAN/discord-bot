@@ -32,7 +32,9 @@ Kyle's rule, 2026-12-22:
 
 | Where it was said | May go in the knowledge base |
 |---|---|
-| `#game-updates`, `#announcements`, `#devs-feedback` | Yes, through a fragment and the [playbook](KNOWLEDGE-DROP-PLAYBOOK.md) |
+| `#game-updates`, `#announcements`, `#gift-codes` | Yes. Straight from the game's developers. Goes in through a fragment and the [playbook](KNOWLEDGE-DROP-PLAYBOOK.md) |
+| `#devs-feedback` | Yes, with its status and date (see below) |
+| An answer to a question Kyle asked the community | Yes, once Kyle accepts it (see [Asking the community](#asking-the-community)) |
 | Anywhere else, whoever said it | Only after Kyle approves that fact |
 
 `#devs-feedback` needs care: it mixes promises ("in the end-of-December
@@ -75,7 +77,8 @@ Publish on it, sometimes hours later. Nothing arrived between 2026-03-09 and
 Silence there does not mean there was no update. On 2026-12-15 the dev team
 agreed in `#devs-feedback` that announcements and updates can be published, so
 this may improve. They also said gift codes will not be: codes are for members
-of their server, so do not republish them from there.
+of their server, so do not republish them from there. Codes expire, so a code is
+never a knowledge-base fact either; the date and what it gave can be.
 
 **2. The official channel, in Chrome.** The complete record. Use Claude in
 Chrome on Kyle's **Mac**, which is signed in to Discord. More than one
@@ -90,6 +93,68 @@ the trap channel is for.
 The notes also appear in the game under Notice, sometimes with small
 differences. `#game-updates` itself says the in-game text is final.
 
+## Asking the community
+
+For a fixed number that regular players know by heart (a gem cap, a cost, a
+drop limit), asking in `#archero-2` is quick and reliable. Kyle did it on
+2026-12-22 and had all three event caps within minutes. It is not for opinions
+or "what is best", which get as many answers as people.
+
+What made it work:
+
+1. **Say what you think the answer is and ask if it is right.** "Was I right
+   about Anglers and Starfall?" People correct a wrong number faster than they
+   answer an open question. The reply was "150k for Fishing is right, but
+   Starfall is 144k".
+2. **Short and casual, in English**, one topic, in `#archero-2` or `#questions`.
+3. **Reply "thank you" to the person who answered.** Their Thanks app gives the
+   helper a point, and it is good manners.
+4. **Save a screenshot** under `screenshots/` and quote the answer word for word
+   in the update record. The fact names its source: "confirmed by experienced
+   players in the official Archero 2 Discord", with the date.
+
+**Posting is done as Kyle, so every message needs Kyle's yes first.** Show the
+exact text and the channel in the picker, then post it through Chrome on the Mac.
+Check the channel name in the message box before pressing Enter, and never do
+this in a channel on the trap list.
+
+## Where Kyle posts
+
+| Channel | What | Notes |
+|---|---|---|
+| 📝 suggestions | Game ideas. Six posts between September and November 2026 | Style: a direct title, what is wrong, then what to do instead. The most detailed ones have Explanation and Suggestion headings and a screenshot or mockup |
+| 🛠 bug-report | Bugs, with what was tried and what happened | Two posts, September and October 2026 |
+| 👥 guild-recruiting | Our guild. **The main one, about once a month** | Rules below |
+
+**Rules for `#guild-recruiting`** (its pinned megathread, read 2026-12-22):
+
+- **One recruitment thread per guild family.** XYIAN OFFICIAL and ProjectXY
+  share one community, so they belong in one thread, not two.
+- **No bumping**, and no deleting and reposting to get back to the top.
+- Say your requirements clearly and keep them true.
+- Discord invites are allowed in your own guild thread and nowhere else.
+- Keep fancy formatting to a minimum.
+- The title must follow `{GuildName} - {GL-XX} - [Range x-y]`; a bot checks it.
+
+So the monthly refresh means **editing our existing thread and adding one real
+update as a reply**, not opening a new one. The live thread is
+[`1546626243204489236`](https://discord.com/channels/1268830572743102505/1546626243204489236),
+opened 2026-09-07. On 2026-12-22 it still said 10M+ power; our minimum is 12M+
+(`lib/guild-requirements.js`), so the next refresh should fix that.
+
+## Ideas worth borrowing
+
+- **Thanks app:** reply "ty", "thanks" or "thank you" to someone and the bot
+  gives them a point and posts "received a point! Thanks for helping this
+  community!". This is the one Kyle likes most.
+- **Level roles from chatting** (levels 1 to 80), where each step unlocks
+  something small: images and threads at 5, voice at 10, nickname at 20, polls
+  at 30, stickers at 50, private threads at 80. XP is limited to one message a
+  minute, which stops spam. Permissions on a role need no boosts.
+- **Roles people apply for:** Content Creator, Guide Master, Archero 2 Helper (a
+  special color for people who often answer others), Wiki Contributor.
+- **Small gem icons beside names** are role icons. Those need boost level 2.
+
 ## Last scan
 
 2026-12-22, everything after our 1.2.0 drop:
@@ -97,5 +162,5 @@ differences. `#game-updates` itself says the in-game text is final.
 
 ## Later, not now
 
-Kyle wants our own docs and skill for writing posts in `#suggestions`. Not
-started. Nothing in this file allows posting there.
+A skill that drafts posts for `#suggestions` in Kyle's style. Not started.
+Nothing in this file allows posting anywhere without Kyle's yes to that message.

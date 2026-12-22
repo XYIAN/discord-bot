@@ -185,7 +185,9 @@ const CASES = [
     { q: 'What does Lucky Shadow give at Mythic?',               say: [/15%/, /10%/], notSay: [] },
     // Negative controls: named on the screens, never explained. Must decline.
     { q: 'What is a Spinning Slash?',                            say: [/not documented|doesn't (?:explain|say)|does not (?:explain|say)|!suggest|no (?:further )?(?:detail|information|explanation)/i], notSay: [] },
-    { q: 'How do I obtain Artemis?',                             say: [/not documented|!suggest|doesn't (?:show|say)|does not (?:show|say)/i], notSay: [/\b(?:obtained|available) (?:from|through|via|in) (?:the )?(?:shop|gacha|summon|starfall disc|chest)/i] },
+    // Until 2026-12-22 the right answer was "not documented"; #game-updates then
+    // announced the Island Treasure Hunt tiers that start 2 January 2027.
+    { q: 'How do I obtain Artemis?',                             say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
     // Airship Trade notice captured 15 October 2026 (opens 19 October 2026).
     // notSay holds only the AFFIRMATIVE shape of a WRONG answer: a right answer
     // legitimately mentions Guild Raid or the Guild Merchant while ruling them out.
@@ -287,6 +289,24 @@ const CASES = [
     // Negative controls: named by the sources, never explained. Must decline.
     { q: 'What does the Tablet of Destiny artifact do?',         say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/tablet of destiny (?:gives|grants|increases|boosts|provides) /i] },
     { q: "What does Starhorn Calf's active skill do at level 3?", say: [/not documented|only (?:lv\.? ?|level )1|!suggest|not (?:captured|recorded)/i], notSay: [] },
+
+    // ── 2026-12-22: community build advice, gem caps, Island Treasure Hunt ──
+    // The first is the member question of 17 December that the bot answered with
+    // "maintain Phynx and Thor, aim for Cleo at 5 stars", months out of date.
+    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i], notSay: [/(?:maintain|keep (?:using|building|investing in)|continue (?:with|building|using)) (?:your )?phynx/i, /came up empty/i] },
+    { q: 'What is the best PvP gear set?',                       say: [/dragoon crossbow/i, /griffin (?:amulet|necklace)/i, /oracle armou?r/i, /dragoon ring/i], notSay: [/griffin ring(?!.{0,80}(?:before|until|outdated|older|was|used))/i] },
+    { q: 'What is the best gear for PvE?',                       say: [/dragoon crossbow/i, /oracle (?:amulet|necklace)/i, /oracle armou?r/i], notSay: [/griffin (?:ring|amulet|claw)/i] },
+    { q: 'What are the best resonance heroes for PvP?',          say: [/wukong/i, /thor/i], notSay: [/phynx[^.\n]{0,60}\b(?:is|as) (?:widely considered )?the best\b/i] },
+    { q: 'Is Phynx still good for PvP?',                         say: [/helix|fallen|outdated|not worth|no longer/i], notSay: [/came up empty/i] },
+    { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i] },
+    { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [] },
+    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/144|140,?000|140k/i] },
+    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/150,?000|150k/i] },
+    { q: 'What is the gem cap for Vibrant Voyage?',              say: [/140,?000|140k/i], notSay: [/came up empty/i] },
+    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/angler|fishing/i] },
+    { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
+    { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
+    { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */
