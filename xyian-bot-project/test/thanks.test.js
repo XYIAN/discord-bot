@@ -63,8 +63,11 @@ test('"no thanks" and "no thank you" do not count, but a thank-you after one doe
     assert.strictEqual(saysThanks('no thanks needed, but thank you for the build'), true);
     assert.strictEqual(saysThanks('casino thanks'), true, 'a word that ends in "no" is not a no');
 });
-test('a link or a quoted line is not the member saying it', () => {
+test('a link, a quote or the name of an emoji is not the member saying it', () => {
     assert.strictEqual(saysThanks('https://example.com/thanks/ty'), false);
+    for (const t of ['<:no_thanks:1234567890123>', '<a:pretty_ty:1>', 'sure <:thanks:1234567890123>', '>>> how do I do it\nthanks', 'look:\n>>> a\nthanks']) assert.strictEqual(saysThanks(t), false, t);
+    assert.strictEqual(saysThanks('thanks <:slay:1499866829911363765>'), true);
+    assert.strictEqual(saysThanks('thanks!\n>>> how do I do it'), true);
     assert.strictEqual(saysThanks('> thanks for the help\nwhat did you mean here?'), false);
     assert.strictEqual(saysThanks('> what does it do\nthanks!'), true);
 });

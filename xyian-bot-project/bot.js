@@ -38,7 +38,7 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, reactedByOthers } = require('./lib/history');
+const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
@@ -692,6 +692,13 @@ async function announceThanks(message, thanks) {
     catch (e) { console.error(`❌ Thank-you message failed in #${message.channel.name || message.channel.id}: ${e.message}`); }
 }
 
+/** A member's total for !rank and !achievements. Before the first rebuild it says that older ones are missing. */
+function thanksTotal(userId) {
+    const community = achievementState.tracks.community;
+    const user = community && community.users[userId];
+    return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
+}
+
 /**
  * Persist first, announce second — a crash in between loses an embed, never duplicates one.
  * `thanks` is the point announceThanks() just posted, if any: its badge is not announced
@@ -764,9 +771,14 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
     }
 }
 
+/** One list per rebuild in progress, of what members do while it reads the history. See withLive() in lib/history.js. */
+const liveDuringRebuild = new Set();
+function noteForRebuild(evt) { for (const list of liveDuringRebuild) list.push(evt); }
+
 async function recordMessageActivity(message) {
     if (!achievements.eligibleMessage({ authorBot: message.author.bot, webhookId: message.webhookId, system: message.system, guildId: message.guildId, content: message.content })) return;
     const evt = messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) });
+    noteForRebuild(evt);
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
     if (thanks) await announceThanks(message, thanks);
@@ -774,7 +786,8 @@ async function recordMessageActivity(message) {
 }
 
 async function recordAiQuestion(message) {
-    const evt = { userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() };
+    const evt = { type: 'aiQuestion', messageId: message.id, userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() };
+    noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyAiQuestion(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
     await announceUnlocks(message.channel, message.guild, unlocked);
@@ -793,9 +806,10 @@ async function recordReactionActivity(reaction, user) {
     if (!m.guild || !m.author) return;
     if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) return;
     const evt = {
-        messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: user.id,
+        type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: user.id,
         channelId: m.channel.id, parentId: threadParentId(m.channel), ts: Date.now(),
     };
+    noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyReaction(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
     await announceUnlocks(m.channel, m.guild, unlocked);
@@ -841,7 +855,13 @@ function clip(text, max = 1900) {
  * merged (never removed). Announces NOTHING per user — one admin summary only.
  */
 async function rebuildAchievements(guild, { dryRun = false } = {}) {
-    const { events, fetched, skipped } = await collectHistory(guild, channelsFor(guild, Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi });
+    const live = [];
+    liveDuringRebuild.add(live);
+    let walk;
+    try { walk = await collectHistory(guild, channelsFor(guild, Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }); }
+    finally { liveDuringRebuild.delete(live); }
+    const { fetched, skipped } = walk;
+    const events = withLive(walk.events, live);
     const next = achievements.rebuild(achievementState, TRACKS, events, new Date().toISOString());
     next.perkUse = achievementState.perkUse || {};
     const summary = [];
@@ -2513,7 +2533,7 @@ client.on('messageCreate', async (message) => {
                     .setDescription(
                         `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
                         `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
-                        `🙏 Thank-you points: **${(community.user && community.user.thanked) || 0}**\n` +
+                        `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n` +
                         (others.length ? others.join('\n') + '\n' : '') +
                         `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
                         (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
@@ -2578,11 +2598,10 @@ client.on('messageCreate', async (message) => {
                 }
                 const targetUser = message.mentions.users.first() || message.author;
                 const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id);
-                const community = achievementState.tracks.community && achievementState.tracks.community.users[targetUser.id];
                 const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
                 const embed = new EmbedBuilder()
                     .setTitle(`🏆 ${targetUser.username}'s achievements`)
-                    .setDescription(`🙏 Thank-you points: **${(community && community.thanked) || 0}** — reply "thanks" to someone who helped you and they get one`)
+                    .setDescription(`🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
                     .addFields(achievements.achievementFields(view))
                     .addFields({ name: '🔑 Perks', value: perks.join('\n') })
                     .setColor(0x5865f2)

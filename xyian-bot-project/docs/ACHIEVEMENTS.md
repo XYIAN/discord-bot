@@ -63,7 +63,7 @@ badges) whose threshold the owner raised.
    written before the release do not have the field, so add with `|| 0`. A
    replayable stat is wrong until someone runs the rebuild: the deploy notice
    names it on every boot until then (`waitingForRebuild`), and anything that
-   shows a total should check `isReplayed` first. `thanked` (v3.41.0) is the
+   shows a total checks `isReplayed` and says so. `thanked` (v3.41.0) is the
    worked example.
 
 ## The tracks and their themes
@@ -105,7 +105,7 @@ thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
   of the 351 in the server's history.
 - **What counts as thanks:** thanks, thank you, thank u, thankyou, thx, ty, tysm,
   tyvm, cheers, appreciate it, appreciate you. Whole words, any case. "No thanks"
-  and "no thank you" do not count; neither does a link or a quoted line.
+  and "no thank you" do not count; neither does a quote, a link or the name of a custom emoji.
 - **One point per thanker and helper per day,** on the Pacific day the badges use.
   A second thanks that day is silent. The pairs are saved with the achievements
   (`thanksToday`, two days at most), so a redeploy does not reopen the day.
@@ -119,11 +119,16 @@ thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
 - **In #arch-ai the bot stays out of it:** thanks to a member gets no AI answer and
   no access notice, even with a question in it, because the question is for that
   member too. The rebuild does not count those messages as AI questions either.
-- **History can differ from live in two ways.** An edited message replays as it
-  reads now. If the message replied to was deleted later, the point survives a
-  rebuild only if the reply had its ping on.
+- **A rebuild reads what is in Discord now,** so it can differ from live counting: a
+  deleted thank-you is gone, an edited one counts as it reads now, and when the
+  message replied to was deleted, the point survives only if the reply had its ping
+  on. Text chat inside voice channels counts live but is not read back (nobody had
+  used it by December 2026).
+- **What members do while a rebuild runs is not lost.** It takes minutes, so bot.js
+  keeps those events and adds the ones the walk missed (`withLive`).
 - **Until the first rebuild** the total is left out of the message, because "1 so
-  far" would be wrong for someone with twenty.
+  far" would be wrong for someone with twenty. `!rank` and `!achievements` show it
+  with a note that older ones are still being added.
 
 ## Member of the Month
 

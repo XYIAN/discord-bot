@@ -9,7 +9,7 @@
 // channel.send() is the shipped code.
 process.env.OPENAI_API_KEY = '';
 process.env.DISCORD_TOKEN = 'test';
-process.env.OWNER_ID = '';
+process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
@@ -17,7 +17,7 @@ const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
 
-const FEED = '1547116531161497600', ARCH_AI = '1424322391160393790', GENERAL = 'general-id', RUNES = '1487582861912444979';
+const DEBUG = '1424329611969433703', FEED = '1547116531161497600', ARCH_AI = '1424322391160393790', GENERAL = 'general-id', RUNES = '1487582861912444979';
 const saved = {};
 /** The store as it is after a rebuild. bot.js keeps this very object, so a test can change what it finds in it. */
 const store = A.rebuild(null, { community: { channels: { exclude: [] } } }, [], '2026-12-22T00:00:00Z');
@@ -36,7 +36,7 @@ const sent = [];                                      // everything the bot post
 const savedPoints = () => (saved.achievements ? Object.values(saved.achievements.tracks.community.users).reduce((n, u) => n + (u.thanked || 0), 0) : 0);
 const channelNamed = (id, name) => ({ id, name, type: 0, isThread: () => false, sendTyping: async () => {},
     send: async (payload) => { sent.push({ to: id, savedBy: savedPoints(), ...(typeof payload === 'string' ? { content: payload } : payload) }); return { id: 'sent', react: async () => {} }; } });
-const channels = { [FEED]: channelNamed(FEED, 'achievements'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [GENERAL]: channelNamed(GENERAL, 'general'), [RUNES]: channelNamed(RUNES, 'rune-and-gear-builds') };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [GENERAL]: channelNamed(GENERAL, 'general'), [RUNES]: channelNamed(RUNES, 'rune-and-gear-builds') };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 const mentorRole = { id: 'r-mentor', name: 'Arch Mentor' }, aiRole = { id: 'r-ai', name: 'AI Enabled' };
@@ -48,20 +48,23 @@ function member(id, displayName, held = []) {
     members[id] = { id, displayName, user, roles: { cache, add: async (r) => { cache.set(r.id, r); } }, permissions: { has: () => false } };
     return members[id];
 }
-const guild = { id: 'g', members: { fetch: async (id) => { if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: roles } };
+const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: roles } };
 const elder = { id: 'elder', username: 'elder', bot: true };
 let t = Date.parse('2026-12-22T20:00:00Z'), id = 1;
-async function say({ from, text, replied = null, mentions = [], channel = GENERAL, at = (t += 61000) }) {
-    sent.length = 0;
-    const m = {
+function build({ from, text, replied = null, mentions = [], channel = GENERAL, at = (t += 61000) }) {
+    return {
         id: String(id++), author: members[from].user, member: members[from], guild, guildId: 'g', channel: channels[channel], content: text,
-        createdTimestamp: at, webhookId: null, system: false, partial: false, reference: replied ? { messageId: 'm0' } : null, attachments: new Collection(), embeds: [],
+        createdTimestamp: at, webhookId: null, system: false, partial: false, reference: replied ? { messageId: 'm0' } : null, attachments: new Collection(), embeds: [], reactions: { cache: new Collection() },
         mentions: { repliedUser: replied && (replied.user || replied), users: new Collection(mentions.map((u) => [u.id, u.user || u])), members: new Collection() },
         reply: async (payload) => { sent.push({ to: channel, reply: true, ...(typeof payload === 'string' ? { content: payload } : payload) }); return { id: 'r', react: async () => {} }; },
     };
+}
+async function deliver(m) {
+    sent.length = 0;
     for (const fn of client.listeners('messageCreate')) await fn(m);
     return sent.slice();
 }
+const say = (what) => deliver(build(what));
 const inChannel = (posts, id) => posts.filter((p) => p.to === id);
 const DAY = 86400e3;
 
@@ -98,6 +101,11 @@ test('the point and the cap are saved before anything is posted', async () => {
 test('until past thank-yous are replayed the message leaves out the total', async () => {
     const stats = store.rebuiltStats; delete store.rebuiltStats;       // as the store is right after this release deploys
     try { assert.strictEqual(inChannel(await say({ from: 'dee', text: 'ty', replied: members.ben }), GENERAL)[0].content, '🙏 **@everyone \\*\\*Ben\\*\\*** got a thank-you point!'); }
+    finally { store.rebuiltStats = stats; }
+});
+test('until then !rank and !achievements say that older ones are missing', async () => {
+    const stats = store.rebuiltStats; delete store.rebuiltStats;
+    try { for (const text of ['!rank', '!achievements']) assert.match(JSON.stringify((await say({ from: 'ben', text }))[0].embeds), /Thank-you points: \*\*2\*\* \(older ones are still being added\)/); }
     finally { store.rebuiltStats = stats; }
 });
 test('the fifth point grants Arch Mentor and still makes one message in the channel', async () => {
@@ -148,6 +156,21 @@ test('!rank and !achievements show the count', async () => {
     assert.match(JSON.stringify(nobody[0].embeds), /Thank-you points: \*\*0\*\*/);
 });
 
+test('a thank-you said while a rebuild runs is kept, counted once, and still uses up the day', async () => {
+    member('owner', 'Owner'); member('gus', 'Gus'); member('hal', 'Hal'); member('ida', 'Ida');
+    const page = (messages) => new Collection(messages.map((m) => [m.id, m]));
+    const past = build({ from: 'hal', text: 'thanks', replied: members.gus });
+    const inRunes = build({ from: 'ida', text: 'thx', replied: members.gus, channel: RUNES, at: past.createdTimestamp + 2000 });
+    channels[GENERAL].messages = { fetch: async () => page([past]) };
+    // #general has been read by now. Two more arrive: one there, which the walk missed, and one here, which it will also see.
+    channels[RUNES].messages = { fetch: async () => { await deliver(build({ from: 'ana', text: 'ty', replied: members.gus, at: past.createdTimestamp + 1000 })); await deliver(inRunes); return page([inRunes]); } };
+    guild.channels.cache.set(GENERAL, channels[GENERAL]).set(RUNES, channels[RUNES]);
+    await say({ from: 'owner', text: '!achievements rebuild' });
+    for (let i = 0; i < 200 && !sent.some((p) => /Rebuild done/.test(p.content || '')); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(sent.some((p) => /Rebuild done/.test(p.content || '')), JSON.stringify(sent.map((p) => p.content)));
+    assert.strictEqual(saved.achievements.tracks.community.users.gus.thanked, 3, 'one from history, one the walk missed, one it saw twice');
+    assert.deepStrictEqual(await say({ from: 'ana', text: 'ty again', replied: members.gus, at: past.createdTimestamp + 3000 }), []);
+});
 test('the deploy notice asks the engine what still waits for a rebuild, tracks and stats alike', () => {
     // The boot code posts to Discord and merges knowledge, so this one reads the source.
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'bot.js'), 'utf8');

@@ -14,9 +14,9 @@ const { escapeMarkdown } = require('./guild-verify');
 /** Whole words, any case. "No thanks" and "no, thank you" are the opposite of one, so a "no" right in front rules it out. */
 const THANKS = /(?<![\p{L}\p{N}])(?<!(?<![\p{L}\p{N}])no[\s,]+)(?:thanks|thank\s*(?:you|u)|thx|ty|tysm|tyvm|cheers|appreciate\s+(?:it|you))(?![\p{L}\p{N}])/iu;
 
-/** Does the member say thanks? Links and quoted lines are not their words. */
+/** Does the member say thanks? Quotes ("> " one line, ">>> " the rest), links and the names of custom emoji (<:no_thanks:123>) are not their words. */
 function saysThanks(content) {
-    const own = String(content || '').replace(/^>.*$/gm, ' ').replace(/https?:\/\/\S+/gi, ' ');
+    const own = String(content || '').replace(/^>>> [\s\S]*/m, ' ').replace(/^> .*$/gm, ' ').replace(/https?:\/\/\S+/gi, ' ').replace(/<a?:\w+:\d+>/g, ' ');
     return THANKS.test(own);
 }
 

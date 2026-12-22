@@ -33,7 +33,7 @@ function messageEvent(message, { channelId, parentId }) {
     const repliedUser = message.mentions && message.mentions.repliedUser;
     const thanked = thankedBy(message);
     return {
-        type: 'message', userId: message.author.id, username: message.author.username, channelId, parentId, ts: message.createdTimestamp,
+        type: 'message', messageId: message.id, userId: message.author.id, username: message.author.username, channelId, parentId, ts: message.createdTimestamp,
         isReply: Boolean(message.reference && message.reference.messageId), repliedToUserId: repliedUser ? repliedUser.id : null,
         attachments: countMediaAttachments(message),
         thankedUserId: thanked ? thanked.id : null, thankedUsername: thanked ? thanked.username : null,
@@ -106,7 +106,7 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
                 if (keyChannel === archAiId && !evt.thankedUserId) {
                     // History cannot tell which messages were answered; a member's message in #arch-ai IS a question,
                     // unless it thanks another member: the bot stays out of those.
-                    events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
+                    events.push({ type: 'aiQuestion', messageId: m.id, userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
                 }
                 if (m.reactions.cache.some((r) => r.count > (r.me ? 1 : 0))) {
                     // Who reacted is not in the history payload; ≥1 reaction (not the bot's own) counts as appreciated once.
@@ -118,6 +118,19 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
         }
     }
     return { events, fetched, skipped };
+}
+
+/**
+ * The walk takes minutes, and a rebuild then REPLACES everyone's stats with it.
+ * What members did in the meantime was counted live and would be wiped if its
+ * channel had already been read: "2 so far" in the channel, 1 in the store, and
+ * the day's thank-you open again. So bot.js keeps those events and they are
+ * added here, except the ones the walk saw as well.
+ */
+function withLive(events, live) {
+    const key = (e) => `${e.type}:${e.messageId}`;
+    const seen = new Set(events.map(key));
+    return events.concat(live.filter((e) => !seen.has(key(e))));
 }
 
 /** Discord's reaction types. A count includes both; a lookup returns one, normal unless told otherwise. */
@@ -136,4 +149,4 @@ async function reactedByOthers(message) {
     return false;
 }
 
-module.exports = { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, reactedByOthers };
+module.exports = { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers };
