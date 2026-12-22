@@ -165,9 +165,11 @@ Rules that have mattered:
 - Say what the screen does **not** show. "Named only; not explained" is a fact
   the entry will need.
 - Two independent re-reads of every image against the transcript, one in
-  reverse order, before anything else is built on it — the Workflow's first
+  reverse order, before anything else is built on it. The Workflow's first
   phase does these (two verifiers, then a reconciler that edits the
-  transcript); do not do them by hand as well. Zero discrepancies is a normal
+  transcript), so do not repeat them when it runs. Without the Workflow, send
+  two read-only subagents: every later check compares with the transcript, never
+  with the images, so a misread digit is caught here or not at all. Zero discrepancies is a normal
   result; one wrong digit is not.
 - Add the transcript to the "Update notices" list in
   [`game-knowledge/INDEX.md`](game-knowledge/INDEX.md).
@@ -475,8 +477,8 @@ plus what the re-asks changed.
 6. The only proof a REPAIR reached the volume is a live answer in #arch-ai.
    Ask three: one whose right answer exists only in a repaired value, one on a
    new entry, one negative control (something the source named but did not
-   explain — must decline) — as Kyle, via Claude in Chrome (his browser; ask
-   which one if several are connected) — or ask Kyle to. Read the replies with
+   explain — must decline) — as Kyle, via Claude in Chrome (on Kyle's Mac,
+   see [`OFFICIAL-DISCORD.md`](OFFICIAL-DISCORD.md)) — or ask Kyle to. Read the replies with
    `node …/read-channel.js arch-ai 10`, not the screen. A wrong answer here is
    a fragment fix and a patch release, as v3.33.3 was (three asked, one
    wrong). Additions are proven by the fact count.

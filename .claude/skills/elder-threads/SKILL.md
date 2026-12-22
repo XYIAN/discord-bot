@@ -43,6 +43,9 @@ changes one of the files below holds it until it is merged or closed.
 - `start_session` with `use_worktree: true` and `context: "fresh"`. Name it after
   the job. `initiation` is `user_asked` when Kyle asked for the work or for
   threads, and `own_initiative` (a card Kyle can start) for something you noticed.
+- **Set `model` and `effort` on purpose.** High effort for design, review and
+  prompt or knowledge wording, medium for ordinary changes, a cheaper model at low
+  effort for sweeps and mechanical edits. Left out, a sweep costs what you cost.
 - **A worktree has no `.env`.** Read-only scripts run from the main checkout. To
   run the worktree's own copy, see "From a worktree" in
   [`scripts/README.md`](../../../xyian-bot-project/scripts/README.md).
@@ -65,21 +68,23 @@ changes one of the files below holds it until it is merged or closed.
 Before you repeat it to Kyle, look: `gh pr diff <n>`, `gh pr checks <n>`, and the
 output of the one command that proves the point. No test covers it, as with help
 text? Compare the changed lines with the code they describe. Then check the diff
-for files the brief did not allow. When you pass on an answer from Kyle, quote it exactly.
+for files the brief did not allow. When you pass on an answer from Kyle, quote it
+exactly.
 
 ## 5. Archive
 
 A session is finished when its PR is merged or closed, nothing is running, and
 the handoff has its result. List finished sessions in the next picker and archive
-the ones Kyle agrees to. Look at `git -C <worktree> status --short` first:
-archiving removes the worktree, and ignored files such as screenshots go with it.
+the ones Kyle agrees to. Archiving deletes the worktree and every ignored file in
+it. Run `git -C <worktree> status --short --ignored` first and copy anything under
+`screenshots/` to the main checkout. `node_modules/` can go.
 
 ## 6. When Kyle is away
 
 **Before Kyle goes,** if there is time: ask what is unclear in one picker, and get
-the yes for any paid run. Then say in one line that it is on, write
-`AFK ON <time>` in the handoff, and tell each live thread. Work you start now gets
-a brief that says Kyle is away.
+the yes for any paid run and any release that may finish alone. Then say in one
+line that it is on, write `AFK ON <time>` in the handoff, and tell each live
+thread. Work you start now gets a brief that says Kyle is away.
 
 **While it lasts:**
 
@@ -88,6 +93,10 @@ a brief that says Kyle is away.
 - **Never do these, even if Kyle approved something like it before:** merge,
   deploy, create a Discord role, post anything to Discord, type as Kyle, change a
   Railway or server setting, delete, revoke a credential.
+- **One exception:** a release Kyle approved by PR number, saying it may finish
+  without them. Then do all of it, live checks included. Without that, do not
+  start it. Never stop halfway: a merge without its rebuild can leave members at
+  zero.
 - Paid model runs only if Kyle approved that run before leaving.
 - For a decision only Kyle can make, take the assumption that is cheapest to undo,
   add it to **Held for Kyle**, and move to the next piece.

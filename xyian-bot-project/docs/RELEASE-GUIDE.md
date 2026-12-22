@@ -61,10 +61,12 @@ Work goes through a branch and a pull request. Kyle says yes before the merge,
 because the merge is the deploy.
 
 ```bash
-git switch -c feat/<name>
+git fetch origin
+git switch -c feat/<name> origin/main   # never from whatever happens to be checked out
 git add <files>          # by name, never -A
 git commit -m "vX.Y.Z: Short description of what changed"
 git push -u origin HEAD
+git log --oneline origin/main..HEAD     # only this release's commits
 gh pr create --repo XYIAN/discord-bot --base main
 gh pr checks <n>         # both Node versions green
 gh pr merge <n> --repo XYIAN/discord-bot --merge     # after Kyle's yes
@@ -75,7 +77,22 @@ gh pr merge <n> --repo XYIAN/discord-bot --merge     # after Kyle's yes
 **Do not merge from ten minutes before the daily reset until its post is up**
 (midnight UTC, which is 4 PM Pacific in winter and 5 PM in summer). The reset post is a timer set at boot, and nothing
 sends a missed one, so a bot restarting at that moment skips the day. `!reset`
-posts it by hand.
+posts it by hand, but only on the same Pacific day. After midnight Pacific leave
+it alone: the manual post counts as that day's, and the bot then skips the
+automatic one.
+
+**Stacked pull requests** need a step between merges. The repo keeps merged
+branches, so GitHub does not move the next one to `main` by itself, and merging it
+as it is lands on the old branch and deploys nothing. After the base is merged and
+checked: `gh pr edit <n> --repo XYIAN/discord-bot --base main`, then on its branch
+`git merge origin/main` and push, so CI runs on what will be deployed. Before
+merging, `gh pr view <n> --repo XYIAN/discord-bot --json baseRefName` must say
+`main`.
+
+**Nothing a member would notice?** Dependencies, internal docs, tooling and skills
+may go without a changelog entry and without a version in the title. CI and
+Kyle's yes still apply. The boot notice then shows the current version and
+`already posted — skipped`, which is correct.
 
 ## What Happens on Deploy
 
@@ -93,7 +110,7 @@ Railway detects the push and redeploys automatically. On startup, the bot:
 Copy this for each release:
 
 ```
-- [ ] CHANGELOG.md updated with new version entry
+- [ ] CHANGELOG.md updated with new version entry (or nothing a member would notice)
 - [ ] README.md updated (if features/commands/docs changed)
 - [ ] knowledge.json valid (if edited)
 - [ ] Commit message starts with version number
@@ -102,7 +119,7 @@ Copy this for each release:
 - [ ] CI green for the pushed commit (`gh run list --limit 1`)
 - [ ] Verified deploy in #debug-logs
 - [ ] Verified changelog posted (or correctly skipped) in #changelog
-- [ ] `!achievements rebuild dry`, then `!achievements rebuild` (if a track or threshold changed)
+- [ ] `!achievements rebuild dry`, then `!achievements rebuild` (if a badge, track or threshold was added or changed; a raised tier threshold also needs `!achievements recalibrate`)
 - [ ] Asked a plain question in #arch-ai and read the answer
 ```
 
@@ -116,8 +133,8 @@ service has a volume, so a failed deploy can mean **the bot is offline**.
 |---|---|---|
 | No boot notice, deployment `in_progress` | Still building, or stuck | Wait up to ten minutes, then treat it as a failure |
 | No boot notice, deployment `failure` | The build broke, or the bot crashed before `/health` answered | The reason is only in Railway's log, which needs Kyle's login. Compare with `npm ci` and `npm test` on a clean checkout |
-| No boot notice, deployment `success` | The process runs but is not logged in to Discord (it retries every 5 seconds), or it cannot post to `#debug-logs` | Is XY Elder shown online in Discord? Then the same log: `Login failed`, or the `Post channels healthy` line |
-| Boot notice shows the old version | Its `⏰` time is before the merge: it is the old notice, so see the rows above. After the merge: the new entry is not the first `## [x.y.z]` in `CHANGELOG.md` | Fix the order (see below) in a new pull request |
+| No boot notice, deployment `success` | The process runs but is not logged in to Discord, or it cannot post to `#debug-logs`. The bot retries a failed login once, after 5 seconds, then stays offline while `/health` still answers | Is XY Elder shown online in Discord? If not, Kyle restarts the service in Railway. Then the same log: `Login failed`, or the `Post channels healthy` line |
+| Boot notice shows the old version | Its `⏰` time is before the merge: it is the old notice, so see the rows above. After the merge, with no changelog entry in it: normal. With one: it is not the first `## [x.y.z]` in `CHANGELOG.md` | For the last case only, fix the order (see below) in a new pull request |
 | `⚠️ changelog post failed` | The bot is fine, the post is not | Read the reason on that line. The next restart tries again |
 | Healthy, but answers are wrong or harmful | A knowledge or prompt change | `!ai off` (owner) stops answers in `#arch-ai` and survives redeploys. Then fix |
 
@@ -131,20 +148,35 @@ gh api "repos/XYIAN/discord-bot/deployments/$ID/statuses" --jq '.[] | "\(.state)
 **Fix forward if the bot is up and the fix is small:** a new patch version, same
 steps as any release.
 
-**Roll back if the bot is down or the cause is unclear.** Both ways need Kyle:
+**A bad knowledge release is always fixed forward, never rolled back.** The facts
+are on the volume, so old code does not remove them. Worse, the old `seeds/` add
+back each community fact (`custom_facts`) the release had replaced, so the bot
+then holds the old one and the wrong one. `!ai off` if the answers do harm, then a
+corrective fragment on top of the bad text.
+
+**Roll back code if the bot is down or the cause is unclear.** Both ways need Kyle:
 
 1. *Fastest:* Railway, the service's Deployments tab, the three dots on the last
    good deployment, **Rollback**. Kyle clicks it. `main` still holds the bad
    change, so do step 2 before anything else is merged.
-2. *In git:* on a branch, `git revert -m 1 --no-commit <merge commit>`, then
-   `git checkout HEAD -- xyian-bot-project/CHANGELOG.md` to keep the history, and
-   add a new patch entry on top that says what was undone. Pull request and merge
-   as usual.
+2. *In git:* on a branch from `origin/main`, undo the code but keep the changelog
+   and the knowledge files:
+   ```bash
+   git revert -m 1 --no-commit <merge commit>
+   git checkout HEAD -- xyian-bot-project/CHANGELOG.md xyian-bot-project/data \
+       xyian-bot-project/seeds xyian-bot-project/test/knowledge-render.test.js
+   ```
+   Add a new patch entry on top that says what was undone, and run `npm test`. If
+   the undone code was the prompt renderer, re-pin the render test. Then pull
+   request and merge as usual.
 
 **What a rollback does not undo:**
 
-- **Knowledge.** `data/` is on the volume. Facts added or repaired by the bad
-  version stay live. Correct them with a new fragment.
+- **Knowledge.** `data/` is on the volume, so facts the bad version added or
+  repaired stay live, and a Railway rollback can also bring back the facts it had
+  replaced. Correct them with a fragment written against the un-reverted
+  knowledge files (step 2 keeps them). Against reverted files the merge finds
+  nothing to repair, and nothing reaches production.
 - **Achievement unlocks and roles** already granted.
 - **Posts.** After a Railway rollback the bot may post the older version's notes
   to `#changelog` again, because it compares only with the newest post there.
@@ -166,9 +198,9 @@ steps as any release.
 
 ### Docs-only update (no bot changes)
 1. Edit the doc files
-2. Add patch entry to `CHANGELOG.md`
+2. Add a patch entry to `CHANGELOG.md` only if members would notice (see "The Push")
 3. Release as above
-4. Note: The bot will redeploy but `#changelog` will post the new version — this is fine and expected
+4. Note: The bot redeploys either way. With an entry it posts the new version to `#changelog`; without one it says `already posted — skipped`
 
 ### Posting content to Discord channels (rules, guides, etc.)
 1. Post via terminal/API (not bot code)
@@ -250,7 +282,7 @@ The bot uses `md.match(/^## \[(\d+\.\d+\.\d+)\]/m)` to parse the version — it 
 
 ## What NOT to Do
 
-- **Don't push without updating CHANGELOG.md** — The deploy notification will show the old version and `#changelog` will skip (since it's a duplicate). This makes it impossible to trace what changed.
+- **Don't push a change members would notice without updating CHANGELOG.md** — The deploy notification will show the old version and `#changelog` will skip (since it's a duplicate). This makes it impossible to trace what changed.
 - **Don't break semver ordering in CHANGELOG.md** — Newest version must always be first. A v3.9.x entry above a v3.10.x entry will cause the bot to parse the wrong version.
 - **Don't edit `bot.js` version manually** — Version comes from `CHANGELOG.md` only.
 - **Don't push broken JSON** — This will crash the bot. Always validate first.

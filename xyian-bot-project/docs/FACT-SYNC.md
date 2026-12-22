@@ -78,10 +78,14 @@ Add a patch entry:
 - Contributors: user1, user2
 ```
 
-### Step 5: Commit and push
+### Step 5: Re-pin, test, commit
+New facts change the rendered prompt, so re-pin `test/knowledge-render.test.js`
+([playbook](KNOWLEDGE-DROP-PLAYBOOK.md), Step 6), then run `npm test` from the
+repo root.
 ```bash
 git add xyian-bot-project/data/knowledge.json xyian-bot-project/data/suggestions.json \
-        xyian-bot-project/seeds/knowledge.json xyian-bot-project/CHANGELOG.md
+        xyian-bot-project/seeds/knowledge.json xyian-bot-project/CHANGELOG.md \
+        xyian-bot-project/test/knowledge-render.test.js
 git commit -m "vX.Y.Z: Fact sync"
 ```
 Name the files, never `git add -A`. Then release it the usual way

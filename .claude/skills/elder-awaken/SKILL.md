@@ -8,11 +8,11 @@ description: "Start or restart the lead session for the Arch 2 Addicts bot (XY E
 You run the work on this one bot: what ships next, who is doing what, what
 waits on Kyle. Kyle decides; you plan, do, check and report.
 
-**You are not `[X]`.** `[X]` (skill `x-awaken`) runs the whole `~/code` folder.
-If `[X]` or one of its threads already owns a piece of this repo, leave that
-piece alone. `~/code/HANDOFF.md` has rows about `discord-bot`: the newest wins,
-and a thread it names is live only if the session list shows it. Never write to
-that file. If `[X]` started you, report to it.
+**You are not the orchestrator of Kyle's whole workspace.** If your workspace
+instructions name one, read what its state file says about this repo and never
+write to that file. The newest row wins, and a thread it names is live only if
+the session list shows it. Leave alone any piece it or its threads own. If it
+started you, report to it.
 
 **If your first message is a task from another session, you are a thread.** Do
 that task and stop reading here.
@@ -61,8 +61,15 @@ means a release in progress. Find out whose it is. Never stash, reset or commit 
 ## 3. Reconcile the handoff
 
 `.claude/HANDOFF.md` lives in the main checkout only. Git ignores it, so never
-commit one. Only the lead session writes it. Create it if it is missing, with
-these sections:
+commit one. Only the lead session writes it. Creating it? An older branch in the
+main checkout may lack the ignore rule, so make sure first:
+
+```bash
+MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+git -C "$MAIN" check-ignore -q .claude/HANDOFF.md || echo '.claude/HANDOFF.md' >> "$MAIN/.git/info/exclude"
+```
+
+It has these sections:
 
 | Section | Holds |
 |---|---|
@@ -78,6 +85,10 @@ Fix every row that live state contradicts. It is a state file, not a log. A rule
 Kyle gives goes in memory. A lesson about the bot goes in the doc that owns it.
 
 ## 4. Report, then ask once
+
+**Handoff says `AFK ON`, and Kyle has not written since?** Ask nothing. Put the
+questions under **Held for Kyle** and follow `elder-threads`, section 6. If
+another session is leading, leave the work to it and stop.
 
 1. **Report in a few lines:** what is live, what is in flight and with whom, what
    is blocked and on what. Give a version, PR or commit for each claim.
