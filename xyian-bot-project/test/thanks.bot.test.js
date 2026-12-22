@@ -17,7 +17,7 @@ const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
 
-const DEBUG = '1424329611969433703', FEED = '1547116531161497600', ARCH_AI = '1424322391160393790', GENERAL = 'general-id', RUNES = '1487582861912444979';
+const DEBUG = '1424329611969433703', FEED = '1547116531161497600', ARCH_AI = '1424322391160393790', GENERAL = 'general-id', RUNES = '1487582861912444979', DAB = '1540418122996121720', DAB_THREAD = 'dab-thread-id';
 const saved = {};
 /** The store as it is after a rebuild. bot.js keeps this very object, so a test can change what it finds in it. */
 const store = A.rebuild(null, { community: { channels: { exclude: [] } } }, [], '2026-12-22T00:00:00Z');
@@ -36,7 +36,8 @@ const sent = [];                                      // everything the bot post
 const savedPoints = () => (saved.achievements ? Object.values(saved.achievements.tracks.community.users).reduce((n, u) => n + (u.thanked || 0), 0) : 0);
 const channelNamed = (id, name) => ({ id, name, type: 0, isThread: () => false, sendTyping: async () => {},
     send: async (payload) => { sent.push({ to: id, savedBy: savedPoints(), ...(typeof payload === 'string' ? { content: payload } : payload) }); return { id: 'sent', react: async () => {} }; } });
-const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [GENERAL]: channelNamed(GENERAL, 'general'), [RUNES]: channelNamed(RUNES, 'rune-and-gear-builds') };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [GENERAL]: channelNamed(GENERAL, 'general'), [RUNES]: channelNamed(RUNES, 'rune-and-gear-builds'),
+    [DAB]: channelNamed(DAB, 'dab-corner'), [DAB_THREAD]: { ...channelNamed(DAB_THREAD, 'a thread'), isThread: () => true, parentId: DAB } };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 const mentorRole = { id: 'r-mentor', name: 'Arch Mentor' }, aiRole = { id: 'r-ai', name: 'AI Enabled' };
@@ -128,6 +129,43 @@ test('when #achievements is gone the badge does not fall back to a second messag
     const feed = channels[FEED]; delete channels[FEED];
     try { assert.strictEqual(inChannel(await say({ from: 'cal', text: 'thanks', replied: members.ana }), GENERAL).length, 1); }
     finally { channels[FEED] = feed; }
+});
+test('#dab-corner and its threads: the point, the role and the DM happen, and nothing is said there', async () => {
+    member('jo', 'Jo');
+    for (const from of ['kim', 'lou', 'mia', 'ned']) member(from, from);
+    const thankJo = (from, channel) => say({ from, text: 'thanks', replied: members.jo, channel });
+    const count = () => saved.achievements.tracks.community.users.jo.thanked;
+    for (const from of ['kim', 'lou']) await say({ from, text: 'hi', channel: DAB });       // their own first-post badges are not the point here
+
+    const first = await thankJo('kim', DAB);
+    assert.strictEqual(count(), 1, 'it still counts for Community');
+    assert.deepStrictEqual(inChannel(first, DAB), []);
+    assert.strictEqual(inChannel(first, FEED).length, 1, '#achievements still lists Battle Buddy');
+    assert.match(JSON.stringify(inChannel(first, FEED)[0].embeds), /Battle Buddy/);
+    assert.ok(!JSON.stringify(first).includes(DAB), 'and neither that post nor the DM says where');
+    assert.ok(first.some((p) => p.to === 'dm:jo'));
+
+    await thankJo('lou', DAB_THREAD);
+    assert.strictEqual(count(), 2);
+    await thankJo('mia', GENERAL); await thankJo('ned', GENERAL);
+    const start = t;
+    const fifth = await say({ from: 'kim', text: 'ty', replied: members.jo, channel: DAB_THREAD, at: start + DAY });
+    t = start + DAY;
+    assert.strictEqual(count(), 5);
+    assert.ok(members.jo.roles.cache.has(mentorRole.id), 'Arch Mentor is granted');
+    assert.deepStrictEqual(fifth.filter((p) => p.to === DAB || p.to === DAB_THREAD), []);
+    assert.match(JSON.stringify(inChannel(fifth, FEED)[0].embeds), /Arch Mentor/);
+    assert.ok(!JSON.stringify(fifth).includes(DAB_THREAD), 'a thread is not named either');
+});
+test('#dab-corner stays quiet when #achievements is gone, instead of getting the badge post itself', async () => {
+    const feed = channels[FEED]; delete channels[FEED];
+    try { assert.deepStrictEqual(inChannel(await say({ from: 'kim', text: 'thanks', replied: member('oli', 'Oli'), channel: DAB }), DAB), []); }
+    finally { channels[FEED] = feed; }
+    assert.strictEqual(saved.achievements.tracks.community.users.oli.thanked, 1);
+});
+test('elsewhere the #achievements post still says where it happened', async () => {
+    const posts = await say({ from: 'kim', text: 'thanks', replied: member('pat', 'Pat'), channel: RUNES });
+    assert.ok(JSON.stringify(inChannel(posts, FEED)[0].embeds).includes(`in <#${RUNES}>`));
 });
 test('#arch-ai: thanks to a member brings no AI answer, with or without AI access', async () => {
     const withAccess = await say({ from: 'cal', text: 'thanks! which rune next?', replied: members.dee, channel: ARCH_AI });

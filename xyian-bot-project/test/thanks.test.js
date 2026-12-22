@@ -146,6 +146,13 @@ test('recorded on Community only: no other track has it, and never #dab-corner\'
     ['runes', 'cs', 'clips', 'dab', 'hall', 'ai'].forEach((ch, i) => live(s, message({ replied: ben, ts: NOON + i * 86400e3 }), ch));
     for (const id of Object.keys(TRACKS)) assert.strictEqual(points(s, 'ben', id), id === 'community' ? 6 : 0, id);
 });
+test('only #dab-corner is quiet about thanks, and the point counts there all the same', () => {
+    assert.deepStrictEqual(Object.keys(TRACKS).filter((id) => TRACKS[id].quietThanks), ['dab-corner']);
+    const s = A.emptyState();
+    const quiet = (ch, i) => live(s, message({ replied: ben, ts: NOON + i * 86400e3 }), ch).thanks.quiet;
+    assert.deepStrictEqual(['dab', 'general', 'runes', 'clips', 'hall', 'ai'].map(quiet), [true, false, false, false, false, false]);
+    assert.strictEqual(s.tracks.community.users.ben.thanked, 6);
+});
 test('a channel that counts for nothing gives no point and does not use up the day', () => {
     const s = A.emptyState();
     assert.strictEqual(live(s, message({ replied: ben }), 'debug').thanks, null);

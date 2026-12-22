@@ -381,6 +381,8 @@ function firstThanksToday(state, evt) {
  * The thank-you half of a message: the point goes to the member who was THANKED,
  * not to the author. Who that is was settled by lib/thanks.js. Returns the point
  * given (for the bot's reply) or null, which covers the daily cap as well.
+ * `quiet` means the channel belongs to a track with `quietThanks`: the point
+ * counts, and nothing about it may be posted in, or traced to, that channel.
  */
 function applyThanks(state, tracks, trackIds, evt, nowIso) {
     const recording = trackIds.filter((id) => trackRecords(tracks[id], 'thanked'));
@@ -394,7 +396,7 @@ function applyThanks(state, tracks, trackIds, evt, nowIso) {
         count = user.thanked;
         for (const a of evaluate(trackId, tracks[trackId], user, nowIso)) unlocked.push({ trackId, userId: evt.thankedUserId, username: user.username, achievement: a });
     }
-    return { userId: evt.thankedUserId, username: evt.thankedUsername, count, unlocked };
+    return { userId: evt.thankedUserId, username: evt.thankedUsername, count, unlocked, quiet: trackIds.some((id) => tracks[id].quietThanks === true) };
 }
 
 /**

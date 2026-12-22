@@ -113,6 +113,10 @@ thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
 - **Community track only.** `thanked` is opt-in and no other track may list it. A
   tally of thanks on the #dab-corner track would read as a seller's rating. A
   thank-you posted in #dab-corner counts for Community, like any other post there.
+- **Quiet in #dab-corner, for the same reason.** The point counts and any role, DM
+  and #achievements post still happen, but the bot posts nothing about it in the
+  channel or its threads, and the #achievements post does not say where it was. The
+  switch is `quietThanks: true` on the track in `lib/achievement-tracks.js`.
 - **One message in the channel, and it pings nobody:** "Name got a thank-you point!
   7 so far.", with the badge on a second line when there is one. The badge also gets
   its #achievements post and DM, as every badge does.

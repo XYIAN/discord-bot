@@ -133,6 +133,9 @@ function buildTracks(ch) {
             name: 'Dab Corner', emoji: '🌿',
             channels: { include: [ch.dabCorner] },
             stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies'],
+            // A thank-you said here still counts for Community, but the bot says nothing
+            // about it here: "7 so far" in this channel would read as a seller's rating.
+            quietThanks: true,
             // 2026-11-03 expansion: the corner's own 420-themed ladder — the
             // theme lives in names and numbers (4, 42, 210, 420); the stats
             // stay presence, approval and conversation per the brainstorm's

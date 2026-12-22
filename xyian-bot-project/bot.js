@@ -680,6 +680,7 @@ const AI_SWITCH_STORE = 'ai-switch';
  * "<name> got a thank-you point! 7 so far.", in the channel where the thanks was
  * said. It names whatever the point unlocked, so the channel gets one message.
  * It pings nobody: names are free text, and a thank-you is not an alert.
+ * Not called where the track config says `quietThanks` (#dab-corner).
  */
 async function announceThanks(message, thanks) {
     const member = await message.guild.members.fetch(thanks.userId).catch(() => null);
@@ -701,8 +702,10 @@ function thanksTotal(userId) {
 
 /**
  * Persist first, announce second — a crash in between loses an embed, never duplicates one.
- * `thanks` is the point announceThanks() just posted, if any: its badge is not announced
- * a second time in the same channel. The role, the DM and the #achievements post still happen.
+ * `thanks` is the point this message gave, if any. Its badge is not posted in the channel
+ * where the thanks was said: announceThanks() named it there already, or the channel is a
+ * quiet one, and then the #achievements post does not name the channel either. The role, the
+ * DM and the #achievements post still happen.
  */
 async function announceUnlocks(channel, guild, unlocked, thanks = null) {
     if (!unlocked.length) return;
@@ -720,6 +723,7 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
         byUser.get(u.userId).items.push(u);
     }
     for (const [userId, { username, items }] of byUser) {
+        const forThanks = Boolean(thanks && thanks.userId === userId);
         const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
         // Roles: loud on failure. The old ladder's silent `continue` is how a dead feature hid.
         for (const it of items) {
@@ -742,10 +746,10 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
         for (const it of badges) lines.push(`${it.achievement.emoji} **${it.achievement.name}** — ${it.achievement.description}${it.achievement.role ? ` · role **${it.achievement.role}**` : ''}`);
         const embed = new EmbedBuilder()
             .setTitle(tiers.length ? '🏆 Rank up!' : '🏆 Achievement unlocked')
-            .setDescription(`<@${userId}>\n${lines.join('\n')}${origin}`)
+            .setDescription(`<@${userId}>\n${lines.join('\n')}${forThanks && thanks.quiet ? '' : origin}`)
             .setColor(tiers.length ? 0xffd700 : 0x5865f2)
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
-        if (!(thanks && thanks.userId === userId && target.id === channel.id)) {
+        if (!(forThanks && target.id === channel.id)) {
             try { await target.send({ embeds: [embed] }); }
             catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
         }
@@ -781,7 +785,7 @@ async function recordMessageActivity(message) {
     noteForRebuild(evt);
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
-    if (thanks) await announceThanks(message, thanks);
+    if (thanks && !thanks.quiet) await announceThanks(message, thanks);
     await announceUnlocks(message.channel, message.guild, unlocked, thanks);
 }
 
