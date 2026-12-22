@@ -27,7 +27,7 @@
     "unlock_at": "Star 3 (+1 slot) and Star 6 (+1 slot, 2 total)",
     "how_it_works": "A 6-star character can equip 2 borrowed skills from other characters in addition to their own skill. The borrowed skill uses the level from the character who owns it.",
     "example": "A 6-star Dracoola can equip Hou Yi's Sun Piercer and Nyanja's Cloudfooted if you own those characters.",
-    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin) and Thor (0 stars is enough), on Helix. Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set rebalance of September 2026 and no longer is.",
+    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin) and Thor (0 stars is enough). Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set changes of September 2026 and has not been as good since.",
     "character_skills_row": "2 slots total. Slot 1 unlocks at 3 stars, slot 2 at 6 stars. Each holds another hero's signature kit at whatever level you have unlocked on the source hero.",
     "skin_skills_row": "4 slots total, fixed count, unlocked progressively via Sacred Hall privileges ('+1 skin talent(s) of character in Resonance slot #N'). Once unlocked, fill with skin talents from any character.",
     "resonance_section": "The Resonance section below the slots lists the cumulative effects of everything currently equipped across both rows.",
@@ -70,7 +70,7 @@
         "3": "ATK PWR +20% for 10s after taking DMG.",
         "4": "ATK SPD +20% when HP is <50%."
       },
-      "note": "Best hero to play in PvP as of December 2026 (community advice)."
+      "note": "The best Rare hero for PvP as of December 2026, and a good cheap choice. Epic and Legendary heroes with the same number of stars are better (community advice)."
     },
     "hela": {
       "rarity": "rare",
@@ -180,7 +180,7 @@
         "3": "Against Burning or Poisoned enemies, +50% Bleed DMG dealt. Their Burn and Poison debuffs also tick 20% faster.",
         "4": "If enemy takes Lightning or Ice DMG, all remaining Bleed ticks are resolved instantly."
       },
-      "note": "Phynx is no longer a good PvP pick (December 2026, community advice): since the Dragoon Set rebalance of September 2026 he has fallen behind Helix, so do not invest in him now. Before that he was the best PvP resonance skill, often paired with Cleo. One experienced member still likes his Bleed damage.",
+      "note": "Phynx used to be the top PvP pick, often paired with Cleo. Since the Dragoon Set changes of September 2026 he has not been as good, so he is no longer a priority to invest in (community advice, December 2026). One experienced member still likes his Bleed damage.",
       "note_kit": "Bleed elemental synergy. Phynx is the default hero of the Daily Rewards bonus pack rotation.",
       "bleed_resistance_fix_1_1_9": "Version 1.1.9 (in-game Notice captured 17 September 2026) fixed an issue where Phynx's Bleed elemental resistance did not take effect. The notice does not say what 'Bleed elemental resistance' is or which Desert Tribunal skill level it belongs to — do not map it onto one of the four skill levels; say it is not documented and point at !suggest.",
       "skin_modern_godfather": "Phynx has a Halloween skin, Modern Godfather, new in the Halloween update captured 3 November 2026 — see skins.phynx_modern_godfather. The skin's abilities, rarity and how to obtain it are not documented.",
@@ -256,7 +256,7 @@
         "3": "Trigger a cross-shaped explosion at your location after marking a target, dealing 300% DMG and leaving behind a burning trail. ATK +40% for 3s after marking.",
         "4": "Marking an enemy also Frightens them. Marked enemies suffer -50% ATK before exploding. Marked players suffer -35% ATK before exploding."
       },
-      "note": "Fire-themed. Worth investing in only if you can reach 5 stars, where marking a target gives ATK +40% for 3s (community advice, December 2026)."
+      "note": "Fire-themed. A good Legendary hero, but weak until 5 stars, where marking a target gives ATK +40% for 3s. Worth investing in only if you can reach 5 stars (community advice, December 2026)."
     },
     "wukong": {
       "rarity": "legendary",
@@ -360,24 +360,24 @@
       "acquisition": "Event-only, and the event is NOT named. The Characters screen (captured 7 December 2026, Enkidu still locked) prints 'Obtained through limited-time events' and nothing else about where Enkidu comes from; the Version 1.2.0 in-game Notice lists Enkidu as a new Epic character and attaches no event to Enkidu. So which event gives Enkidu, when it opens and what it costs are not documented — never name an event for Enkidu; say it is not documented and point at !suggest.",
       "note": "New Epic character of Version 1.2.0 (in-game Notice captured 7 December 2026, which lists Enkidu under New Characters beside Gilgamesh and describes Enkidu as 'The more dangerous the enemy, the fiercer the bravest warrior's fighting spirit!'). Rarity is from that notice — the Characters screen prints none. The skill name and the four skill levels are copied from the Characters screen captured by XYIAN on 7 December 2026 with the hero locked (0/50 shards); grammar is as printed ('1 [Courage] stacks'), and the (1)(2) numbering is added here. Boss-damage kit built on [Courage] stacks and [Boulder Toss]. Skin: Emerald Socialite (skins.enkidu_emerald_socialite)."
     },
-    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvE and PvP both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one), and Thor, who is enough at 0 stars because his weapon detaches, so you keep shooting while you move. For PvP, use Helix as your hero. For PvE, use Dracoola: you get hit a lot there and he recovers HP. In Sky Tower and Hard Mode one hit kills you, so skip Dracoola there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Otta is worth it from 2 stars. Cleo is worth it only from 5 stars. Do not invest in Phynx any more: he fell behind Helix after the Dragoon Set rebalance of September 2026, though one experienced member still likes his Bleed damage."
+    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvP, rarity comes first: Legendary heroes are the best, then Epic, then Rare, when they have the same number of stars. Stars change a lot, so check the star level too. Best for PvP and PvE both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one). That skin adds projectiles, so you no longer need the Oracle Helmet, which players wear for its extra projectiles. Thor is good for both from 0 stars, because his weapon detaches and you keep shooting while you move. Otta is worth it from 2 stars. Cleo is weak until 5 stars, where she gets ATK +40%. Phynx used to be the top pick, but since the Dragoon Set changes of September 2026 he has not been as good. For PvE, Dracoola helps because you get hit a lot and he recovers HP; in Sky Tower and Hard Mode one hit kills you, so skip him there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Helix is the best of the Rare heroes: a good cheap choice, but not better than an Epic or Legendary with the same stars."
   },
   "pvp_meta": {
     "best_resonance_combos": {
       "description": "PvP heroes and resonance picks as of December 2026. Resonance requires characters at 3-star (1 slot) or 6-star (2 slots).",
       "s_tier_p2p": {
-        "combo": "Helix as your hero, with Wukong (Monkey Brethren) and Thor (Storm's Judgment) in resonance",
-        "note": "Best PvP setup as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Wukong needs 2 stars and his Awakened Stone Monkey skin. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Otta is another good pick from 2 stars. Phynx + Cleo held this spot until the Dragoon Set rebalance of September 2026 and is outdated.",
+        "combo": "Wukong (Monkey Brethren) + Thor (Storm's Judgment)",
+        "note": "Best PvP picks as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Both are Legendary. Wukong needs 2 stars and his Awakened Stone Monkey skin, which adds projectiles. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Other Legendary heroes are good in PvP too. Phynx + Cleo held this spot until the Dragoon Set changes of September 2026 and is outdated.",
         "cost": "P2P (pay to play) — high investment"
       },
       "a_tier_f2p": [
         {
           "combo": "Helix (Absolute Counter) + Thor (Storm's Judgment) or Otta",
-          "note": "Works without Wukong: Helix is Rare, Thor is enough at 0 stars and Otta is worth it from 2 stars."
+          "note": "Cheaper version, for when you do not have Wukong. Helix is the best Rare hero, but an Epic or Legendary hero with the same number of stars is better. Thor is enough at 0 stars and Otta is worth it from 2 stars."
         },
         {
           "combo": "Older Phynx pairings: Helix + Phynx, Rolla + Phynx, Mymu + Phynx",
-          "note": "Outdated. These were recorded before the Dragoon Set rebalance of September 2026; Phynx has fallen behind Helix since, so do not invest in Phynx for them."
+          "note": "Outdated. These were recorded before the Dragoon Set changes of September 2026, and Phynx has not been as good since."
         }
       ],
       "budget_f2p": [

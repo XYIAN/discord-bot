@@ -25,9 +25,19 @@ approved by XYIAN on 22 December 2026, with the corrections marked "XYIAN".*
 - Dracoola for PvE, for the HP recovery, because you get hit a lot. **Not** in
   Sky Tower or Hard Mode, where one hit kills you, unless he is at 8 stars for
   the +40% ATK (XYIAN).
-- Helix for PvP. Otta at 2 stars. Cleo only from 5 stars.
-- Stop investing in Phynx, who fell behind Helix after the Dragoon rebalance.
+- Otta at 2 stars. Cleo only from 5 stars.
+- Phynx has not been as good since the Dragoon changes.
   One member disagrees and still rates the Bleed damage.
+- **Rarity order, corrected by XYIAN the same day** (the channel had said "Helix
+  for PvP", and the first draft repeated it as the top pick): all Legendary
+  heroes are good for PvP. Epics are better than Rares and rarely better than a
+  Legendary with the same stars. Helix is the top Rare, not better than Epics.
+  Stars change a lot: Cleo is a good Legendary but bad until 5 stars, where she
+  gets the 40% attack boost. Wukong's stone skin shines because of its
+  projectile boost, which is why the Oracle Helmet is not needed with it.
+  Phynx is tricky: he used to be the top, and is not as good since the Dragoon
+  explosion update.
+- For later: XYIAN wants a hero tier list, maybe with a monthly vote.
 
 **Runes**
 

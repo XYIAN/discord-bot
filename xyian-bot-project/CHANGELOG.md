@@ -11,7 +11,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 The bot was still giving build advice from before the Dragoon Set changes. It now follows what our experienced members recommend in #rune-and-gear-builds, and says it is community advice, not official.
 
 - ⚔️ **Gear sets:** Dragoon is the base for PvP and PvE. The bot gives the full mix for each, and says which helmet to use.
-- 🐒 **Heroes:** Wukong with the Awakened Stone Monkey skin for PvE and PvP, Thor from 0 stars, Helix for PvP, Dracoola for PvE. It no longer tells you to build Phynx and Cleo.
+- 🐒 **Heroes:** Legendary first, then Epic, then Rare, at the same stars. Wukong with the Awakened Stone Monkey skin and Thor for PvP and PvE, Dracoola for PvE, Cleo only from 5 stars, and Helix as the best Rare. It no longer tells you to build Phynx and Cleo.
 - 🔮 **Runes:** which unique enchants to get first, and when to pick CRIT Rate over CRIT DMG.
 - 💎 **Gem caps:** the most you can spend in one event is 150,000 on fishing, 144,000 on Starfall Disc and 140,000 on Vibrant Voyage.
 - 🏝️ **Island Treasure Hunt** gets better rewards on January 2. Ask the bot what each point tier unlocks.

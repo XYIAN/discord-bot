@@ -52,23 +52,23 @@
     "best_resonance_combos": {
       "description": "PvP heroes and resonance picks as of December 2026. Resonance requires characters at 3-star (1 slot) or 6-star (2 slots).",
       "s_tier_p2p": {
-        "combo": "Helix as your hero, with Wukong (Monkey Brethren) and Thor (Storm's Judgment) in resonance",
-        "note": "Best PvP setup as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Wukong needs 2 stars and his Awakened Stone Monkey skin. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Otta is another good pick from 2 stars. Phynx + Cleo held this spot until the Dragoon Set rebalance of September 2026 and is outdated."
+        "combo": "Wukong (Monkey Brethren) + Thor (Storm's Judgment)",
+        "note": "Best PvP picks as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Both are Legendary. Wukong needs 2 stars and his Awakened Stone Monkey skin, which adds projectiles. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Other Legendary heroes are good in PvP too. Phynx + Cleo held this spot until the Dragoon Set changes of September 2026 and is outdated."
       },
       "a_tier_f2p": [
         {
           "combo": "Helix (Absolute Counter) + Thor (Storm's Judgment) or Otta",
-          "note": "Works without Wukong: Helix is Rare, Thor is enough at 0 stars and Otta is worth it from 2 stars."
+          "note": "Cheaper version, for when you do not have Wukong. Helix is the best Rare hero, but an Epic or Legendary hero with the same number of stars is better. Thor is enough at 0 stars and Otta is worth it from 2 stars."
         },
         {
           "combo": "Older Phynx pairings: Helix + Phynx, Rolla + Phynx, Mymu + Phynx",
-          "note": "Outdated. These were recorded before the Dragoon Set rebalance of September 2026; Phynx has fallen behind Helix since, so do not invest in Phynx for them."
+          "note": "Outdated. These were recorded before the Dragoon Set changes of September 2026, and Phynx has not been as good since."
         }
       ]
     }
   },
   "resonance": {
-    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin) and Thor (0 stars is enough), on Helix. Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set rebalance of September 2026 and no longer is."
+    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin) and Thor (0 stars is enough). Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set changes of September 2026 and has not been as good since."
   },
   "characters": {
     "artemis": {
@@ -76,7 +76,7 @@
     },
     "demeter": "Demeter is named in the Version 1.1.9 in-game Notice (captured 17 September 2026) only as the character who owns a new festival-limited Legendary skin, 'Silkveil Harvest', won from Starfall Disc during Starmoon Vow (read as a character because the notice says 'Demeter's new skin'; it does not say character skin or weapon skin); any other Demeter skins are not documented. From 2 January 2027 the Island Treasure Hunt event unlocks Demeter at 400,000 points (official #game-updates post, 1 December 2026); any other way to get Demeter is not documented. Demeter's rarity, signature kit, stat boost and skill levels are NOT documented — say so and point at !suggest. See skins.demeter_silkveil_harvest.",
     "acquisition_event_only_heroes": "The event-only heroes — obtainable ONLY during a limited-time event — are: Nezha, Wukong, Rick, Morty, Gilgamesh and Enkidu. Nezha and Wukong each return with their own recurring event. Rick and Morty were obtained from [Interdimensional Summon] during the Archero 2 x Rick and Morty collab, which was scheduled to end on or about 11 September 2026; whether they can still be obtained, or whether the collab will return, is not documented. Gilgamesh (Legendary) and Enkidu (Epic) are the two new characters of Version 1.2.0: each one's Characters screen (captured 7 December 2026, both heroes still locked) prints 'Obtained through limited-time events'. Gilgamesh comes from the Celestial Dominion Summon Event, dated 19 December 2026 (UTC) in Week 1 of the 2nd Anniversary Celebration (Version 1.2.0 in-game Notice: 'Get the all-new Legendary character Gilgamesh from this event!'); whether that event returns is not documented. Enkidu's event is NOT named by any source — that notice line is about Gilgamesh alone, so do not put Enkidu in Gilgamesh's event; say which event gives Enkidu is not documented. Artemis and Demeter unlock in the Island Treasure Hunt event at 400,000 points from 2 January 2027; whether they can also be obtained outside events is not documented, so do not call them event-only.",
-    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvE and PvP both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one), and Thor, who is enough at 0 stars because his weapon detaches, so you keep shooting while you move. For PvP, use Helix as your hero. For PvE, use Dracoola: you get hit a lot there and he recovers HP. In Sky Tower and Hard Mode one hit kills you, so skip Dracoola there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Otta is worth it from 2 stars. Cleo is worth it only from 5 stars. Do not invest in Phynx any more: he fell behind Helix after the Dragoon Set rebalance of September 2026, though one experienced member still likes his Bleed damage.",
+    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvP, rarity comes first: Legendary heroes are the best, then Epic, then Rare, when they have the same number of stars. Stars change a lot, so check the star level too. Best for PvP and PvE both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one). That skin adds projectiles, so you no longer need the Oracle Helmet, which players wear for its extra projectiles. Thor is good for both from 0 stars, because his weapon detaches and you keep shooting while you move. Otta is worth it from 2 stars. Cleo is weak until 5 stars, where she gets ATK +40%. Phynx used to be the top pick, but since the Dragoon Set changes of September 2026 he has not been as good. For PvE, Dracoola helps because you get hit a lot and he recovers HP; in Sky Tower and Hard Mode one hit kills you, so skip him there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Helix is the best of the Rare heroes: a good cheap choice, but not better than an Epic or Legendary with the same stars.",
     "wukong": {
       "note": "Best hero for both PvE and PvP as of December 2026, at 2 stars with his Awakened Stone Monkey skin (community advice; see best_heroes_pve_and_pvp). Summon-based. Star-up [All] buff: see stat_boost — Wukong's Characters screen captured 30 September 2026 prints it on the 1-star, 4-star and 7-star cards, with Monkey Brethren LV.2, LV.3 and LV.4 on the 2-star, 5-star and 8-star cards. The screen prints no rarity; the guild owner (XYIAN) confirmed on 30 September 2026 that Wukong is Legendary. Whether [Monkey Mirages] count as Sprites is not printed — not documented.",
       "acquisition": "Event-only: join limited-time event(s) to obtain. From 2 January 2027 the Island Treasure Hunt event also unlocks Wukong, at 300,000 points."
@@ -88,16 +88,16 @@
       "note": "Vampire-themed sustain kit. Good for PvE as of December 2026, because you get hit a lot and he recovers HP. Not for Sky Tower or Hard Mode, where one hit kills you, unless he is at 8 stars for ATK PWR +40% at full HP (community advice)."
     },
     "helix": {
-      "note": "Best hero to play in PvP as of December 2026 (community advice)."
+      "note": "The best Rare hero for PvP as of December 2026, and a good cheap choice. Epic and Legendary heroes with the same number of stars are better (community advice)."
     },
     "otta": {
       "note": "CRIT-focused. Worth it from 2 stars, especially with the Dragoon Crossbow (community advice, December 2026)."
     },
     "cleo": {
-      "note": "Fire-themed. Worth investing in only if you can reach 5 stars, where marking a target gives ATK +40% for 3s (community advice, December 2026)."
+      "note": "Fire-themed. A good Legendary hero, but weak until 5 stars, where marking a target gives ATK +40% for 3s. Worth investing in only if you can reach 5 stars (community advice, December 2026)."
     },
     "phynx": {
-      "note": "Phynx is no longer a good PvP pick (December 2026, community advice): since the Dragoon Set rebalance of September 2026 he has fallen behind Helix, so do not invest in him now. Before that he was the best PvP resonance skill, often paired with Cleo. One experienced member still likes his Bleed damage."
+      "note": "Phynx used to be the top PvP pick, often paired with Cleo. Since the Dragoon Set changes of September 2026 he has not been as good, so he is no longer a priority to invest in (community advice, December 2026). One experienced member still likes his Bleed damage."
     },
     "demon_king_atreus": {
       "shards_from_carnival_tasks": "The Carnival Tasks of the 2nd Anniversary Celebration (three phases, 19 December 2026 to 8 January 2027) give 50 Demon King Atreus Shards in total (official #game-updates post, 1 December 2026). From 2 January 2027 the Island Treasure Hunt event also unlocks him, at 100,000 points."
