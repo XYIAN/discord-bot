@@ -15,6 +15,7 @@ The bot was still giving build advice from before the Dragoon Set changes. It no
 - 🔮 **Runes:** which unique enchants to get first, and when to pick CRIT Rate over CRIT DMG.
 - 💎 **Gem caps:** the most you can spend in one event is 150,000 on fishing, 144,000 on Starfall Disc and 140,000 on Vibrant Voyage.
 - 🏝️ **Island Treasure Hunt** gets better rewards on January 2. Ask the bot what each point tier unlocks.
+- 🧙 When the bot knows the answer, it no longer opens with "came up empty".
 
 Thanks to everyone who corrected the bot. Think something is off? Use `!suggest`.
 

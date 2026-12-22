@@ -23,6 +23,7 @@ const OpenAI = require('openai');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', 'knowledge-render'));
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
+const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
 
 const argv = process.argv.slice(2);
 let repeat = 1;
@@ -47,7 +48,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: questions[i] }],
             max_tokens: 600, temperature: 0.4,
         });
-        const a = priceGuard.appendPriceCaveat(res.choices[0]?.message?.content?.trim() || '') || '';
+        const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', questions[i])) || '';
         console.log(`\n### ${questions[i]}  [${res.choices[0].finish_reason}, ${res.usage.completion_tokens} tokens]\n${a}`);
         if (i < questions.length - 1) await sleep(PACING_MS);
     }

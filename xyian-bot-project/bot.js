@@ -47,6 +47,7 @@ const prompts = require('./lib/prompt');
 const guildReqs = require('./lib/guild-requirements');
 const welcomeCopy = require('./lib/welcome');
 const priceGuard = require('./lib/price-guard');
+const { dropFalseEmptyOpener } = require('./lib/empty-opener');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
 const guildVerify = require('./lib/guild-verify');
@@ -1633,7 +1634,8 @@ async function askAI(question, username, userId) {
         // The prompt asks for a staleness caveat on any real-money figure; the
         // model follows that inconsistently, so enforce it here instead of
         // hoping. No-op unless the answer actually quotes a price.
-        const answer = priceGuard.appendPriceCaveat(raw);
+        // Same idea for "came up empty" in front of a real answer.
+        const answer = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(raw, question));
         if (answer && answer.length > 5) {
             storeExchange(userId, question, answer);
             return answer;

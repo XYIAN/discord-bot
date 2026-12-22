@@ -38,6 +38,7 @@ const OpenAI = require('openai');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', 'knowledge-render'));
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
+const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -365,7 +366,7 @@ async function askWithRetry(openai, question, attempt = 0) {
         // bot.js askAI() runs every answer through appendPriceCaveat before
         // replying. Asserting on the raw completion would measure a different
         // string than the member receives — the exact trap debugging.md names.
-        const a = priceGuard.appendPriceCaveat(res.choices[0]?.message?.content?.trim() || '') || '';
+        const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', c.q)) || '';
         tin += res.usage.prompt_tokens; tout += res.usage.completion_tokens;
         const missing = c.say.filter((r) => !r.test(a));
         const forbidden = c.notSay.filter((r) => r.test(a));
