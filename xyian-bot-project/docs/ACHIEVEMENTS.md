@@ -169,7 +169,7 @@ them.
 
 104 badges across 9 tracks, catalog of 100, from 107 community members.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
-11, Build Theorist 9, Runesmith 7, Clip Director 5; 18 members hold at least
+11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least
 one. Helper ladder: Lab Partner 13, Build Doctor 4, Lead Researcher 1.
 
 Where the last 90 days of chat happened: guild channels 37%, #cross-server
