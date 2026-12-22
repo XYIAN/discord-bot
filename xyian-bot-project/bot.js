@@ -38,7 +38,8 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { countMediaAttachments, threadParentId, channelsFor, collectHistory, reactedByOthers } = require('./lib/history');
+const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, reactedByOthers } = require('./lib/history');
+const { thanksReply } = require('./lib/thanks');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
@@ -675,8 +676,28 @@ const AI_SWITCH_STORE = 'ai-switch';
     }
 }
 
-/** Persist first, announce second — a crash in between loses an embed, never duplicates one. */
-async function announceUnlocks(channel, guild, unlocked) {
+/**
+ * "<name> got a thank-you point! 7 so far.", in the channel where the thanks was
+ * said. It names whatever the point unlocked, so the channel gets one message.
+ * It pings nobody: names are free text, and a thank-you is not an alert.
+ */
+async function announceThanks(message, thanks) {
+    const member = await message.guild.members.fetch(thanks.userId).catch(() => null);
+    const content = thanksReply({
+        name: member ? member.displayName : thanks.username,
+        count: achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? thanks.count : null,
+        badges: achievementState.rebuiltAt ? thanks.unlocked.map((u) => u.achievement) : [],
+    });
+    try { await message.channel.send({ content, allowedMentions: { parse: [] } }); }
+    catch (e) { console.error(`❌ Thank-you message failed in #${message.channel.name || message.channel.id}: ${e.message}`); }
+}
+
+/**
+ * Persist first, announce second — a crash in between loses an embed, never duplicates one.
+ * `thanks` is the point announceThanks() just posted, if any: its badge is not announced
+ * a second time in the same channel. The role, the DM and the #achievements post still happen.
+ */
+async function announceUnlocks(channel, guild, unlocked, thanks = null) {
     if (!unlocked.length) return;
     // Until the first rebuild, every returning member's first message would post a
     // public "First Words" embed. Record silently; the rebuild's reconcile grants roles.
@@ -717,8 +738,10 @@ async function announceUnlocks(channel, guild, unlocked) {
             .setDescription(`<@${userId}>\n${lines.join('\n')}${origin}`)
             .setColor(tiers.length ? 0xffd700 : 0x5865f2)
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
-        try { await target.send({ embeds: [embed] }); }
-        catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
+        if (!(thanks && thanks.userId === userId && target.id === channel.id)) {
+            try { await target.send({ embeds: [embed] }); }
+            catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
+        }
         // DM mirror for EVERY unlock, badges included — tiers used to be the
         // only DM, so a member who never watched #achievements never learned
         // they'd earned anything (Kyle, 3 Nov 2026). One DM per batch: the
@@ -743,18 +766,11 @@ async function announceUnlocks(channel, guild, unlocked) {
 
 async function recordMessageActivity(message) {
     if (!achievements.eligibleMessage({ authorBot: message.author.bot, webhookId: message.webhookId, system: message.system, guildId: message.guildId, content: message.content })) return;
-    const repliedUser = message.mentions && message.mentions.repliedUser;
-    const evt = {
-        userId: message.author.id, username: message.author.username,
-        channelId: message.channel.id, parentId: threadParentId(message.channel),
-        ts: message.createdTimestamp,
-        isReply: Boolean(message.reference && message.reference.messageId),
-        repliedToUserId: repliedUser ? repliedUser.id : null,
-        attachments: countMediaAttachments(message),
-    };
-    const { unlocked, changed } = achievements.applyMessage(achievementState, TRACKS, evt);
+    const evt = messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) });
+    const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
-    await announceUnlocks(message.channel, message.guild, unlocked);
+    if (thanks) await announceThanks(message, thanks);
+    await announceUnlocks(message.channel, message.guild, unlocked, thanks);
 }
 
 async function recordAiQuestion(message) {
@@ -2497,6 +2513,7 @@ client.on('messageCreate', async (message) => {
                     .setDescription(
                         `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
                         `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
+                        `🙏 Thank-you points: **${(community.user && community.user.thanked) || 0}**\n` +
                         (others.length ? others.join('\n') + '\n' : '') +
                         `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
                         (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
@@ -2561,9 +2578,11 @@ client.on('messageCreate', async (message) => {
                 }
                 const targetUser = message.mentions.users.first() || message.author;
                 const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id);
+                const community = achievementState.tracks.community && achievementState.tracks.community.users[targetUser.id];
                 const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
                 const embed = new EmbedBuilder()
                     .setTitle(`🏆 ${targetUser.username}'s achievements`)
+                    .setDescription(`🙏 Thank-you points: **${(community && community.thanked) || 0}** — reply "thanks" to someone who helped you and they get one`)
                     .addFields(achievements.achievementFields(view))
                     .addFields({ name: '🔑 Perks', value: perks.join('\n') })
                     .setColor(0x5865f2)
@@ -3370,6 +3389,10 @@ client.on('messageCreate', async (message) => {
     spamTracker.set(spamKey, true);
     if (spamTracker.size > 1000) spamTracker.delete(spamTracker.keys().next().value);
 
+    // "Thanks" to another member is for them: no AI answer and no access notice,
+    // whether or not it earned a point.
+    if (thankedBy(message)) return;
+
     // Role check
     if (!hasAIAccess(message.member)) {
         // One member replying to another is a conversation, not a question for
@@ -3668,8 +3691,8 @@ client.once('clientReady', async () => {
         console.log('⚠️  OWNER_ID not set — owner-only commands are disabled for everyone');
     }
 
-    // A new track counts from zero until the rebuild, and members see their old posts missing. Said on every boot until it is run.
-    const notReplayed = achievements.tracksNotReplayed(achievementState, TRACKS).map((id) => TRACKS[id].name);
+    // A new track or stat counts from zero until the rebuild, and members see their old posts missing. Said on every boot until it is run.
+    const notReplayed = achievements.waitingForRebuild(achievementState, TRACKS);
     if (notReplayed.length) console.error(`🏆 Past posts are not counted yet for: ${notReplayed.join(', ')} — run \`!achievements rebuild dry\`, then \`!achievements rebuild\``);
 
     // Deploy notification → debug channel (includes changelog status)

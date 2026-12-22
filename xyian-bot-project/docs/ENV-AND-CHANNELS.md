@@ -122,6 +122,7 @@ rename them in Discord.
 
 | Role | Earned by |
 |------|-----------|
+| Arch Mentor | 5 thank-you points: thanked 5 times by other members, once a day per person |
 | Build Theorist | 50 strategy-channel messages |
 | Runesmith | 25 messages in #rune-and-gear-builds |
 | Ambassador | 30 different days in #cross-server |

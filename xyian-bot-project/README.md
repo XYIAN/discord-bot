@@ -28,6 +28,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
+- **Thank-you points** — Say thanks in a reply to a member, or name them, and they get a point (once a day per pair). The bot says so in the channel without pinging anyone; five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -96,9 +97,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!ping` | Everyone | Bot status |
 | `!help` / `!menu` | Everyone | Command list |
 | `!contributors` | Everyone | Leaderboard of top contributors |
-| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
+| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, thank-you points, per-track stats, badge count, unlocked perks |
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
-| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, and your perks |
+| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |

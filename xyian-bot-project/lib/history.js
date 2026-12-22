@@ -6,6 +6,7 @@
 // be tested: a rebuild REPLACES everyone's stats with what this returns.
 
 const achievements = require('./achievements');
+const { thankedMember } = require('./thanks');
 
 /** Uploaded files only. Link unfurls arrive later via MESSAGE_UPDATE, which nothing hooks, so counting embeds would make live and rebuild disagree. */
 function countMediaAttachments(message) {
@@ -15,6 +16,28 @@ function countMediaAttachments(message) {
 /** The engine's `parentId` means THREAD parent. A text channel's discord.js parentId is its category — never pass that. */
 function threadParentId(channel) {
     return channel && typeof channel.isThread === 'function' && channel.isThread() ? channel.parentId : null;
+}
+
+/** Who a discord.js message thanks, or null. */
+function thankedBy(message) {
+    const { repliedUser, users } = message.mentions || {};
+    return thankedMember({ content: message.content, authorId: message.author.id, repliedUser, mentioned: users ? [...users.values()] : [] });
+}
+
+/**
+ * One message as the engine sees it. The live hook and the replay both build it
+ * here: a rebuild REPLACES the live counts, so the two have to agree. The text
+ * stays behind; only who was thanked leaves this function.
+ */
+function messageEvent(message, { channelId, parentId }) {
+    const repliedUser = message.mentions && message.mentions.repliedUser;
+    const thanked = thankedBy(message);
+    return {
+        type: 'message', userId: message.author.id, username: message.author.username, channelId, parentId, ts: message.createdTimestamp,
+        isReply: Boolean(message.reference && message.reference.messageId), repliedToUserId: repliedUser ? repliedUser.id : null,
+        attachments: countMediaAttachments(message),
+        thankedUserId: thanked ? thanked.id : null, thankedUsername: thanked ? thanked.username : null,
+    };
 }
 
 /** Channel types an exclude list covers: text, announcement, forum. Live, a forum post counts for Community, so the replay must read forums too. */
@@ -78,11 +101,11 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
                 fetched++;
                 if (m.createdTimestamp < since) continue;
                 if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) continue;
-                const repliedUser = m.mentions && m.mentions.repliedUser;
-                events.push({ type: 'message', userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp,
-                    isReply: Boolean(m.reference && m.reference.messageId), repliedToUserId: repliedUser ? repliedUser.id : null, attachments: countMediaAttachments(m) });
-                if (keyChannel === archAiId) {
-                    // History cannot tell which messages were answered; a member's message in #arch-ai IS a question.
+                const evt = messageEvent(m, { channelId: ch.id, parentId });
+                events.push(evt);
+                if (keyChannel === archAiId && !evt.thankedUserId) {
+                    // History cannot tell which messages were answered; a member's message in #arch-ai IS a question,
+                    // unless it thanks another member: the bot stays out of those.
                     events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
                 }
                 if (m.reactions.cache.some((r) => r.count > (r.me ? 1 : 0))) {
@@ -113,4 +136,4 @@ async function reactedByOthers(message) {
     return false;
 }
 
-module.exports = { countMediaAttachments, threadParentId, channelsFor, collectHistory, reactedByOthers };
+module.exports = { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, reactedByOthers };

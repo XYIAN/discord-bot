@@ -30,7 +30,7 @@ const { dayKey } = require('./schedule');
 const COOLDOWN_MS = 60_000;
 
 /** Every stat the engine knows. A track may restrict which of these it records. */
-const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants']);
+const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants', 'thanked']);
 
 const STAT_LABELS = Object.freeze({
     msgs: 'messages',
@@ -42,6 +42,7 @@ const STAT_LABELS = Object.freeze({
     aiQuestions: 'AI questions',
     attachments: 'clips & screenshots posted',
     roleGrants: 'members verified or granted access',
+    thanked: 'thank-you points',
 });
 
 /**
@@ -208,6 +209,19 @@ const CATALOG = Object.freeze({
     'hall-favorite':    { name: 'Hall Favorite',    emoji: '🍗', stat: 'appreciated', threshold: 25,   description: '25 appreciated guild-channel posts' },               // 10 now
     'hall-hero':        { name: 'Hall Hero',        emoji: '🦸', stat: 'appreciated', threshold: 100,  description: '100 appreciated guild-channel posts' },              // 6 now
     'saga-of-the-hall': { name: 'Saga of the Hall', emoji: '🎻', stat: 'appreciated', threshold: 500,  description: '500 appreciated guild-channel posts' },              // 0 now; ~14 months
+
+    // ── 2026-12-22: thank-you points ────────────────────────────────────────
+    // Community — a point when another member thanks you, once a day per thanker
+    // (lib/thanks.js). Full-history replay on 2026-12-22: 351 thank-yous, 138 of
+    // them aimed at one member, 135 points after the daily cap, 30 members with at
+    // least one. About 16 points a month across the server over the last 90 days
+    // (top: 25 at 4.7/mo; second: 14 at 1.7/mo).
+    'battle-buddy':     { name: 'Battle Buddy',     emoji: '🪖', stat: 'thanked',     threshold: 1,    description: 'Another member thanked you' },                       // 30 now
+    'arch-mentor':      { name: 'Arch Mentor',      emoji: '🎯', stat: 'thanked',     threshold: 5,    description: 'Thanked 5 times by other members' },                 // 10 now — the role rung
+    'field-guide':      { name: 'Field Guide',      emoji: '🧭', stat: 'thanked',     threshold: 10,   description: 'Thanked 10 times by other members' },                // 4 now
+    'quartermaster':    { name: 'Quartermaster',    emoji: '🎒', stat: 'thanked',     threshold: 25,   description: 'Thanked 25 times by other members' },                // 1 now; ~7 months for second place
+    'master-at-arms':   { name: 'Master-at-Arms',   emoji: '🏹', stat: 'thanked',     threshold: 50,   description: 'Thanked 50 times by other members' },                // 0 now; ~5 months for the top member, ~1.5 years for the next two
+    'hero-of-the-arch': { name: 'Hero of the Arch', emoji: '🎗️', stat: 'thanked',     threshold: 100,  description: 'Thanked 100 times by other members' },               // 0 now; ~16 months for the top member
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -221,7 +235,7 @@ function emptyUser(username) {
         username: username || '',
         msgs: 0, lastMsgAt: 0,
         days: 0, lastDay: null, streak: 0, bestStreak: 0,
-        appreciated: 0, replies: 0, aiQuestions: 0, attachments: 0, roleGrants: 0,
+        appreciated: 0, replies: 0, aiQuestions: 0, attachments: 0, roleGrants: 0, thanked: 0,
         firstAt: null,
         unlocked: {},
     };
@@ -314,7 +328,7 @@ function resolveTrack(trackId, track) {
 }
 
 /** Stats a track must NAME in `stats` to record; everything else is on by default. */
-const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants']);
+const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants', 'thanked']);
 
 /** Stats that come from live commands, not from channel history — a rebuild must carry them over, not zero them. */
 const UNREPLAYABLE_STATS = Object.freeze(['roleGrants']);
@@ -322,7 +336,9 @@ const UNREPLAYABLE_STATS = Object.freeze(['roleGrants']);
 /**
  * Does this track record a stat? `attachments` is OPT-IN — "how much did you
  * post pictures of" is exactly the metric #dab-corner must never have — and so
- * is `aiQuestions`, which only means something on the Arch AI track. Everything
+ * is `aiQuestions`, which only means something on the Arch AI track. `thanked`
+ * belongs to Community alone: one thank-you is one point, not one per track, and
+ * a tally of thanks in #dab-corner would read as a seller's rating. Everything
  * else is on unless `stats` restricts it.
  */
 function trackRecords(track, stat) {
@@ -345,15 +361,55 @@ function evaluate(trackId, track, user, nowIso) {
 }
 
 /**
+ * One point per thanker and helper per day, on the engine's own (Pacific) day.
+ * The pairs already counted live in the state, so a redeploy does not forget
+ * them. Only the current day and the one before are kept, the latter for a
+ * message that arrives late around midnight.
+ */
+function firstThanksToday(state, evt) {
+    const day = dayKey(evt.ts);
+    const pair = `${evt.userId}>${evt.thankedUserId}`;
+    if (!state.thanksToday) state.thanksToday = {};
+    const seen = state.thanksToday[day] || (state.thanksToday[day] = []);
+    if (seen.includes(pair)) return false;
+    seen.push(pair);
+    for (const d of Object.keys(state.thanksToday)) if (d < prevDayKey(day)) delete state.thanksToday[d];
+    return true;
+}
+
+/**
+ * The thank-you half of a message: the point goes to the member who was THANKED,
+ * not to the author. Who that is was settled by lib/thanks.js. Returns the point
+ * given (for the bot's reply) or null, which covers the daily cap as well.
+ */
+function applyThanks(state, tracks, trackIds, evt, nowIso) {
+    const recording = trackIds.filter((id) => trackRecords(tracks[id], 'thanked'));
+    // The channel is checked before the pair is: a thank-you that counts nowhere must not use up the day's one.
+    if (!recording.length || !evt.thankedUserId || evt.thankedUserId === evt.userId || !firstThanksToday(state, evt)) return null;
+    const unlocked = [];
+    let count = 0;
+    for (const trackId of recording) {
+        const user = ensureUser(state, trackId, evt.thankedUserId, evt.thankedUsername);
+        user.thanked = (user.thanked || 0) + 1;            // records from before v3.41.0 do not have the field
+        count = user.thanked;
+        for (const a of evaluate(trackId, tracks[trackId], user, nowIso)) unlocked.push({ trackId, userId: evt.thankedUserId, username: user.username, achievement: a });
+    }
+    return { userId: evt.thankedUserId, username: evt.thankedUsername, count, unlocked };
+}
+
+/**
  * A human message. evt = { userId, username, channelId, parentId, ts, isReply,
- * repliedToUserId, aiQuestion }. Mutates `state`; returns what newly unlocked.
+ * repliedToUserId, aiQuestion, attachments, thankedUserId, thankedUsername }.
+ * Mutates `state`; returns what newly unlocked, for the author and for whoever
+ * was thanked, plus the thank-you point itself (or null).
  */
 function applyMessage(state, tracks, evt) {
     const key = channelKey({ id: evt.channelId, parentId: evt.parentId });
     const unlocked = [];
     let changed = false;
     const nowIso = new Date(evt.ts).toISOString();
-    for (const trackId of tracksForChannel(tracks, key)) {
+    const trackIds = tracksForChannel(tracks, key);
+    for (const trackId of trackIds) {
         const track = tracks[trackId];
         const user = ensureUser(state, trackId, evt.userId, evt.username);
         if (!user.firstAt) user.firstAt = nowIso;
@@ -390,7 +446,9 @@ function applyMessage(state, tracks, evt) {
             changed = true;
         }
     }
-    return { unlocked, changed };
+    const thanks = applyThanks(state, tracks, trackIds, evt, nowIso);
+    if (thanks) { unlocked.push(...thanks.unlocked); changed = true; }
+    return { unlocked, changed, thanks };
 }
 
 /**
@@ -495,6 +553,7 @@ function rebuild(oldState, tracks, events, nowIso) {
     }
     state.rebuiltAt = nowIso || new Date().toISOString();
     state.rebuiltTracks = Object.keys(tracks);
+    state.rebuiltStats = [...STATS];
     return state;
 }
 
@@ -512,6 +571,31 @@ function tracksNotReplayed(state, tracks) {
     return Object.entries(tracks)
         .filter(([id, t]) => !state.rebuiltTracks.includes(id) && !(t.channels && Array.isArray(t.channels.include) && !t.channels.include.length))
         .map(([id]) => id);
+}
+
+/** What a rebuild covered before v3.41.0, the release that started writing `rebuiltStats` and added `thanked`. */
+const STATS_BEFORE_LIST = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants']);
+
+/** Has history been replayed for this stat? Until then a count is only what happened since the release. */
+function isReplayed(state, tracks, trackId, stat) {
+    return !tracksNotReplayed(state, tracks).includes(trackId) && (state.rebuiltStats || STATS_BEFORE_LIST).includes(stat);
+}
+
+/**
+ * What the deploy notice lists as "past posts are not counted yet for …": new
+ * tracks by name, and a new STAT on a track that was replayed before the stat
+ * existed, such as "Community thank-you points". Empty once a rebuild has run.
+ */
+function waitingForRebuild(state, tracks) {
+    const newTracks = tracksNotReplayed(state, tracks);
+    const out = newTracks.map((id) => tracks[id].name);
+    for (const [id, t] of Object.entries(tracks)) {
+        if (newTracks.includes(id)) continue;
+        for (const stat of STATS) {
+            if (trackRecords(t, stat) && !UNREPLAYABLE_STATS.includes(stat) && !isReplayed(state, tracks, id, stat)) out.push(`${t.name} ${STAT_LABELS[stat]}`);
+        }
+    }
+    return out;
 }
 
 // ── recalibration ───────────────────────────────────────────────────────────
@@ -712,7 +796,7 @@ module.exports = {
     COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS,
     emptyState, emptyUser, ensureUser,
     channelKey, prevDayKey, tracksForChannel, eligibleMessage, resolveTrack,
-    applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild, tracksNotReplayed,
+    applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,
