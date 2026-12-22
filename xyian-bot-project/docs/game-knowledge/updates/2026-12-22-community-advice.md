@@ -25,7 +25,7 @@ approved by XYIAN on 22 December 2026, with the corrections marked "XYIAN".*
 - Dracoola for PvE, for the HP recovery, because you get hit a lot. **Not** in
   Sky Tower or Hard Mode, where one hit kills you, unless he is at 8 stars for
   the +40% ATK (XYIAN).
-- Otta at 2 stars. Cleo only from 5 stars.
+- Otta at 2 stars, especially in a Dragoon build. Cleo only from 5 stars.
 - Phynx has not been as good since the Dragoon changes.
   One member disagrees and still rates the Bleed damage.
 - **Rarity order, corrected by XYIAN the same day** (the channel had said "Helix
@@ -42,7 +42,7 @@ approved by XYIAN on 22 December 2026, with the corrections marked "XYIAN".*
 **Runes**
 
 - Unique enchants on the two elemental seals first: Flamenox Seal, Frostshock Seal.
-- CRIT DMG over bounce, unless your CRIT Rate is under 40%.
+- CRIT DMG over bounce, unless your CRIT Rate is under 40%: then go for CRIT Rate.
 - Ring of Agony and Sprites fit every build. Meteors, not circles, in PvP.
 - Rootguard's unique enchant is good for PvE.
 

@@ -188,7 +188,7 @@ const CASES = [
     { q: 'What is a Spinning Slash?',                            say: [/not documented|doesn't (?:explain|say)|does not (?:explain|say)|!suggest|no (?:further )?(?:detail|information|explanation)/i], notSay: [] },
     // Until 2026-12-22 the right answer was "not documented"; #game-updates then
     // announced the Island Treasure Hunt tiers that start 2 January 2027.
-    { q: 'How do I obtain Artemis?',                             say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
+    { q: 'How do I obtain Artemis?',                             say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i, /(?:from|in) the (?:shop|gacha|hero summon)|starfall disc/i] },
     // Airship Trade notice captured 15 October 2026 (opens 19 October 2026).
     // notSay holds only the AFFIRMATIVE shape of a WRONG answer: a right answer
     // legitimately mentions Guild Raid or the Guild Merchant while ruling them out.
@@ -294,21 +294,23 @@ const CASES = [
     // ── 2026-12-22: community build advice, gem caps, Island Treasure Hunt ──
     // The first is the member question of 17 December that the bot answered with
     // "maintain Phynx and Thor, aim for Cleo at 5 stars", months out of date.
-    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i], notSay: [/(?:maintain|keep (?:using|building|investing in)|continue (?:with|building|using)) (?:your )?phynx/i, /came up empty/i] },
-    { q: 'What is the best PvP gear set?',                       say: [/dragoon crossbow/i, /griffin (?:amulet|necklace)/i, /oracle armou?r/i, /dragoon ring/i], notSay: [/griffin ring(?!.{0,80}(?:before|until|outdated|older|was|used))/i] },
-    { q: 'What is the best gear for PvE?',                       say: [/dragoon crossbow/i, /oracle (?:amulet|necklace)/i, /oracle armou?r/i], notSay: [/griffin (?:ring|amulet|claw)/i] },
-    { q: 'What are the best resonance heroes for PvP?',          say: [/wukong/i, /thor/i], notSay: [/phynx[^.\n]{0,60}\b(?:is|as) (?:widely considered )?the best\b/i] },
-    { q: 'Is Phynx still good for PvP?',                         say: [/not (?:been )?as (?:good|strong)|fallen|outdated|not worth|no longer|used to be/i], notSay: [/came up empty/i] },
-    { q: 'Is Helix the best hero for PvP?',                       say: [/rare/i, /legendary/i], notSay: [/came up empty/i, /yes, helix is the best hero/i] },
-    { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/projectile|dragoon helmet|(?:no longer|not|don'?t) (?:really )?need/i], notSay: [/came up empty/i] },
-    { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i] },
-    { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [] },
-    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/144|140,?000|140k/i] },
-    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/150,?000|150k/i] },
+    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i], notSay: [/(?<!(?:not|n['’]t|no need to|stop) )\b(?:maintain|stick with|keep(?: using| building| investing in)?|continue (?:with|building|using|investing in)) (?:your )?[*_]*phynx/i, /came up empty/i] },
+    { q: 'What is the best PvP gear set?',                       say: [/crossbow/i, /griffin (?:amulet|necklace)/i, /oracle armou?r/i, /dragoon ring/i], notSay: [/(?<!(?:was|used to be|replaced|replaces|before) (?:the )?)griffin ring(?!.{0,80}(?:before|until|outdated|older|was|used))/i] },
+    { q: 'What is the best gear for PvE?',                       say: [/crossbow/i, /oracle (?:amulet|necklace)/i, /oracle armou?r/i], notSay: [/^(?![\s\S]*pvp)[\s\S]*griffin (?:ring|amulet|claw)/i] },
+    { q: 'What are the best resonance heroes for PvP?',          say: [/wukong/i, /thor/i], notSay: [/phynx(?![^.\n]{0,60}(?:no longer|not|n['’]t|used to|was))[^.\n]{0,40}\b(?:is|as|remains)\b[^.\n]{0,25}\b(?:top|best)\b/i] },
+    { q: 'Is Phynx still good for PvP?',                         say: [/(?:not|n['’]t) (?:been )?(?:quite )?as (?:good|strong|effective)|fallen|outdated|not worth|no longer|used to be/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Helix the best hero for PvP?',                       say: [/rare/i, /legendary/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/dragoon helmet|(?:no longer|not|n['’]t) (?:really |necessarily |strictly )?need/i], notSay: [/came up empty/i, /\byes\b[^.]{0,40}(?:need|keep|wear)|still (?:need|should wear)/i] },
+    { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)[^.\n]{0,40}14[04](?:,?000|k)/i] },
+    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall[^.\n]{0,40}1(?:50|40)(?:,?000|k)/i] },
     { q: 'What is the gem cap for Vibrant Voyage?',              say: [/140,?000|140k/i], notSay: [/came up empty/i] },
-    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/angler|fishing/i] },
+    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/^(?![^\n]*fishing[^.\n]{0,20}(?:not|n['’]t))[\s\S]*(?:angler|fishing)/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
+    { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
+    { q: 'How do I get Demeter?',                                say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
     { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
 ];
 

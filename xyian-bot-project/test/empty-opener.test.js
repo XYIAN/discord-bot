@@ -32,6 +32,14 @@ test('Dracoola: a star level is specific enough', () => {
     const out = dropFalseEmptyOpener(`${EMPTY}${HELP} However, I can tell you that community advice suggests Dracoola is good for PvE due to his lifesteal ability, but he's not recommended for Sky Tower or Hard Mode unless he is at 8 stars.`, 'Should I use Dracoola in Sky Tower?');
     assert.ok(out.startsWith('I can tell you that community advice suggests Dracoola'), out);
 });
+test('words after "!suggest" and a bold number', () => {
+    const out = dropFalseEmptyOpener(`${EMPTY} Someone help me out — use !suggest to fill in the gaps. However, fishing caps at **150,000** gems.`, 'How many gems can I spend on fishing?');
+    assert.strictEqual(out, EMPTY + ' Someone help me out — use !suggest to fill in the gaps. However, fishing caps at **150,000** gems.');   // "spend" is not in the reply: left alone
+    assert.strictEqual(dropFalseEmptyOpener(`${EMPTY} Someone help me out — use !suggest to fill in the gaps. However, fishing caps at **150,000** gems.`, 'What is the fishing cap?'), 'Fishing caps at **150,000** gems.');
+});
+test('"might be worth" is advice, not a guess', () => {
+    assert.ok(dropFalseEmptyOpener(`${EMPTY} Phynx fell behind in September 2026, so it might be worth considering other heroes.`, 'Is Phynx still good for PvP?').startsWith('Phynx fell'));
+});
 test('a curly apostrophe is the same sentence', () => {
     assert.ok(dropFalseEmptyOpener('I’ve searched every corner of my memory and came up empty. Phynx fell behind in September 2026.', 'Is Phynx good?').startsWith('Phynx'));
 });
@@ -60,6 +68,14 @@ test('murky filler', () => {
 });
 test('a specific fact about something nobody asked about', () => {
     unchanged(`${EMPTY}${HELP} However, Thor gives Lightning DMG +30% at 1 star.`, 'How do I get the Frostbane Dagger?');
+});
+test('the right hero, the wrong thing about them', () => {
+    unchanged(`${EMPTY}${HELP} However, Demeter unlocks at 400,000 points in Island Treasure Hunt.`, 'What rarity is Demeter?');
+    unchanged(`${EMPTY}${HELP} However, I can tell you that Poison DMG was raised by 10% in Version 1.1.9.`, 'Which element is best against poison bosses?');
+});
+test('a guess with a date in it', () => {
+    unchanged(`${EMPTY}${HELP} However, the Frostbane Dagger might be a reward from the December 2026 event.`, 'How do I get the Frostbane Dagger?');
+    unchanged(`${EMPTY}${HELP} Meeseeks could be related to the September 2026 update.`, 'Who is Mr. Meeseeks?');
 });
 test('no question to compare with', () => {
     unchanged(`${EMPTY} Phynx fell behind in September 2026.`, '');
