@@ -1799,21 +1799,23 @@ function setupDailyResetMessaging() {
     console.log(`✅ Daily reset scheduled (midnight UTC — currently ${schedule.resetTimeLabel(Date.now())})`);
 }
 
-let resetLock = false;
+let resetLock = null; // the game day being posted, held for five minutes
 async function sendGeneralResetMessage({ force = false } = {}) {
-    if (resetLock) return;
-    // A restart inside the reset window used to be able to post the reset twice;
-    // a restart just after it could skip the day entirely. The day key makes
-    // the post idempotent per Pacific calendar day.
-    if (!force && schedule.alreadyPostedToday(scheduleState.lastResetDayKey, Date.now())) {
-        console.log('⏭️  Daily reset already posted today — skipping');
+    // Both guards go by the game day the post NAMES, so a restart in the reset
+    // window cannot post it twice. By Pacific day, a `!reset` in the morning
+    // counted as that afternoon's post, and the new game day was never announced.
+    const now = Date.now();
+    const day = dailyReset.gameDay(now);
+    if (resetLock === day) return;
+    if (!force && scheduleState.lastResetDayKey === day) {
+        console.log('⏭️  Daily reset already posted for this game day — skipping');
         return;
     }
-    resetLock = true;
+    resetLock = day;
     try {
         // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
         // question from lib/knowledge-gaps.js. Any day can be previewed there.
-        const post = dailyReset.buildDailyReset({ now: Date.now(), knowledge, archAiChannelId: CONFIG.channels.archAi });
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi });
         const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();
@@ -1832,14 +1834,14 @@ async function sendGeneralResetMessage({ force = false } = {}) {
             await sendToAdmin({ content: `🚨 Daily reset NOT delivered to #general — ${reason}` });
             return;
         }
-        scheduleState.lastResetDayKey = schedule.dayKey(Date.now());
+        scheduleState.lastResetDayKey = day;
         saveScheduleState();
         console.log('✅ Daily reset message sent');
     } catch (e) {
         console.error('❌ Daily reset error:', e);
         await sendToAdmin({ content: `🚨 Daily reset failed: ${e.message}` });
     } finally {
-        setTimeout(() => { resetLock = false; }, 5 * 60 * 1000);
+        setTimeout(() => { if (resetLock === day) resetLock = null; }, 5 * 60 * 1000);
     }
 }
 
@@ -1854,7 +1856,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
 const SCHEDULE_STORE = 'schedule-state';
 const scheduleState = stateStore.loadState(SCHEDULE_STORE, {
     lastRecruitmentPostedAt: null,
-    lastResetDayKey: null,
+    lastResetDayKey: null, // dailyReset.gameDay(), a number. Up to v3.41.1 a Pacific 'YYYY-MM-DD', which never equals one.
 });
 
 function saveScheduleState() {

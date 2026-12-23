@@ -7,7 +7,10 @@
 // internal field name. These run against the real data/knowledge.json, so a new
 // helper note under `characters` cannot become a question either.
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { findKnowledgeGaps, dailyQuestion, TEMPLATES } = require('../lib/knowledge-gaps');
+const { KNOWLEDGE_CATEGORIES } = require('../lib/knowledge-categories');
 const knowledge = require('../data/knowledge.json');
 
 let passed = 0;
@@ -18,6 +21,24 @@ function test(name, fn) {
 
 const label = (key) => key.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 const DAYS = Array.from({ length: 400 }, (_, i) => 20811 + i); // 24 December 2026 onwards
+
+/** A copy of `base` after the real !approve code in bot.js has filed one answer. */
+function approve(base, answer) {
+    const bot = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
+    const code = ['autoKey', 'applyApprovedToKnowledge'].map((name) => {
+        const from = bot.indexOf(`function ${name}(`);
+        assert.ok(from > -1, `bot.js no longer has ${name}()`);
+        return bot.slice(from, bot.indexOf('\n}\n', from) + 3);
+    }).join('\n');
+    const copy = JSON.parse(JSON.stringify(base));
+    const file = new Function('knowledge', 'KNOWLEDGE_CATEGORIES', `${code}\nreturn applyApprovedToKnowledge;`)(copy, KNOWLEDGE_CATEGORIES);
+    const result = file({ by: 'a member', suggestionId: 1, ...answer });
+    assert.ok(result.ok, result.error);
+    return copy;
+}
+const hero = (over) => ({ rarity: 'epic', stat_boost: 'Star-up stat: not shown', skill_levels: { 1: 'a', 2: 'b', 3: 'c', 4: 'd' }, ...over });
+const TWO = { custom_facts: [], characters: { enkidu: hero(), demon_king_atreus: hero({ aka: ['atreus', 'dk'] }) } };
+const asked = (k) => [...new Set(DAYS.map((d) => dailyQuestion(k, d, '1')).filter(Boolean).map((q) => q.match(/\*\*(.*?)\*\*/)[1]))].sort();
 
 console.log('knowledge-gaps');
 
@@ -57,12 +78,41 @@ test('a hero known by name only is asked about, for as long as the entry says so
 });
 
 test('a field that says "not shown" is a gap, a filled one is not', () => {
-    const hero = (stat, level4 = 'd') => ({ characters: { hou_yi: { rarity: 'rare', stat_boost: stat, skill_levels: { 1: 'a', 2: 'b', 3: 'c', 4: level4 } } } });
-    assert.deepStrictEqual(findKnowledgeGaps(hero('[All] ATK PWR +3% (at stars 1, 4, and 7)')), []);
-    const [gap] = findKnowledgeGaps(hero('Star-up stat: not shown — the hero was still locked.'));
+    const houYi = (stat, level4 = 'd') => ({ characters: { hou_yi: { rarity: 'rare', stat_boost: stat, skill_levels: { 1: 'a', 2: 'b', 3: 'c', 4: level4 } } } });
+    assert.deepStrictEqual(findKnowledgeGaps(houYi('[All] ATK PWR +3% (at stars 1, 4, and 7)')), []);
+    const [gap] = findKnowledgeGaps(houYi('Star-up stat: not shown — the hero was still locked.'));
     assert.strictEqual(gap.hero, 'Hou Yi');
     assert.match(gap.missing, /star-up stat/);
-    assert.match(findKnowledgeGaps(hero('[All] ATK', 'The new percentages are not documented.'))[0].missing, /skill numbers/);
+    assert.match(findKnowledgeGaps(houYi('[All] ATK', 'The new percentages are not documented.'))[0].missing, /skill numbers/);
+});
+
+test('THE LOOP: an approved answer ends the question, wherever it was filed', () => {
+    const text = 'Enkidu star-up stat is [All] DMG to Bosses +5%';
+    const filings = {
+        'custom_facts, the default': { text },
+        'characters enkidu': { text, category: 'characters', key: 'enkidu' },
+        'characters with an automatic key': { text, category: 'characters' },
+        'another category': { text, category: 'star_system' },
+        opinions: { text, category: 'opinions' },
+        'a screenshot candidate': { text, source: 'vision' },
+        'a hero named only by the key': { text: 'Star-up stat is [All] DMG to Bosses +5%', category: 'characters', key: 'enkidu' },
+    };
+    assert.deepStrictEqual(asked(TWO), ['Demon King Atreus', 'Enkidu']);
+    for (const [how, answer] of Object.entries(filings)) {
+        assert.deepStrictEqual(asked(approve(TWO, answer)), ['Demon King Atreus'], how);
+    }
+});
+
+test('a nickname counts as a name, part of a word does not', () => {
+    assert.deepStrictEqual(asked(approve(TWO, { text: "dk's shield is 60% of Max HP now" })), ['Enkidu']);
+    assert.deepStrictEqual(asked(approve(TWO, { text: 'Enkidus and a DKNY bag' })), ['Demon King Atreus', 'Enkidu']);
+});
+
+test('!addfact and patch notes name heroes in passing and do not end a question', () => {
+    for (const source of ['addfact', 'patch_notes', 'history_audit', 'screenshot', undefined]) {
+        const k = { ...TWO, custom_facts: [{ text: 'Enkidu and Demon King Atreus are in the notice', source }] };
+        assert.deepStrictEqual(asked(k), ['Demon King Atreus', 'Enkidu'], String(source));
+    }
 });
 
 test('nothing real left means no question that day', () => {
@@ -73,10 +123,9 @@ test('nothing real left means no question that day', () => {
 });
 
 test('every gap is asked once before one repeats (docs/PERSONA.md)', () => {
-    const hero = { rarity: 'rare', stat_boost: 'not shown', skill_levels: { 1: 'a', 2: 'b', 3: 'c', 4: 'd' } };
-    const k = { characters: { alex: hero, helix: hero, mymu: hero } };
-    const asked = DAYS.slice(0, 3).map((d) => dailyQuestion(k, d, '1').match(/\*\*(.*?)\*\*/)[1]);
-    assert.deepStrictEqual([...asked].sort(), ['Alex', 'Helix', 'Mymu']);
+    const k = { characters: { alex: hero(), helix: hero(), mymu: hero() } };
+    const firstThree = DAYS.slice(0, 3).map((d) => dailyQuestion(k, d, '1').match(/\*\*(.*?)\*\*/)[1]);
+    assert.deepStrictEqual(firstThree.sort(), ['Alex', 'Helix', 'Mymu']);
 });
 
 test('each template names the hero and what is missing, and says where to answer', () => {

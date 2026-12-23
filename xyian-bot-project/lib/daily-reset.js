@@ -54,4 +54,4 @@ function buildDailyReset({ now, knowledge, archAiChannelId, events }) {
     return { title: TITLE, description: paragraphs.join('\n\n'), fields };
 }
 
-module.exports = { buildDailyReset, TITLE };
+module.exports = { buildDailyReset, gameDay, TITLE };

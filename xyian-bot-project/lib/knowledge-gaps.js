@@ -18,11 +18,18 @@
  *
  * It also reads the gap the entry DOCUMENTS, not only whether a field exists:
  * Gilgamesh has a stat_boost field whose text says the stat was not shown.
+ *
+ * And it stops asking once someone has answered. !approve never edits a hero's
+ * own entry, it files the answer beside it, so the gap stays in the entry until
+ * a release repairs it. Asking on would tell a member whose answer was approved
+ * that the bot still does not have it.
  */
 
 const RARITIES = new Set(['rare', 'epic', 'legendary']);
 const PLAIN_KEY = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 const SAYS_UNKNOWN = /\bnot (documented|shown)\b/i;
+/** What !approve writes as `source`. !addfact and patch notes name heroes in passing, so they do not count. */
+const ANSWER_SOURCES = new Set(['suggestion', 'vision']);
 
 const MISSING = Object.freeze({
     everything: 'the rarity, the skill and the star-up stat',
@@ -53,13 +60,35 @@ function missingFor(label, entry) {
     return missing;
 }
 
-/** Real heroes with a gap a member could fill from their own game. */
+/**
+ * Every approved member answer, with the key it was filed under. An approver can
+ * file into any category, and a key like `enkidu_2` may be the only place the
+ * hero is named.
+ */
+function approvedAnswers(knowledge) {
+    return Object.values(knowledge || {})
+        .filter((category) => category && typeof category === 'object')
+        .flatMap((category) => Object.entries(category))
+        .filter(([, entry]) => ANSWER_SOURCES.has(entry?.source))
+        .map(([key, entry]) => `${key.replace(/_/g, ' ')} ${entry.text}`);
+}
+
+/** Does the text name the hero, or a nickname from `aka`, as a whole word? */
+function namesHero(text, names) {
+    const escaped = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`(?<![\\p{L}\\p{N}])(${escaped.join('|')})(?![\\p{L}\\p{N}])`, 'iu').test(text);
+}
+
+/** Real heroes with a gap a member could fill from their own game, and nobody has yet. */
 function findKnowledgeGaps(knowledge) {
     const gaps = [];
+    const answers = approvedAnswers(knowledge);
     for (const [key, entry] of Object.entries(knowledge?.characters || {})) {
         const hero = heroLabel(key);
         const missing = hero && missingFor(hero, entry);
-        if (missing) for (const what of missing) gaps.push({ hero, missing: what });
+        if (!missing?.length) continue;
+        if (answers.some((text) => namesHero(text, [hero, ...(entry.aka || [])]))) continue;
+        for (const what of missing) gaps.push({ hero, missing: what });
     }
     return gaps;
 }
