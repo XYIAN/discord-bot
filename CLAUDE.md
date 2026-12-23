@@ -39,6 +39,7 @@ detail; when a step changes, fix the doc.
 
 - `elder-awaken` — start or restart the lead session: read live state, reconcile the local handoff file, report, ask once.
 - `elder-threads` — split work across threads, what two threads must not share, and what to do while Kyle is away.
+- `elder-thread-reminder` — a one-minute check: is independent work waiting that a thread could be doing?
 - `knowledge-drop` — new game facts, from an official notice, screenshots or community advice, to release.
 - `elder-release` — ship a version and prove it works. Read it before merging anything to `main`.
 - `elder-health` — read-only health check of the bot and the repo.

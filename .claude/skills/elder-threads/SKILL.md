@@ -13,7 +13,9 @@ task says to. "The handoff" here is `.claude/HANDOFF.md` in the main checkout;
 ## 1. Count, then choose
 
 Count the pieces of work with no owner that need no other piece's result and
-touch no other piece's files. One piece: do it here.
+touch no other piece's files. Take the number from the handoff and the session
+list, not from memory. One piece: do it here. Count again whenever you are about
+to wait for something.
 
 | The piece | Use |
 |---|---|
@@ -46,6 +48,9 @@ changes one of the files below holds it until it is merged or closed.
 - **Set `model` and `effort` on purpose.** High effort for design, review and
   prompt or knowledge wording, medium for ordinary changes, a cheaper model at low
   effort for sweeps and mechanical edits. Left out, a sweep costs what you cost.
+  Write both in the thread's row in the handoff.
+- **A cheap model believes a zero.** Give a sweep the exact command and one case
+  it must find. If it misses that one, its "nothing found" means nothing.
 - **A worktree has no `.env`.** Read-only scripts run from the main checkout. To
   run the worktree's own copy, see "From a worktree" in
   [`scripts/README.md`](../../../xyian-bot-project/scripts/README.md).
@@ -68,8 +73,12 @@ changes one of the files below holds it until it is merged or closed.
 Before you repeat it to Kyle, look: `gh pr diff <n>`, `gh pr checks <n>`, and the
 output of the one command that proves the point. No test covers it, as with help
 text? Compare the changed lines with the code they describe. Then check the diff
-for files the brief did not allow. When you pass on an answer from Kyle, quote it
-exactly.
+for files the brief did not allow.
+
+When you pass on an answer from Kyle, quote it exactly and name the question it
+answers. A thread may not merge on a yes that reaches it through you, so an
+approved merge is yours to do. The same question in your picker and in a
+thread's? Ask it once and tell the thread.
 
 ## 5. Archive
 
