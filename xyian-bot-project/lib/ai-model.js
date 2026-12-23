@@ -14,6 +14,12 @@
 //   max_tokens                      rejected, it is max_completion_tokens now
 //   temperature 0.4                 rejected unless reasoning_effort is 'none'
 //   reasoning_effort 'none'         no hidden thinking eating the answer's tokens
+//
+// Why not a bigger one: gpt-6.1-terra got the same 12 harder questions right,
+// took about twice as long and costs ten times as much ($0.10 an answer instead
+// of $0.01). Luna with reasoning_effort 'low' was worse than with 'none': it
+// ranked a Rare hero above an Epic at the same stars. Changing model is this
+// line plus a price in lib/usage.js, then a full answer-check run.
 const CHAT_MODEL = 'gpt-6-luna';
 
 /** Request settings for one answer. Spread into chat.completions.create(). */
