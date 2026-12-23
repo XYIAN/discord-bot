@@ -17,6 +17,7 @@ const fs = require('fs');
 const { Client, Collection } = require('discord.js');
 const OpenAI = require('openai');
 const stateStore = require('../lib/state-store');
+const { collectHistory } = require('../lib/history');
 
 const ARCH_AI = '1424322391160393790', NOTICES = 'access-notices', HOUR = 3600e3;
 const saved = {};
@@ -53,6 +54,7 @@ function member(id, held = []) {
 const guild = { id: 'g', channels: { cache: new Collection() }, members: { fetch: async (id) => members[id] }, roles: { cache: new Collection() } };
 const image = new Collection([['a', { url: 'https://example.com/build.png', name: 'build.png', contentType: 'image/png' }]]);
 let id = 1;
+const delivered = [];
 
 /** One message in #arch-ai. Returns what the model was asked and what the bot replied. */
 async function say(from, text, { replied = null, mentions = [], attachments = new Collection(), replyFails = false } = {}) {
@@ -68,6 +70,7 @@ async function say(from, text, { replied = null, mentions = [], attachments = ne
             return { id: 'r', react: async () => {}, createReactionCollector: () => ({ on: () => {} }) };
         },
     };
+    delivered.unshift(m);                               // newest first, as Discord pages it
     for (const fn of client.listeners('messageCreate')) await fn(m);
     return { asked: asked.slice(), replies };
 }
@@ -125,6 +128,16 @@ test('it is on disk, so a redeploy does not start it over; old ones are dropped'
 test('a notice that could not be sent does not count', async () => {
     await assert.rejects(say('fay', 'which rune first?', { replyFails: true }), /Discord said no/);
     assert.ok(isNotice(await say('fay', 'which rune first?')));
+});
+test('a rebuild over all of this counts the questions that were counted live', async () => {
+    // Left out: members without the role, which history does not show, and the picture from one without image access.
+    const withRole = delivered.filter((m) => ['ana', 'leg'].includes(m.author.id) && !(m.author.id === 'ana' && m.attachments.size));
+    const history = { ...channel, messages: { fetch: async () => new Collection(withRole.map((m) => [m.id, m])) } };
+    const { events } = await collectHistory({ members: { me: elder }, channels: { cache: new Collection([[ARCH_AI, history]]) } }, new Set([ARCH_AI]), { archAiId: ARCH_AI });
+    const replayed = (who) => events.filter((e) => e.type === 'aiQuestion' && e.userId === who).length;
+    const live = saved.achievements.tracks['arch-ai'].users;
+    assert.deepStrictEqual([replayed('ana'), replayed('leg')], [live.ana.aiQuestions, live.leg.aiQuestions]);
+    assert.ok(withRole.length > live.ana.aiQuestions + live.leg.aiQuestions, 'some of them were not questions');
 });
 
 (async () => {

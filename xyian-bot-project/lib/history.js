@@ -7,6 +7,7 @@
 
 const achievements = require('./achievements');
 const { thankedMember } = require('./thanks');
+const archAiIntake = require('./arch-ai-intake');
 
 /** Uploaded files only. Link unfurls arrive later via MESSAGE_UPDATE, which nothing hooks, so counting embeds would make live and rebuild disagree. */
 function countMediaAttachments(message) {
@@ -37,6 +38,17 @@ function messageEvent(message, { channelId, parentId }) {
         isReply: Boolean(message.reference && message.reference.messageId), repliedToUserId: repliedUser ? repliedUser.id : null,
         attachments: countMediaAttachments(message),
         thankedUserId: thanked ? thanked.id : null, thankedUsername: thanked ? thanked.username : null,
+    };
+}
+
+/** What decide() in lib/arch-ai-intake.js needs to know about a discord.js message. The live handler and the replay both read it here. */
+function intakeFacts(message, botId) {
+    const { repliedUser, users } = message.mentions || {};
+    return {
+        content: message.content, authorId: message.author.id, repliedUser,
+        mentionsBot: Boolean(botId && users && users.has(botId)),
+        thanksMember: Boolean(thankedBy(message)),
+        hasImage: archAiIntake.extractImageUrls(message).length > 0,
     };
 }
 
@@ -92,7 +104,6 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
         }
     }
     for (const { ch, parentId } of targets) {
-        const keyChannel = parentId || ch.id;
         let before;
         for (let page = 0; page < 200; page++) {                         // ≤ 20k messages per channel
             const batch = await attempt(ch.name || ch.id, () => ch.messages.fetch({ limit: 100, ...(before ? { before } : {}) }));
@@ -103,9 +114,9 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
                 if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) continue;
                 const evt = messageEvent(m, { channelId: ch.id, parentId });
                 events.push(evt);
-                if (keyChannel === archAiId && !evt.thankedUserId) {
-                    // History cannot tell which messages were answered; a member's message in #arch-ai IS a question,
-                    // unless it thanks another member: the bot stays out of those.
+                // A question is what the bot would answer, by the rule it uses live: in the channel itself, not in
+                // its threads. History does not say who had the AI role back then, so everyone counts as if they had it.
+                if (ch.id === archAiId && archAiIntake.decide({ ...intakeFacts(m, me && me.id), hasAccess: true }).action === 'answer') {
                     events.push({ type: 'aiQuestion', messageId: m.id, userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
                 }
                 if (m.reactions.cache.some((r) => r.count > (r.me ? 1 : 0))) {
@@ -149,4 +160,4 @@ async function reactedByOthers(message) {
     return false;
 }
 
-module.exports = { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers };
+module.exports = { threadParentId, messageEvent, intakeFacts, channelsFor, collectHistory, withLive, reactedByOthers };

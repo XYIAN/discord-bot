@@ -38,7 +38,7 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
+const { threadParentId, messageEvent, intakeFacts, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
@@ -1832,20 +1832,6 @@ function queueVisionCandidates(candidates, screenshotUrls, message) {
     return queued;
 }
 
-// Filter Discord attachments down to just images we can hand to the vision API.
-function extractImageUrls(message) {
-    if (!message.attachments || message.attachments.size === 0) return [];
-    const urls = [];
-    for (const att of message.attachments.values()) {
-        const looksImage =
-            (att.contentType && att.contentType.startsWith('image/')) ||
-            (att.name && /\.(png|jpe?g|gif|webp)$/i.test(att.name)) ||
-            (att.url && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(att.url));
-        if (looksImage) urls.push(att.url);
-    }
-    return urls;
-}
-
 // ── Scheduled messages ──────────────────────────────────────────────────────
 
 function setupDailyResetMessaging() {
@@ -3424,14 +3410,8 @@ client.on('messageCreate', async (message) => {
     if (spamTracker.size > 1000) spamTracker.delete(spamTracker.keys().next().value);
 
     // lib/arch-ai-intake.js decides what happens to the message; this only acts on it.
-    const { repliedUser, users: mentioned } = message.mentions || {};
     const intake = archAiIntake.decide({
-        content: message.content,
-        authorId: message.author.id,
-        repliedUser,
-        mentionsBot: Boolean(client.user && mentioned && mentioned.has(client.user.id)),
-        thanksMember: Boolean(thankedBy(message)),
-        hasImage: extractImageUrls(message).length > 0,
+        ...intakeFacts(message, client.user && client.user.id),
         hasAccess: hasAIAccess(message.member),
         noticeDue: archAiIntake.isNoticeDue(accessNotices, message.author.id, Date.now()),
     });
@@ -3486,7 +3466,7 @@ client.on('messageCreate', async (message) => {
     // ── Vision gating ──
     // Vision is the expensive path (~10–50× a text call). Layer the gates
     // before any OpenAI call: feature flag → trusted-roles → per-user cooldown.
-    let imageUrls = extractImageUrls(message);
+    let imageUrls = archAiIntake.extractImageUrls(message);
     let visionStripped = false;
     if (imageUrls.length > 0) {
         if (!CONFIG.features.visionEnabled) {

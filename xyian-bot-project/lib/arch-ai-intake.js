@@ -162,6 +162,18 @@ function hasNothingToAnswer(content) {
     return words.every((w) => REACTION.test(w));
 }
 
+/** Is this attachment an image? A video or a text file is not: the bot cannot look at those. */
+function isImage({ contentType, name, url }) {
+    return Boolean((contentType && contentType.startsWith('image/'))
+        || (name && /\.(png|jpe?g|gif|webp)$/i.test(name))
+        || (url && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(url)));
+}
+
+/** The images on a discord.js message, as the URLs the vision API takes. */
+function extractImageUrls(message) {
+    return message.attachments ? [...message.attachments.values()].filter(isImage).map((att) => att.url) : [];
+}
+
 /** How long the access notice stays quiet for a member who has just had it. */
 const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
 
@@ -227,5 +239,5 @@ function accessGateText({ emoji, roleName }) {
 module.exports = {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isNoticeDue, recentNotices, decide, accessGateText,
+    isImage, extractImageUrls, isNoticeDue, recentNotices, decide, accessGateText,
 };

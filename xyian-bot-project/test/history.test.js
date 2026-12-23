@@ -6,6 +6,12 @@
 // `!achievements rebuild` replaces every member's stats with what this returns,
 // so a truncated or miskeyed walk is a mass wipe that looks like a success.
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const A = require('../lib/achievements');
+const { buildTracks } = require('../lib/achievement-tracks');
 const { channelsFor, collectHistory, withLive, reactedByOthers } = require('../lib/history');
 
 const tests = [];
@@ -94,6 +100,74 @@ test('bots, commands and join notices are skipped; #arch-ai messages also count 
     const r = await collectHistory(guild(c), new Set(['ai']), { archAiId: 'ai' });
     assert.deepStrictEqual(r.events.map((e) => e.type), ['message', 'aiQuestion']);
 });
+
+// ── what counts as an AI question ───────────────────────────────────────────
+// [what it is, does the bot answer it, content, and what else the message has]
+const ELDER = { id: 'elder', username: 'elder', bot: true }, OTHER = { id: 'u2', username: 'ben' };
+const IN_ARCH_AI = [
+    ['a plain question', true, 'best pve build for dragoon'],
+    ['an "ok" in a reply to the bot', true, 'ok', { replied: ELDER }],
+    ['a reply to a member that @mentions the bot', true, '<@elder> is that right?', { replied: OTHER, mentions: [OTHER, ELDER] }],
+    ['a picture without words', true, '', { file: { type: 'image/png', name: 'build.png' } }],
+    ['a reply to a member', false, 'she needs the top skin', { replied: OTHER, mentions: [OTHER] }],
+    ['a picture in a reply to a member', false, 'mine', { replied: OTHER, file: { type: 'image/png', name: 'build.png' } }],
+    ['a "lol"', false, 'lol'],
+    ['a video without words', false, '', { file: { type: 'video/mp4', name: 'run.mp4' } }],
+    ['a mistyped command', false, 'addfact! Griffin Amulet caps at level 5'],
+    ['a thank-you to a member', false, 'thanks! which ring?', { replied: OTHER }],
+];
+const ANSWERED = IN_ARCH_AI.filter(([, answered]) => answered).length;
+/** One of the above as discord.js gives it to the bot. */
+const asMessage = ([, , content, { replied = null, mentions = [], file } = {}]) => message({
+    content, reference: replied ? { messageId: 'm0' } : null, mentions: { repliedUser: replied, users: new Coll(mentions.map((u) => [u.id, u])) },
+    attachments: new Coll(file ? [['f', { contentType: file.type, name: file.name, url: `https://example.com/${file.name}` }]] : []),
+});
+/** The same message as Discord's REST API gives it to scripts/achievements-report.js. */
+const asRest = ([, , content, { replied = null, mentions = [], file } = {}]) => ({
+    id: String(id--), type: replied ? 19 : 0, timestamp: '2026-12-22T20:00:00Z', author: { id: 'u1', username: 'ana' }, content, mentions,
+    ...(replied ? { message_reference: { message_id: 'm0' }, referenced_message: { author: replied } } : {}),
+    attachments: file ? [{ content_type: file.type, filename: file.name, url: `https://example.com/${file.name}` }] : [],
+});
+
+test('a rebuild counts as a question what the bot answers, and nothing it stays quiet on', async () => {
+    for (const one of IN_ARCH_AI) {
+        const g = guild(channel('ai', [asMessage(one)])); g.members.me = ELDER;
+        const { events } = await collectHistory(g, new Set(['ai']), { archAiId: 'ai' });
+        assert.deepStrictEqual(events.map((e) => e.type), one[1] ? ['message', 'aiQuestion'] : ['message'], one[0]);
+    }
+});
+test('so a member who only talked to other members does not get Arch Adept', async () => {
+    const TRACKS = buildTracks({ strategy: [], communityExclude: [], crossServer: 'x', clips: 'x', dabCorner: 'x', archAi: 'ai', runeBuilds: 'x', guildHalls: [] });
+    const owed = async (list) => {
+        const g = guild(channel('ai', list.map(asMessage))); g.members.me = ELDER;
+        const { events } = await collectHistory(g, new Set(['ai']), { archAiId: 'ai' });
+        return [...A.rolesOwed(A.rebuild(null, TRACKS, events, 'now'), TRACKS, 'u1')];
+    };
+    assert.ok(!(await owed(IN_ARCH_AI.filter(([, answered]) => !answered))).includes('Arch Adept'));
+    assert.ok((await owed(IN_ARCH_AI)).includes('Arch Adept'));
+});
+test('a post in a thread of #arch-ai is not a question: the bot answers in the channel only', async () => {
+    const th = channel('thread', [asMessage(IN_ARCH_AI[0])]);
+    const c = channel('ai', [], { threads: { fetchActive: async () => ({ threads: new Coll([['thread', th]]) }), fetchArchived: async () => ({ threads: new Coll() }) } });
+    const { events } = await collectHistory(guild(c), new Set(['ai']), { archAiId: 'ai' });
+    assert.deepStrictEqual(events.map((e) => e.type), ['message']);
+});
+test('scripts/achievements-report.js, the preview of a rebuild, counts the same questions', () => {
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'report-')), 'state.json');
+    const replies = { '/users/@me': ELDER, '/guilds/g/channels': [{ id: '1424322391160393790', name: 'arch-ai', type: 0 }],
+        '/channels/1424322391160393790/messages?limit=100': IN_ARCH_AI.map(asRest) };
+    // The script runs as it is. Only fetch is replaced, so nothing reaches Discord.
+    const code = `const replies = ${JSON.stringify(replies)};
+        global.fetch = async (url) => ({ ok: true, status: 200, json: async () => replies[url.replace('https://discord.com/api/v10', '')] || [] });
+        require(${JSON.stringify(path.join(__dirname, '..', 'scripts', 'achievements-report.js'))});`;
+    try {
+        const r = spawnSync(process.execPath, ['-e', code, 'report', '--json', out], { encoding: 'utf8', env: { ...process.env, DISCORD_TOKEN: 'test', GUILD_ID: 'g' } });
+        assert.strictEqual(r.status, 0, r.stderr);
+        const user = JSON.parse(fs.readFileSync(out, 'utf8')).tracks['arch-ai'].users.u1;
+        assert.strictEqual(user.aiQuestions, ANSWERED);
+    } finally { fs.rmSync(path.dirname(out), { recursive: true, force: true }); }
+});
+
 test("the bot's own reaction is not appreciation, and messages are kept only when asked for", async () => {
     const mine = message({ reactions: { cache: new Coll([['x', reaction(1, true)]]) } });
     const real = message({ reactions: { cache: new Coll([['x', reaction(2, true)]]) } });
