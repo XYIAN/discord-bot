@@ -35,21 +35,18 @@ Deadpan delivery. He'll say something that sounds completely serious, and you're
 
 The daily reset message can include a second section where Arch AI "hijacks" with a question driven by real knowledge gaps. This is not a separate post — it's part of the daily message.
 
-### Question Categories (template pool)
-- **Confused Wizard** — He genuinely doesn't know and admits it with dry humor
-- **Casual Ask** — Low-key, just checking if anyone knows
-- **Movie / Pop Culture Reference** — Dropped so casually you almost miss it
-- **Nerdy Deep Dive** — He's excited about something he partially knows and wants the rest
-- **Deadpan Gandalf** — Sounds serious, is actually hilarious
+### Question templates
+Four short ones in `lib/knowledge-gaps.js`: a plain ask, a dry "I have checked my notes twice", the deadpan Gandalf, and a quick one for anyone who can look the hero up.
 
 ### Structure
-1. Daily reset reminder (existing)
+1. Daily reset reminder, with what starts, runs and ends in the game (`lib/event-calendar.js`)
 2. Arch AI's question (driven by gaps in knowledge.json)
 3. Clickable link to #arch-ai for responses
 
 ### Rules
 - One question per day, tied to a real gap in the knowledge base
-- Randomly pick a template category each day for variety
+- Each day uses the next template, so the wording varies (`lib/knowledge-gaps.js`)
+- Name the hero and exactly what is missing. Never claim to know nothing about a hero the bot can describe
 - Never repeat the same question until all gaps have been cycled
 - Keep it concise — the hijack should feel natural, not like a second announcement
 - All responses and contributions still happen in #arch-ai only

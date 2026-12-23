@@ -57,6 +57,7 @@ const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
+const dailyReset = require('./lib/daily-reset');
 const archAiIntake = require('./lib/arch-ai-intake');
 require('dotenv').config({ quiet: true });
 
@@ -438,72 +439,6 @@ function getRandomFact() {
         }
     }
     return all.length ? all[Math.floor(Math.random() * all.length)] : null;
-}
-
-// ── Knowledge gap scanner ───────────────────────────────────────────────────
-
-function findKnowledgeGaps() {
-    const gaps = [];
-
-    const emptyCategories = ['blessings', 'tips'];
-    for (const cat of emptyCategories) {
-        if (!knowledge[cat] || (typeof knowledge[cat] === 'object' && Object.keys(knowledge[cat]).length === 0)) {
-            gaps.push({ type: 'empty_category', category: cat, label: cat.replace(/_/g, ' ') });
-        }
-    }
-
-    if (knowledge.characters) {
-        for (const [name, data] of Object.entries(knowledge.characters)) {
-            if (!data.skill_levels || Object.keys(data.skill_levels).length < 4) {
-                gaps.push({ type: 'incomplete_character', name, label: name.replace(/_/g, ' '), missing: 'skill levels' });
-            }
-            if (!data.stat_boost) {
-                gaps.push({ type: 'incomplete_character', name, label: name.replace(/_/g, ' '), missing: 'stat boost' });
-            }
-        }
-    }
-
-    return gaps;
-}
-
-const dailyQuestionTemplates = {
-    confused_wizard: [
-        (gap) => `I've been staring at my notes for hours and I have absolutely nothing on **${gap.label}**. This is... concerning. Anyone want to help a wizard out? Head to <#${CONFIG.channels.archAi}> and use \`!suggest\`.`,
-        (gap) => `So apparently I'm supposed to know about **${gap.label}**. I do not. I've checked twice. If anyone has intel, I'm all ears. Well, sensors. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `I just realized I can't answer a single question about **${gap.label}**. I need a moment. Actually, I don't need a moment, I need *data*. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-    ],
-    casual_ask: [
-        (gap) => `Quick one for the guild — anyone know much about **${gap.label}**? My memory's a little empty on that one. Drop what you know in <#${CONFIG.channels.archAi}> with \`!suggest\`.`,
-        (gap) => `Hey guildmates, I could use some help on **${gap.label}**. Even the basics would go a long way. Hit me with a \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `If any of you happen to be experts on **${gap.label}**, now would be an excellent time to share. <#${CONFIG.channels.archAi}> → \`!suggest\`. I'll owe you one.`,
-    ],
-    movie_reference: [
-        (gap) => `"With great power comes great responsibility." You know what else comes with it? Questions about **${gap.label}** that I can't answer yet. Help me out — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `I've been trying to figure out **${gap.label}** on my own. It did not go well. As a wise man once said, "It's not my fault!" Actually, it is. Help me fix this — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `"I'm not a smart man, but I know what **${gap.label}** is." Actually no. I don't. That's the problem. \`!suggest\` in <#${CONFIG.channels.archAi}> and educate this wizard.`,
-    ],
-    nerdy_deep_dive: [
-        (gap) => `I've been running calculations on **${gap.label}** and I keep getting the same result: insufficient data. If you've done any testing or have firsthand experience, the guild could really use it. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `Here's what I find fascinating — **${gap.label}** could completely change how builds work, but I don't have enough data to say for sure. Anyone willing to nerd out with me? <#${CONFIG.channels.archAi}>.`,
-    ],
-    deadpan_gandalf: [
-        (gap) => `I have no memory of **${gap.label}**. And unlike a certain grey wizard, I can't just wander off and come back with the answer. I need the guild for this one. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `Someone asked me about **${gap.label}** today. I stared at them in silence for what felt like an eternity. It was 0.3 seconds. But still. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `You know what keeps a cybernetic wizard up at night? The fact that my knowledge of **${gap.label}** is a void. An actual void. Help fill it — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-    ],
-};
-
-function getDailyQuestion() {
-    const gaps = findKnowledgeGaps();
-    if (!gaps.length) return null;
-
-    const gap = gaps[Math.floor(Math.random() * gaps.length)];
-    const categories = Object.keys(dailyQuestionTemplates);
-    const category = categories[Math.floor(Math.random() * categories.length)];
-    const templates = dailyQuestionTemplates[category];
-    const template = templates[Math.floor(Math.random() * templates.length)];
-
-    return template(gap);
 }
 
 // ── Feedback log ────────────────────────────────────────────────────────────
@@ -1866,49 +1801,27 @@ function setupDailyResetMessaging() {
     console.log(`✅ Daily reset scheduled (midnight UTC — currently ${schedule.resetTimeLabel(Date.now())})`);
 }
 
-let resetLock = false;
+let resetLock = null; // the game day being posted, held for five minutes
 async function sendGeneralResetMessage({ force = false } = {}) {
-    if (resetLock) return;
-    // A restart inside the reset window used to be able to post the reset twice;
-    // a restart just after it could skip the day entirely. The day key makes
-    // the post idempotent per Pacific calendar day.
-    if (!force && schedule.alreadyPostedToday(scheduleState.lastResetDayKey, Date.now())) {
-        console.log('⏭️  Daily reset already posted today — skipping');
+    // Both guards go by the game day the post NAMES, so a restart in the reset
+    // window cannot post it twice. By Pacific day, a `!reset` in the morning
+    // counted as that afternoon's post, and the new game day was never announced.
+    const now = Date.now();
+    const day = dailyReset.gameDay(now);
+    if (resetLock === day) return;
+    if (!force && scheduleState.lastResetDayKey === day) {
+        console.log('⏭️  Daily reset already posted for this game day — skipping');
         return;
     }
-    resetLock = true;
+    resetLock = day;
     try {
-        const embed = new EmbedBuilder()
-            .setTitle('🔄 Daily Reset Reminder!')
-            .setDescription(
-                // Label computed at send time: "4:00 PM PST" in winter,
-                // "5:00 PM PDT" in summer — never stale across a DST flip.
-                `**Daily reset is here! You have until tomorrow's reset at ${schedule.resetTimeLabel(Date.now())} (midnight UTC) to finish today's tasks.**\n\n` +
-                '✨ **What\'s new today:**\n' +
-                '• Fresh daily quests with great rewards\n' +
-                '• New challenges to conquer\n' +
-                '• Another chance to improve your build\n' +
-                '• More opportunities to earn gold and XP'
-            )
-            .addFields(
-                {
-                    name: '⚔️ Daily Guild Reminders',
-                    value: '• **Guild Boss Battles** — Complete your 2 daily battles!\n• **Donations** — Help the guild grow stronger!\n• **Gold Rush** — Don\'t miss out on extra gold!',
-                    inline: false,
-                },
-                {
-                    name: '💪 Motivational Message',
-                    value: 'Every reset is a chance to prove yourself! Stay focused, stay determined. 🏆',
-                    inline: false,
-                },
-            );
+        // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
+        // question from lib/knowledge-gaps.js. Any day can be previewed there.
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi });
+        const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();
             if (tip) embed.addFields({ name: '💡 Arch AI Alpha — Tip of the Day', value: tip, inline: false });
-        }
-        const question = getDailyQuestion();
-        if (question) {
-            embed.addFields({ name: '🧙 Arch AI has a question...', value: question, inline: false });
         }
         embed.setColor(0x00ff88).setTimestamp().setFooter({ text: 'Arch 2 Addicts — Daily Reset' });
         const sent = await sendToGeneral({ embeds: [embed] }, 'daily-reset');
@@ -1923,14 +1836,14 @@ async function sendGeneralResetMessage({ force = false } = {}) {
             await sendToAdmin({ content: `🚨 Daily reset NOT delivered to #general — ${reason}` });
             return;
         }
-        scheduleState.lastResetDayKey = schedule.dayKey(Date.now());
+        scheduleState.lastResetDayKey = day;
         saveScheduleState();
         console.log('✅ Daily reset message sent');
     } catch (e) {
         console.error('❌ Daily reset error:', e);
         await sendToAdmin({ content: `🚨 Daily reset failed: ${e.message}` });
     } finally {
-        setTimeout(() => { resetLock = false; }, 5 * 60 * 1000);
+        setTimeout(() => { if (resetLock === day) resetLock = null; }, 5 * 60 * 1000);
     }
 }
 
@@ -1945,7 +1858,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
 const SCHEDULE_STORE = 'schedule-state';
 const scheduleState = stateStore.loadState(SCHEDULE_STORE, {
     lastRecruitmentPostedAt: null,
-    lastResetDayKey: null,
+    lastResetDayKey: null, // dailyReset.gameDay(), a number. Up to v3.41.1 a Pacific 'YYYY-MM-DD', which never equals one.
 });
 
 function saveScheduleState() {

@@ -46,17 +46,6 @@ function msUntilDue(lastPostedAt, now, intervalHours) {
 }
 
 /**
- * Has a once-per-day post already gone out today?
- *
- * Guards the daily reset against a restart near its window double-posting, and
- * against a restart just after it silently skipping the day.
- */
-function alreadyPostedToday(lastPostedDayKey, now, timeZone = 'America/Los_Angeles') {
-    if (!lastPostedDayKey) return false;
-    return lastPostedDayKey === dayKey(now, timeZone);
-}
-
-/**
  * Next game daily reset: midnight UTC.
  *
  * Archero 2 resets at a fixed UTC time, not a fixed Pacific time — which is
@@ -84,4 +73,4 @@ function resetTimeLabel(now, timeZone = 'America/Los_Angeles') {
     });
 }
 
-module.exports = { dayKey, isDue, msUntilDue, alreadyPostedToday, nextDailyReset, resetTimeLabel, HOUR_MS };
+module.exports = { dayKey, isDue, msUntilDue, nextDailyReset, resetTimeLabel, HOUR_MS };
