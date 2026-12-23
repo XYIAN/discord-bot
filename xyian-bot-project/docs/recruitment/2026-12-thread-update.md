@@ -1,7 +1,10 @@
 # December 2026: update to our recruiting thread
 
-**Status: draft, not posted.** Kyle approves the exact text first, then it goes
-out as Kyle through Chrome on the Mac. Rules for that forum are in
+**Status: not posted, on hold.** Kyle, 22 December: change the bot's defaults to
+15M+ and let its usual recruitment ad carry them; no extra post in the official
+server for now. That thread keeps saying 10M+ until these edits are made. If it
+is picked up again, Kyle approves the exact text first, then it goes out as Kyle
+through Chrome on the Mac. Rules for that forum are in
 [`../OFFICIAL-DISCORD.md`](../OFFICIAL-DISCORD.md): one thread per guild family,
 no bumping, so this edits the thread we have and adds one reply.
 

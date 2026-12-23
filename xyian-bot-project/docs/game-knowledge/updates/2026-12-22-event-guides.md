@@ -5,8 +5,8 @@
 
 ## Source 1: guild owner XYIAN, 22 December 2026
 
-- **XYIAN OFFICIAL now asks 15M+ power** (was 12M+). Nothing was said about
-  ProjectXY, so it stays at 8M+, and the exception stays ProjectXY-only.
+- **XYIAN OFFICIAL now asks 15M+ power** (was 12M+). ProjectXY
+  stays at 8M+ (confirmed the same day), and the exception stays ProjectXY-only.
 - **Nezha:** both. Shards are sold in the Arena Shop and Nezha also comes with
   events. Epic choice shards can be used for any Epic hero.
 - **Legendary heroes:** most are on the summon event, in the dice event, or in
