@@ -21,6 +21,7 @@ const fs = require('fs');
 const achievements = require('../lib/achievements');
 const { buildTracks } = require('../lib/achievement-tracks');
 const { thankedMember } = require('../lib/thanks');
+const { decide, isImage } = require('../lib/arch-ai-intake');
 
 const TOKEN = process.env.DISCORD_TOKEN, GUILD_ID = process.env.GUILD_ID;
 if (!TOKEN || !GUILD_ID) { console.error('DISCORD_TOKEN and GUILD_ID must be set'); process.exit(1); }
@@ -57,6 +58,7 @@ function mediaCount(m) {
 }
 
 (async () => {
+    const bot = await api('/users/@me');
     const channels = await api(`/guilds/${GUILD_ID}/channels`);
     const text = channels.filter((c) => c.type === 0);
     const wanted = new Set();
@@ -81,12 +83,18 @@ function mediaCount(m) {
                     fetched++; n++;
                     const authorBot = Boolean(m.author && m.author.bot);
                     if (!achievements.eligibleMessage({ authorBot, webhookId: m.webhook_id, system: m.type !== 0 && m.type !== 19 && m.type !== 21, guildId: GUILD_ID, content: m.content })) continue;
-                    const repliedTo = m.referenced_message && m.referenced_message.author ? m.referenced_message.author.id : null;
-                    const thanked = thankedMember({ content: m.content, authorId: m.author.id, repliedUser: m.referenced_message && m.referenced_message.author, mentioned: m.mentions });
+                    const repliedUser = (m.referenced_message && m.referenced_message.author) || null;
+                    const thanked = thankedMember({ content: m.content, authorId: m.author.id, repliedUser, mentioned: m.mentions });
                     events.push({ type: 'message', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts,
-                        isReply: Boolean(m.message_reference), repliedToUserId: repliedTo, attachments: mediaCount(m),
+                        isReply: Boolean(m.message_reference), repliedToUserId: repliedUser ? repliedUser.id : null, attachments: mediaCount(m),
                         thankedUserId: thanked ? thanked.id : null, thankedUsername: thanked ? thanked.username : null });
-                    if (id === CH.archAi && !thanked) events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts: ts + 1 });
+                    // The same rule as lib/history.js, on the raw REST message.
+                    const isQuestion = id === CH.archAi && decide({
+                        content: m.content, authorId: m.author.id, repliedUser, thanksMember: Boolean(thanked), hasAccess: true,
+                        mentionsBot: (m.mentions || []).some((u) => u.id === bot.id),
+                        hasImage: (m.attachments || []).some((a) => isImage({ contentType: a.content_type, name: a.filename, url: a.url })),
+                    }).action === 'answer';
+                    if (isQuestion) events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts: ts + 1 });
                     if ((m.reactions || []).some((r) => r.count > (r.me ? 1 : 0))) events.push({ type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: 'history', channelId: id, parentId: null, ts: ts + 1 });
                 }
                 before = batch[batch.length - 1].id;
