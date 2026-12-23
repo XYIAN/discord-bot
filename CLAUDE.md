@@ -197,6 +197,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   A repair that replaces a string with an OBJECT (a name-only hero stub
   becoming a full entry) is recorded with every leaf as well as the parent,
   so a volume holding either shape converges.
-- `findKnowledgeGaps()` derives the daily "🧙 Arch AI has a question…" post.
-  It has been observed inventing gaps for topics the knowledge base fully
-  documents, so the bot publicly announces ignorance it does not have.
+- **The daily reset text is `lib/daily-reset.js`**, a pure function, so any day can
+  be previewed. Its events are dated entries in `lib/event-calendar.js`: UTC days,
+  `end: null` when no source prints an end, and each date must also be in
+  `data/knowledge.json` (a test compares them). Its question comes from
+  `lib/knowledge-gaps.js`, which is default-deny: most string entries under
+  `characters` are helper notes, not heroes, and the bot once asked all of
+  #general about "** coverage**".

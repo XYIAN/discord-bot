@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.42.0] - 2026-12-22
+
+### The daily reset tells you what is on
+
+- 📅 **Events in the daily reset:** what starts today, what is coming in the next three days, and what is about to end. Dates are in UTC, the game's clock.
+- 🧙 **Better questions:** Arch AI only asks about real heroes now, and says exactly what it is missing. Can you see it in your game? Send it with `!suggest` in #arch-ai.
+- ✂️ **Shorter:** the lines that were the same every day are gone.
+
 ## [3.41.1] - 2026-12-22
 
 ### XYIAN OFFICIAL is now 15M+, and Arch AI knows the events

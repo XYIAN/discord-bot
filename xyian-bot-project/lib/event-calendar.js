@@ -1,0 +1,213 @@
+'use strict';
+
+/**
+ * What starts, what is running and what ends soon in Archero 2.
+ *
+ * Dates are UTC calendar days, because that is how the game's notices print
+ * them and because the game day turns over at midnight UTC. The daily reset is
+ * posted at that same moment, so 4 PM Pacific on 25 December is the first
+ * minute of 26 December here. Never convert an entry to Pacific.
+ *
+ * ADDING AN EVENT: one entry below, from a transcribed source.
+ *   name       what members see in game
+ *   start      first UTC day, 'YYYY-MM-DD'
+ *   end        last UTC day, or null when no source prints one. Null means the
+ *              post never mentions an end. Do not guess.
+ *   why        one short sentence on why a member cares, shown on the first day
+ *   lastCall   optional, shown instead of `why` while it is ending
+ *   source     the file the date comes from
+ *   knowledge  the path in data/knowledge.json that states the same date.
+ *              Members read the date here and can also ask the bot for it, so
+ *              test/event-calendar.test.js fails when the two disagree.
+ * Old entries drop out of the post by themselves and can be deleted any time.
+ */
+
+const V120 = 'docs/game-knowledge/updates/2026-12-07-version-1.2.0.md';
+const ADVICE = 'docs/game-knowledge/updates/2026-12-22-community-advice.md';
+const GUILD = 'docs/game-knowledge/guild.md';
+
+const EVENTS = Object.freeze([
+    {
+        name: '2nd Anniversary Celebration', start: '2026-12-12', end: '2027-01-08',
+        why: 'login rewards, the Celebration Shop and a new event every week.',
+        lastCall: 'Claim your rewards and check the Celebration Shop now. The closing hour is not announced.',
+        source: V120, knowledge: 'game_modes.events.second_anniversary_celebration',
+    },
+
+    // Week 1
+    {
+        name: 'Celestial Dominion Summon (Gilgamesh)', start: '2026-12-19', end: null,
+        why: 'the event for Gilgamesh, the new Legendary hero.',
+        source: V120, knowledge: 'game_modes.events.celestial_dominion_summon_event',
+    },
+    {
+        name: 'Hero Arena', start: '2026-12-19', end: null,
+        why: 'it is back, with its own points ranking.',
+        source: V120, knowledge: 'game_modes.events.hero_arena',
+    },
+    {
+        name: 'Guild Raid', start: '2026-12-19', end: null,
+        why: 'work toward a shared goal with your guild.',
+        source: V120, knowledge: 'guild.guild_raid.overview',
+    },
+    {
+        name: 'Carnival Tasks phase 1', start: '2026-12-19', end: null,
+        why: 'the three phases give 50 Demon King Atreus shards in total.',
+        source: V120, knowledge: 'game_modes.events.carnival_tasks',
+    },
+    {
+        name: 'Rumble Squad', start: '2026-12-21', end: null,
+        why: 'a new mode in the Rumble Ladder.',
+        source: V120, knowledge: 'game_modes.arena.rumble_squad',
+    },
+
+    // Week 2
+    {
+        name: 'Treasure Rush', start: '2026-12-26', end: null,
+        why: 'one of the three events that give skin cores. The new Anniversary Artifacts debut with it.',
+        source: V120, knowledge: 'game_modes.events.treasure_rush',
+    },
+    {
+        name: 'Calamity Rift', start: '2026-12-26', end: null,
+        why: 'rifts can appear in Campaign, Hard Mode and Quick Hunt. Team up to beat the Rift Lord.',
+        source: V120, knowledge: 'game_modes.events.calamity_rift',
+    },
+    {
+        name: 'Guild Bounty', start: '2026-12-26', end: null,
+        why: 'do bounties with your guild for personal and guild rewards.',
+        source: V120, knowledge: 'guild.guild_bounty',
+    },
+    {
+        name: 'Carnival Tasks phase 2', start: '2026-12-26', end: null,
+        why: 'the three phases give 50 Demon King Atreus shards in total.',
+        source: V120, knowledge: 'game_modes.events.carnival_tasks',
+    },
+
+    // The notice gives the season's first day. The sign-up window is the weekly
+    // schedule every round follows: Monday 00:00 to Tuesday 23:59 UTC.
+    {
+        name: 'Guild Expedition Season 6', start: '2026-12-28', end: null,
+        why: 'a new season, with better reward distribution.',
+        source: V120, knowledge: 'guild.guild_expedition.season_6_december_2026',
+    },
+    {
+        name: 'Guild Expedition sign-up', start: '2026-12-28', end: '2026-12-29',
+        why: 'every member signs up for themselves. You get rewards even if you are not picked to fight.',
+        source: GUILD, knowledge: 'guild.guild_expedition.season_6_december_2026',
+    },
+
+    // Week 3
+    {
+        // A change to the rewards, not an opening: no source says the event itself is on that day.
+        name: 'New Island Treasure Hunt rewards', start: '2027-01-02', end: null,
+        why: 'the next time you play it, popular hero shards and Artifacts need fewer points.',
+        source: ADVICE, knowledge: 'game_modes.events.island_treasure_hunt',
+    },
+    {
+        name: 'Contract Mystling', start: '2027-01-02', end: null,
+        why: 'Starhorn Calf, the new Legendary Mystling, is on the list.',
+        source: V120, knowledge: 'game_modes.events.contract_mystling',
+    },
+    {
+        name: 'Ghost Trail', start: '2027-01-02', end: null,
+        why: 'a relaxed number gate game for the anniversary.',
+        source: V120, knowledge: 'game_modes.events.ghost_trial',
+    },
+    {
+        name: 'Carnival Tasks phase 3', start: '2027-01-02', end: null,
+        why: 'the last phase, with a 7-day Privilege Trial Card to claim.',
+        source: V120, knowledge: 'game_modes.events.carnival_tasks',
+    },
+]);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A long timer can fire a moment before midnight UTC. That post is for the new day. */
+const EARLY_TIMER_MS = 60 * 1000;
+/** Announce a start this many days ahead, and an end this many days before it. */
+const SOON_DAYS = 3;
+/** With no known end, say "Started <date>" for the rest of its first week, then stop. */
+const RECENT_DAYS = 6;
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** The game day a moment belongs to, as a count of UTC days. */
+function gameDay(now) {
+    return Math.floor((new Date(now).getTime() + EARLY_TIMER_MS) / DAY_MS);
+}
+
+/** 'YYYY-MM-DD' → day number, or null when it is not a real date. */
+function parseDay(iso) {
+    const ms = Date.parse(`${iso}T00:00:00Z`);
+    if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== iso) return null;
+    return ms / DAY_MS;
+}
+
+/** Day number → "26 December". */
+function dayLabel(day) {
+    const d = new Date(day * DAY_MS);
+    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+/** Day number → "Saturday, 26 December". */
+function longDayLabel(day) {
+    return `${WEEKDAYS[new Date(day * DAY_MS).getUTCDay()]}, ${dayLabel(day)}`;
+}
+
+/** Where one entry stands on a day. Null means the post says nothing about it. */
+function phaseOf(event, day) {
+    const start = parseDay(event.start);
+    const end = event.end === null ? null : parseDay(event.end);
+    // A mistyped date is left out rather than guessed at. The test catches it before a deploy.
+    if (start === null || (event.end !== null && end === null)) return null;
+
+    if (day < start) return start - day <= SOON_DAYS ? 'upcoming' : null;
+    if (end !== null && day > end) return null;
+    if (day === start) return 'starts';
+    if (end === null) return day - start <= RECENT_DAYS ? 'recent' : null;
+    if (day === end) return 'endsToday';
+    return end - day <= SOON_DAYS ? 'endsSoon' : 'running';
+}
+
+/** One line per date: "**Started 26 December:** Treasure Rush, Calamity Rift". */
+function groupByDate(events, field, heading) {
+    const byDate = new Map();
+    for (const e of events) byDate.set(e[field], [...(byDate.get(e[field]) || []), e.name]);
+    return [...byDate].map(([iso, names]) => `**${heading(parseDay(iso))}:** ${names.join(', ')}`);
+}
+
+/**
+ * The event lines for the post made at `now`, most urgent first. Pure.
+ * Returns [] when there is nothing to say.
+ */
+function calendarLines(now, events = EVENTS) {
+    const day = gameDay(now);
+    const inPhase = (phase) => events.filter((e) => phaseOf(e, day) === phase);
+    const oldestFirst = (a, b) => a.start.localeCompare(b.start);
+    const newestFirst = (a, b) => b.start.localeCompare(a.start);
+    const lines = [];
+
+    for (const e of inPhase('endsToday')) {
+        lines.push(`**Ends today:** ${e.name}. ${sentence(e.lastCall || e.why)}`);
+    }
+    const starts = inPhase('starts');
+    if (starts.length) lines.push('**Starts today:**');
+    for (const e of starts) {
+        const until = e.end && e.end !== e.start ? ` (until ${dayLabel(parseDay(e.end))})` : '';
+        lines.push(`• **${e.name}${until}:** ${e.why}`);
+    }
+    for (const e of inPhase('endsSoon')) {
+        lines.push(`**Ends ${dayLabel(parseDay(e.end))}:** ${e.name}. ${sentence(e.lastCall || e.why)}`);
+    }
+    lines.push(...groupByDate(inPhase('upcoming').sort(oldestFirst), 'start',
+        (d) => (d === day + 1 ? `Tomorrow, ${dayLabel(d)}` : `On ${dayLabel(d)}`)));
+    lines.push(...groupByDate(inPhase('running'), 'end', (d) => `On now, until ${dayLabel(d)}`));
+    lines.push(...groupByDate(inPhase('recent').sort(newestFirst), 'start', (d) => `Started ${dayLabel(d)}`));
+    return lines;
+}
+
+function sentence(text) {
+    return text[0].toUpperCase() + text.slice(1);
+}
+
+module.exports = { EVENTS, calendarLines, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, SOON_DAYS, RECENT_DAYS };

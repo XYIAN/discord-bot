@@ -54,7 +54,7 @@ it. This is a real fork — it changes reach vs. compliance posture.
 | Reaction roles | `bot.js` ~line 1857 `messageReactionAdd`, `CONFIG.reactionRole` | 🤖 → "AI Enabled". Tracked message ids are **persisted** (they weren't, and it broke every deploy). |
 | Contribution tiers | `lib/contributions.js` | Approved-suggestion counts → Arch Scholar / Arch Sage, with a `reconcilePlan()` that recomputes truth from the ledger and re-applies it. Good model for any "recompute from history" need. |
 | Rotating vs permanent posts | `lib/rotating-post.js` | Recurring posts replace their predecessor, keyed by **post identity, not channel**. Permanence is the default. |
-| Scheduling | `lib/schedule.js` | `isDue` / `alreadyPostedToday` / `dayKey`. |
+| Scheduling | `lib/schedule.js` | `isDue` / `dayKey`. |
 | Persistence | `lib/state-store.js` | Atomic tmp+rename. **Mandatory** for anything that must survive a deploy. |
 | `!rank` / `!leaderboard` | `bot.js` ~2194 / ~2234 | Already exist for activity points. |
 

@@ -377,6 +377,10 @@ timestamped `.bak` (gitignored). Seed manifests and repair chains:
 KNOWLEDGE-GUIDE "How a repair reaches production"; `test/seed-manifest.test.js`
 follows the chains.
 
+**Dated events:** if the drop has something that starts or ends on a day, add it
+to `lib/event-calendar.js` too. The daily reset in #general reads its events from
+there; the rules for an entry are at the top of the file.
+
 ## Step 6 — tests
 
 ```bash
