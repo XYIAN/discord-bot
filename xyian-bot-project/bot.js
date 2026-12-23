@@ -2394,7 +2394,8 @@ const isGeneralChat = ({ name }) => Boolean(name) && (CONFIG.generalChatNames.in
 const recordDesk = createRecordDesk({
     load: () => stateStore.loadState(SERVER_RECORDS_STORE, serverRecords.emptyState()),
     save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
-    hasImage: (message) => extractImageUrls(message).length > 0,
+    // The "quiet #arch-ai" change moves this helper to lib/arch-ai-intake.js. Either order of merging works; keep only the first name after it.
+    hasImage: (message) => (archAiIntake.extractImageUrls || extractImageUrls)(message).length > 0,
     sendToReview: sendToAdmin,                     // where !suggest goes
     isModerator, isAdmin, deny: denyAndLog,
     roleNames: { moderator: MOD_ROLES_TEXT, admin: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' },
