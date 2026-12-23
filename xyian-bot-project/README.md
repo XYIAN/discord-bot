@@ -47,7 +47,7 @@ Tier upgrades happen automatically when an admin approves a suggestion. The cont
 
 ## Screenshot Q&A access (vision)
 
-Image attachments in `#arch-ai` are gated tighter than text Q&A — they're the expensive path (~10–50× a text call on `gpt-4o-mini`). Only these roles can use vision:
+Image attachments in `#arch-ai` are gated tighter than text Q&A — they're the expensive path. Only these roles can use vision:
 
 | Role | Vision access |
 |------|---------------|

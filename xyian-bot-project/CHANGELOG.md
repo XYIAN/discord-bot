@@ -15,11 +15,12 @@ The bot was still giving build advice from before the Dragoon Set changes. It no
 - 🔮 **Runes:** which unique enchants to get first, and when to pick CRIT Rate over CRIT DMG.
 - 💎 **Gem caps:** the most you can spend in one event is 150,000 on fishing, 144,000 on Starfall Disc and 140,000 on Vibrant Voyage.
 - 🏝️ **Island Treasure Hunt** gets better rewards on January 2. Ask the bot what each point tier unlocks.
+- 🧠 **Arch AI runs on a newer model.** It answers faster and reads its notes far more reliably: ask it what a rune does at Mythic, or who Mr. Meeseeks is.
 - 🧙 The bot should open with "came up empty" less often when it does know the answer.
 
 Thanks to everyone who corrected the bot. Think something is off? Use `!suggest`.
 
-For maintainers: record in `docs/game-knowledge/updates/2026-12-22-community-advice.md`. `docs/OFFICIAL-DISCORD.md` now covers which channels to trust, that server's posting rules and how to ask its players a quick question.
+For maintainers: record in `docs/game-knowledge/updates/2026-12-22-community-advice.md`. The model is named in `lib/ai-model.js`; OpenAI shuts the old one down on January 14. `docs/OFFICIAL-DISCORD.md` now covers which channels to trust, that server's posting rules and how to ask its players a quick question.
 
 ## [3.40.0] - 2026-12-22
 

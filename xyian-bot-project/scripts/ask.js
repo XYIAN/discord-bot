@@ -24,6 +24,7 @@ const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', '
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
+const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
 
 const argv = process.argv.slice(2);
 let repeat = 1;
@@ -44,9 +45,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log(`prompt: ${systemPrompt.length} chars · ${questions.length} call(s) · ${Math.round(PACING_MS / 1000)}s apart`);
     for (let i = 0; i < questions.length; i++) {
         const res = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: questions[i] }],
-            max_tokens: 600, temperature: 0.4,
         });
         const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', questions[i])) || '';
         console.log(`\n### ${questions[i]}  [${res.choices[0].finish_reason}, ${res.usage.completion_tokens} tokens]\n${a}`);

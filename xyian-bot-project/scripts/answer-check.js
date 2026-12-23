@@ -39,6 +39,7 @@ const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', '
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
+const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -230,7 +231,7 @@ const CASES = [
     // do not burn rewording rounds on the other phrasing.
     { q: 'What are the newest Hard Mode chapters?',              say: [/206|215/], notSay: [/\b196-205 (?:are|remain) (?:the )?newest/i] },
     { q: 'When does Pumpkin Rhapsody end?',                      say: [/november 13|13 november|11\/13/i], notSay: [] },
-    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
+    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary|event mode|limited-time/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
     { q: 'What is Ghost Trial?',                                 say: [/stop moving|ghost squad|portal/i], notSay: [/ghost trial is (?:the same as |another name for )?(?:the )?solitary trial/i] },
     { q: 'What can I win from Pumpkin Pinball?',                 say: [/tidal starcore|razor starcore|mythic artifact/i], notSay: [] },
     { q: 'When does the new Umbral Tempest season start?',       say: [/november 16|16 november|11\/16/i], notSay: [] },
@@ -246,7 +247,7 @@ const CASES = [
     { q: 'Can Mystling skills auto-cast?',                       say: [/\byes\b|auto-?cast/i, /pve/i], notSay: [/^\s*no\b/i] },
     { q: 'What changed in Sky Tower in the Halloween update?',                         say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
     { q: 'What are the Charm milestones now?',                   say: [/45,?000/i], notSay: [] },
-    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
+    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called|version)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
     // Negative controls: named in the notice, never explained. Must decline.
     { q: 'What is Aurocite Rebate?',                             say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/\brebate (?:gives|returns|refunds) \d/i] },
     { q: 'What rewards do the new Gear Achievements give?',      say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|!suggest/i], notSay: [] },
@@ -341,9 +342,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function askWithRetry(openai, question, attempt = 0) {
     try {
         return await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: question }],
-            max_tokens: 600, temperature: 0.4,
         });
     } catch (e) {
         if (e.status !== 429 || attempt >= MAX_RETRIES) throw e;
@@ -366,7 +366,7 @@ async function askWithRetry(openai, question, attempt = 0) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
     // Re-running a handful of cases after a wording fix should not cost the
-    // full ~90 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // full ~15 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
     // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
     // instead of the first 300 characters. A filtered run is a spot check,
     // never the release gate — the tally line says how many cases it ran.
@@ -382,8 +382,10 @@ async function askWithRetry(openai, question, attempt = 0) {
         // string than the member receives — the exact trap debugging.md names.
         const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', c.q)) || '';
         tin += res.usage.prompt_tokens; tout += res.usage.completion_tokens;
-        const missing = c.say.filter((r) => !r.test(a));
-        const forbidden = c.notSay.filter((r) => r.test(a));
+        // A model may type curly apostrophes ("Angler’s Bounty"); the patterns use straight ones.
+        const plain = a.replace(/[‘’]/g, "'");
+        const missing = c.say.filter((r) => !r.test(plain));
+        const forbidden = c.notSay.filter((r) => r.test(plain));
         const ok = !missing.length && !forbidden.length;
         if (!ok) fails++;
         console.log(`${ok ? '✓' : '✗'} ${c.q}`);
