@@ -23,14 +23,17 @@ git show origin/main:xyian-bot-project/CHANGELOG.md | grep -m1 '^## \['
 gh run list --repo XYIAN/discord-bot --branch main --limit 3
 ```
 
-**The bot's own log.** Last boot, then problems, finished rebuilds and
-suggestions, each under the line that dates it:
+**The bot's own log.** Last boot, then problems and finished rebuilds, then what
+officials were asked to check, each under the line that dates it. New suggestions and
+server records are posted in #leadership-roundtable; they land in #debug-logs only
+when the bot cannot post there:
 
 ```bash
 MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 LOG="$(node "$MAIN/xyian-bot-project/scripts/read-channel.js" debug-logs 100)"
 echo "$LOG" | grep -A6 'Bot deployed' | tail -7
-echo "$LOG" | awk '/^-- /{h=$0} /❌|🚨|⚠️|Achievements rebuild[*][*]|Awaiting review|New suggestion/{print h; print "   " $0}'
+echo "$LOG" | awk '/^-- /{h=$0} /❌|🚨|⚠️|Achievements rebuild[*][*]|Awaiting review|New suggestion|New vision candidates|Record R[0-9]/{print h; print "   " $0}'
+node "$MAIN/xyian-bot-project/scripts/read-channel.js" leadership-roundtable 100 | awk '/^-- /{h=$0} /New suggestion|New vision candidates|Record R[0-9]/{print h; print "   " $0}'
 ```
 
 **Daily reset.** Expect one from the last 24 hours, posted at midnight UTC:
@@ -79,8 +82,9 @@ node "$MAIN/xyian-bot-project/scripts/achievements-report.js" > "$SCRATCH/achiev
   an `Achievements rebuild` line follows it. Dry runs are left out of that list.
 - **No reset found?** A busy day can push it past 100 messages. Look in the log
   for `Daily reset NOT delivered` before you call it missing.
-- **`Awaiting review`** is written on Sundays. Count any `New suggestion` line
-  after it too. Moderators clear the queue with `!suggestions`.
+- **`Awaiting review`** is written on Sundays. Count any `New suggestion` or `New vision
+  candidates` line after it too, in both channels. Moderators clear the queue with
+  `!suggestions`, and server records with `!records pending`.
 - **`NOT recorded`** compares with the main checkout's copy, so a suggestion still
   waiting in the live queue shows up here as well.
 - **Badges:** compare with the calibration snapshot in

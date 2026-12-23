@@ -41,6 +41,8 @@ const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
+const serverRecords = require('./lib/server-records');
+const { createRecordDesk } = require('./lib/server-records-desk');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
@@ -233,7 +235,7 @@ const CONFIG = {
 
 /**
  * The channels the bot posts to on its own: the daily reset, the recruitment
- * ad, and every #debug-logs line.
+ * ad, every #debug-logs line, and what officials have to check.
  *
  * These were three webhook URLs in the environment until v3.39.0. They are
  * channel ids now and the bot posts as itself — see lib/channel-post.js for
@@ -245,6 +247,7 @@ function postTargets() {
         general: CONFIG.channels.general,
         recruit: CONFIG.channels.guildRecruit,
         admin: CONFIG.channels.debugLogs,
+        officials: CONFIG.channels.leadership,
     };
 }
 
@@ -1422,7 +1425,7 @@ async function memberPostedSinceOurs(channelId, previousId) {
  * Before the first ready there is no guild in the cache and nothing can be
  * posted; those lines reach Railway's log only.
  *
- * @param {'general'|'recruit'|'admin'} target
+ * @param {'general'|'recruit'|'admin'|'officials'} target
  * @param {string|null} trackingKey  a lib/rotating-post.js key, or null for a permanent post
  */
 async function sendToChannel(target, trackingKey, content) {
@@ -1532,6 +1535,21 @@ async function sendToAdmin(content) {
     // Record for dedup, but never let it block the actual alert.
     try { logForwarder.noteExplicitAlert(content); } catch { /* best effort */ }
     return sendToChannel('admin', null, content);
+}
+
+/**
+ * Ask the officials to check something: a new suggestion, a new server record.
+ *
+ * #leadership-roundtable, because only some of them can open #debug-logs: a
+ * suggestion waited there unseen from 12 to 22 December 2026. When that post fails
+ * it goes to #debug-logs after all. Members wrote part of the text, so it pings
+ * nobody. A line that asks nobody for anything belongs in sendToAdmin.
+ *
+ * Returns the message, or null when neither channel took it.
+ */
+async function sendToOfficials(content) {
+    const payload = { ...channelPost.toPayload(content), allowedMentions: { parse: [] } };
+    return await sendToChannel('officials', null, payload) || sendToAdmin(payload);
 }
 
 /**
@@ -2135,11 +2153,7 @@ client.on('messageReactionAdd', async (reaction, user) => {
                 `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`) and run \`!newxy @${info.username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${info.username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
             await sendToAdmin({ content: request });
             // Officials read #leadership-roundtable, not #debug-logs — post it where it can be acted on.
-            if (CONFIG.channels.leadership) {
-                const lead = await client.channels.fetch(CONFIG.channels.leadership).catch((e) => { console.error(`❌ Could not fetch leadership channel ${CONFIG.channels.leadership}: ${e.message}`); return null; });
-                if (!lead) console.error(`❌ Verification request for ${info.username} reached #debug-logs only — leadership channel unavailable`);
-                else await lead.send({ content: request }).catch((e) => console.error(`❌ Could not post verification request to leadership: ${e.message}`));
-            }
+            await sendToChannel('officials', null, { content: request });
             await user.send('⚔️ Your guild verification request has been sent! An admin will review it shortly.');
         } catch (e) {
             console.error('❌ Guild verify request error:', e.message);
@@ -2294,6 +2308,40 @@ client.on('guildMemberAdd', async (member) => {
     } catch { /* DMs disabled */ }
 });
 
+// ── Server records ──────────────────────────────────────────────────────────
+// Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
+
+const SERVER_RECORDS_STORE = 'server-records';
+
+/** Set every member's record badges from the ledger. Safe to run at any time: it sets, it does not add. */
+function syncRecordBadges(held, { revokeFor } = {}) {
+    const { unlocked, revoked, changed } = achievements.syncRecordsHeld(achievementState, TRACKS, held, { ts: Date.now(), revokeFor });
+    if (changed) saveAchievements();
+    return { unlocked, revoked };
+}
+
+/** #general and its like. Only the commands in GENERAL_OK work there. */
+const isGeneralChat = ({ name }) => Boolean(name) && (CONFIG.generalChatNames.includes(name) || name.toLowerCase().includes('general'));
+
+const recordDesk = createRecordDesk({
+    load: () => stateStore.loadState(SERVER_RECORDS_STORE, serverRecords.emptyState()),
+    save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
+    hasImage: (message) => archAiIntake.extractImageUrls(message).length > 0,
+    sendToReview: sendToOfficials,                 // where !suggest goes
+    sendToLog: sendToAdmin,
+    isModerator, isAdmin, deny: denyAndLog,
+    roleNames: { moderator: MOD_ROLES_TEXT, admin: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' },
+    feedId: CONFIG.channels.achievements,
+    publicChannelId: welcomeCopy.CHANNELS.skyTower.id,
+    commandChannelId: CONFIG.channels.archAi,
+    isGeneral: isGeneralChat,
+    fetchChannel: (id) => client.channels.fetch(id).catch(() => null),
+    fetchUser: (id) => client.users.fetch(id),
+    syncBadges: syncRecordBadges,
+    announceUnlocks,
+});
+syncRecordBadges(recordDesk.held());               // a restart between saving an approval and saving its badge heals here
+
 // ── Message handler ─────────────────────────────────────────────────────────
 
 const spamTracker = new Map();
@@ -2319,8 +2367,8 @@ client.on('messageCreate', async (message) => {
     if (message.channel.name && message.channel.name.toLowerCase().includes('recruit')) return;
 
     // General chat: only !help and !menu
-    if (message.channel.name && (CONFIG.generalChatNames.includes(message.channel.name) || message.channel.name.toLowerCase().includes('general'))) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote'];
+    if (isGeneralChat(message.channel)) {
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2332,7 +2380,7 @@ client.on('messageCreate', async (message) => {
 
     if (isCommand) {
         const rest = message.content.slice(1).trim();
-        const spaceIdx = rest.indexOf(' ');
+        const spaceIdx = rest.search(/\s/);               // a line break too: on a phone, Enter adds one
         const cmd = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
         const argText = spaceIdx === -1 ? '' : rest.slice(spaceIdx + 1).trim();
 
@@ -2353,6 +2401,8 @@ client.on('messageCreate', async (message) => {
                         '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
                         '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
                         '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
+                        '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
+                        '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
@@ -2375,6 +2425,7 @@ client.on('messageCreate', async (message) => {
                         '`!edit <#> <text>` — Fix typos / clean OCR errors before approval\n' +
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
+                        '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
                         '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give a guild member their Guild Verified role (xy → XYIAN Guild Verified, pxy → ProjectXY Guild Verified)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
@@ -2386,6 +2437,7 @@ client.on('messageCreate', async (message) => {
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
                         '`!ban @user [reason]` — Ban a member\n' +
                         '`!unban <user id> [reason]` — Lift a ban\n' +
+                        '`!removerecord R<#> [reason]` — Take back a wrong server record\n' +
                         '`!setupreaction` — Post a reaction-role message\n' +
                         '`!recruit` — Send guild recruitment now\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
@@ -2461,6 +2513,7 @@ client.on('messageCreate', async (message) => {
                     const bits = [];
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
+                    else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -3035,9 +3088,13 @@ client.on('messageCreate', async (message) => {
                 });
                 if (!saveSuggestions(suggestions)) return message.reply('❌ Could not save your suggestion — nothing was recorded. Try again in a minute, or tell an admin (it is logged).');
                 recordSuggestion(message.author.id);
-                await sendToAdmin({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
+                await sendToOfficials({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
+
+            case 'record': return recordDesk.submit(message, argText);
+            case 'records': return recordDesk.list(message, argText);
+            case 'removerecord': return recordDesk.remove(message, argText);
 
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
@@ -3104,6 +3161,7 @@ client.on('messageCreate', async (message) => {
 
             case 'approve': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                if (recordDesk.isRecordId(argText)) return recordDesk.approve(message, argText);
                 const args = parseApproveArgs(argText);
                 if (!args.id || Number.isNaN(args.id)) {
                     return message.reply('Usage: `!approve <#> [category] [key] [| override text]`\nExamples:\n`!approve 5` — files into custom_facts\n`!approve 5 runes frostshard_rune` — files into knowledge.runes.frostshard_rune\n`!approve 5 weapons | Cleaned up text` — categorize + override the text in one shot');
@@ -3190,6 +3248,7 @@ client.on('messageCreate', async (message) => {
 
             case 'reject': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                if (recordDesk.isRecordId(argText)) return recordDesk.reject(message, argText);
                 const rejSuggestions = loadSuggestions();
                 const parts = argText.split(/\s+/);
                 const rejectId = parseInt(parts[0], 10);
@@ -3518,11 +3577,11 @@ client.on('messageCreate', async (message) => {
                     answer +
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
-                // Notify #debug-logs so mods know the queue grew.
+                // Tell the officials that the queue grew.
                 const adminLines = queuedCandidates.map(c =>
                     `  • #${c.id} [${c.confidence}] ${c.proposed_category ? `→ \`${c.proposed_category}.${c.proposed_key || 'auto'}\` ` : ''}${c.text.slice(0, 200)}`
                 ).join('\n');
-                await sendToAdmin({
+                await sendToOfficials({
                     content:
                         `📸 **New vision candidates** from ${message.author.username} (screenshot review queue):\n` +
                         adminLines +

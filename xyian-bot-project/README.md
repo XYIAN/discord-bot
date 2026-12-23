@@ -31,6 +31,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
+- **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
 - **Feedback** — Thumbs-up/down reactions on Q&A answers, logged for review
@@ -103,6 +104,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!herovote` | Everyone | Best PvP and PvE hero: the open vote or the last result |
+| `!record <type> <result>` | Everyone | Send a server record, with a screenshot attached (`!record` lists the types) |
+| `!records [type]` | Everyone | Who holds each server record, or past holders of one |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
 | `!invite-ai @user` | Arch Veteran | Perk: grant a member AI access yourself, once a day |
@@ -118,6 +121,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!edit <#> <text>` | Moderator+ | Replace a pending suggestion's text in place (preserves original) |
 | `!approve <#> [category] [key] [\| override]` | Moderator+ | Approve into the right knowledge category (no args → custom_facts) |
 | `!reject <#> [reason]` | Moderator+ | Reject suggestion, DMs user with reason |
+| `!records pending` | Moderator+ | Server records waiting for a check |
+| `!approve R<#>` / `!reject R<#> [reason]` | Moderator+ | Approve or reject a server record |
 | `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
 | `!verify @user xy\|pxy` · `!newxy @user` · `!newpxy @user` | Moderator+ | Give a guild member their Guild Verified role |
 | `!reconcile [dry]` | Moderator+ | Re-apply earned contributor roles from the ledger |
@@ -126,6 +131,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
 | `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
+| `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
 | `!post-guild-requirements` | Officials / Admin | Post the guild requirements embed in the current channel (for #guild-requirements) |
@@ -141,7 +147,7 @@ Officials = XYIAN OFFICIAL or ProjectXY Official. Moderator+ also includes them 
 
 ### How to see and approve suggestions (Discord)
 
-1. **See pending suggestions** — In any channel the bot reads, run:  
+1. **See pending suggestions** — Each new one is posted in #leadership-roundtable. For the whole queue, run this in any channel the bot reads except #general:  
    `!suggestions`  
    The bot replies with an embed listing the last 15 pending items (ID, username, and a short preview of the text).
 
@@ -153,7 +159,7 @@ Officials = XYIAN OFFICIAL or ProjectXY Official. Moderator+ also includes them 
    `!reject <number> [reason]`  
    Example: `!reject 9 Off-topic`. The user gets a DM with the reason.
 
-Pending suggestions are stored in the bot’s `data/suggestions.json` (on Railway for the live bot). The sync script only credits **!addfact** from #arch-ai into that file; it does not create “pending” items. So the queue you see with `!suggestions` is only from users who used **!suggest** in Discord.
+Pending suggestions are stored in the bot’s `data/suggestions.json` (on Railway for the live bot). The sync script only credits **!addfact** from #arch-ai into that file; it does not create “pending” items. So the queue you see with `!suggestions` holds what members sent with **!suggest**, plus facts the bot read from screenshots.
 
 ## Personal DMs
 

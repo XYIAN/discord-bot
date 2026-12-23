@@ -4,6 +4,20 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.45.0] - 2026-12-22
+
+### Server records: post a feat, take the title
+
+Cleared something you should not have been able to clear? Send it with a screenshot, and once an official has checked it, XY Elder announces you as the record holder.
+
+- 🏁 **Seven records to take,** from the highest Sky Tower floor to the most damage in one Abyssal Tide run. Three of them go to the LOWEST power, so smaller accounts have a real shot.
+- 📸 **How:** `!record <type> <result>` with your screenshot attached, for example `!record tower 4120`, in any channel everyone can open. `!record` on its own lists the types.
+- 📜 `!records` shows who holds what, and `!records tower` shows who held it before.
+- 🏅 **Three new badges:** Record Holder for your first, Triple Crown for 3 different ones, One for the Books for 5. You keep them when somebody beats you.
+- 🆕 **Every record is open right now.** Old feats are not filled in, so the first good one takes it.
+- ↩️ Commands now also work when you press Enter after the command word.
+- 📬 New suggestions now go to a channel that every official can see.
+
 ## [3.44.0] - 2026-12-22
 
 ### Vote for the best heroes

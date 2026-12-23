@@ -233,7 +233,7 @@ After deploying, walk through this checklist in `#arch-ai` and `#debug-logs`. Sk
 
 **Trusted vision happy path:**
 - [ ] From a trusted account, attach a clean Archero 2 screenshot in `#arch-ai`. Bot answers in-character within ~2–4s.
-- [ ] If the screenshot has new universal facts, bot reply ends with the `📸 I noticed N things…` footer and `#debug-logs` gets a structured candidate ping.
+- [ ] If the screenshot has new universal facts, bot reply ends with the `📸 I noticed N things…` footer and `#leadership-roundtable` gets a structured candidate post (`#debug-logs` if that channel is out of reach).
 - [ ] Run `!suggestions`. New rows show 📸 / confidence / proposed category badges.
 
 **Cooldown:**

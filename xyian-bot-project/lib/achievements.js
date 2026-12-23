@@ -30,7 +30,7 @@ const { dayKey } = require('./schedule');
 const COOLDOWN_MS = 60_000;
 
 /** Every stat the engine knows. A track may restrict which of these it records. */
-const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants', 'thanked']);
+const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants', 'thanked', 'recordsHeld']);
 
 const STAT_LABELS = Object.freeze({
     msgs: 'messages',
@@ -43,6 +43,7 @@ const STAT_LABELS = Object.freeze({
     attachments: 'clips & screenshots posted',
     roleGrants: 'members verified or granted access',
     thanked: 'thank-you points',
+    recordsHeld: 'different records held',
 });
 
 /**
@@ -222,6 +223,17 @@ const CATALOG = Object.freeze({
     'quartermaster':    { name: 'Quartermaster',    emoji: '🎒', stat: 'thanked',     threshold: 25,   description: 'Thanked 25 times by other members' },                // 1 now; ~7 months for second place
     'master-at-arms':   { name: 'Master-at-Arms',   emoji: '🏹', stat: 'thanked',     threshold: 50,   description: 'Thanked 50 times by other members' },                // 0 now; ~5 months for the top member, ~1.5 years for the next two
     'hero-of-the-arch': { name: 'Hero of the Arch', emoji: '🎗️', stat: 'thanked',     threshold: 100,  description: 'Thanked 100 times by other members' },               // 0 now; ~16 months for the top member
+
+    // ── 2026-12-22: server records ──────────────────────────────────────────
+    // How many DIFFERENT record types a member holds or has held (lib/server-records.js).
+    // 0 now for all three: the board opens empty, and no old feats are filled in. There are
+    // 7 types, so the first 7 approvals can each be somebody's first badge. A strong player
+    // can reach 3 on the four "highest" types alone. 5 needs at least one "lowest power"
+    // type as well, and those favor smaller accounts, so it takes both kinds of feat.
+    // A test fails if a threshold is higher than the number of types there are.
+    'record-holder':    { name: 'Record Holder',    emoji: '🏁', stat: 'recordsHeld', threshold: 1,    description: 'Held a server record' },
+    'triple-crown':     { name: 'Triple Crown',     emoji: '🔱', stat: 'recordsHeld', threshold: 3,    description: 'Held 3 different server records' },
+    'one-for-the-books':{ name: 'One for the Books',emoji: '📕', stat: 'recordsHeld', threshold: 5,    description: 'Held 5 different server records' },
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -235,7 +247,7 @@ function emptyUser(username) {
         username: username || '',
         msgs: 0, lastMsgAt: 0,
         days: 0, lastDay: null, streak: 0, bestStreak: 0,
-        appreciated: 0, replies: 0, aiQuestions: 0, attachments: 0, roleGrants: 0, thanked: 0,
+        appreciated: 0, replies: 0, aiQuestions: 0, attachments: 0, roleGrants: 0, thanked: 0, recordsHeld: 0,
         firstAt: null,
         unlocked: {},
     };
@@ -337,10 +349,10 @@ function resolveTrack(trackId, track) {
 }
 
 /** Stats a track must NAME in `stats` to record; everything else is on by default. */
-const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants', 'thanked']);
+const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants', 'thanked', 'recordsHeld']);
 
 /** Stats that come from live commands, not from channel history — a rebuild must carry them over, not zero them. */
-const UNREPLAYABLE_STATS = Object.freeze(['roleGrants']);
+const UNREPLAYABLE_STATS = Object.freeze(['roleGrants', 'recordsHeld']);
 
 /**
  * Does this track record a stat? `attachments` is OPT-IN — "how much did you
@@ -507,6 +519,47 @@ function applyRoleGrant(state, tracks, evt) {
 }
 
 /**
+ * Bring `recordsHeld` in line with the records ledger. `held` is the whole truth,
+ * { userId: { username, count } } from lib/server-records.js, so the count is SET,
+ * never added to: running this twice, or again after a restart, changes nothing.
+ * It runs at boot and after every approval and removal. A rebuild carries the count
+ * over (UNREPLAYABLE_STATS), because an approval is not a message it could replay.
+ *
+ * `revokeFor` is the member whose record was just removed as wrong. They lose the
+ * badges it gave them: a badge for a record that never was is not an unlock. Nobody
+ * else ever loses one here, so raising a threshold later takes nothing away.
+ */
+function syncRecordsHeld(state, tracks, held, { ts, revokeFor = null } = {}) {
+    const unlocked = [];
+    const revoked = [];
+    let changed = false;
+    const nowIso = new Date(ts).toISOString();
+    for (const [trackId, track] of Object.entries(tracks || {})) {
+        if (!trackRecords(track, 'recordsHeld')) continue;
+        const known = (state.tracks[trackId] && state.tracks[trackId].users) || {};
+        for (const userId of new Set([...Object.keys(known), ...Object.keys(held)])) {
+            const { count, username } = held[userId] || { count: 0, username: null };
+            const user = ensureUser(state, trackId, userId, username);
+            if (!user.firstAt) user.firstAt = nowIso;
+            if (user.recordsHeld !== count) { user.recordsHeld = count; changed = true; }
+            if (userId === revokeFor) {
+                for (const a of resolveTrack(trackId, track)) {
+                    if (a.stat !== 'recordsHeld' || !user.unlocked[a.key] || count >= a.threshold) continue;
+                    delete user.unlocked[a.key];
+                    revoked.push({ trackId, userId, username: user.username, achievement: a });
+                    changed = true;
+                }
+            }
+            for (const a of evaluate(trackId, track, user, nowIso)) {
+                unlocked.push({ trackId, userId, username: user.username, achievement: a });
+                changed = true;
+            }
+        }
+    }
+    return { unlocked, revoked, changed };
+}
+
+/**
  * A reaction from someone other than the author. A message counts as
  * appreciated ONCE, remembered by id — so toggling a reaction on and off
  * cannot farm it, and a peer reaction after the author's own still counts.
@@ -612,9 +665,9 @@ function waitingForRebuild(state, tracks) {
 // ── recalibration ───────────────────────────────────────────────────────────
 
 /**
- * The one deliberate exception to "unlocks are never removed": when the OWNER
- * raises a tier threshold, members who no longer meet it lose that TIER (and
- * its role). Badges are never touched — they were earned at the threshold of
+ * A deliberate exception to "unlocks are never removed" (the other one is a removed
+ * server record, syncRecordsHeld): when the OWNER raises a tier threshold, members
+ * who no longer meet it lose that TIER (and its role). Badges are never touched — they were earned at the threshold of
  * their day. Returns the demotions without applying them.
  */
 function recalibratePlan(state, tracks) {
@@ -808,7 +861,7 @@ module.exports = {
     COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS,
     emptyState, emptyUser, ensureUser,
     channelKey, prevDayKey, tracksForChannel, quietAboutThanks, eligibleMessage, resolveTrack,
-    applyMessage, applyAiQuestion, applyRoleGrant, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
+    applyMessage, applyAiQuestion, applyRoleGrant, syncRecordsHeld, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,

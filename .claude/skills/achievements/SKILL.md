@@ -51,8 +51,8 @@ year, top rungs that the TOP member needs years to reach.
    starts everyone at zero, whatever they posted before (the deploy notice in
    #debug-logs says so on every boot), and new badges on an existing track are
    announced one by one as members post. Only a RAISED tier threshold needs
-   `!achievements recalibrate`, and that is the only operation that removes
-   anything.
+   `!achievements recalibrate`. Two commands remove something: that one (tiers,
+   never badges) and `!removerecord` (the badges a wrong server record gave).
 
 7. **Verify.** `!achievements` / `!rank` for a member with known stats;
    rebuild summary in #debug-logs. Roles are granted by NAME — a badge with a
