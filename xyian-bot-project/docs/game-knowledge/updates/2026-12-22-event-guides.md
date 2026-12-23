@@ -13,8 +13,10 @@
   packs in the top-up store. One pack, once a month, for $200: 50 Legendary
   choice shards, a random Mythic Artifact and 28,000 gems. Airship rewards give a
   few at a time on Legendary ships. Then special events.
-- **Atreus and Otta:** the guild shop sells 5 shards a week. Not stated: whether
-  that is 5 of each, which shop tab, and the price.
+- **Otta:** the guild shop sells 5 Otta shards every week. Not stated: which shop
+  tab, and the price. Corrected by XYIAN the same evening: the first note also
+  named Demon King Atreus, who is sold in another shop. Which one is not
+  confirmed, so the bot says nothing about it.
 
 This replaces "Nezha is event-only, no shop path", which disagreed with the
 Arena Shop price list in the same knowledge base (Nezha Shard, 5,400).

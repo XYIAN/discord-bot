@@ -124,9 +124,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the
   same syntax three days later. `lib/arch-ai-intake.js` sits in front of the Q&A
   path: it catches mistyped knowledge commands, owns the one copy of the
-  access-gate text (self-serve 🤖, not "ask an admin"), and keeps the gate quiet
-  when a member without the role is replying to another member. Kept narrow on
-  purpose — "suggest a build" is a question; its test pins the real messages.
+  access-gate text (self-serve 🤖, not "ask an admin"), and its `decide()` says
+  what happens to every message there: a reply to another member, a lone emoji or
+  a "lol" gets nothing, and the access gate shows at most once in 24 hours per
+  member. `lib/history.js` uses the same `decide()`, so a rebuild counts what the
+  bot would answer. Kept narrow on purpose — "suggest a build" is a question; its
+  test pins the real messages.
 - **Every post goes out with the BOT TOKEN. There are no channel webhooks, and
   none may be added** (Kyle's rule, v3.39.0). The daily reset, the recruitment
   ad and `#debug-logs` used three webhook URLs until 2026-12-15, when the

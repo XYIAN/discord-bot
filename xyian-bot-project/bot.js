@@ -59,6 +59,7 @@ const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
 const dailyReset = require('./lib/daily-reset');
 const archAiIntake = require('./lib/arch-ai-intake');
+const { intakeFacts } = require('./lib/history');
 require('dotenv').config({ quiet: true });
 
 // Single source of truth: version + changelog are parsed from CHANGELOG.md.
@@ -1769,20 +1770,6 @@ function queueVisionCandidates(candidates, screenshotUrls, message) {
     return queued;
 }
 
-// Filter Discord attachments down to just images we can hand to the vision API.
-function extractImageUrls(message) {
-    if (!message.attachments || message.attachments.size === 0) return [];
-    const urls = [];
-    for (const att of message.attachments.values()) {
-        const looksImage =
-            (att.contentType && att.contentType.startsWith('image/')) ||
-            (att.name && /\.(png|jpe?g|gif|webp)$/i.test(att.name)) ||
-            (att.url && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(att.url));
-        if (looksImage) urls.push(att.url);
-    }
-    return urls;
-}
-
 // ── Scheduled messages ──────────────────────────────────────────────────────
 
 function setupDailyResetMessaging() {
@@ -2310,6 +2297,11 @@ client.on('guildMemberAdd', async (member) => {
 // ── Message handler ─────────────────────────────────────────────────────────
 
 const spamTracker = new Map();
+
+// Who got the "you need the AI role" notice in #arch-ai, and when. On disk, because
+// Railway redeploys often and "once a day" would mean "once a deploy" in memory.
+const ACCESS_NOTICE_STORE = 'access-notices';
+const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
 
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
@@ -3360,29 +3352,33 @@ client.on('messageCreate', async (message) => {
     spamTracker.set(spamKey, true);
     if (spamTracker.size > 1000) spamTracker.delete(spamTracker.keys().next().value);
 
-    // "Thanks" to another member is for them: no AI answer and no access notice,
-    // whether or not it earned a point.
-    if (thankedBy(message)) return;
+    // lib/arch-ai-intake.js decides what happens to the message; this only acts on it.
+    const intake = archAiIntake.decide({
+        ...intakeFacts(message, client.user && client.user.id),
+        hasAccess: hasAIAccess(message.member),
+        noticeDue: archAiIntake.isNoticeDue(accessNotices, message.author.id, Date.now()),
+    });
+    if (intake.action === 'quiet') return;
 
-    // Role check
-    if (!hasAIAccess(message.member)) {
-        // One member replying to another is a conversation, not a question for
-        // the bot — stay out of it rather than gate every line of it.
-        if (archAiIntake.isMemberToMemberReply(message.mentions && message.mentions.repliedUser)) return;
+    if (intake.action === 'notice') {
         const embed = new EmbedBuilder()
             .setDescription(archAiIntake.accessGateText(CONFIG.reactionRole))
             .setColor(0xff6b6b).setFooter({ text: 'XYIAN Bot' });
-        return message.reply({ embeds: [embed] });
+        // Noted before the send, so three quick messages cannot bring three notices.
+        accessNotices[message.author.id] = Date.now();
+        try { await message.reply({ embeds: [embed] }); }
+        catch (e) { delete accessNotices[message.author.id]; throw e; }     // they never saw it
+        stateStore.saveState(ACCESS_NOTICE_STORE, archAiIntake.recentNotices(accessNotices, Date.now()));
+        return;
     }
 
     // A mistyped knowledge command ("addfact! …") must never reach the model:
     // it has answered "Noted! … now updated" to one, with nothing saved.
     // Before the kill switch on purpose — this needs no AI.
-    const bareCommand = archAiIntake.detectBareCommand(message.content);
-    if (bareCommand) {
+    if (intake.action === 'command') {
         return message.reply({
             content: archAiIntake.bareCommandReply({
-                ...bareCommand,
+                ...intake.command,
                 canAddFact: canMemberDo(message.member, 'canAddFact'),
                 canAddOpinion: canMemberDo(message.member, 'canAddOpinion'),
                 scholarTier: CONFIG.roleTiers.find(t => t.canAddFact),
@@ -3413,7 +3409,7 @@ client.on('messageCreate', async (message) => {
     // ── Vision gating ──
     // Vision is the expensive path (~10–50× a text call). Layer the gates
     // before any OpenAI call: feature flag → trusted-roles → per-user cooldown.
-    let imageUrls = extractImageUrls(message);
+    let imageUrls = archAiIntake.extractImageUrls(message);
     let visionStripped = false;
     if (imageUrls.length > 0) {
         if (!CONFIG.features.visionEnabled) {

@@ -540,8 +540,8 @@ function applyReaction(state, tracks, evt) {
  * unlocks are MERGED (union, earliest date wins) — an unlock is never taken
  * away by a threshold that moved up, and one newly reachable after a threshold
  * moved down is recorded silently. Events: {type:'message'|'reaction'|'aiQuestion', ...evt}.
- * A history replay cannot see which #arch-ai messages were answered, so the
- * callers emit an aiQuestion event for every eligible message in that channel.
+ * A history replay cannot see which #arch-ai messages were answered, so the callers
+ * emit an aiQuestion event for each one that decide() in lib/arch-ai-intake.js answers.
  */
 function rebuild(oldState, tracks, events, nowIso) {
     const state = emptyState();
