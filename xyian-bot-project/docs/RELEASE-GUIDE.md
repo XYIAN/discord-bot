@@ -148,11 +148,23 @@ gh api "repos/XYIAN/discord-bot/deployments/$ID/statuses" --jq '.[] | "\(.state)
 **Fix forward if the bot is up and the fix is small:** a new patch version, same
 steps as any release.
 
-**A bad knowledge release is always fixed forward, never rolled back.** The facts
-are on the volume, so old code does not remove them. Worse, the old `seeds/` add
-back each community fact (`custom_facts`) the release had replaced, so the bot
-then holds the old one and the wrong one. `!ai off` if the answers do harm, then a
-corrective fragment on top of the bad text.
+**A bad knowledge release is always fixed forward, never rolled back.** `!ai off`
+if the answers do harm, then a corrective fragment on top of the bad text. A
+rollback does not restore the old facts. They are on the volume, and booting the
+old `seeds/` over them leaves a mix:
+
+- **Stays:** every new entry, and every correction no earlier release had made to
+  the same entry.
+- **Goes back to its older text:** a path or community fact that an earlier release
+  also repaired, because the old `seeds/knowledge.json` still lists it in
+  `_repairs` or `_custom_facts_repairs`.
+- **Old and new side by side:** a community fact whose first 60 characters changed.
+  The boot merge takes the two for different facts.
+
+Simulated on v3.38.4, a rollback undoes 21 of its 44 corrected paths and 5 of its
+11 corrected community facts. Booting the newer `seeds/` again brings the newer
+text back, the wrong part included, which is what the corrective fragment has to
+match.
 
 **Roll back code if the bot is down or the cause is unclear.** Both ways need Kyle:
 
@@ -172,11 +184,10 @@ corrective fragment on top of the bad text.
 
 **What a rollback does not undo:**
 
-- **Knowledge.** `data/` is on the volume, so facts the bad version added or
-  repaired stay live, and a Railway rollback can also bring back the facts it had
-  replaced. Correct them with a fragment written against the un-reverted
-  knowledge files (step 2 keeps them). Against reverted files the merge finds
-  nothing to repair, and nothing reaches production.
+- **Knowledge.** A Railway rollback past a knowledge release leaves the mix
+  described above, until a deploy carries the newer `seeds/` again. Step 2 keeps
+  them for that reason. Write any correction against those files: against reverted
+  ones the merge can find nothing to repair, and then nothing reaches production.
 - **Achievement unlocks and roles** already granted.
 - **Posts.** After a Railway rollback the bot may post the older version's notes
   to `#changelog` again, because it compares only with the newest post there.
