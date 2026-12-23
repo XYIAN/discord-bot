@@ -73,11 +73,22 @@ exactly.
 
 ## 5. Archive
 
-A session is finished when its PR is merged or closed, nothing is running, and
-the handoff has its result. List finished sessions in the next picker and archive
-the ones Kyle agrees to. Archiving deletes the worktree and every ignored file in
-it. Run `git -C <worktree> status --short --ignored` first and copy anything under
-`screenshots/` to the main checkout. `node_modules/` can go.
+A session you started is finished when its PR is merged or closed, or its answer
+is delivered, nothing is running, and the handoff has its result.
+
+**Archive it yourself as soon as that is true. Do not ask** (Kyle, 2026-12-23:
+threads are yours to archive and awaken at will). Say in the closing line which
+ones you archived. Bring one back with `unarchive_session` when its context saves
+work, for example when the feature it built needs a fix.
+
+Never archive a session Kyle started or pinned, or one with an open PR, unpushed
+commits or a question waiting for Kyle.
+
+Archiving deletes the worktree and every ignored file in it. Run
+`git -C <worktree> status --short --ignored` first and copy anything under
+`screenshots/` to the main checkout. `node_modules/` and
+`.claude/settings.local.json` can go. Deleting branches is a separate thing and
+still needs Kyle's yes.
 
 ## 6. When Kyle is away
 
@@ -110,4 +121,4 @@ picker (four questions at most, most urgent first), and tell the threads.
 
 ## 7. Close with one line
 
-`THREADS: <n> unowned, started <names>, finished <names>, live <n>, held for Kyle <n>.`
+`THREADS: <n> unowned, started <names>, finished <names>, archived <names>, live <n>, held for Kyle <n>.`
