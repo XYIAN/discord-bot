@@ -1,0 +1,188 @@
+{
+  "_meta": {
+    "source": "1) Build advice from our own #rune-and-gear-builds, 8-22 December 2026, approved item by item by guild owner XYIAN on 22 December 2026. 2) Gem caps XYIAN asked for in the official Archero 2 Discord on 22 December 2026. 3) Two #game-updates posts of 1 December 2026 (Island Treasure Hunt rewards, Demon King Atreus shards).",
+    "confidence": "Source 1 is opinion and every entry says so. Source 2 is a fixed number confirmed by an experienced player and accepted by XYIAN. Source 3 is official and verbatim in the transcript. The two skin panels are transcribed from in-game screenshots.",
+    "transcript": "docs/game-knowledge/updates/2026-12-22-community-advice.md",
+    "conflictsWithLive": [
+      "weapons.oracle_helmet",
+      "weapons.pve_vs_pvp_rankings",
+      "gear_sets.pvp_mixed_set.text",
+      "pvp_meta.best_resonance_combos.description",
+      "pvp_meta.best_resonance_combos.s_tier_p2p.combo",
+      "pvp_meta.best_resonance_combos.s_tier_p2p.note",
+      "pvp_meta.best_resonance_combos.a_tier_f2p",
+      "resonance.pvp_note",
+      "characters.artemis.acquisition",
+      "characters.demeter",
+      "characters._coverage",
+      "characters.acquisition_event_only_heroes",
+      "characters.wukong.note",
+      "characters.wukong.acquisition",
+      "characters.thor.note",
+      "characters.dracoola.note",
+      "characters.otta.note",
+      "characters.cleo.note",
+      "characters.phynx.note",
+      "currencies.hero_shards.rule",
+      "skins.artemis_moonwake_shimmer",
+      "skins.demeter_silkveil_harvest",
+      "skins._placeholder",
+      "skin_exchange_shop.currency",
+      "skin_exchange_shop.description",
+      "skin_exchange_shop.naming_note",
+      "game_modes.challenge.sky_tower",
+      "game_modes.events.vibrant_voyage",
+      "game_modes.events.starfall_disc",
+      "game_modes.events.treasure_rush",
+      "game_modes.events.fishing",
+      "game_modes.events.carnival_tasks",
+      "game_modes.arena.arena_and_peak_arena_damage_reduction",
+      "game_modes.campaign.overview",
+      "event_shop.advice.legendary_shard_path",
+      "event_shop.advice.milestone_planning",
+      "event_shop.island_store.milestone_gates.island_points_200000",
+      "event_shop.island_store.milestone_gates.island_points_300000",
+      "event_shop.island_store.milestone_gates.island_points_400000",
+      "custom_facts"
+    ]
+  },
+  "weapons": {
+    "oracle_helmet": "Do you need the Oracle Helmet? Not if you have Wukong at 2 stars with his Awakened Stone Monkey skin: wear the Dragoon Helmet instead, for PvE and PvP. Without that skin, the Oracle Helmet is the pick for PvE (community advice, December 2026).\n\nThe Oracle Quality Skills: \n\nOracle Helmet\nFine: Max HP+5%\nRare: Red Heart Heal+20%\nEpic: Gain 2x combo hits on CRIT\nEpic +1: No additional buff\nEpic +2: No additional buff\nLegendary:",
+    "pve_vs_pvp_rankings": "Best gear sets as of December 2026: Dragoon is the base for both PvP and PvE, mixed with Griffin and Oracle pieces. Best PvP set: Dragoon Crossbow, Dragoon Ring, Dragoon Boots, Dragoon Helmet, Griffin Amulet, Oracle Armor. Best PvE set: Dragoon Crossbow, Dragoon Ring, Dragoon Boots, Oracle Amulet, Oracle Armor, plus the Dragoon Helmet if you have Wukong at 2 stars with his Awakened Stone Monkey skin, otherwise the Oracle Helmet. This is community advice reviewed by guild owner XYIAN on 22 December 2026, not official. The older ranking (Oracle best for PvE, Griffin best for PvP) dates from before Version 1.1.9 rebalanced the Dragoon Set in September 2026 and is outdated."
+  },
+  "gear_sets": {
+    "pvp_mixed_set": {
+      "text": "for PvP mixed set\nWeapon: Crossbow\n\nAmulet: Griffin Amulet\n\nRing: Dragoon Ring\n\nHelmet: Dragoon Helmet\n\nArmor: Oracle Armor\n\nBoots: Dragoon Boots\n\nGriffin Amulet with Oracle Armor for invincibility;\nDragoon pieces for pure damage\n\n(updated 22 December 2026 with the community; the ring was the Griffin Ring before the Version 1.1.9 Dragoon Set rebalance of September 2026)"
+    },
+    "weapon_skins": {
+      "best_crossbow_skins": "Best Dragoon Crossbow skins as of December 2026: Sunpiercer Bow for bosses, Gigawyrm for PvP. Buy hero skins before weapon skins: they are the better use of skin cores (community advice reviewed by guild owner XYIAN on 22 December 2026, not official).",
+      "sunpiercer_bow": "Sunpiercer Bow is a Dragoon Crossbow skin (in-game panel, December 2026, shown at 0 stars). Skin Skill: 'DMG to bosses +5%. When dealing Main Weapon DMG, chance to fire [Sunfall Shot] for 30% ATK DMG and increasing target's DMG taken from next [Sunfall Shot] by 10% (Max 5 stacks).' Collectible Stats per Dragoon gear piece equipped: ATK +20, HP +80. Its values at 1 to 5 stars were not captured. Not the same thing as Sun Piercer, Hou Yi's hero skill."
+    }
+  },
+  "pvp_meta": {
+    "best_resonance_combos": {
+      "description": "PvP heroes and resonance picks as of December 2026. Resonance requires characters at 3-star (1 slot) or 6-star (2 slots).",
+      "s_tier_p2p": {
+        "combo": "Wukong (Monkey Brethren) + Thor (Storm's Judgment)",
+        "note": "Best PvP picks as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Borrow both onto your main hero: that takes a main hero at 6 stars, which has two resonance slots. Both are Legendary. Wukong needs 2 stars and his Awakened Stone Monkey skin, which adds projectiles. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Other Legendary heroes are good in PvP too. Phynx + Cleo held this spot until the Dragoon Set changes of September 2026 and is outdated."
+      },
+      "a_tier_f2p": [
+        {
+          "combo": "Helix (Absolute Counter) + Thor (Storm's Judgment) or Otta",
+          "note": "Cheaper version, for when you do not have Wukong. Helix is the best Rare hero, but an Epic or Legendary hero with the same number of stars is better. Thor is enough at 0 stars and Otta is worth it from 2 stars (community advice, December 2026)."
+        },
+        {
+          "combo": "Older Phynx pairings: Helix + Phynx, Rolla + Phynx, Mymu + Phynx",
+          "note": "Outdated. These were recorded before the Dragoon Set changes of September 2026, and Phynx has not been as good since."
+        }
+      ]
+    }
+  },
+  "resonance": {
+    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin) and Thor (0 stars is enough), per community advice, not official. Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set changes of September 2026 and has not been as good since."
+  },
+  "characters": {
+    "artemis": {
+      "acquisition": "From 2 January 2027 the Island Treasure Hunt event unlocks Artemis in the Island Store at 400,000 points (official #game-updates post, 1 December 2026); in earlier runs that meant the hero's shards went on sale there, not a free hero. Any other way to get Artemis is not documented: the Characters screen captured 30 September 2026 does not show one. 'Festival-limited' describes the skin Moonwake Shimmer, not how the hero Artemis is obtained."
+    },
+    "demeter": "Demeter is named in the Version 1.1.9 in-game Notice (captured 17 September 2026) only as the character who owns a new festival-limited Legendary skin, 'Silkveil Harvest', won from Starfall Disc during Starmoon Vow (read as a character because the notice says 'Demeter's new skin'; it does not say character skin or weapon skin); any other Demeter skins are not documented. From 2 January 2027 the Island Treasure Hunt event unlocks Demeter in the Island Store at 400,000 points (official #game-updates post, 1 December 2026); in earlier runs that meant the hero's shards went on sale there, not a free hero; any other way to get Demeter is not documented. Demeter's rarity, signature kit, stat boost and skill levels are NOT documented — say so and point at !suggest. See skins.demeter_silkveil_harvest.",
+    "_coverage": "Heroes with a full entry here, by rarity — Rare: Alex, Nyanja, Helix, Hela, Mymu, Hou Yi. Epic: Seraph, Dracoola, Rolla, Loki, Phynx, Nezha, Enkidu. Legendary: Otta, Demon King Atreus, Thor, Cleo, Wukong, Morty, Rick, Artemis, Gilgamesh. Morty, Rick and Artemis were added from Characters screens captured by XYIAN on 30 September 2026; the screens do not print a rarity, and their Legendary rarity is per XYIAN, the guild owner, 30 September 2026 ('Morty, Rick, Wukong, Artemis are all Legendary'; for Rick and Morty also per the in-game 'Collaboration Event Preview' Notice). Gilgamesh and Enkidu are the two new characters of Version 1.2.0, added from Characters screens captured by XYIAN on 7 December 2026 with both heroes still locked; those screens print no rarity either — Legendary (Gilgamesh) and Epic (Enkidu) are as printed in the Version 1.2.0 in-game Notice captured the same day — and show no star-up stat. One hero is known by name only: Demeter, named in the Version 1.1.9 in-game Notice (captured 17 September 2026) as the owner of the festival-limited Legendary skin 'Silkveil Harvest' — Demeter's rarity (the notice does not say whether Demeter is Rare, Epic or Legendary; Legendary is the skin's rarity), and kit are not documented; how to get Demeter is in characters.demeter. The original source states more Epic and Legendary heroes likely exist beyond those catalogued; a hero not named in this entry is not documented — say so and point at !suggest.",
+    "acquisition_event_only_heroes": "The event-only heroes — obtainable ONLY during a limited-time event — are: Nezha, Wukong, Rick, Morty, Gilgamesh and Enkidu. Nezha and Wukong each return with their own recurring event. Rick and Morty were obtained from [Interdimensional Summon] during the Archero 2 x Rick and Morty collab, which was scheduled to end on or about 11 September 2026; whether they can still be obtained, or whether the collab will return, is not documented. Gilgamesh (Legendary) and Enkidu (Epic) are the two new characters of Version 1.2.0: each one's Characters screen (captured 7 December 2026, both heroes still locked) prints 'Obtained through limited-time events'. Gilgamesh comes from the Celestial Dominion Summon Event, dated 19 December 2026 (UTC) in Week 1 of the 2nd Anniversary Celebration (Version 1.2.0 in-game Notice: 'Get the all-new Legendary character Gilgamesh from this event!'); whether that event returns is not documented. Enkidu's event is NOT named by any source — that notice line is about Gilgamesh alone, so do not put Enkidu in Gilgamesh's event; say which event gives Enkidu is not documented. Artemis and Demeter unlock in the Island Treasure Hunt event at 400,000 points from 2 January 2027; whether they can also be obtained outside events is not documented, so do not call them event-only.",
+    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvP, rarity comes first: Legendary heroes are the best, then Epic, then Rare, when they have the same number of stars. Stars change a lot, so check the star level too. Best for PvP and PvE both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one). That skin adds projectiles, so you no longer need the Oracle Helmet, which players wear for its extra projectiles: wear the Dragoon Helmet instead. Thor is good for both from 0 stars, because his weapon detaches and you keep shooting while you move. Otta is worth it from 2 stars. Cleo is weak until 5 stars, where she gets ATK +40%. Phynx used to be the top pick, but since the Dragoon Set changes of September 2026 he has not been as good. For PvE, Dracoola helps because you get hit a lot and he recovers HP; in Sky Tower and Hard Mode one hit kills you, so skip him there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Helix is the best of the Rare heroes: a good cheap choice, but not better than an Epic or Legendary with the same stars.",
+    "wukong": {
+      "note": "Best hero for both PvE and PvP as of December 2026, at 2 stars with his Awakened Stone Monkey skin (community advice; see best_heroes_pve_and_pvp). Summon-based. Star-up [All] buff: see stat_boost — Wukong's Characters screen captured 30 September 2026 prints it on the 1-star, 4-star and 7-star cards, with Monkey Brethren LV.2, LV.3 and LV.4 on the 2-star, 5-star and 8-star cards. The screen prints no rarity; the guild owner (XYIAN) confirmed on 30 September 2026 that Wukong is Legendary. Whether [Monkey Mirages] count as Sprites is not printed — not documented.",
+      "acquisition": "Event-only: join limited-time event(s) to obtain. From 2 January 2027 the Island Treasure Hunt event also unlocks Wukong in the Island Store at 300,000 points; in earlier runs that meant the hero's shards went on sale there."
+    },
+    "thor": {
+      "note": "Storm's Judgment is one of the most popular resonance picks, for both PvE and PvP. 0 stars is enough: his weapon detaches at skill level 1, so you keep shooting while you move (community advice, December 2026)."
+    },
+    "dracoola": {
+      "note": "Vampire-themed sustain kit. Good for PvE as of December 2026, because you get hit a lot and he recovers HP. Not for Sky Tower or Hard Mode, where one hit kills you, unless he is at 8 stars for ATK PWR +40% at full HP (community advice)."
+    },
+    "helix": {
+      "note": "The best Rare hero for PvP as of December 2026, and a good cheap choice. Epic and Legendary heroes with the same number of stars are better (community advice)."
+    },
+    "otta": {
+      "note": "CRIT-focused. Worth it from 2 stars, especially with the Dragoon Crossbow (community advice, December 2026)."
+    },
+    "cleo": {
+      "note": "Fire-themed. A good Legendary hero, but weak until 5 stars, where marking a target gives ATK +40% for 3s. Worth investing in only if you can reach 5 stars (community advice, December 2026)."
+    },
+    "phynx": {
+      "note": "Phynx used to be the top PvP pick, often paired with Cleo. Since the Dragoon Set changes of September 2026 he has not been as good, so he is no longer a priority to invest in (community advice, December 2026). One experienced member still likes his Bleed damage."
+    },
+    "demon_king_atreus": {
+      "shards_from_carnival_tasks": "The Carnival Tasks of the 2nd Anniversary Celebration (three phases, 19 December 2026 to 8 January 2027) give 50 Demon King Atreus Shards in total (official #game-updates post, 1 December 2026). From 2 January 2027 the Island Treasure Hunt event also unlocks him in the Island Store at 100,000 points; in earlier runs that meant hero shards went on sale there."
+    }
+  },
+  "currencies": {
+    "hero_shards": {
+      "rule": "Each hero is unlocked and starred up with shards specific to that hero. Character Universal Shards also exist: the Legendary kind is sold in the Island Treasure Hunt event from 2 January 2027. How universal shards are used is not documented."
+    }
+  },
+  "runes": {
+    "melee_sprite": "Melee Sprite (Ability rune, Sprite theme), one answer per quality. At Mythic, the Melee Sprite's ATK SPD increases by 50% (attack speed, not damage). At Legendary, the Melee Sprite's DMG increases by 50%. At Epic, you start with a Melee Sprite that deals 1.25x ATK PWR as damage in a small area. At Rare: Max HP +200. At Fine: Sprite damage +10. At Common: Sprite damage +5. (Recorded before 30 September 2026.)",
+    "healing_sprite": "Healing Sprite (Ability rune, Sprite theme), one answer per quality. At Mythic it is all attack speed: every Sprite gets +25% attack speed, and Healing Sprites get another +25% attack speed on top. At Legendary it is all damage: every Sprite gets +25% ATK, and Healing Sprites get another +25% ATK on top. At Epic, you start with a Healing Sprite that heals you for a small amount of HP when it attacks. At Rare: Max HP +200. At Fine: Sprite DMG +10. At Common: Sprite DMG +5. (As printed in game on 30 September 2026.)",
+    "sword_of_time": "Sword of Time is an Ability rune of the Sword Strike theme. What it does at each quality: Common: Strike damage +5. Fine: Strike damage +10. Rare: Max HP +200. Epic: every 1s, spawn 1 Sword Strike. Legendary: 50% chance to spawn 2 extra Sword Strikes. Mythic: 100% chance to spawn 4 extra Sword Strikes. (Epic, Legendary and Mythic are the numbers since Version 1.2.0, December 2026.) It summons Sword Strikes, never Meteors.",
+    "best_runes_and_enchants": "Best runes to aim for in PvE and PvP, for any build, as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). First get the unique enchants on the two elemental seals, Flamenox Seal and Frostshock Seal. Then CRIT DMG, which beats bounce, unless your CRIT Rate is under 40%: in that case take CRIT Rate. Ring of Agony and Sprites fit every build. In PvP build Meteors, not Circles. For PvE the unique enchant on Rootguard is a good one."
+  },
+  "skins": {
+    "wukong_awakened_stone_monkey": "Awakened Stone Monkey is Wukong's green jade character skin, and the skin that makes him the best hero for PvE and PvP. With it you do not need the Oracle Helmet: wear the Dragoon Helmet (community advice, December 2026). It costs 12 in the Skin Exchange Shop. In-game panel, shown before owning it: Collectible Stats ATK PWR +114, Max HP +459. Skin Skill: 'The initial three [Monkey Mirages] each gain one of the following abilities: Attacks have 10% chance to restore 1% Max HP (triggers at most once per second); attacks have 10% chance to dispel 1 debuff and grant +9 projectiles to the' — the rest was cut off in the capture, so the third ability and the star upgrades are not documented.",
+    "artemis_moonwake_shimmer": "Moonwake Shimmer is a festival-limited Legendary skin for the character Artemis, won from Starfall Disc during the Starmoon Vow series (Version 1.1.9 in-game Notice, captured 17 September 2026). Named as belonging to Artemis ('Artemis - Moonwake Shimmer'), so recorded here as a character skin; the notice does not use the words character skin or weapon skin. The skin's abilities, stats and star levels are not documented — say so and point at !suggest. The hero Artemis has been documented under characters.artemis since 30 September 2026 (a Legendary hero per the guild owner, skill Silvermoon Hunt, star-up stats) — answer questions about Artemis's rarity and kit from that entry; 'Legendary' in this entry is the skin's rarity. How to get the hero Artemis is in characters.artemis.acquisition.",
+    "demeter_silkveil_harvest": "Silkveil Harvest is Demeter's new festival-limited Legendary skin, won from Starfall Disc during the Starmoon Vow series (Version 1.1.9 in-game Notice, captured 17 September 2026). Named as belonging to Demeter ('Demeter's new skin'), so recorded here as a character skin; the notice does not use the words character skin or weapon skin. Any other Demeter skins are not documented, and this skin's abilities, stats and star levels are not documented. How to get the hero Demeter is in characters.demeter. Demeter's rarity and kit are not documented.",
+    "_placeholder": "Each character has skins with unique abilities and 5 star levels that upgrade the skin's stats. Per-skin ability and star data is not recorded for most skins. Skins documented by name here: Mymu's skin (mymu_skin_note), Wukong's Awakened Stone Monkey (wukong_awakened_stone_monkey), Cleo's Fiery Reckoning and Eternal Nightglow (custom facts), the Version 1.1.9 festival-limited skins Moonwake Shimmer (Artemis) and Silkveil Harvest (Demeter), Phynx's Halloween skin Modern Godfather (phynx_modern_godfather, Halloween update captured 3 November 2026), and the four new character skins of Version 1.2.0 (in-game Notice captured 7 December 2026): Royal Soiree (Gilgamesh), Emerald Socialite (Enkidu), Sugarspell (Rolla) and Galepaw Wanderer (Nyanja) — answer from those entries and say any other character skin is not documented. Weapon skins are a different thing, documented under gear_sets.weapon_skins."
+  },
+  "skin_exchange_shop": {
+    "currency": "Items cost 6 or 12 of a yellow-icon currency; the exact name was not captured (the source guesses Skin Tokens or Reforger Coins). Contributor's balance at capture: 4 of a green-icon currency and 6 of the yellow-icon one. Members call it skin cores.",
+    "description": "The shop where you buy skins with skin cores, including character skins such as Awakened Stone Monkey, and exchange skins for upgraded variants.",
+    "naming_note": "This shop sells character skins: the panel for Awakened Stone Monkey, opened from here in December 2026, prints 'Wukong——Character Skin', and Cleo's Fiery Reckoning and Eternal Nightglow are character skins too. An earlier record called the whole list weapon skins; whether any of the other names are weapon skins is not documented."
+  },
+  "game_modes": {
+    "challenge": {
+      "sky_tower": "Sky Tower is linked to campaign progression. It unlocks higher campaign levels — for example, campaign level 126 requires clearing Sky Tower 1525. Sky Tower gates what campaign content you can access, usually becoming relevant around campaign level 50+. Heroes for Sky Tower: skip Dracoola unless he is at 8 stars, because one hit kills you there and his HP recovery does not help; at 8 stars he gives ATK PWR +40% at full HP (community advice, December 2026)."
+    },
+    "events": {
+      "gem_caps_per_event": "Gem caps, the most gems you can spend in one run of an event: fishing (Angler's Bounty) 150,000 gems, Starfall Disc 144,000 gems, Vibrant Voyage 140,000 gems (confirmed by experienced players in the official Archero 2 Discord, 22 December 2026).",
+      "skin_cores_events": "Skin cores come from three events: Treasure Rush, Starfall Disc and Vibrant Voyage (community advice, December 2026). Skin cores buy skins in the Skin Exchange Shop, where a skin costs 6 or 12. To save for a skin, spend gems in one of those three events.",
+      "island_treasure_hunt": "Island Treasure Hunt is the event behind the Island Store. Its rewards improve from 2 January 2027 (official #game-updates post, 1 December 2026). Point tiers from that date: 0 points unlocks Otta. 100,000 points unlocks Demon King Atreus, plus 5 Legendary Character Universal Shards to buy, 1 time. 200,000 points: 5 Legendary Character Universal Shards to buy, 2 times, plus a self-select limited Mythic Artifact Shard Chest (Main Weapon series Artifacts). 300,000 points unlocks Thor, Cleo and Wukong, plus 5 Legendary Character Universal Shards to buy, 2 times, plus another self-select limited Mythic Artifact Shard Chest. 400,000 points unlocks Demeter and Artemis, plus 25 Legendary Character Universal Shards with no purchase limit. Habby notes that the final rewards are the ones shown in the game. 'Unlocks' most likely means the Island Store starts selling that hero's shards for event tokens, as in earlier runs, not that you get the hero for free; the post does not spell this out. Token prices for the new tiers are not documented.",
+      "vibrant_voyage": "Vibrant Voyage is a gem-spending event that gives skin cores. Gem cap: 140,000 gems, the most you can spend in one run (confirmed by experienced players, 22 December 2026). Its banner was on the main screen on 3 November 2026; when it next runs is not documented. It is not Starbound Eternity (a Guild Expedition tier), not Starmoon Vow, and not the Pumpkin Rhapsody Halloween event, which have their own entries.",
+      "starfall_disc": "Starfall Disc is an event you spend gems in, up to 144,000 per run, and one of the events that give skin cores (community, December 2026; see gem_caps_per_event). In September 2026 it was one of the four parts of the Starmoon Vow event series (Version 1.1.9 in-game Notice, captured 17 September 2026): in it you can win festival-limited Legendary skins — Artemis's 'Moonwake Shimmer' and Demeter's new skin 'Silkveil Harvest' (see the skins category). Both are named as belonging to a character, so they are recorded under skins as character skins; the notice does not use the words character skin or weapon skin. How Starfall Disc is played, its exact dates within that 2-week series and when it next runs are not documented — say so and point at !suggest. Starfall Disc is a Starmoon Vow event, not guild content (Starlight Gala) and not arena content (All-Star Cup).",
+      "treasure_rush": "Treasure Rush is a Week 2 activity of the 2nd Anniversary Celebration [Two Years Together], dated 26 December 2026 (UTC) (Version 1.2.0 in-game Notice, captured 7 December 2026): 'Treasure Rush: Everyone's favorite event is back! New Anniversary Artifacts debut alongside it. Good luck grabbing the grand prize you want!'. So Treasure Rush is a returning event with a grand prize, and the Anniversary Artifact Series debuts alongside it (the four Artifacts: collectibles.anniversary_artifact_series). Members also use it to get skin cores (community advice, December 2026). How Treasure Rush is played, what it costs, what the grand prizes are, whether the Anniversary Artifacts are its prizes, when it ran before and when it closes are not documented — say so and point at !suggest. Treasure Rush is a different name from Alliance Treasure (another activity of the same event) and from the Island Treasure Hunt event behind the Island Store; the notice connects it to neither.",
+      "fishing": "Fishing is one of the most recurring events, happening almost every month; the regular monthly fishing event is called Angler's Bounty (guild owner XYIAN, 30 September 2026). It is one of the main ways to obtain etched runes — per the guild owner the best way: save gems and spend them on lures during Angler's Bounty, where Rare (blue) and Epic (purple) Etched runes can be purchased from the fish (weight) you catch (see runes.how_to_get_etched_runes). Players should prioritize fishing events when they appear: they are also the place to get runes and twinborn cores, and you can spend at most 150,000 gems in one (22 December 2026; see gem_caps_per_event). The only fishing event run with recorded dates is Angler's Bounty Special Edition, 19 September 2026 to 2 October 2026, inside the Starmoon Vow series (Version 1.1.9 in-game Notice, captured 17 September 2026; see anglers_bounty_special_edition); that run ended 2 October 2026, and no later or upcoming fishing event has recorded dates — do not give the September 2026 dates as a current or upcoming fishing event; say the next run's dates are not documented and point at !suggest. What a lure costs in gems and what an Etched rune costs in the event are not documented.",
+      "carnival_tasks": "Carnival Tasks run in three announced phases during the 2nd Anniversary Celebration [Two Years Together] (12 December 2026 to 8 January 2027, UTC; Version 1.2.0 in-game Notice, captured 7 December 2026). The three phases: Phase I [Jingle Wishes] begins in Week 1, dated 19 December 2026; Phase II [New Year Bingo] opens in Week 2, dated 26 December 2026, and the [Server Support Pack] opens at the same time; Phase III [Two Years of Joy] opens in Week 3, dated 2 January 2027, with a Choice 7-Day Privilege Trial Card to claim. Across the three phases you can get 50 Demon King Atreus Shards in total (official #game-updates post, 1 December 2026). That is everything announced: what the tasks are, what else each phase rewards, when a phase closes, how New Year Bingo is played, what the Server Support Pack contains or costs, and which Privilege Cards the Choice 7-Day Privilege Trial Card lets you choose from or how it is claimed are not documented — say so and point at !suggest. Names to keep apart: [Two Years of Joy] is Phase III of Carnival Tasks, while [Two Years Together] is the whole anniversary event; the Choice 7-Day Privilege Trial Card is a different item name from the 3-Day Friend Trial Cards of the Privilege Card Deal Pack, and the notice does not connect them; Carnival Tasks are not Ghost Night Carnival (a Pumpkin Rhapsody activity) and not the Weekly Tasks; and a [Server Support Pack] was also a Rick and Morty collab feature (collaborations.rick_and_morty_event_features) — the notice does not say the anniversary pack is the same."
+    },
+    "arena": {
+      "arena_and_peak_arena_damage_reduction": "Version 1.2.0 (in-game Notice captured 7 December 2026) rebalanced damage reduction values in Arena and Peak Arena battles. That one sentence is the whole of item 3 of the notice's Balance Adjustments. The notice gives no numbers, does not say whether damage reduction was raised or lowered, does not say which damage reduction values it means or how they relate to the DMG REDUC stat, and gives no effective date — those are not documented; say so and point at !suggest. 'Arena' named beside 'Peak Arena' is read here as the standard 1v1 Arena (Main Arena); the item does not mention Rumble Ladder, All-Star Cup or Mega All-Star Cup. The PvP recommendations recorded here (weapons.pve_vs_pvp_rankings, gear_sets.pvp_mixed_set, pvp_meta) were updated on 22 December 2026, after this rebalance."
+    },
+    "campaign": {
+      "overview": "Campaign is the main PvE mode where you fight against computer enemies. It is vastly different from PvP — bonuses and strategies change drastically between the two. For gear see weapons.pve_vs_pvp_rankings: Dragoon is the base for both."
+    }
+  },
+  "event_shop": {
+    "advice": {
+      "legendary_shard_path": "Island Treasure Hunt events trade event participation (Island Points) for Legendary hero shards (which heroes, from 2 January 2027: see game_modes.events.island_treasure_hunt) that the standard Guild Store does not stock, since it only carries Rare. Events are the primary Legendary hero progression path for active F2P players. Recorded before 15 October 2026, when the Airship Trade notice named 'Characters' among the Guild Trade rewards without saying which heroes or whether they are shards; whether events are still the primary Legendary path is not documented (see characters.shards).",
+      "milestone_planning": "Milestone progression is high leverage: plan participation to clear the highest Island Points tier you can reach each event. From 2 January 2027 the tiers are 100,000, 200,000, 300,000 and 400,000 points (see game_modes.events.island_treasure_hunt)."
+    },
+    "island_store": {
+      "milestone_gates": {
+        "island_points_200000": "Until 1 January 2027: Defiance of Fate Artifact Choice Chest (cost 2), Limited Mythic Artifact Shard Choice Chest (cost 10), Choice Epic Etched Rune Chest (cost 12). From 2 January 2027 see game_modes.events.island_treasure_hunt.",
+        "island_points_300000": "Until 1 January 2027: Character Shadows x350 (cost 10), Thor Shard - Legendary hero (cost 11), Limited Mythic Artifact Shard Choice Chest (cost 11). From 2 January 2027 see game_modes.events.island_treasure_hunt.",
+        "island_points_400000": "Until 1 January 2027: Cleo Shard (Legendary hero), Legendary Character Universal Shard, Choice Epic Etched Rune Chest. Costs not captured. From 2 January 2027 see game_modes.events.island_treasure_hunt."
+      }
+    }
+  },
+  "custom_facts_repairs": [
+    {
+      "match_text": "twinborn runes are a new method of merging runes together and can be done from legendary or higher. It essentially merges the two runes into one slot where you can still upgrade and enchant them separately while still merged \n\nIt is expensive to merge and costs both scraps and twinborn cores the scraps is made from salvaging any runes where as twinborn cores are only given from events or buy directly in the store for money or auracrite \n\n(Added 30 September 2026 from XYIAN, the guild owner: the Twinborn Core cost is 160 Twinborn Cores for an Etched rune, 80 for a Blessing rune, 40 for an Enhancement rune or an Ability rune — in his words 'x2 x2 x2 per rarity'; whether the cost also changes with the rarity tier of the runes being merged is not documented; see runes.twinborn_runes. He gave no scraps amount, so how many scraps a merge costs is not documented. He also stated that Twinborn unlocks after you obtain your first Mythic rune; what 'from legendary or higher' refers to, and how it relates to that unlock, is not documented.)\n\nAs of 2026-07-29, when this was recorded, the best event for cores was fishing. As you fish and accumulate higher weight, the store unlocks more and more cores to buy for 12800 silver tickets (the primary fishing currency) or the legendary rare currency for catching rare fish which is golden tickets where it requires 5 per core and unlocks about two per 1000k kg\n\n(Note: whether 'silver tickets' and 'golden tickets' are the in-game names is not recorded. The Version 1.1.9 in-game Notice of 17 September 2026 names 'King Fisher Tickets' as what the Fullmoon Pool fishing zone has a higher chance of landing — whether King Fisher Tickets are the same as these golden or silver tickets is not documented, so do not treat them as the same.)",
+      "text": "twinborn runes are a new method of merging runes together and can be done from legendary or higher. It essentially merges the two runes into one slot where you can still upgrade and enchant them separately while still merged \n\nIt is expensive to merge and costs both scraps and twinborn cores the scraps is made from salvaging any runes where as twinborn cores are only given from events or buy directly in the store for money or auracrite \n\n(Added 30 September 2026 from XYIAN, the guild owner: the Twinborn Core cost is 160 Twinborn Cores for an Etched rune, 80 for a Blessing rune, 40 for an Enhancement rune or an Ability rune — in his words 'x2 x2 x2 per rarity'; whether the cost also changes with the rarity tier of the runes being merged is not documented; see runes.twinborn_runes. He gave no scraps amount, so how many scraps a merge costs is not documented. He also stated that Twinborn unlocks after you obtain your first Mythic rune; what 'from legendary or higher' refers to, and how it relates to that unlock, is not documented.)\n\nAs of 2026-07-29, when this was recorded, the best event for twinborn cores was fishing. As you fish and accumulate higher weight, the store unlocks more and more twinborn cores to buy for 12800 silver tickets (the primary fishing currency) or the legendary rare currency for catching rare fish which is golden tickets where it requires 5 per core and unlocks about two per 1000k kg\n\n(Note: whether 'silver tickets' and 'golden tickets' are the in-game names is not recorded. The Version 1.1.9 in-game Notice of 17 September 2026 names 'King Fisher Tickets' as what the Fullmoon Pool fishing zone has a higher chance of landing — whether King Fisher Tickets are the same as these golden or silver tickets is not documented, so do not treat them as the same.)",
+      "reason": "Said only \"cores\"; since 22 December 2026 the knowledge base also covers skin cores, which do not come from fishing.",
+      "repaired_at": "2026-12-22"
+    },
+    {
+      "match_text": "For PvP mixed set — Weapon: Crossbow, Amulet: Griffin Amulet, Ring: Griffin Ring, Helmet: Dragoon Helm. (recorded 2026-06-23, before the Version 1.1.9 Dragoon Set rebalance of 17 September 2026; whether the Dragoon pieces still fit this mix is not documented; also recorded before the Griffin Amulet counterattack cap of player ATK*10000 per hit in the in-game Notice captured 15 October 2026, whose effect on this mix is not documented)",
+      "text": "For PvP mixed set — Weapon: Crossbow, Amulet: Griffin Amulet, Ring: Dragoon Ring, Helmet: Dragoon Helm, Armor: Oracle Armor, Boots: Dragoon Boots. (Updated 22 December 2026 with the community; the ring was the Griffin Ring before the Version 1.1.9 Dragoon Set rebalance of 17 September 2026.)",
+      "reason": "The community moved to the Dragoon Ring after the Version 1.1.9 rebalance; approved by guild owner XYIAN on 22 December 2026.",
+      "repaired_at": "2026-12-22"
+    }
+  ]
+}

@@ -59,7 +59,7 @@ That left no way to correct a fact once filed, which bites hardest exactly when
 it matters most: when a provisional source (an in-game *Update Preview*, a
 leak, a translation) gets a NAME wrong and the official notes later correct it.
 The stale fact keeps sitting in the `ADDITIONAL FACTS` block contradicting the
-corrected category — and gpt-4o-mini does not reconcile two facts that
+corrected category — and a small model does not reconcile two facts that
 disagree, it picks one. A wrong name left behind is a coin-flip on the answer.
 
 A fragment may therefore carry a `custom_facts_repairs` array:
@@ -298,7 +298,7 @@ A fact reaching the prompt is not the same as the bot saying it. Before shipping
 a change to `knowledge.json`:
 
 ```bash
-node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$1.80 and ~70 min for 125 cases — run it in the background
+node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$2.10 and ~15 min for 143 cases — run it in the background
 ```
 
 Two rules this has already caught the hard way:

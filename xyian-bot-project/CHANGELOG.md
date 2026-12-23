@@ -4,6 +4,24 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.40.1] - 2026-12-22
+
+### Arch AI caught up with the December meta
+
+The bot was still giving build advice from before the Dragoon Set changes. It now follows what our experienced members recommend in #rune-and-gear-builds, and says it is community advice, not official.
+
+- ⚔️ **Gear sets:** Dragoon is the base for PvP and PvE. The bot gives the full mix for each, and says which helmet to use.
+- 🐒 **Heroes:** Legendary first, then Epic, then Rare, at the same stars. Wukong with the Awakened Stone Monkey skin and Thor for PvP and PvE, Dracoola for PvE, Cleo only from 5 stars, and Helix as the best Rare. It no longer tells you to build Phynx and Cleo.
+- 🔮 **Runes:** which unique enchants to get first, and when to pick CRIT Rate over CRIT DMG.
+- 💎 **Gem caps:** the most you can spend in one event is 150,000 on fishing, 144,000 on Starfall Disc and 140,000 on Vibrant Voyage.
+- 🏝️ **Island Treasure Hunt** gets better rewards on January 2. Ask the bot what each point tier unlocks.
+- 🧠 **Arch AI runs on a newer model.** It answers faster and reads its notes far more reliably: ask it what a rune does at Mythic, or who Mr. Meeseeks is.
+- 🧙 The bot should open with "came up empty" less often when it does know the answer.
+
+Thanks to everyone who corrected the bot. Think something is off? Use `!suggest`.
+
+For maintainers: record in `docs/game-knowledge/updates/2026-12-22-community-advice.md`. The model is named in `lib/ai-model.js`; OpenAI shuts the old one down on January 14. `docs/OFFICIAL-DISCORD.md` now covers which channels to trust, that server's posting rules and how to ask its players a quick question.
+
 ## [3.40.0] - 2026-12-22
 
 ### Five new roles, for the channels you actually use
