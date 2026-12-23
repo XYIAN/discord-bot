@@ -1,0 +1,15 @@
+{
+  "_meta": {
+    "source": "Gilgamesh's skin screen in the game, captured by the guild owner XYIAN on 23 December 2026 with Royal Soiree still locked. XYIAN approved adding it the same day.",
+    "confidence": "The two skin texts are verbatim. The last line of the Royal Soiree text touches the lower edge of its box; the sentence ends there with a full stop. The sentence that it is for fights with many enemies is a reading of that text. The skin's picture shows five empty star slots, so 75% may be only the value at 0 stars. Stats, what stars change, rarity and how to obtain it are not on the screen.",
+    "transcript": "docs/game-knowledge/updates/2026-12-23-gilgamesh-skins.md",
+    "conflictsWithLive": [
+      "skins.gilgamesh_royal_soiree",
+      "skins._placeholder"
+    ]
+  },
+  "skins": {
+    "_placeholder": "Characters have skins, most with their own ability (Gilgamesh's King of Uruk has none), and 5 star levels that upgrade the skin's stats. Per-skin ability and star data is not recorded for most skins. Skins documented by name here: Mymu's skin (mymu_skin_note), Wukong's Awakened Stone Monkey (wukong_awakened_stone_monkey), Cleo's Fiery Reckoning and Eternal Nightglow (custom facts), the Version 1.1.9 festival-limited skins Moonwake Shimmer (Artemis) and Silkveil Harvest (Demeter), Phynx's Halloween skin Modern Godfather (phynx_modern_godfather, Halloween update captured 3 November 2026), and the four new character skins of Version 1.2.0 (in-game Notice captured 7 December 2026): Royal Soiree (Gilgamesh; its skill is documented, and his other skin King of Uruk is in the same entry), Emerald Socialite (Enkidu), Sugarspell (Rolla) and Galepaw Wanderer (Nyanja) — answer from those entries and say any other character skin is not documented. Weapon skins are a different thing, documented under gear_sets.weapon_skins.",
+    "gilgamesh_royal_soiree": "Royal Soiree is a character skin for Gilgamesh, added in Version 1.2.0. What it does, as printed on Gilgamesh's skin screen (captured by XYIAN, 23 December 2026, before owning the skin): 'When there are 6 or more enemies on the map, [Dominion Blades] always enter [Conquest Form], and [Conquest Form] skill DMG +75%.' [Conquest Form] is the line of 4 blades pushed at the target, 1500% of ATK at skill level 1 (characters.gilgamesh), so the skin is for fights with many enemies. Gilgamesh's other skin on that screen is King of Uruk, which prints 'This skin has no skills'. The skin was shown with 0 of 5 stars; whether stars raise the 75% is not documented. Also not documented: its stats, its rarity and how to obtain Royal Soiree. If asked how to get it, say so and point at !suggest."
+  }
+}

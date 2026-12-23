@@ -4,6 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.46.2] - 2026-12-23
+### Arch AI knows Gilgamesh's skins
+- 👑 **Royal Soiree:** ask what this Gilgamesh skin does. With 6 or more enemies on the map, his Dominion Blades always use Conquest Form, and Conquest Form hits 75% harder.
+- 🧱 **King of Uruk**, his other skin, has no skill.
+
 ## [3.46.1] - 2026-12-23
 ### Picture votes look better
 - 🏆 The result of a picture vote now shows the picture that won, with its name on top and a button back to the vote.
