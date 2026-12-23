@@ -245,6 +245,14 @@ test('hideIdea: the idea goes, the vote still counts as Other, and it stays hidd
     assert.doesNotMatch(said(P.resultPayload(v, 'https://discord.com/channels/g/votes/1')), /Rude|polite/);
     assert.doesNotMatch(JSON.stringify(P.summary(v, T0 + DAY).ideas), /Rude|polite/);
 });
+test('an idea nobody can see is empty; joiners inside emoji and accents stay', () => {
+    const cast = (text) => P.cast(vote(), { userId: '1', choice: 'other', text, now: T0 + 1 });
+    for (const code of [0x3164, 0x2800, 0x200d, 0x200c, 0x2060, 0x00ad, 0x061c, 0x115f, 0x1160, 0xffa0, 0xfe0f, 0x0301, 0xe0041, 0x180e]) {
+        assert.deepStrictEqual(cast(String.fromCodePoint(code).repeat(3)), { ok: false, reason: 'empty' }, code.toString(16));
+    }
+    for (const text of ['👩‍🚀', '❤️', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 'ไทย', 'می‌خواهم', 'cafe\u0301', '?', '7']) assert.strictEqual(cast(text).vote.ballots['1'].text, text, text);
+    assert.strictEqual(cast('Le\u3164mon\u2060').vote.ballots['1'].text, 'Lemon');
+});
 test('hideIdea refuses someone who shows no idea', () => {
     const v = votes(vote(), [['1', 0], ['2', 'other', 'Carrot']]);
     assert.strictEqual(P.hideIdea(v, '1').ok, false, 'voted for a picture');
@@ -1430,6 +1438,30 @@ test('hide takes an idea off the post, by mention or by id, and it stays off thr
     assert.doesNotMatch(said(w.posts()[0].body) + said(w.results()[0].body) + JSON.stringify(w.state().past), /Rude/);
     assert.strictEqual(w.state().past[0].total, 3);
 });
+test('pressing a picture just before the hide does not save the idea, and does not send the hide to the last result', async () => {
+    const w = await opened();
+    await w.idea('1001', 'Old and harmless');
+    await w.say('close real');
+    await w.say(START, { files: [pic()] });
+    await w.idea('1001', 'Something rude');
+    await w.click('1001', 0);
+    const answer = await w.say('hide 1001', { from: MOD });
+    assert.match(answer, /not showing/);
+    assert.strictEqual(w.state().past[0].ideas.length, 1, 'the last result was not meant');
+    await w.idea('1001', 'Something rude');
+    assert.deepStrictEqual([w.tally().ideas, w.counts()], [[], [0, 0, 0, 1]], 'back on Other: counted, not shown');
+});
+test('hide takes the idea people can see first, then the one waiting behind a picture', async () => {
+    const w = await opened();
+    await w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] });
+    await w.idea('1001', 'Trial idea', { isTest: true }); await w.click('1001', 0, { isTest: true });
+    await w.idea('1001', 'Real idea');
+    await w.say('hide 1001', { from: MOD, channel: 'lab' });
+    assert.strictEqual(w.tally().ideas.length, 0, 'the visible one');
+    assert.match(await w.say('hide 1001', { from: MOD, channel: 'lab' }), /not showing/);
+    await w.idea('1001', 'Trial idea', { isTest: true });
+    assert.strictEqual(w.tally(true).ideas.length, 0);
+});
 test('hide for someone who shows no idea says so and changes nothing', async () => {
     const w = await opened();
     await w.click('1001', 0); await w.idea('1002', 'Lemon');
@@ -1584,6 +1616,41 @@ test('with only a test vote open somewhere else, close and cancel without a word
     assert.strictEqual(w.disk, disk);
     assert.strictEqual(w.posts('lab').length, 1);
 });
+test('real, typed while only a test vote is open, says where that one is and touches nothing', async () => {
+    const w = world();
+    await w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] });
+    for (const channel of ['lab', 'admin']) for (const order of ['close real', 'cancel real']) {
+        const answer = await w.say(order, { channel });
+        assert.match(answer, /<#lab>/, order);
+        assert.match(answer, /`test`/, order);
+    }
+    assert.ok(w.vote(true));
+});
+test('a test vote that was never posted because access was lost does not block the next one', async () => {
+    const w = world();
+    const noAccess = () => { throw Object.assign(new Error('Missing Access'), { code: 50001, status: 403 }); };
+    w.onSend = (phase) => { if (phase === 'before') { w.onGet = noAccess; noAccess(); } };
+    await quietly(() => w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] }));
+    w.onSend = null;
+    assert.deepStrictEqual(w.state().open, []);
+    w.onGet = null;
+    await w.say('test Trial again? | A | B', { channel: 'admin', files: [pic()] });
+    assert.ok(w.vote(true));
+});
+test('a vote that keeps failing writes one error, the repeats are not copied to the admin channel', async () => {
+    const w = await opened();
+    const { createLogForwarder, attachConsole } = require('../lib/log-forwarder');
+    const lines = [], con = { error() {}, log() {} };
+    attachConsole({ capture: (text) => lines.push(text) }, { console: con });
+    assert.strictEqual(typeof createLogForwarder, 'function');
+    const was = { error: console.error, log: console.log, warn: console.warn };
+    let warned = 0;
+    w.onEdit = (phase) => { if (phase === 'before') throw unavailable(); };
+    console.error = con.error; console.log = con.log; console.warn = () => { warned++; };
+    try { await w.click('1001', 0); await w.run(w.now + 12 * HOUR); } finally { Object.assign(console, was); }
+    assert.strictEqual(lines.length, 1, lines.join(' / '));
+    assert.ok(warned > 3, `${warned} repeats in the host's own log`);
+});
 test('cancel test still works when the bot lost access to the test channel', async () => {
     const w = await both();
     w.onFetch = (id) => { if (id === 'lab') throw Object.assign(new Error('Missing Access'), { code: 50001, status: 403 }); };
@@ -1634,6 +1701,21 @@ test('hide reaches the last closed vote: the result message is edited and the id
     assert.strictEqual(w.disk, disk);
     await w.boot();
     assert.doesNotMatch(await w.say(''), /Rude/);
+});
+test('hide between a result whose answer got lost and the next try: the idea goes from that result too', async () => {
+    const w = await opened();
+    await w.idea('1001', 'Something rude'); await w.idea('1002', 'Lemon');
+    w.onSend = (phase, payload) => { if (phase === 'after' && !(payload.flags & V2)) throw unavailable(); };
+    await quietly(() => w.say('close real'));
+    w.onSend = null;
+    assert.strictEqual(w.results().length, 1, 'it did arrive');
+    assert.match(said(w.results()[0].body), /Something rude/);
+    await w.say('hide 1001', { from: MOD });
+    await quietly(() => w.run(w.now + 5 * MINUTE));
+    assert.strictEqual(w.results().length, 1, 'and is not posted twice');
+    assert.doesNotMatch(said(w.results()[0].body), /Something rude/);
+    assert.match(said(w.results()[0].body), /Lemon/);
+    assert.deepStrictEqual(w.state().past[0].ideas.map((x) => x.text), ['Lemon']);
 });
 test('hide after closing: a result message or channel that is gone is fine, the idea still leaves the state', async () => {
     const gone = await closedWithIdeas();

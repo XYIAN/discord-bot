@@ -36,9 +36,14 @@ const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
-/** One line, without the invisible characters that can turn the text around it backwards, at most 200 long. */
-const cleanIdea = (s) => oneLine(String(s ?? '').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''))
-    .slice(0, LIMITS.idea).replace(/[\ud800-\udbff]$/, '').trim();
+/** Characters that show nothing: blanks that do not count as spaces, and marks that turn the text around them backwards. */
+const UNSEEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\uffa0]/g;
+
+/** One line without unseen characters, at most 200 long. Empty when nothing in it can be seen, such as only joiners. */
+function cleanIdea(s) {
+    const idea = oneLine(String(s ?? '').replace(UNSEEN, '')).slice(0, LIMITS.idea).replace(/[\ud800-\udbff]$/, '').trim();
+    return /[\p{L}\p{N}\p{P}\p{S}]/u.test(idea) ? idea : '';
+}
 
 /**
  * Discord shows a backslash and a sign as just the sign, so nothing a member types becomes bold, a mention or a link.
@@ -105,11 +110,14 @@ function cast(vote, { userId, choice, text, now }) {
 
 const showsIdea = (b) => b.choice === 'other' && !b.hidden;
 
-/** An official takes an idea off. The vote stays, and nothing this person types later is shown. */
+/**
+ * A moderator takes an idea off. The vote stays, and nothing this person types later is shown. It also works while they
+ * vote for a picture: otherwise pressing one just before the command would keep the idea, and one more press bring it back.
+ */
 function hideIdea(vote, userId) {
     const ballot = ballotOf(vote, userId);
-    if (!ballot || !showsIdea(ballot)) return { ok: false };
-    return { ok: true, vote: { ...vote, ballots: { ...vote.ballots, [userId]: { ...ballot, hidden: true } } } };
+    if (!ballot || !ballot.text || ballot.hidden) return { ok: false };
+    return { ok: true, showing: showsIdea(ballot), vote: { ...vote, ballots: { ...vote.ballots, [userId]: { ...ballot, hidden: true } } } };
 }
 
 function tally(vote) {
@@ -288,6 +296,7 @@ const text = {
     cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,
     hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote.',
     hidden: (userId) => `✅ <@${userId}>'s idea is off the vote. It still counts as a vote for Other.`,
+    hiddenAway: (userId, vote) => `✅ <@${userId}> votes for a picture now, so the idea was not showing. It stays off “${vote.question}” if they go back to Other.`,
     hiddenLater: (userId, done) => `✅ <@${userId}>'s idea is off the result of “${done.question}”.`,
     nothingToHide: (userId) => `<@${userId}> has no idea on the open vote or on the last result.`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!picvote\` shows where the vote stands.`,

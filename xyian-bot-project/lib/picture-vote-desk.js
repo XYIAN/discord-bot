@@ -86,7 +86,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         later(async () => {
             e.waiting = false;
             try { if (await refresh(id)) await inTurn(() => endGone(id)); }
-            catch (err) { console.error(`⚠️  Picture vote ${id}: could not update the numbers (tick() will retry): ${err.message}`); }
+            catch (err) { console.warn(`⚠️  Picture vote ${id}: could not update the numbers (tick() will retry): ${err.message}`); }
         }, wait);
     }
 
@@ -122,7 +122,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function settle(id) {
         const vote = find(id);
         const sent = await findSent(vote, vote.startedAt, (m) => JSON.stringify(m.components || []).includes(`"pv:${id}:other"`))
-            .catch((e) => { if (isGone(e)) return null; throw e; });
+            // 50001: the bot may no longer look into that channel. A test vote must not stay stuck there.
+            .catch((e) => { if (isGone(e) || (vote.test && e.code === 50001)) return null; throw e; });
         if (sent) return patch(id, { messageId: sent.id });
         mustCommit(without(id));
         edits.delete(id);
@@ -151,6 +152,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function closeSteps(id) {
         let vote = find(id);
+        const again = Boolean(vote.result);
         // Once the result is on its way, somebody deleting the vote no longer stops it.
         await editPost(vote, 'closed').catch((e) => { if (!isGone(e) || !vote.result) throw e; });
         if (!vote.result || !vote.result.messageId) {
@@ -158,6 +160,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (!found) vote = patch(id, { result: { triedAt: now() } });
             const message = found || await send(vote, P.resultPayload(vote, urlOf(vote)), `pv-${id}-r`);
             vote = patch(id, { result: { ...vote.result, messageId: message.id } });
+        }
+        if (again) {
+            // The result was public while this vote still counted as open. An idea hidden in between has to go from it too.
+            await client.channels.fetch(vote.channelId)
+                .then((channel) => channel.messages.edit(vote.result.messageId, P.resultPayload(vote, urlOf(vote))))
+                .catch((e) => { if (!isGone(e)) throw e; });
         }
         const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId };
         const rest = without(id);
@@ -197,7 +205,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 e.failures = (e.failures || 0) + 1;
                 e.retryAt = now() + Math.min(60, 2 ** (e.failures - 1)) * 60000;
                 if (now() < vote.closesAt) e.retryAt = Math.min(e.retryAt, vote.closesAt);     // closing is never late because the numbers failed
-                console.error(`❌ Picture vote ${vote.id} failed (will retry): ${err.message}`);
+                // Errors are copied to #debug-logs, so only the first one is one. The repeats stay in Railway's log.
+                console[e.failures === 1 ? 'error' : 'warn'](`❌ Picture vote ${vote.id} failed (will retry): ${err.message}`);
                 if (e.failures === 1) await tell(`❌ ${nameOf(vote)} did not go through and is retried until it does: ${err.message}`);
             }
         }
@@ -263,7 +272,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (vote) return { vote };
         if (word === 'test') return { answer: P.text.noTestOpen() };
         if (word !== 'real' && real()) return { answer: P.text.sure(action, real()) };
-        return { answer: word !== 'real' && testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen() };
+        return { answer: testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen() };
     }
 
     /** Take an idea off the last result. The post first: if that fails, the same command can be typed again. */
@@ -293,7 +302,6 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const { vote, answer } = target(message, 'cancel', rest);
             if (!vote) return answer;
             const posted = vote.messageId ? vote : await settle(vote.id);
-            // 50001: the bot may no longer look into that channel. A test vote must not stay stuck there.
             const unlessGone = (e) => { if (!isGone(e) && !(vote.test && e.code === 50001)) throw e; };
             if (posted) {
                 const channel = await client.channels.fetch(posted.channelId).catch(unlessGone);
@@ -307,11 +315,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         hide(message, rest) {
             const userId = (/^(?:<@!?)?(\d+)>?$/.exec(rest.trim()) || [])[1];
             if (!userId) return P.text.hideUsage();
-            const done = [testHere(message), real()].filter(Boolean).map((vote) => P.hideIdea(vote, userId)).find((x) => x.ok);
+            const done = [testHere(message), real()].filter(Boolean).map((vote) => P.hideIdea(vote, userId)).filter((x) => x.ok)
+                .sort((a, b) => b.showing - a.showing)[0];                       // the one everybody can see comes first
             if (!done) return hideLater(userId);
             mustCommit(withVote(done.vote));
             touch(done.vote.id);
-            return P.text.hidden(userId);
+            return done.showing ? P.text.hidden(userId) : P.text.hiddenAway(userId, done.vote);
         },
     };
 
