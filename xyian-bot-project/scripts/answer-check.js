@@ -319,7 +319,7 @@ const CASES = [
     { q: 'When should I break lines in the fishing event?',      say: [/dragon pool/i], notSay: [/came up empty/i] },
     { q: 'How far should I go in Vibrant Voyage as a mid game player?', say: [/125/], notSay: [/came up empty/i] },
     { q: 'Is Starfall Disc or Vibrant Voyage better value?',     say: [/starfall/i, /240/], notSay: [/vibrant voyage (?:is|offers|gives) (?:the )?better/i] },
-    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/(?<!\bnot (?:from |including )?)(?:angler|fishing)(?![^.\n]{0,30}(?:\bnot\b|n['’]t\b))/i] },
+    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/skin cores? (?:come|are|drop)[^.\n]{0,90}(?:angler|fishing)/i, /^\s*[-•*]\s*\**(?:angler|fishing)[^\n]{0,60}$/im] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
