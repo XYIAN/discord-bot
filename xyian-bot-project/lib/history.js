@@ -160,4 +160,4 @@ async function reactedByOthers(message) {
     return false;
 }
 
-module.exports = { threadParentId, messageEvent, intakeFacts, channelsFor, collectHistory, withLive, reactedByOthers };
+module.exports = { threadParentId, thankedBy, messageEvent, intakeFacts, channelsFor, collectHistory, withLive, reactedByOthers };

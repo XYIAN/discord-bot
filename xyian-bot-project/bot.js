@@ -38,7 +38,7 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { threadParentId, messageEvent, intakeFacts, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
+const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
@@ -57,6 +57,7 @@ const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
 const archAiIntake = require('./lib/arch-ai-intake');
+const { intakeFacts } = require('./lib/history');
 require('dotenv').config({ quiet: true });
 
 // Single source of truth: version + changelog are parsed from CHANGELOG.md.
