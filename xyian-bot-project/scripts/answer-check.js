@@ -315,6 +315,7 @@ const CASES = [
     { q: 'What is the best strategy for the dice event?',        say: [/2 january|january 2|jan(?:uary)? 2/i], notSay: [/came up empty/i] },
     { q: 'How many dice do I need for 400k points?',             say: [/1,?480/], notSay: [/came up empty/i] },
     { q: 'How do I get Nezha?',                                  say: [/arena shop/i, /choice shard/i, /event/i], notSay: [/\b(?:is|are) event-only\b|only (?:available|obtainable) (?:during|through|from) (?:limited-time )?events?/i] },
+    { q: 'How can I get Otta shards every week?',                say: [/guild shop/i, /\b(?:5|five)\b/i], notSay: [/atreus/i, /came up empty/i] },
     { q: 'How do I get Legendary heroes?',                       say: [/summon/i, /dice|island treasure hunt/i], notSay: [/came up empty/i] },
     { q: 'When should I break lines in the fishing event?',      say: [/dragon pool/i], notSay: [/came up empty/i] },
     { q: 'How far should I go in Vibrant Voyage as a mid game player?', say: [/125/], notSay: [/came up empty/i] },
