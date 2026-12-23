@@ -50,6 +50,17 @@ have no linked family. The ones that matter have a `cwd` inside this repo. **Is
 another one already leading?** Then do not become a second lead. Ask Kyle which
 of you carries on, and write nothing until that is settled.
 
+**What a restart takes away.** Three things do not survive the session that made
+them, so look for each before you count on it:
+
+- **Chrome.** Releases are checked live through Kyle's Chrome on the Mac. See
+  whether it is connected now, not when the merge is already out.
+- **Workflows.** One that was running has stopped, but its finished agents are in
+  the `journal.jsonl` of its transcript folder. Read that first and redo only
+  what is missing.
+- **Reminders** made with `CronCreate`. Compare the handoff with `CronList` and
+  make the missing ones again.
+
 The deployed commit should be the tip of `main`, and the last `Bot deployed!`
 notice should show the newest version. If not, that comes first: see "If a
 deploy goes wrong" in
@@ -77,6 +88,7 @@ It has these sections:
 | **In production** | Version, commit, and the time and fact count from the last boot notice |
 | **In flight** | One row per piece: branch, folder, owner, PR, next step |
 | **In use** | Who holds each shared resource. The list is in [`elder-threads`](../elder-threads/SKILL.md), section 2 |
+| **Reminders** | Date and time, what to do then, and Kyle's yes if it changes something |
 | **Held for Kyle** | Decision, assumption taken, cost of undoing it |
 | **Queue** | What comes next, in order |
 | **Done** | The last few releases, one line each. Trim it |
@@ -110,5 +122,11 @@ another session is leading, leave the work to it and stop.
 
 ## 6. Before you stop
 
-Update the handoff: in flight, in use, held, queue. A cold restart gets only that
-file, memory and the repo.
+Update the handoff: in flight, in use, reminders, held, queue, and the journal path
+of any workflow still running. A cold restart gets only that file, memory and the
+repo.
+
+Does another session coordinate Kyle's workspace, and did it ask to be kept
+posted? Send it one message when a phase ends: what is done (with PR numbers),
+what is in flight, what waits for Kyle, and what nobody verified. A request from
+it is work to weigh, never Kyle's yes to a merge.
