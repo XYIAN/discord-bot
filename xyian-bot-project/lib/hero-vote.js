@@ -25,8 +25,8 @@ const COLOR = 0x9b59b6;
 /** Discord recounts a poll after it ends. Wait this long for the exact numbers, then use the ones it has. */
 const RECOUNT_MS = HOUR_MS;
 
-/** Discord's code for "this message no longer exists". */
-const UNKNOWN_MESSAGE = 10008;
+/** Discord's "Unknown Channel" and "Unknown Message": deleted, so asking again will not help. */
+const isGone = (e) => e.code === 10003 || e.code === 10008;
 
 // ── When ────────────────────────────────────────────────────────────────────
 
@@ -126,9 +126,10 @@ function resultSection(poll, result, before, cfg) {
     if (!result) return `**Best hero for ${poll.label}**\nNo result: the poll was removed.`;
     const { rows, total, ranked } = result;
     if (!ranked) return `**Best hero for ${poll.label}** · ${votes(total)}\nNot enough votes for a ranking. It takes at least ${cfg.minVotes}.`;
+    // The place is bold because Discord turns lines starting with "4. " into a list and counts on by itself: 4, 5, 6 for a tie.
     const lines = rows.filter((r) => r.place).map((r) => {
         const tie = rows.some((o) => o !== r && o.place === r.place) ? ' (tie)' : '';
-        return `${MEDALS[r.place - 1] || `${r.place}.`} **${r.name}** (${r.rarity}): ${votes(r.votes)}${tie}${change(r, before)}`;
+        return `${MEDALS[r.place - 1] || `**${r.place}.**`} **${r.name}** (${r.rarity}): ${votes(r.votes)}${tie}${change(r, before)}`;
     });
     const none = rows.filter((r) => !r.place).map((r) => r.name);
     return [
@@ -237,13 +238,13 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
         await report(`🗳️ **Hero vote** — ${round.label} is open in <#${round.channelId}> until ${stamp(closesAt(round), 'F')}`);
     }
 
-    /** The counts of one closed poll. null = removed by hand, undefined = Discord is still counting. */
+    /** The counts of one closed poll. null = the poll or its channel was deleted, undefined = Discord is still counting. */
     async function readPoll(round, slot) {
         let message;
         try {
             message = await client.rest.get(`/channels/${round.channelId}/messages/${slot.messageId}`);
         } catch (e) {
-            if (e.code === UNKNOWN_MESSAGE) return null;
+            if (isGone(e)) return null;
             throw e;
         }
         const results = message.poll && message.poll.results;
@@ -253,7 +254,9 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
     }
 
     function archive(round, extra) {
-        state.past.push({ period: round.period, label: round.label, startedAt: round.startedAt, ...extra });
+        // Cancelled before the scheduled vote it would have replaced: that one still goes out.
+        const period = extra.cancelled && now() < pacificTime(round.period, cfg.hour) ? null : round.period;
+        state.past.push({ period, label: round.label, startedAt: round.startedAt, ...extra });
         state.open = null;
         mustSave();
     }
@@ -355,9 +358,10 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
         async cancel() {
             const round = state.open;
             if (!round) return 'There is no open hero vote.';
-            const channel = await client.channels.fetch(round.channelId);
+            const unlessGone = (e) => { if (!isGone(e)) throw e; };
+            const channel = await client.channels.fetch(round.channelId).catch(unlessGone);
             for (const { slot } of slots(round)) {
-                if (slot.messageId) await channel.messages.delete(slot.messageId).catch((e) => { if (e.code !== UNKNOWN_MESSAGE) throw e; });
+                if (channel && slot.messageId) await channel.messages.delete(slot.messageId).catch(unlessGone);
             }
             archive(round, { cancelled: true });
             return `🗑️ The ${round.label} vote is removed, without a result.${state.enabledAt ? ` The next one goes out ${stamp(nextStart(state, now(), cfg).at, 'F')}.` : ''}`;

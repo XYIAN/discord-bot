@@ -19,7 +19,7 @@ const WEEKLY = { ...CONFIG, every: 'week' };
 const TYPED_ON = T('2026-12-23T20:00:00Z'), JAN_1 = T('2027-01-01T18:00:00Z');   // 10 AM PST
 
 function world({ at = TYPED_ON, cfg = CONFIG } = {}) {
-    const w = { now: at, disk: '{}', messages: [], sends: 0, reports: [], votes: {}, final: true, dropResults: false, onSend: null, saveWorks: true };
+    const w = { now: at, disk: '{}', messages: [], sends: 0, reports: [], votes: {}, final: true, dropResults: false, onSend: null, saveWorks: true, exists: new Set(['chat']) };
     let seq = 0;
     const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008 });
     const raw = (m) => {
@@ -44,7 +44,7 @@ function world({ at = TYPED_ON, cfg = CONFIG } = {}) {
         },
         messages: { delete: async (id) => { const i = w.messages.findIndex((m) => m.id === id); if (i < 0) throw gone(); w.messages.splice(i, 1); } },
     };
-    const only = (id) => { if (id !== 'chat') throw gone(); };              // everything lives in this one channel
+    const only = (id) => { if (!w.exists.has(id)) throw Object.assign(new Error('Unknown Channel'), { code: 10003 }); };
     const client = {
         user: { id: 'elder' },
         channels: { fetch: async (id) => { only(id); return channel; } },
@@ -316,7 +316,7 @@ test('the change is against the last real ranking, and a month without enough vo
         '🥇 **Thor** (Legendary): 7 votes · up 1',
         '🥈 **Wukong** (Legendary): 5 votes · down 1',
         '🥉 **Otta** (Legendary): 3 votes · same place',
-        '4. **Loki** (Epic): 1 vote · new in the ranking',
+        '**4.** **Loki** (Epic): 1 vote · new in the ranking',
     ].join('\n')), w.results()[2].description);
 });
 test('a poll removed by hand has no result, and with both gone nothing is posted', async () => {
@@ -330,6 +330,14 @@ test('a poll removed by hand has no result, and with both gone nothing is posted
     await both.run(JAN_1 + 8 * DAY);
     assert.strictEqual(both.messages.length, 0);
     assert.match(both.reports.at(-1), /polls were removed/);
+});
+test('ties below third place are not written as a Markdown list, which Discord would number 4, 5, 6', async () => {
+    const w = await january();
+    w.votes = { pvp: { Wukong: 4, Thor: 3, Otta: 2, Cleo: 1, Loki: 1, Phynx: 1 } };
+    await w.run(JAN_1 + 7 * DAY);
+    const { description } = w.results()[0];
+    assert.doesNotMatch(description, /^\s*(\d+[.)]|[-*+])\s/m);
+    assert.strictEqual(description.match(/^\*\*4\.\*\* .*: 1 vote \(tie\)$/gm).length, 3, description);
 });
 test('changing the hero list while a vote is open does not mix up its votes', async () => {
     const cfg = structuredClone(CONFIG);
@@ -388,6 +396,52 @@ test('cancel removes the polls, does not repost them, and a new vote can be star
     await w.say('start');
     assert.strictEqual(w.polls().length, 2);
 });
+test('a vote tried out on 28 December and cancelled does not use up the one of 1 January', async () => {
+    const w = world({ at: T('2026-12-28T20:00:00Z') });
+    await w.say('on');
+    await w.say('start');
+    w.now += MINUTE;
+    assert.match(await w.say('cancel'), new RegExp(`The next one goes out <t:${JAN_1 / 1000}:F>`));
+    await w.run(JAN_1 - MINUTE);
+    assert.strictEqual(w.messages.length, 0);
+    await w.run(T('2027-01-31T00:00:00Z'));
+    assert.strictEqual(w.polls().length, 2);
+});
+test('the same when it could not be posted and the vote was turned off and on again', async () => {
+    const w = world({ at: T('2026-12-28T20:00:00Z') });
+    await w.say('on');
+    w.onSend = () => { throw new Error('Missing Permissions'); };
+    await quietly(() => w.say('start'));
+    w.onSend = null;
+    await w.say('off');
+    assert.match(await w.say('on'), new RegExp(`goes out <t:${JAN_1 / 1000}:F>`));
+    await w.run(JAN_1);
+    assert.strictEqual(w.polls().length, 2);
+});
+test('started on 28 December and cancelled on 2 January, it did stand in for 1 January: nothing is reposted', async () => {
+    const w = world({ at: T('2026-12-28T20:00:00Z') });
+    await w.say('on');
+    await w.say('start');
+    await w.run(T('2027-01-02T18:00:00Z'));
+    assert.match(await w.say('cancel'), new RegExp(`goes out <t:${T('2027-02-01T18:00:00Z') / 1000}:F>`));
+    await w.run(T('2027-01-31T00:00:00Z'));
+    assert.strictEqual(w.messages.length, 0);
+});
+for (const how of ['cancel', 'waiting for the close']) {
+    test(`the channel is deleted while a vote is open: ${how} ends it, and the next vote goes to the new channel`, async () => {
+        const w = await january();
+        w.now = JAN_1 + DAY;
+        w.messages.length = 0; w.exists = new Set(['new-channel']);
+        w.restart('new-channel');
+        if (how === 'cancel') assert.match(await quietly(() => w.say('cancel')), /January 2027 vote is removed/);
+        await quietly(() => w.run(T('2027-01-31T00:00:00Z')));
+        assert.strictEqual(JSON.parse(w.disk).open, null);
+        assert.strictEqual(w.messages.length, 0);
+        await quietly(() => w.run(T('2027-02-01T18:00:00Z')));
+        assert.strictEqual(w.polls().length, 2);
+        assert.match(w.polls()[0].poll.question.text, /^February 2027/);
+    });
+}
 test('turned off while a vote is open: that one still gets its ranking, and no new one comes', async () => {
     const w = await january();
     assert.match(await w.say('off'), /January 2027 vote stays open/);
