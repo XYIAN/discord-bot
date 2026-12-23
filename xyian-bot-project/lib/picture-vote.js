@@ -20,6 +20,7 @@ const LIMITS = {
     maxDays: 14,
     days: 7,
     imageBytes: 8 * 1024 * 1024,
+    totalBytes: 24 * 1024 * 1024,     // Discord refuses a whole message above 25 MB
 };
 /** On the post itself. The rest is counted: "and 3 more". Discord allows 4,000 characters for the whole message. */
 const IDEAS_SHOWN = 8;
@@ -39,8 +40,11 @@ const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const cleanIdea = (s) => oneLine(String(s ?? '').replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ''))
     .slice(0, LIMITS.idea).replace(/[\ud800-\udbff]$/, '').trim();
 
-/** Discord shows a backslash and a sign as just the sign, so nothing a member types becomes bold, a mention or a link. */
-const plain = (s) => s.replace(/[\\*_~`|[\]()<>#@]/g, '\\$&');
+/**
+ * Discord shows a backslash and a sign as just the sign, so nothing a member types becomes bold, a mention or a link.
+ * The colon is what stops links: a web address stays readable, but nobody can put a clickable one in the bot's post.
+ */
+const plain = (s) => s.replace(/[\\*_~`|[\]()<>#@:]/g, '\\$&');
 
 // ── Starting one ────────────────────────────────────────────────────────────
 
@@ -55,6 +59,9 @@ function parseStart(argText) {
     if (last) {
         days = Number(last[1] || last[2]);
         choices.pop();
+    } else if (/^\d+\s*(?:d|h|w|hours?|weeks?|months?)$/i.test(choices.at(-1) || '')) {
+        // A time in a form we do not take, or a choice such as "3D"? Asking beats a wrong button on a public post.
+        return { ok: false, reason: 'time' };
     }
     choices = choices.filter((c) => c.toLowerCase() !== 'other');          // always added, with its own text box
 
@@ -121,7 +128,7 @@ function tally(vote) {
     };
 }
 
-/** What is kept after closing. Who voted for what is not. */
+/** What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture is not. */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
     return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas };
@@ -155,7 +162,7 @@ function ideaLines(ideas) {
     return more ? [...lines, `> and ${more} more`] : lines;
 }
 
-/** The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons). */
+/** The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there `hide` can still take one off). */
 function render(vote, { state }) {
     const { total, rows, ideas } = tally(vote);
     const closed = state === 'closed';
@@ -186,10 +193,10 @@ function render(vote, { state }) {
             type: TYPE.container,
             accent_color: COLOR,
             components: [
-                text(`## 🖼️ ${vote.question}${vote.test ? '\n-# 🧪 This is a test. The votes do not count for anything.' : ''}`),
+                text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? '\n-# 🧪 This is a test. The votes do not count for anything.' : ''}`),
                 { type: TYPE.gallery, items: vote.images.map((name, i) => picture(name, onePerChoice ? vote.choices[i] : vote.question)) },
                 ...choices,
-                text([rowText(rows.at(-1), closed), ...ideaLines(ideas)].join('\n')),
+                text([rowText(rows.at(-1), closed), ...(closed ? [] : ideaLines(ideas))].join('\n')),
                 { type: TYPE.separator },
                 text(ends),
                 ...buttonRows,
@@ -219,6 +226,12 @@ function ideaModal(vote, userId) {
 function winnerLine({ total, rows }) {
     if (!total) return 'Nobody voted.';
     const first = rows.filter((r) => r.leads);
+    const choices = rows.slice(0, -1);
+    if (first.length === 1 && first[0] === rows.at(-1)) {                   // many different ideas are not one winner
+        const most = Math.max(...choices.map((r) => r.votes));
+        const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
+        return `✍️ Most votes went to other ideas: ${first[0].votes} of ${count(total)}.${most ? ` Of the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : ''}`;
+    }
     if (first.length > 1) return `🤝 A tie: ${first.map((r) => `**${r.label}**`).join(' and ')}, ${count(first[0].votes)} each.`;
     return `🏆 **${first[0].label}** wins with ${first[0].votes} of ${count(total)}.`;
 }
@@ -241,6 +254,9 @@ function resultEmbed(done) {
 
 const resultPayload = (vote, url) => ({ embeds: [resultEmbed({ ...summary(vote, vote.closesAt), url })], allowedMentions: NO_PINGS });
 
+/** The word that makes `close` and `cancel` mean this vote. */
+const word = (vote) => (vote.test ? 'test' : 'real');
+
 /** The answers to a command or a click. */
 const HOW = '`!picvote start New server icon? | Thor | Wukong | 7 days`';
 const text = {
@@ -250,6 +266,7 @@ const text = {
         few: () => `❌ That needs a question and at least ${LIMITS.minChoices} choices besides Other, with \`|\` between them:\n${HOW}`,
         many: () => `❌ That is too many choices. The most is ${LIMITS.maxChoices}, and Other is added to them.`,
         twice: () => '❌ Two of the choices are the same.',
+        time: () => '❌ Is the last part the time? Then write it in days, for example `| 3 days`. If it is a choice, add the time after it, for example `| 7 days`.',
         days: () => `❌ A vote can be open for ${LIMITS.minDays} to ${LIMITS.maxDays} days.`,
         'question-long': () => `❌ The question is too long. The most is ${LIMITS.question} characters.`,
         'choice-long': () => `❌ One of the choices is too long for a button. The most is ${LIMITS.choice} characters.`,
@@ -258,16 +275,21 @@ const text = {
     pictureCount: (pictures, choices) => `❌ ${pictures} pictures do not match ${choices} choices. Attach one picture for the whole vote, or one per choice in the same order.`,
     pictureType: () => '❌ Only PNG, JPEG, GIF and WebP pictures work.',
     pictureSize: () => `❌ One of the pictures is too big. The most is ${LIMITS.imageBytes / 1024 / 1024} MB each.`,
-    alreadyOpen: (url) => `🖼️ There is already an open vote: ${url}\nEnd it first with \`!picvote close\` (with a result) or \`!picvote cancel\` (without).`,
+    totalSize: (bytes) => `❌ The pictures are ${Math.ceil(bytes / 1024 / 1024)} MB together. The most for one post is ${LIMITS.totalBytes / 1024 / 1024} MB.`,
+    alreadyOpen: (vote, url) => `🖼️ There is already an open ${vote.test ? 'test ' : ''}vote: ${url}\nEnd it first with \`!picvote close ${word(vote)}\` (with a result) or \`!picvote cancel ${word(vote)}\` (without).`,
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
-    started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close\` ends it early, \`!picvote cancel\` removes it${vote.test ? ', both typed in this channel' : ''}.`,
+    started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it.`,
     noneOpen: () => 'There is no open picture vote.',
+    noTestOpen: () => 'There is no open test vote.',
+    elsewhere: (vote) => `The only open vote is the test vote in <#${vote.channelId}>. Add the word \`test\` to mean that one.`,
+    sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.\nIf you mean it, type \`!picvote ${action} real\`.`,
     closed: (vote) => `✅ The ${vote.test ? 'test ' : ''}vote is closed and the result is posted in <#${vote.channelId}>.`,
     endedByHand: () => 'The post was already deleted, so the vote ended without a result.',
-    cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote is removed, without a result.`,
+    cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,
     hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote.',
     hidden: (userId) => `✅ <@${userId}>'s idea is off the vote. It still counts as a vote for Other.`,
-    nothingToHide: (userId) => `<@${userId}> has no idea on the open vote.`,
+    hiddenLater: (userId, done) => `✅ <@${userId}>'s idea is off the result of “${done.question}”.`,
+    nothingToHide: (userId) => `<@${userId}> has no idea on the open vote or on the last result.`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!picvote\` shows where the vote stands.`,
 
     voted: (label, changed) => `✅ ${changed ? 'Changed. ' : ''}Your vote: **${label}**. Press another button if you change your mind.`,

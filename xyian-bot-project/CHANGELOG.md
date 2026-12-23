@@ -9,8 +9,9 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🖼️ **Picture votes** are new in #community-votes. Look at the pictures and press the button under your favorite.
 - ✍️ **Got a better idea?** Press **Other…** and type it. It shows up on the vote right away, with your name.
 - 🔁 One vote each. You can change yours until the vote closes, and then XY Elder posts the result.
-- 🔎 `!picvote` shows the open vote or the last result. While a vote is open, the daily reset links to it.
+- 🔎 `!picvote` shows the open vote or the last result. The daily reset reminds you of an open vote until the day before it closes.
 - 🛡️ **Officials:** `!picvote start <question> | <choice> | <choice>` with the pictures attached. `!picvote preview` shows it first, and `!picvote test` tries it out in a testing channel.
+- 🧹 **Moderators:** `!picvote hide @user` takes a typed idea off the vote.
 
 ## [3.45.0] - 2026-12-22
 

@@ -978,8 +978,8 @@ const MOD_ROLES_TEXT = '**Moderator**, **XYIAN OFFICIAL**, **ProjectXY Official*
  * Kyle: "if someone tried it who doesn't have the right rank … it should be logged".
  */
 async function denyAndLog(message, cmd, needed) {
-    await sendToAdmin({ content: `🚫 **Denied** \`!${cmd}\` — ${message.author.username} (${message.author.id}) in <#${message.channel.id}> — needs ${needed}` });
-    return message.reply(`❌ \`!${cmd}\` needs ${needed}. This attempt was logged.`);
+    await sendToAdmin({ content: `🚫 **Denied** \`!${cmd}\` — ${message.author.username} (${message.author.id}) in <#${message.channel.id}> — needs ${needed}`, allowedMentions: { parse: [] } });
+    return message.reply({ content: `❌ \`!${cmd}\` needs ${needed}. This attempt was logged.`, allowedMentions: { parse: [], repliedUser: true } });
 }
 
 /**
@@ -2092,7 +2092,8 @@ const pictureVote = createPictureVote({
     channelId: CONFIG.channels.communityVotes,
     state: stateStore.loadState('picture-vote', null),
     save: (state) => stateStore.saveState('picture-vote', state),
-    report: (text) => sendToAdmin({ content: clip(text) }),
+    // What an official has to act on goes where every official can see it.
+    report: (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } }),
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     download: async (attachment) => {
         const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
@@ -2460,6 +2461,7 @@ client.on('messageCreate', async (message) => {
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
+                        '`!picvote hide @user` — Take a typed idea off the picture vote\n' +
                         '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
@@ -2471,7 +2473,7 @@ client.on('messageCreate', async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — Picture vote (also `preview`, `test`, `close`, `cancel`, `hide @user`)\n\n' +
+                        '`!picvote start <question> | <choice> | <choice>` + pictures — Picture vote (also `preview`, `test`, `close`, `cancel`)\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
@@ -2662,7 +2664,7 @@ client.on('messageCreate', async (message) => {
             case 'picturevote': {
                 const needs = pictureVote.needs(argText);
                 const may = !needs || isOwner(message.author) || (needs === 'admin' ? isAdmin(message.member) : isModerator(message.member));
-                if (!may) return denyAndLog(message, clip(`picvote ${argText}`, 200), needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
+                if (!may) return denyAndLog(message, `picvote ${argText.split(/\s/)[0].toLowerCase()}`, needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
                 return pictureVote.command(message, argText);
             }
             case 'cheer': {

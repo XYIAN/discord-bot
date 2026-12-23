@@ -22,6 +22,8 @@ const PAST_KEPT = 50;
 /** Numbers on the post: soon after the first click, then at most one edit every 5 seconds. Discord allows about one a second. */
 const FIRST_EDIT_MS = 1500;
 const EDIT_EVERY_MS = 5000;
+/** Without clicks, one edit an hour: it is how the bot notices that somebody deleted the post. */
+const LOOK_EVERY_MS = 60 * 60 * 1000;
 
 /** Discord's "Unknown Channel" and "Unknown Message": deleted, so asking again will not help. */
 const isGone = (e) => e.code === 10003 || e.code === 10008;
@@ -32,7 +34,7 @@ const isGone = (e) => e.code === 10003 || e.code === 10008;
  * @param {string} deps.channelId      where real votes go
  * @param {object} deps.state          as loaded: { open, past }
  * @param {(state: object) => boolean} deps.save       false when the write failed
- * @param {(text: string) => Promise<*>} deps.report   one line to #debug-logs
+ * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(attachment: object) => Promise<Buffer>} deps.download
  * @param {(channel: object) => boolean} deps.isGeneral
  * @param {() => number} [deps.now]
@@ -55,9 +57,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** Always from the newest state: a click may have come in while we were waiting for Discord. */
     const patch = (id, change) => { mustCommit(withVote({ ...find(id), ...change })); return find(id); };
 
-    const urlOf = (vote) => `https://discord.com/channels/${vote.guildId}/${vote.channelId}/${vote.messageId}`;
+    const urlOf = (vote) => `https://discord.com/channels/${vote.guildId}/${vote.channelId}${vote.messageId ? `/${vote.messageId}` : ''}`;
     const nameOf = (vote) => `🖼️ **Picture vote${vote.test ? ' (test)' : ''}** — “${vote.question}”`;
-    const tell = (line) => Promise.resolve(report(line)).catch((e) => console.error(`⚠️  Picture vote: could not report: ${e.message}`));
+    const tell = (line, options) => Promise.resolve(report(line, options)).catch((e) => console.error(`⚠️  Picture vote: could not report: ${e.message}`));
 
     /** Our own message matching `match`, sent since `since`. */
     async function findSent(vote, since, match) {
@@ -71,7 +73,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     // ── The numbers on the post ─────────────────────────────────────────────
 
-    /** Per vote: { dirty, waiting, last }. After a restart every open post gets one edit, because the last clicks may not be on it. */
+    /** Per vote: { dirty, waiting, last, failures, retryAt }. After a restart every open post gets one edit, because the last clicks may not be on it. */
     const edits = new Map(state.open.map((v) => [v.id, { dirty: true }]));
     const editsOf = (id) => { if (!edits.has(id)) edits.set(id, {}); return edits.get(id); };
 
@@ -84,11 +86,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         later(async () => {
             e.waiting = false;
             try { if (await refresh(id)) await inTurn(() => endGone(id)); }
-            catch (err) { console.error(`❌ Picture vote ${id}: ${err.message}`); }
+            catch (err) { console.error(`⚠️  Picture vote ${id}: could not update the numbers (tick() will retry): ${err.message}`); }
         }, wait);
     }
 
-    /** True when the post is gone. Never throws. Another failed edit stays "dirty", and tick() tries it again. */
+    /** True when the post is gone. After any other error the post stays "dirty", so tick() tries again. */
     async function refresh(id) {
         const vote = find(id);
         const e = editsOf(id);
@@ -101,8 +103,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         } catch (err) {
             if (isGone(err)) return true;
             e.dirty = true;
-            console.error(`⚠️  Picture vote ${id}: could not update the numbers (will retry): ${err.message}`);
-            return false;
+            throw err;
         }
     }
 
@@ -158,7 +159,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const message = found || await send(vote, P.resultPayload(vote, urlOf(vote)), `pv-${id}-r`);
             vote = patch(id, { result: { ...vote.result, messageId: message.id } });
         }
-        const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote) };
+        const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId };
         const rest = without(id);
         mustCommit(vote.test ? rest : { ...rest, past: [...state.past, done].slice(-PAST_KEPT) });
         edits.delete(id);
@@ -175,25 +176,31 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (vote && !vote.messageId) {
             const lost = vote;
             vote = await settle(id);
-            if (!vote) await tell(`⚠️ ${nameOf(lost)} could not be posted and is dropped. Start it again.`);
+            if (!vote) await tell(`⚠️ ${nameOf(lost)} could not be posted and is dropped. Start it again.`, { act: !lost.test });
         }
         if (!vote) return;
+        const e = editsOf(id);
+        if (now() - (e.last ?? vote.startedAt) >= LOOK_EVERY_MS) e.dirty = true;
         if (now() >= vote.closesAt) await close(id);
         else if (await refresh(id)) await endGone(id);
     }
 
-    let failures = 0;
-    let retryAt = 0;
-
-    /** Call every minute: it costs nothing unless something is due. Never throws. After an error it waits 1 minute, then longer, up to an hour. */
+    /** Call every minute: it costs nothing unless something is due. Never throws. After an error that vote waits 1 minute, then longer, up to an hour. */
     const tick = () => inTurn(async () => {
-        if (now() < retryAt) return;
-        let failed = null;
-        for (const { id } of [...state.open]) await step(id).catch((e) => { failed = e; });
-        if (!failed) { failures = 0; return; }
-        retryAt = now() + Math.min(60, 2 ** failures++) * 60000;
-        console.error(`❌ Picture vote failed (will retry): ${failed.message}`);
-        if (failures === 1) await tell(`❌ **Picture vote** did not go through and is retried until it does: ${failed.message}`);
+        for (const vote of [...state.open]) {
+            const e = editsOf(vote.id);
+            if (now() < (e.retryAt || 0)) continue;
+            try {
+                await step(vote.id);
+                e.failures = 0;
+            } catch (err) {
+                e.failures = (e.failures || 0) + 1;
+                e.retryAt = now() + Math.min(60, 2 ** (e.failures - 1)) * 60000;
+                if (now() < vote.closesAt) e.retryAt = Math.min(e.retryAt, vote.closesAt);     // closing is never late because the numbers failed
+                console.error(`❌ Picture vote ${vote.id} failed (will retry): ${err.message}`);
+                if (e.failures === 1) await tell(`❌ ${nameOf(vote)} did not go through and is retried until it does: ${err.message}`);
+            }
+        }
     });
 
     // ── Commands ────────────────────────────────────────────────────────────
@@ -212,6 +219,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!found.every(typeOf)) return { error: P.text.pictureType() };
         if (found.length !== 1 && found.length !== choices.length) return { error: P.text.pictureCount(found.length, choices.length) };
         if (found.some((a) => a.size > P.LIMITS.imageBytes)) return { error: P.text.pictureSize() };
+        const together = found.reduce((sum, a) => sum + a.size, 0);
+        if (together > P.LIMITS.totalBytes) return { error: P.text.totalSize(together) };
         // Discord's links to attachments expire, so the vote carries its own copies.
         const files = await Promise.all(found.map(async (a, i) => ({ attachment: await download(a), name: `${i + 1}.${typeOf(a)}` })));
         return { files, images: files.map((f) => f.name) };
@@ -223,7 +232,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const test = mode === 'test';
         if (test && isGeneral(message.channel)) return P.text.notInGeneral();
         const already = mode === 'preview' ? null : state.open.find((v) => v.test === test);
-        if (already) return P.text.alreadyOpen(urlOf(already));
+        if (already) return P.text.alreadyOpen(already, urlOf(already));
         const asked = P.parseStart(argText);
         if (!asked.ok) return P.text.parse[asked.reason]();
         const pictures = await picturesFor(message, asked.choices);
@@ -240,40 +249,67 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return P.text.started(opened, urlOf(opened));
     }
 
-    /** The test vote when typed where it runs, otherwise the real one. */
-    const meant = (message) => state.open.find((v) => v.test && v.channelId === message.channel.id) || state.open.find((v) => !v.test) || null;
+    const real = () => state.open.find((v) => !v.test) || null;
+    const testVote = () => state.open.find((v) => v.test) || null;
+    const testHere = (message) => state.open.find((v) => v.test && v.channelId === message.channel.id) || null;
+
+    /**
+     * What `close` or `cancel` is about: { vote } or { answer }. Neither can be undone, so the real vote needs
+     * the word `real`. Without it, tidying up a test that is already over would end the vote members are using.
+     */
+    function target(message, action, rest) {
+        const word = rest.trim().toLowerCase();
+        const vote = word === 'real' ? real() : word === 'test' ? testVote() : testHere(message);
+        if (vote) return { vote };
+        if (word === 'test') return { answer: P.text.noTestOpen() };
+        if (word !== 'real' && real()) return { answer: P.text.sure(action, real()) };
+        return { answer: word !== 'real' && testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen() };
+    }
+
+    /** Take an idea off the last result. The post first: if that fails, the same command can be typed again. */
+    async function hideLater(userId) {
+        const last = state.past.at(-1);
+        if (!last || !last.ideas.some((x) => x.userId === userId)) return P.text.nothingToHide(userId);
+        const cleaned = { ...last, ideas: last.ideas.filter((x) => x.userId !== userId) };
+        await client.channels.fetch(last.channelId)
+            .then((channel) => channel.messages.edit(last.resultId, { embeds: [P.resultEmbed(cleaned)], allowedMentions: P.NO_PINGS }))
+            .catch((e) => { if (!isGone(e)) throw e; });
+        mustCommit({ ...state, past: [...state.past.slice(0, -1), cleaned] });
+        return P.text.hiddenLater(userId, last);
+    }
 
     const actions = {
         start: (message, rest) => begin(message, rest, 'start'),
         test: (message, rest) => begin(message, rest, 'test'),
         preview: (message, rest) => begin(message, rest, 'preview'),
-        async close(message) {
-            const vote = meant(message);
-            if (!vote) return P.text.noneOpen();
+        async close(message, rest) {
+            const { vote, answer } = target(message, 'close', rest);
+            if (!vote) return answer;
             if (!vote.messageId && !await settle(vote.id)) return P.text.noneOpen();
             if (now() < vote.closesAt) patch(vote.id, { closesAt: now() });      // from here on no click counts
             return await close(vote.id) ? P.text.closed(vote) : P.text.endedByHand();
         },
-        async cancel(message) {
-            const vote = meant(message);
-            if (!vote) return P.text.noneOpen();
+        async cancel(message, rest) {
+            const { vote, answer } = target(message, 'cancel', rest);
+            if (!vote) return answer;
             const posted = vote.messageId ? vote : await settle(vote.id);
-            const unlessGone = (e) => { if (!isGone(e)) throw e; };
+            // 50001: the bot may no longer look into that channel. A test vote must not stay stuck there.
+            const unlessGone = (e) => { if (!isGone(e) && !(vote.test && e.code === 50001)) throw e; };
             if (posted) {
                 const channel = await client.channels.fetch(posted.channelId).catch(unlessGone);
                 if (channel) await channel.messages.delete(posted.messageId).catch(unlessGone);
                 mustCommit(without(posted.id));
                 edits.delete(posted.id);
             }
+            if (!vote.test) await tell(`${nameOf(vote)} was cancelled by <@${message.author.id}> with ${P.count(P.tally(vote).total)}.`);
             return P.text.cancelled(vote);
         },
         hide(message, rest) {
             const userId = (/^(?:<@!?)?(\d+)>?$/.exec(rest.trim()) || [])[1];
             if (!userId) return P.text.hideUsage();
-            const vote = meant(message);
-            if (!vote) return P.text.noneOpen();
-            const done = P.hideIdea(vote, userId);
-            if (!done.ok) return P.text.nothingToHide(userId);
+            const vote = testHere(message) || real();
+            const done = vote ? P.hideIdea(vote, userId) : { ok: false };
+            if (!done.ok) return hideLater(userId);
             mustCommit(withVote(done.vote));
             touch(vote.id);
             return P.text.hidden(userId);
@@ -328,7 +364,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function interaction(i) {
         try {
             if (!(i.isButton() || i.isModalSubmit()) || !i.customId.startsWith('pv:')) return;
-            const [, id, what] = i.customId.split(':');
+            const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];
             const vote = find(id);
             const isOpen = vote && now() < vote.closesAt;
             if (isOpen && i.isButton() && what === 'other') return await i.showModal(P.ideaModal(vote, i.user.id));

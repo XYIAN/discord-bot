@@ -135,8 +135,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
 | `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most |
 | `!picvote preview …` / `test …` | Officials / Admin | Same text as `start`. `preview` only shows it; `test` runs a working vote in the channel you type it in |
-| `!picvote close` / `cancel` | Officials / Admin | End the vote now with a result, or remove it without one. In a test vote's channel they mean the test vote |
-| `!picvote hide @user` | Moderator+ | Take that member's typed idea off the vote. Their vote still counts |
+| `!picvote close real` / `cancel real` | Officials / Admin | End the real vote now with a result, or remove it without one. `test` instead of `real` means the test vote. Use `cancel`, do not delete the post by hand: the bot needs up to an hour to notice |
+| `!picvote hide @user` | Moderator+ | Take that member's typed idea off the open vote, or off the last result. Their vote still counts |
 | `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
