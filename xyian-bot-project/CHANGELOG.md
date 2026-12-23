@@ -4,6 +4,19 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.44.0] - 2026-12-22
+
+### Vote for the best heroes
+
+Who is the best hero right now? From January, you decide.
+
+- 🗳️ **Two polls on the 1st of every month** in the new #community-votes: best hero for PvP and best hero for PvE. They stay open for 7 days, and the daily reset reminds you.
+- 🏆 **The ranking comes when they close,** with the votes and who moved up or down since the last vote.
+- ⭐ **Compare all heroes at 5 stars, with their best skin.** That way everyone answers the same question.
+- 👀 **`!herovote`** shows the open vote or the last result.
+
+It is what our members think, not an official tier list.
+
 ## [3.43.0] - 2026-12-22
 
 ### XY Elder stays out of your conversations
