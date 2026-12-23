@@ -135,13 +135,15 @@ a message box unless Kyle asked for that post; add new traps to the list.
   ad and `#debug-logs` used three webhook URLs until 2026-12-15, when the
   `#general` one was deleted from Discord while the bot still depended on it and
   the daily reset did not post. `sendToGeneral` / `sendToRecruit` /
-  `sendToAdmin` now go through `sendToChannel`, which posts to a channel id from
+  `sendToAdmin` / `sendToOfficials` go through `sendToChannel`, which posts to a channel id from
   `postTargets()`; `lib/channel-post.js` holds the channel resolution and the
   boot check (`✅ Post channels healthy: …`). A new channel is an id in
   `CONFIG.channels`, never an env var. Still true: a failed send returns `null`,
   which almost no caller distinguishes from success, so read the log line it
   leaves. Nothing can be posted before the first `ready` (no guild in the
-  cache); those lines reach Railway's log only.
+  cache); those lines reach Railway's log only. Anything that asks an official to
+  act goes through `sendToOfficials` (#leadership-roundtable, which all of them can
+  see); a plain log line goes through `sendToAdmin` (#debug-logs, which most cannot).
 - **Never delete or rotate a credential the running bot might read to find out
   whether it is in use.** Check first (the boot log names what it uses), get the
   replacement deployed and verified, then remove the old one.
@@ -173,6 +175,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
+- **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
+  the Discord half): `!record` with a screenshot, an official approves, the bot
+  announces. Taking one back with `!removerecord` is one of the two things that can
+  remove a badge; the message link is the only proof, so records are refused in
+  channels not everyone can open.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,
