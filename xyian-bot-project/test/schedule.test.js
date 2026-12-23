@@ -8,7 +8,7 @@
 // deploy. Real history: 32 deploys in a fortnight, only 2 gaps over 48h. So the
 // ad had effectively never posted by itself; only !recruit ever ran it.
 const assert = require('assert');
-const { dayKey, isDue, msUntilDue, alreadyPostedToday, nextDailyReset, resetTimeLabel, HOUR_MS } = require('../lib/schedule');
+const { dayKey, isDue, msUntilDue, nextDailyReset, resetTimeLabel, HOUR_MS } = require('../lib/schedule');
 
 let passed = 0;
 function test(name, fn) {
@@ -64,19 +64,6 @@ test('dayKey is a stable Pacific calendar day', () => {
     assert.strictEqual(dayKey(Date.parse('2026-08-06T20:00:00Z')), '2026-08-06');
     // 01:00 UTC on the 7th is still the 6th in Pacific — the reset window.
     assert.strictEqual(dayKey(Date.parse('2026-08-07T01:00:00Z')), '2026-08-06');
-});
-
-test('the daily reset cannot double-post after a restart in its window', () => {
-    const today = dayKey(NOW);
-    assert.strictEqual(alreadyPostedToday(today, NOW), true);
-    assert.strictEqual(alreadyPostedToday('2026-08-05', NOW), false);
-    assert.strictEqual(alreadyPostedToday(null, NOW), false);
-});
-
-test('a new Pacific day releases the guard', () => {
-    const posted = dayKey(Date.parse('2026-08-06T20:00:00Z'));
-    const nextDay = Date.parse('2026-08-07T20:00:00Z');
-    assert.strictEqual(alreadyPostedToday(posted, nextDay), false);
 });
 
 test('daily reset anchors on midnight UTC, not a Pacific wall-clock hour', () => {

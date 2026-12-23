@@ -18,18 +18,19 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 
 ## What it does
 
-- **Q&A in #arch-ai** — Ask any Archero 2 question; the bot answers using OpenAI + curated facts, in the Arch AI persona voice (cybernetic wizard with dry wit)
+- **Q&A in #arch-ai** — Ask any Archero 2 question; the bot answers using OpenAI + curated facts, in the Arch AI persona voice (cybernetic wizard with dry wit). It stays out when members reply to each other or post only an emoji; @mention it to bring it in
 - **Screenshot Q&A (vision)** — Trusted contributors (XYIAN OFFICIAL · ProjectXY Official · Admin · Moderator · Arch Legend) can attach an Archero 2 screenshot in #arch-ai and Arch AI will read gear, stats, runes, and answer questions about what it sees. Universal facts spotted in the screenshot get queued for admin approval. Cost-bound: max 2 images, low detail, 60s per-user cooldown.
 - **Reputation-based role tiers** — Contributors earn roles (Arch Scholar, Arch Sage) by getting suggestions approved
 - **Reaction-role access** — React with 🤖 on the pinned message in #community-ai-discussion, or on your welcome message, to get AI Enabled
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
-- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with Arch AI's daily knowledge gap question. Each new one replaces the last, unless a member posted in between
+- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
 - **Guild recruitment** — Every other day in the recruit channel
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
+- **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
 - **Feedback** — Thumbs-up/down reactions on Q&A answers, logged for review
@@ -101,6 +102,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
 | `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
+| `!herovote` | Everyone | Best PvP and PvE hero: the open vote or the last result |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
 | `!invite-ai @user` | Arch Veteran | Perk: grant a member AI access yourself, once a day |
@@ -123,6 +125,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!timeout @user <30m\|2h\|7d> [reason]` / `!untimeout @user` | Moderator+ | Mute a member, or lift it early |
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
+| `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
 | `!post-guild-requirements` | Officials / Admin | Post the guild requirements embed in the current channel (for #guild-requirements) |
@@ -130,6 +133,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements rebuild [dry]` | Owner only | Recompute every badge and rank from channel history |
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
+| `!herovote on` / `off` | Owner only | The automatic hero vote |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 
@@ -249,6 +253,7 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 | #arch-ai-privacy-policy | AI data disclosure, OpenAI processing, what's not private |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
+| #community-votes | The hero vote: polls and rankings. Only the bot posts there |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel

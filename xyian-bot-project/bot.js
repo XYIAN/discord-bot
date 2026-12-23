@@ -38,7 +38,8 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
+const { createHeroVote } = require('./lib/hero-vote');
+const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
@@ -58,7 +59,9 @@ const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
+const dailyReset = require('./lib/daily-reset');
 const archAiIntake = require('./lib/arch-ai-intake');
+const { intakeFacts } = require('./lib/history');
 require('dotenv').config({ quiet: true });
 
 // Single source of truth: version + changelog are parsed from CHANGELOG.md.
@@ -170,6 +173,7 @@ const CONFIG = {
         betaTesting: '1429497007814479903',
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
+        communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -439,72 +443,6 @@ function getRandomFact() {
         }
     }
     return all.length ? all[Math.floor(Math.random() * all.length)] : null;
-}
-
-// ── Knowledge gap scanner ───────────────────────────────────────────────────
-
-function findKnowledgeGaps() {
-    const gaps = [];
-
-    const emptyCategories = ['blessings', 'tips'];
-    for (const cat of emptyCategories) {
-        if (!knowledge[cat] || (typeof knowledge[cat] === 'object' && Object.keys(knowledge[cat]).length === 0)) {
-            gaps.push({ type: 'empty_category', category: cat, label: cat.replace(/_/g, ' ') });
-        }
-    }
-
-    if (knowledge.characters) {
-        for (const [name, data] of Object.entries(knowledge.characters)) {
-            if (!data.skill_levels || Object.keys(data.skill_levels).length < 4) {
-                gaps.push({ type: 'incomplete_character', name, label: name.replace(/_/g, ' '), missing: 'skill levels' });
-            }
-            if (!data.stat_boost) {
-                gaps.push({ type: 'incomplete_character', name, label: name.replace(/_/g, ' '), missing: 'stat boost' });
-            }
-        }
-    }
-
-    return gaps;
-}
-
-const dailyQuestionTemplates = {
-    confused_wizard: [
-        (gap) => `I've been staring at my notes for hours and I have absolutely nothing on **${gap.label}**. This is... concerning. Anyone want to help a wizard out? Head to <#${CONFIG.channels.archAi}> and use \`!suggest\`.`,
-        (gap) => `So apparently I'm supposed to know about **${gap.label}**. I do not. I've checked twice. If anyone has intel, I'm all ears. Well, sensors. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `I just realized I can't answer a single question about **${gap.label}**. I need a moment. Actually, I don't need a moment, I need *data*. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-    ],
-    casual_ask: [
-        (gap) => `Quick one for the guild — anyone know much about **${gap.label}**? My memory's a little empty on that one. Drop what you know in <#${CONFIG.channels.archAi}> with \`!suggest\`.`,
-        (gap) => `Hey guildmates, I could use some help on **${gap.label}**. Even the basics would go a long way. Hit me with a \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `If any of you happen to be experts on **${gap.label}**, now would be an excellent time to share. <#${CONFIG.channels.archAi}> → \`!suggest\`. I'll owe you one.`,
-    ],
-    movie_reference: [
-        (gap) => `"With great power comes great responsibility." You know what else comes with it? Questions about **${gap.label}** that I can't answer yet. Help me out — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `I've been trying to figure out **${gap.label}** on my own. It did not go well. As a wise man once said, "It's not my fault!" Actually, it is. Help me fix this — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `"I'm not a smart man, but I know what **${gap.label}** is." Actually no. I don't. That's the problem. \`!suggest\` in <#${CONFIG.channels.archAi}> and educate this wizard.`,
-    ],
-    nerdy_deep_dive: [
-        (gap) => `I've been running calculations on **${gap.label}** and I keep getting the same result: insufficient data. If you've done any testing or have firsthand experience, the guild could really use it. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `Here's what I find fascinating — **${gap.label}** could completely change how builds work, but I don't have enough data to say for sure. Anyone willing to nerd out with me? <#${CONFIG.channels.archAi}>.`,
-    ],
-    deadpan_gandalf: [
-        (gap) => `I have no memory of **${gap.label}**. And unlike a certain grey wizard, I can't just wander off and come back with the answer. I need the guild for this one. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `Someone asked me about **${gap.label}** today. I stared at them in silence for what felt like an eternity. It was 0.3 seconds. But still. \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-        (gap) => `You know what keeps a cybernetic wizard up at night? The fact that my knowledge of **${gap.label}** is a void. An actual void. Help fill it — \`!suggest\` in <#${CONFIG.channels.archAi}>.`,
-    ],
-};
-
-function getDailyQuestion() {
-    const gaps = findKnowledgeGaps();
-    if (!gaps.length) return null;
-
-    const gap = gaps[Math.floor(Math.random() * gaps.length)];
-    const categories = Object.keys(dailyQuestionTemplates);
-    const category = categories[Math.floor(Math.random() * categories.length)];
-    const templates = dailyQuestionTemplates[category];
-    const template = templates[Math.floor(Math.random() * templates.length)];
-
-    return template(gap);
 }
 
 // ── Feedback log ────────────────────────────────────────────────────────────
@@ -1850,20 +1788,6 @@ function queueVisionCandidates(candidates, screenshotUrls, message) {
     return queued;
 }
 
-// Filter Discord attachments down to just images we can hand to the vision API.
-function extractImageUrls(message) {
-    if (!message.attachments || message.attachments.size === 0) return [];
-    const urls = [];
-    for (const att of message.attachments.values()) {
-        const looksImage =
-            (att.contentType && att.contentType.startsWith('image/')) ||
-            (att.name && /\.(png|jpe?g|gif|webp)$/i.test(att.name)) ||
-            (att.url && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(att.url));
-        if (looksImage) urls.push(att.url);
-    }
-    return urls;
-}
-
 // ── Scheduled messages ──────────────────────────────────────────────────────
 
 function setupDailyResetMessaging() {
@@ -1882,49 +1806,27 @@ function setupDailyResetMessaging() {
     console.log(`✅ Daily reset scheduled (midnight UTC — currently ${schedule.resetTimeLabel(Date.now())})`);
 }
 
-let resetLock = false;
+let resetLock = null; // the game day being posted, held for five minutes
 async function sendGeneralResetMessage({ force = false } = {}) {
-    if (resetLock) return;
-    // A restart inside the reset window used to be able to post the reset twice;
-    // a restart just after it could skip the day entirely. The day key makes
-    // the post idempotent per Pacific calendar day.
-    if (!force && schedule.alreadyPostedToday(scheduleState.lastResetDayKey, Date.now())) {
-        console.log('⏭️  Daily reset already posted today — skipping');
+    // Both guards go by the game day the post NAMES, so a restart in the reset
+    // window cannot post it twice. By Pacific day, a `!reset` in the morning
+    // counted as that afternoon's post, and the new game day was never announced.
+    const now = Date.now();
+    const day = dailyReset.gameDay(now);
+    if (resetLock === day) return;
+    if (!force && scheduleState.lastResetDayKey === day) {
+        console.log('⏭️  Daily reset already posted for this game day — skipping');
         return;
     }
-    resetLock = true;
+    resetLock = day;
     try {
-        const embed = new EmbedBuilder()
-            .setTitle('🔄 Daily Reset Reminder!')
-            .setDescription(
-                // Label computed at send time: "4:00 PM PST" in winter,
-                // "5:00 PM PDT" in summer — never stale across a DST flip.
-                `**Daily reset is here! You have until tomorrow's reset at ${schedule.resetTimeLabel(Date.now())} (midnight UTC) to finish today's tasks.**\n\n` +
-                '✨ **What\'s new today:**\n' +
-                '• Fresh daily quests with great rewards\n' +
-                '• New challenges to conquer\n' +
-                '• Another chance to improve your build\n' +
-                '• More opportunities to earn gold and XP'
-            )
-            .addFields(
-                {
-                    name: '⚔️ Daily Guild Reminders',
-                    value: '• **Guild Boss Battles** — Complete your 2 daily battles!\n• **Donations** — Help the guild grow stronger!\n• **Gold Rush** — Don\'t miss out on extra gold!',
-                    inline: false,
-                },
-                {
-                    name: '💪 Motivational Message',
-                    value: 'Every reset is a chance to prove yourself! Stay focused, stay determined. 🏆',
-                    inline: false,
-                },
-            );
+        // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
+        // question from lib/knowledge-gaps.js. Any day can be previewed there.
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi, vote: heroVote.openVote() });
+        const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();
             if (tip) embed.addFields({ name: '💡 Arch AI Alpha — Tip of the Day', value: tip, inline: false });
-        }
-        const question = getDailyQuestion();
-        if (question) {
-            embed.addFields({ name: '🧙 Arch AI has a question...', value: question, inline: false });
         }
         embed.setColor(0x00ff88).setTimestamp().setFooter({ text: 'Arch 2 Addicts — Daily Reset' });
         const sent = await sendToGeneral({ embeds: [embed] }, 'daily-reset');
@@ -1939,14 +1841,14 @@ async function sendGeneralResetMessage({ force = false } = {}) {
             await sendToAdmin({ content: `🚨 Daily reset NOT delivered to #general — ${reason}` });
             return;
         }
-        scheduleState.lastResetDayKey = schedule.dayKey(Date.now());
+        scheduleState.lastResetDayKey = day;
         saveScheduleState();
         console.log('✅ Daily reset message sent');
     } catch (e) {
         console.error('❌ Daily reset error:', e);
         await sendToAdmin({ content: `🚨 Daily reset failed: ${e.message}` });
     } finally {
-        setTimeout(() => { resetLock = false; }, 5 * 60 * 1000);
+        setTimeout(() => { if (resetLock === day) resetLock = null; }, 5 * 60 * 1000);
     }
 }
 
@@ -1961,7 +1863,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
 const SCHEDULE_STORE = 'schedule-state';
 const scheduleState = stateStore.loadState(SCHEDULE_STORE, {
     lastRecruitmentPostedAt: null,
-    lastResetDayKey: null,
+    lastResetDayKey: null, // dailyReset.gameDay(), a number. Up to v3.41.1 a Pacific 'YYYY-MM-DD', which never equals one.
 });
 
 function saveScheduleState() {
@@ -2161,6 +2063,24 @@ const client = new Client({
     ],
     partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
+
+// ── Hero vote ───────────────────────────────────────────────────────────────
+// lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.
+// Off until the owner types `!herovote on`.
+
+const heroVote = createHeroVote({
+    client,
+    channelId: CONFIG.channels.communityVotes,
+    state: stateStore.loadState('hero-vote', {}),
+    save: (state) => stateStore.saveState('hero-vote', state),
+    report: (text) => sendToAdmin({ content: clip(text) }),
+});
+
+function setupHeroVote() {
+    setInterval(heroVote.tick, 60 * 1000);
+    heroVote.tick();
+    console.log(heroVote.isOn() ? '✅ Hero vote is on' : 'ℹ️  Hero vote is off until the owner types !herovote on');
+}
 
 // ── Reaction-role system ────────────────────────────────────────────────────
 
@@ -2406,8 +2326,7 @@ const isGeneralChat = ({ name }) => Boolean(name) && (CONFIG.generalChatNames.in
 const recordDesk = createRecordDesk({
     load: () => stateStore.loadState(SERVER_RECORDS_STORE, serverRecords.emptyState()),
     save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
-    // The "quiet #arch-ai" change moves this helper to lib/arch-ai-intake.js. Either order of merging works; keep only the first name after it.
-    hasImage: (message) => (archAiIntake.extractImageUrls || extractImageUrls)(message).length > 0,
+    hasImage: (message) => archAiIntake.extractImageUrls(message).length > 0,
     sendToReview: sendToOfficials,                 // where !suggest goes
     sendToLog: sendToAdmin,
     isModerator, isAdmin, deny: denyAndLog,
@@ -2427,6 +2346,11 @@ syncRecordBadges(recordDesk.held());               // a restart between saving a
 
 const spamTracker = new Map();
 
+// Who got the "you need the AI role" notice in #arch-ai, and when. On disk, because
+// Railway redeploys often and "once a day" would mean "once a deploy" in memory.
+const ACCESS_NOTICE_STORE = 'access-notices';
+const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
+
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
@@ -2444,7 +2368,7 @@ client.on('messageCreate', async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2480,6 +2404,7 @@ client.on('messageCreate', async (message) => {
                         '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
                         '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
+                        '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2516,13 +2441,15 @@ client.on('messageCreate', async (message) => {
                         '`!setupreaction` — Post a reaction-role message\n' +
                         '`!recruit` — Send guild recruitment now\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
-                        '`!reset` — Send daily reset now\n\n' +
+                        '`!reset` — Send daily reset now\n' +
+                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
-                        '`!motm preview` — This month so far, sent to #debug-logs'
+                        '`!motm preview` — This month so far, sent to #debug-logs\n' +
+                        '`!herovote on` / `off` — The automatic hero vote'
                     )
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2695,6 +2622,12 @@ client.on('messageCreate', async (message) => {
                     .setDescription(`On the first of each month, the member with the most posts others reacted to holds the **${monthlyAward.AWARD_ROLE}** role for the month. One reaction or ten, a post counts once. Winners sit out the next two months, and the server owner is not in the running.\n\n${past.length ? past.map((w) => `**${monthlyAward.monthLabel(w.month)}** — <@${w.userId}> (${w.posts} posts)`).join('\n') : 'No winner yet. The next one is announced on the first of the month.'}`)
                     .setColor(0x7cffcb);
                 return message.reply({ embeds: [embed] });
+            }
+            case 'herovote': {
+                const needs = heroVote.needs(argText);
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return message.reply(await heroVote.command(argText));
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -3478,29 +3411,33 @@ client.on('messageCreate', async (message) => {
     spamTracker.set(spamKey, true);
     if (spamTracker.size > 1000) spamTracker.delete(spamTracker.keys().next().value);
 
-    // "Thanks" to another member is for them: no AI answer and no access notice,
-    // whether or not it earned a point.
-    if (thankedBy(message)) return;
+    // lib/arch-ai-intake.js decides what happens to the message; this only acts on it.
+    const intake = archAiIntake.decide({
+        ...intakeFacts(message, client.user && client.user.id),
+        hasAccess: hasAIAccess(message.member),
+        noticeDue: archAiIntake.isNoticeDue(accessNotices, message.author.id, Date.now()),
+    });
+    if (intake.action === 'quiet') return;
 
-    // Role check
-    if (!hasAIAccess(message.member)) {
-        // One member replying to another is a conversation, not a question for
-        // the bot — stay out of it rather than gate every line of it.
-        if (archAiIntake.isMemberToMemberReply(message.mentions && message.mentions.repliedUser)) return;
+    if (intake.action === 'notice') {
         const embed = new EmbedBuilder()
             .setDescription(archAiIntake.accessGateText(CONFIG.reactionRole))
             .setColor(0xff6b6b).setFooter({ text: 'XYIAN Bot' });
-        return message.reply({ embeds: [embed] });
+        // Noted before the send, so three quick messages cannot bring three notices.
+        accessNotices[message.author.id] = Date.now();
+        try { await message.reply({ embeds: [embed] }); }
+        catch (e) { delete accessNotices[message.author.id]; throw e; }     // they never saw it
+        stateStore.saveState(ACCESS_NOTICE_STORE, archAiIntake.recentNotices(accessNotices, Date.now()));
+        return;
     }
 
     // A mistyped knowledge command ("addfact! …") must never reach the model:
     // it has answered "Noted! … now updated" to one, with nothing saved.
     // Before the kill switch on purpose — this needs no AI.
-    const bareCommand = archAiIntake.detectBareCommand(message.content);
-    if (bareCommand) {
+    if (intake.action === 'command') {
         return message.reply({
             content: archAiIntake.bareCommandReply({
-                ...bareCommand,
+                ...intake.command,
                 canAddFact: canMemberDo(message.member, 'canAddFact'),
                 canAddOpinion: canMemberDo(message.member, 'canAddOpinion'),
                 scholarTier: CONFIG.roleTiers.find(t => t.canAddFact),
@@ -3531,7 +3468,7 @@ client.on('messageCreate', async (message) => {
     // ── Vision gating ──
     // Vision is the expensive path (~10–50× a text call). Layer the gates
     // before any OpenAI call: feature flag → trusted-roles → per-user cooldown.
-    let imageUrls = extractImageUrls(message);
+    let imageUrls = archAiIntake.extractImageUrls(message);
     let visionStripped = false;
     if (imageUrls.length > 0) {
         if (!CONFIG.features.visionEnabled) {
@@ -3804,6 +3741,7 @@ client.once('clientReady', async () => {
     setupDailyResetMessaging();
     setupDailyMessaging();
     setupMonthlyAward();
+    setupHeroVote();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

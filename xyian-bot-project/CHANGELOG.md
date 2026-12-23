@@ -4,6 +4,39 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.44.0] - 2026-12-22
+
+### Vote for the best heroes
+
+Who is the best hero right now? From January, you decide.
+
+- 🗳️ **Two polls on the 1st of every month** in the new #community-votes: best hero for PvP and best hero for PvE. They stay open for 7 days, and the daily reset reminds you.
+- 🏆 **The ranking comes when they close,** with the votes and who moved up or down since the last vote.
+- ⭐ **Compare all heroes at 5 stars, with their best skin.** That way everyone answers the same question.
+- 👀 **`!herovote`** shows the open vote or the last result.
+
+It is what our members think, not an official tier list.
+
+## [3.43.0] - 2026-12-22
+
+### XY Elder stays out of your conversations
+
+In #arch-ai, XY Elder now answers questions and leaves the rest of the chat alone.
+
+- 💬 **Replying to another member?** XY Elder stays quiet. @mention it in your reply if you want its answer.
+- 🧙 **Replying to XY Elder** always gets an answer, and so does a plain question. No question mark needed.
+- 😂 **An emoji, a GIF or a "lol"** no longer sets off an answer.
+- 🔒 **No AI role yet?** The message that tells you how to get it comes once a day at most, not after every post.
+- 🦸 **Otta shards:** the Guild Shop sells 5 every week. Arch AI wrongly named Demon King Atreus there too.
+
+## [3.42.0] - 2026-12-22
+
+### The daily reset tells you what is on
+
+- 📅 **Events in the daily reset:** what starts today, what is coming in the next three days, and what is about to end. Dates are in UTC, the game's clock.
+- 🧙 **Better questions:** Arch AI only asks about real heroes now, and says exactly what it is missing. Can you see it in your game? Send it with `!suggest` in #arch-ai.
+- ✂️ **Shorter:** the lines that were the same every day are gone.
+
 ## [3.41.1] - 2026-12-22
 
 ### XYIAN OFFICIAL is now 15M+, and Arch AI knows the events

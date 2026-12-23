@@ -23,6 +23,11 @@
  *     is the single copy of the instructions, pointing where the welcome DM
  *     already points.
  *
+ *  3. Members WITH the role still got an AI answer to every line they said to
+ *     each other: 7 of 57 answers in 120 days, plus one to a lone emoji. And
+ *     three remarks in a row brought the access notice three times. Since
+ *     2026-12-22 decide() is the one place that says what happens to a message.
+ *
  * Pure functions, no discord.js — bot.js does the sending.
  */
 
@@ -127,9 +132,99 @@ function bareCommandReply({ cmd, argText, canAddFact, canAddOpinion, scholarTier
  * discord.js's `message.mentions.repliedUser` — the author of the message
  * being replied to, null when it is not a reply or the original is gone.
  * A reply to the bot, or to one of its webhook posts, is addressed to the bot.
+ * A reply to your own message adds to your own question.
  */
-function isMemberToMemberReply(repliedUser) {
-    return !!repliedUser && !repliedUser.bot;
+function isMemberToMemberReply(repliedUser, authorId) {
+    return !!repliedUser && !repliedUser.bot && repliedUser.id !== authorId;
+}
+
+/** Text that holds no words: links (the bot cannot open them; a GIF is posted as one), custom emoji, mentions, emoji, and :D or <3. */
+const NOT_WORDS = [
+    /https?:\/\/\S+/gi,
+    /<a?:\w+:\d+>/g,
+    /<(?:@[!&]?|#)\d+>/g,
+    /\p{RGI_Emoji}/gv,
+    /(?<!\S)(?:[:;=]['’]?-?[()DPO|/\\]+|<3+)(?!\S)/gi,
+];
+
+/**
+ * One word that is only a reaction, however far it is stretched ("looool").
+ * Kept short on purpose: a word left out costs one extra answer, a word too many
+ * swallows a question. So no yes/no (it may answer the bot) and no greetings.
+ */
+const REACTION = new RegExp(`^(?:${[
+    'l+(?:o+l+)+', 'lm+f?a+o+', 'rofl', 'a*(?:ha+){2,}h*', '(?:he+){2,}h*', 'x+d+', 'kekw?',
+    'o+k+(?:a+y+)?', 'k+', 'ni+ce+', 'coo+l+', 'grea+t+', 'gg+', 'wo+w+', 'omg', 'oo+f+', 'bru+h+', 'da+mn+', 'a+h+', 'o+h+', 'h+m+',
+    'thanks', 'thx', 'ty', 'tysm', 'tyvm',
+].join('|')})$`, 'iu');
+
+/** Nothing to answer: no words at all, or only reactions such as "lol", "ok nice" and "thank you". */
+function hasNothingToAnswer(content) {
+    const text = NOT_WORDS.reduce((s, re) => s.replace(re, ' '), String(content || '')).replace(/\bthank\s+(?:you|u)\b/gi, 'thanks');
+    const words = text.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) || [];
+    return words.every((w) => REACTION.test(w));
+}
+
+/** Is this attachment an image? A video or a text file is not: the bot cannot look at those. */
+function isImage({ contentType, name, url }) {
+    return Boolean((contentType && contentType.startsWith('image/'))
+        || (name && /\.(png|jpe?g|gif|webp)$/i.test(name))
+        || (url && /\.(png|jpe?g|gif|webp)(\?|$)/i.test(url)));
+}
+
+/** The images on a discord.js message, as the URLs the vision API takes. */
+function extractImageUrls(message) {
+    return message.attachments ? [...message.attachments.values()].filter(isImage).map((att) => att.url) : [];
+}
+
+/** How long the access notice stays quiet for a member who has just had it. */
+const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** `notices` is { userId: when they last got the notice, in ms }. Never had it means it is due. */
+function isNoticeDue(notices, userId, now) {
+    return !(now - notices[userId] < NOTICE_EVERY_MS);
+}
+
+/** The notices that still hold one back. Only these are kept on disk. */
+function recentNotices(notices, now) {
+    return Object.fromEntries(Object.entries(notices).filter(([id]) => !isNoticeDue(notices, id, now)));
+}
+
+/**
+ * What happens to a message in #arch-ai that is not a `!command`:
+ *
+ *   'quiet'    nothing: it was not meant for the bot, or there is nothing to answer
+ *   'notice'   the member needs the AI role, and has not been told for a while
+ *   'command'  a mistyped command (in `command`), answered without the model
+ *   'answer'   a question for the model
+ *
+ * When unsure it answers. Swallowing a real question is worse than one extra
+ * answer, so a remark that is not a reply still gets one, question mark or not.
+ *
+ * @param {object} m
+ * @param {string} m.content
+ * @param {string} m.authorId
+ * @param {{id: string, bot?: boolean}|null} [m.repliedUser]  message.mentions.repliedUser
+ * @param {boolean} [m.mentionsBot]    the message @mentions the bot
+ * @param {boolean} [m.thanksMember]   it thanks another member (lib/thanks.js)
+ * @param {boolean} [m.hasImage]
+ * @param {boolean} m.hasAccess        the member may use the AI
+ * @param {boolean} m.noticeDue        from isNoticeDue
+ * @returns {{action: 'quiet'|'notice'|'command'|'answer', command?: {cmd: string, argText: string}}}
+ */
+function decide({ content, authorId, repliedUser, mentionsBot, thanksMember, hasImage, hasAccess, noticeDue }) {
+    const command = detectBareCommand(content);
+    if (thanksMember && !command) return { action: 'quiet' };
+
+    // Meant for the bot, whatever it says and whoever it replies to.
+    const forBot = Boolean(command || mentionsBot || (repliedUser && repliedUser.bot));
+    if (!forBot) {
+        if (isMemberToMemberReply(repliedUser, authorId)) return { action: 'quiet' };
+        if (!hasImage && hasNothingToAnswer(content)) return { action: 'quiet' };
+    }
+
+    if (!hasAccess) return { action: noticeDue ? 'notice' : 'quiet' };
+    return command ? { action: 'command', command } : { action: 'answer' };
 }
 
 /**
@@ -145,6 +240,7 @@ function accessGateText({ emoji, roleName }) {
 }
 
 module.exports = {
-    MIN_ARG_CHARS, MAX_ECHO_CHARS,
-    detectBareCommand, bareCommandReply, isMemberToMemberReply, accessGateText,
+    MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
+    detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
+    isImage, extractImageUrls, isNoticeDue, recentNotices, decide, accessGateText,
 };

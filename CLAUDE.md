@@ -124,9 +124,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the
   same syntax three days later. `lib/arch-ai-intake.js` sits in front of the Q&A
   path: it catches mistyped knowledge commands, owns the one copy of the
-  access-gate text (self-serve 🤖, not "ask an admin"), and keeps the gate quiet
-  when a member without the role is replying to another member. Kept narrow on
-  purpose — "suggest a build" is a question; its test pins the real messages.
+  access-gate text (self-serve 🤖, not "ask an admin"), and its `decide()` says
+  what happens to every message there: a reply to another member, a lone emoji or
+  a "lol" gets nothing, and the access gate shows at most once in 24 hours per
+  member. `lib/history.js` uses the same `decide()`, so a rebuild counts what the
+  bot would answer. Kept narrow on purpose — "suggest a build" is a question; its
+  test pins the real messages.
 - **Every post goes out with the BOT TOKEN. There are no channel webhooks, and
   none may be added** (Kyle's rule, v3.39.0). The daily reset, the recruitment
   ad and `#debug-logs` used three webhook URLs until 2026-12-15, when the
@@ -165,6 +168,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Member of the Month** (`lib/monthly-award.js`) replays the month from
   history on the first, 9 AM Pacific, rather than counting live. The walk is
   `lib/history.js`, shared with the achievements rebuild.
+- **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
+  posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
+  when they close. Off until the owner types `!herovote on`. The daily reset links
+  to an open vote. Members can only read that channel; whether they can vote there
+  without chat rights is to be checked on the first real vote, 1 January 2027.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,
@@ -197,6 +205,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   A repair that replaces a string with an OBJECT (a name-only hero stub
   becoming a full entry) is recorded with every leaf as well as the parent,
   so a volume holding either shape converges.
-- `findKnowledgeGaps()` derives the daily "🧙 Arch AI has a question…" post.
-  It has been observed inventing gaps for topics the knowledge base fully
-  documents, so the bot publicly announces ignorance it does not have.
+- **The daily reset text is `lib/daily-reset.js`**, a pure function, so any day can
+  be previewed. Its events are dated entries in `lib/event-calendar.js`: UTC days,
+  `end: null` when no source prints an end, and each date must also be in
+  `data/knowledge.json` (a test compares them). Its question comes from
+  `lib/knowledge-gaps.js`, which is default-deny: most string entries under
+  `characters` are helper notes, not heroes, and the bot once asked all of
+  #general about "** coverage**".

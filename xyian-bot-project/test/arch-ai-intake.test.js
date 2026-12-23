@@ -12,8 +12,9 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {
-    MIN_ARG_CHARS, MAX_ECHO_CHARS,
-    detectBareCommand, bareCommandReply, isMemberToMemberReply, accessGateText,
+    MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
+    detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
+    isNoticeDue, recentNotices, decide, accessGateText,
 } = require('../lib/arch-ai-intake');
 const welcome = require('../lib/welcome');
 
@@ -161,9 +162,12 @@ test('works without a scholar tier configured', () => {
     assert.match(out, /higher contributor role/);
 });
 
-console.log('isMemberToMemberReply — when the gate stays quiet');
+console.log('isMemberToMemberReply — when the bot stays out of it');
 test('a reply to another member is a conversation', () => {
-    assert.strictEqual(isMemberToMemberReply({ id: '1', bot: false }), true);
+    assert.strictEqual(isMemberToMemberReply({ id: '1', bot: false }, 'me'), true);
+});
+test('a reply to your own message is not', () => {
+    assert.strictEqual(isMemberToMemberReply({ id: 'me', bot: false }, 'me'), false);
 });
 test('a reply to the bot, or to a webhook post, is addressed to the bot', () => {
     assert.strictEqual(isMemberToMemberReply({ id: '2', bot: true }), false);
@@ -171,6 +175,133 @@ test('a reply to the bot, or to a webhook post, is addressed to the bot', () => 
 test('not a reply, or the original is gone', () => {
     assert.strictEqual(isMemberToMemberReply(null), false);
     assert.strictEqual(isMemberToMemberReply(undefined), false);
+});
+
+console.log('hasNothingToAnswer');
+test('emoji, stickers and files, punctuation, GIF links and bare mentions', () => {
+    for (const t of ['', '   ', null, undefined, '😂', '😂😂 ❤️', '👍🏽', '👨‍👩‍👧', '🇵🇱', '1️⃣', 'ℹ️', '<:laugh:123456789012345678>', '<a:dance:123456789012345678> <:laugh:123456789012345678>',
+        '...', '?', '!?', ':)', ':D', ';-)', '<3', 'https://example.com/gifs/sad-sigh-7', '<@123456789012345678>', '<#123456789012345678>']) {
+        assert.strictEqual(hasNothingToAnswer(t), true, JSON.stringify(t));
+    }
+});
+test('a word that is only a reaction, stretched or doubled', () => {
+    for (const t of ['lol', 'LOL', 'looool', 'lolol', 'lmao', 'haha', 'Hahahaha!!', 'hehe', 'xD', 'ok', 'Ok.', 'okay', 'okk', 'k', 'nice', 'Niiice!', 'cool', 'great', 'gg', 'wow', 'hmm...', 'oh ok', 'ok nice 👍', 'lol 😂',
+        'thanks', 'ty!', 'Thank you', 'ok thank u']) {
+        assert.strictEqual(hasNothingToAnswer(t), true, t);
+    }
+});
+test('anything with something in it is left for the bot', () => {
+    for (const t of ['best pve build for dragoon', 'dragoon or oracle', 'thor', 'why', 'how?', 'huh?', 'yes', 'no', 'pvp', 'hi', '3', '10%', 'nice build for thor?', 'ok so which rune next', 'cool what about pvp', 'lol is that right',
+        'is this good? https://example.com/x', '😂 which one', 'was ist besser', '龙骑士怎么玩', 'дракон или оракул', 'thank you, and which ring?', 'hero', 'heh', 'ohm', 'thanks to who?']) {
+        assert.strictEqual(hasNothingToAnswer(t), false, t);
+    }
+});
+
+// ── decide: the messages of 20 November to 22 December 2026 that got an answer or
+// the access notice, reworded. `member` is another member, `elder` is the bot.
+const member = { id: 'other', bot: false }, elder = { id: 'elder', bot: true };
+const says = (content, more = {}) => decide({ content, authorId: 'me', repliedUser: null, mentionsBot: false, thanksMember: false, hasImage: false, hasAccess: true, noticeDue: true, ...more }).action;
+
+console.log('decide — members talking to each other');
+test('a reply to another member gets no AI answer', () => {
+    for (const t of [
+        'Right, I only meant how it works together with laser',
+        'That answer is out of date since the dragoon changes',
+        'In pvp I run helix, cleo and otta. Is any epic worth it for pve then? Dracoola or seraph?',
+        'Seraph is the better pick but she needs the top skin. Thor does more than a low cleo right now',
+    ]) assert.strictEqual(says(t, { repliedUser: member }), 'quiet', t);
+});
+test('nor the access notice', () => {
+    assert.strictEqual(says('haha you taught the bot faster than the patch notes', { repliedUser: member, hasAccess: false }), 'quiet');
+});
+test('a screenshot in a reply to another member is for them too', () => {
+    assert.strictEqual(says('mine looks like this', { repliedUser: member, hasImage: true }), 'quiet');
+});
+test('unless it @mentions the bot', () => {
+    assert.strictEqual(says('<@1> is that right?', { repliedUser: member, mentionsBot: true }), 'answer');
+});
+test('"thanks" to another member stays quiet, also in a reply to the bot', () => {
+    assert.strictEqual(says('thanks <@2>', { thanksMember: true }), 'quiet');
+    assert.strictEqual(says('thanks <@2>', { thanksMember: true, repliedUser: elder }), 'quiet');
+    assert.strictEqual(says('thanks <@2>', { thanksMember: true, hasAccess: false }), 'quiet');
+});
+
+console.log('decide — meant for the bot');
+test('a reply to the bot is always for the bot', () => {
+    for (const t of ['and for pvp?', 'that is wrong, armor comes last', 'yes', 'ok', '😂']) assert.strictEqual(says(t, { repliedUser: elder }), 'answer', t);
+});
+test('a reply to your own message adds to your question', () => {
+    assert.strictEqual(says('for pve I mean', { repliedUser: { id: 'me', bot: false } }), 'answer');
+});
+test('a plain message is answered, question mark or not', () => {
+    for (const t of [
+        'best pve build for dragoon',
+        'which dragoon piece do I godforge after the crossbow?',
+        'the etched rune life surge, what is it for',
+        'So it goes by power, not runes?',
+        'I had sphynx, cleo and thor for pve. With the dragoon changes, what should I go for? Heroes and runes',
+        'that is outdated',
+        'Epics add little in pvp now, I would take helix and later wukong with the skin, and otta for the explosions',
+    ]) assert.strictEqual(says(t), 'answer', t);
+});
+test('a reply whose original is gone is a plain message', () => {
+    assert.strictEqual(says('which one is better for pve', { repliedUser: null }), 'answer');
+});
+
+console.log('decide — nothing to answer');
+test('a lone emoji, a GIF link, a "lol" and a sticker get no answer and no notice', () => {
+    for (const t of ['<:laugh:123456789012345678>', 'https://example.com/gifs/sad-sigh-7', 'lol', '']) {
+        assert.strictEqual(says(t), 'quiet', t);
+        assert.strictEqual(says(t, { hasAccess: false }), 'quiet', t);
+    }
+});
+test('an image is something to answer, with or without words', () => {
+    for (const t of ['', 'lol', 'rate my build']) assert.strictEqual(says(t, { hasImage: true }), 'answer', t);
+});
+
+console.log('decide — the access notice');
+test('a first question from a member without the role gets it', () => {
+    assert.strictEqual(says('been wondering what piercing arrow does', { hasAccess: false }), 'notice');
+    assert.strictEqual(says('and for pvp?', { hasAccess: false, repliedUser: elder }), 'notice');
+});
+test('three remarks in a row get it once, and again a day later', () => {
+    const notices = {};
+    const at = (now, t) => {
+        const action = says(t, { hasAccess: false, noticeDue: isNoticeDue(notices, 'me', now) });
+        if (action === 'notice') notices.me = now;
+        return action;
+    };
+    const t0 = Date.parse('2026-12-16T13:00:00Z');
+    assert.deepStrictEqual([
+        at(t0, 'that is outdated'),
+        at(t0 + 60e3, 'for pvp it is dragoon now, with an oracle chest and a griffin neck'),
+        at(t0 + 100e3, 'with a starred wukong that is your pve set as well'),
+        at(t0 + NOTICE_EVERY_MS - 1, 'only worth it with demeter'),
+        at(t0 + NOTICE_EVERY_MS, 'which rune next?'),
+    ], ['notice', 'quiet', 'quiet', 'quiet', 'notice']);
+});
+test('one member having had it says nothing about another', () => {
+    assert.strictEqual(isNoticeDue({ me: 1000 }, 'me', 2000), false);
+    assert.strictEqual(isNoticeDue({ me: 1000 }, 'other', 2000), true);
+});
+test('only notices from the last day are kept', () => {
+    assert.deepStrictEqual(recentNotices({ old: 0, fresh: NOTICE_EVERY_MS }, NOTICE_EVERY_MS + 5), { fresh: NOTICE_EVERY_MS });
+});
+
+console.log('decide — mistyped commands');
+test('caught in a plain message and inside a reply, whoever it is to', () => {
+    const typed = 'armor comes last! addfact! After the oracle weapon, godforge the necklace and then the helmet';
+    for (const repliedUser of [null, member, elder]) {
+        assert.deepStrictEqual(decide({ content: typed, authorId: 'me', repliedUser, hasAccess: true, noticeDue: true }),
+            { action: 'command', command: { cmd: 'addfact', argText: 'After the oracle weapon, godforge the necklace and then the helmet' } });
+    }
+});
+test('caught next to a thank-you: the sender would think it was saved', () => {
+    assert.strictEqual(says('thanks! addfact! Griffin Amulet caps at level 5', { repliedUser: member, thanksMember: true }), 'command');
+});
+test('without the role it brings the notice, also inside a reply', () => {
+    assert.strictEqual(says('addfact! Griffin Amulet caps at level 5', { hasAccess: false }), 'notice');
+    assert.strictEqual(says('addfact! Griffin Amulet caps at level 5', { hasAccess: false, repliedUser: member }), 'notice');
 });
 
 console.log('accessGateText — self-serve, one copy');
@@ -194,16 +325,16 @@ test('the old "Ask an admin" gate strings are gone from bot.js', () => {
     assert.doesNotMatch(botSrc, /Ask an admin for access/);
     assert.doesNotMatch(botSrc, /role or a verified guild role to (ask questions here|use this)/);
 });
-test('bot.js uses the module for the gate, the reply filter and the command catch', () => {
+test('bot.js uses the module for the gate text and for the decision', () => {
     assert.ok((botSrc.match(/archAiIntake\.accessGateText\(/g) || []).length >= 2, 'gate text on both surfaces');
-    assert.match(botSrc, /archAiIntake\.isMemberToMemberReply\(/);
-    assert.match(botSrc, /archAiIntake\.detectBareCommand\(/);
+    assert.match(botSrc, /archAiIntake\.decide\(/);
+    assert.doesNotMatch(botSrc, /archAiIntake\.(isMemberToMemberReply|detectBareCommand|hasNothingToAnswer)\(/, 'no second opinion next to decide()');
 });
-test('the command catch runs before any OpenAI call in the handler', () => {
-    const at = botSrc.indexOf('archAiIntake.detectBareCommand(');
+test('the decision comes before any OpenAI call in the handler', () => {
+    const at = botSrc.indexOf('archAiIntake.decide(');
     const firstModelCall = botSrc.indexOf('openai.chat.completions.create', at);
     const anyBefore = botSrc.slice(botSrc.indexOf("client.on('messageCreate'"), at).includes('openai.chat.completions.create');
-    assert.ok(at > 0 && !anyBefore, 'no model call between the handler start and the catch');
+    assert.ok(at > 0 && !anyBefore, 'no model call between the handler start and the decision');
     assert.ok(firstModelCall === -1 || firstModelCall > at);
 });
 

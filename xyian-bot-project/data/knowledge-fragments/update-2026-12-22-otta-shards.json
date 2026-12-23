@@ -1,0 +1,19 @@
+{
+  "_meta": {
+    "source": "Guild owner XYIAN, 22 December 2026, correcting an earlier note of the same day: the guild shop sells 5 Otta shards a week. Demon King Atreus is sold somewhere else, not confirmed where, so the bot says nothing about a guild shop for that hero.",
+    "confidence": "First-hand for Otta. No claim about Demon King Atreus.",
+    "transcript": "docs/game-knowledge/updates/2026-12-22-event-guides.md",
+    "conflictsWithLive": [
+      "characters.how_to_get_legendary_heroes",
+      "game_modes.arena.arena_shop_exclusives"
+    ]
+  },
+  "characters": {
+    "how_to_get_legendary_heroes": "How to get Legendary heroes and their shards (guild owner XYIAN, 22 December 2026): most come from summon events, the dice event (Island Treasure Hunt) and packs in the top-up store. One top-up pack, once a month, gives 50 Legendary choice shards, a random Mythic Artifact and 28,000 gems for $200. Airship rewards give a few Legendary shards at a time, on Legendary ships. Special events give some too. For Otta, the guild shop also sells 5 Otta shards every week."
+  },
+  "game_modes": {
+    "arena": {
+      "arena_shop_exclusives": "The Arena Shop is the steady way to get Phynx and Nezha (Epic hero) shards. Nezha shards also come from Epic choice shards and limited-time events. The Guild Store tab carries Rare hero shards; the guild shop also sells 5 Otta shards every week (guild owner XYIAN, 22 December 2026)."
+    }
+  }
+}

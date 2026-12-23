@@ -117,7 +117,9 @@ xyian-bot-project/data/*.json.tmp
 xyian-bot-project/data/achievements.json
 xyian-bot-project/data/ai-switch.json
 xyian-bot-project/data/monthly-award.json
+xyian-bot-project/data/hero-vote.json
 xyian-bot-project/data/activity.json
+xyian-bot-project/data/access-notices.json
 
 # Lead session's working state (skill elder-awaken). Local only: the repo is public.
 .claude/HANDOFF.md
