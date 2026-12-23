@@ -4,6 +4,20 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.41.0] - 2026-12-22
+
+### Say thanks, and it counts
+
+Someone helped you with a build or carried a raid? Reply "thanks" to them, or @mention them (one person per message), and they get a thank-you point. XY Elder says so right there in the channel, without pinging anyone.
+
+- 🎯 **New role: Arch Mentor,** for members who were thanked 5 times.
+- 🪖 **Six new badges,** from Battle Buddy (your first thank-you) through Arch Mentor (5), Field Guide (10), Quartermaster (25) and Master-at-Arms (50) to Hero of the Arch (100).
+- 📜 **Thank-yous you already got count too.** A scan of the channel history adds them shortly after this update, by the same rules.
+- ⏳ **One point per day from the same person.** "ty", "thx" and "cheers" work as well.
+- 🏅 `!rank` and `!achievements` show how many you have.
+- 🧙 In #arch-ai, a thank-you that replies to or @mentions another member no longer sets off an AI answer.
+- 🌿 In #dab-corner thank-yous count without a message.
+
 ## [3.40.1] - 2026-12-22
 
 ### Arch AI caught up with the December meta

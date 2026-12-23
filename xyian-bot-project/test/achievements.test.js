@@ -70,7 +70,7 @@ test('every role a track grants is one the setup script creates — a grant by a
     const known = new Set(ACHIEVEMENT_ROLES.map((r) => r.name));
     const granted = Object.entries(TRACKS).flatMap(([id, t]) => A.resolveTrack(id, t)).filter((a) => a.role && !a.tier).map((a) => a.role);
     assert.deepStrictEqual(granted.filter((r) => !known.has(r)), []);
-    assert.deepStrictEqual([...granted].sort(), ['Ambassador', 'Arch Adept', 'Build Theorist', 'Clip Director', 'Dab Corner Regular', 'Hearthguard', 'Runesmith']);
+    assert.deepStrictEqual([...granted].sort(), ['Ambassador', 'Arch Adept', 'Arch Mentor', 'Build Theorist', 'Clip Director', 'Dab Corner Regular', 'Hearthguard', 'Runesmith']);
     assert.strictEqual(new Set(ACHIEVEMENT_ROLES.map((r) => r.name)).size, ACHIEVEMENT_ROLES.length);
 });
 test('no badge or role can be mistaken for the CONTRIBUTION ladder (Arch Scholar / Arch Sage)', () => {

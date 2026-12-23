@@ -20,6 +20,7 @@ require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env')
 const fs = require('fs');
 const achievements = require('../lib/achievements');
 const { buildTracks } = require('../lib/achievement-tracks');
+const { thankedMember } = require('../lib/thanks');
 
 const TOKEN = process.env.DISCORD_TOKEN, GUILD_ID = process.env.GUILD_ID;
 if (!TOKEN || !GUILD_ID) { console.error('DISCORD_TOKEN and GUILD_ID must be set'); process.exit(1); }
@@ -81,9 +82,11 @@ function mediaCount(m) {
                     const authorBot = Boolean(m.author && m.author.bot);
                     if (!achievements.eligibleMessage({ authorBot, webhookId: m.webhook_id, system: m.type !== 0 && m.type !== 19 && m.type !== 21, guildId: GUILD_ID, content: m.content })) continue;
                     const repliedTo = m.referenced_message && m.referenced_message.author ? m.referenced_message.author.id : null;
+                    const thanked = thankedMember({ content: m.content, authorId: m.author.id, repliedUser: m.referenced_message && m.referenced_message.author, mentioned: m.mentions });
                     events.push({ type: 'message', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts,
-                        isReply: Boolean(m.message_reference), repliedToUserId: repliedTo, attachments: mediaCount(m) });
-                    if (id === CH.archAi) events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts: ts + 1 });
+                        isReply: Boolean(m.message_reference), repliedToUserId: repliedTo, attachments: mediaCount(m),
+                        thankedUserId: thanked ? thanked.id : null, thankedUsername: thanked ? thanked.username : null });
+                    if (id === CH.archAi && !thanked) events.push({ type: 'aiQuestion', userId: m.author.id, username: m.author.username, channelId: id, parentId: null, ts: ts + 1 });
                     if ((m.reactions || []).some((r) => r.count > (r.me ? 1 : 0))) events.push({ type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: 'history', channelId: id, parentId: null, ts: ts + 1 });
                 }
                 before = batch[batch.length - 1].id;

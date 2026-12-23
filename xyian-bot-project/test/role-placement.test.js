@@ -21,11 +21,11 @@ const create = (roles, wanted, firstId = 200) => roles.concat(wanted.map((w, i) 
 const patch = (roles, moves) => { const o = ordered(roles.map((r) => { const m = moves.find((x) => x.name === r.name); return m ? { ...r, position: m.position } : r; })); return o.map((r, i) => ({ ...r, position: o.length - 1 - i })); };
 const names = (roles) => ordered(roles).map((r) => r.name);
 const EXPECTED = ['XYIAN OFFICIAL', 'Admin', 'XYIAN Guild Verified', 'arch2', 'Member of the Month', 'Supreme Arena', 'Arch Legend', 'Arch Warlord', 'Arch Veteran', 'Arch Tactician',
-    'Runesmith', 'Build Theorist', 'Ambassador', 'Hearthguard', 'Clip Director', 'ArchAddict', 'Moderator', 'Arch Adept', 'Dab Corner Regular', '@everyone'];
+    'Arch Mentor', 'Runesmith', 'Build Theorist', 'Ambassador', 'Hearthguard', 'Clip Director', 'ArchAddict', 'Moderator', 'Arch Adept', 'Dab Corner Regular', '@everyone'];
 
 test('a full run ends in exactly the order the dry run printed', () => {
     const plan = planRoles(LIVE(), ACHIEVEMENT_ROLES, BOT);
-    assert.deepStrictEqual(plan.create.map((w) => w.name), ['Runesmith', 'Build Theorist', 'Ambassador', 'Hearthguard', 'Clip Director', 'Member of the Month']);
+    assert.deepStrictEqual(plan.create.map((w) => w.name), ['Arch Mentor', 'Runesmith', 'Build Theorist', 'Ambassador', 'Hearthguard', 'Clip Director', 'Member of the Month']);
     assert.deepStrictEqual(names(plan.after), EXPECTED);
     const live = patch(create(LIVE(), plan.create), plan.move);
     assert.deepStrictEqual(names(live), EXPECTED);
@@ -38,14 +38,14 @@ test('only new roles are moved, and never to the height of the bot\'s highest ro
 });
 test('creating without placing is caught: this is what the first version of the script left behind', () => {
     const stranded = create(LIVE(), ACHIEVEMENT_ROLES.filter((w) => w.place));
-    assert.strictEqual(misplaced(stranded, ACHIEVEMENT_ROLES, ACHIEVEMENT_ROLES.map((w) => w.name), BOT).length, 6);
+    assert.strictEqual(misplaced(stranded, ACHIEVEMENT_ROLES, ACHIEVEMENT_ROLES.map((w) => w.name), BOT).length, 7);
 });
 test('a run that died after creating is finished by the next one', () => {
-    const two = ACHIEVEMENT_ROLES.filter((w) => ['Runesmith', 'Member of the Month'].includes(w.name));
+    const two = ACHIEVEMENT_ROLES.filter((w) => ['Arch Mentor', 'Member of the Month'].includes(w.name));
     const half = create(LIVE(), two);
     const plan = planRoles(half, ACHIEVEMENT_ROLES, BOT);
-    assert.strictEqual(plan.create.length, 4);
-    assert.strictEqual(plan.move.length, 6, 'the two stranded ones move as well');
+    assert.strictEqual(plan.create.length, 5);
+    assert.strictEqual(plan.move.length, 7, 'the two stranded ones move as well');
     assert.deepStrictEqual(names(patch(create(half, plan.create, 300), plan.move)), EXPECTED);
 });
 test('when everything is in place it does nothing, even if a role was dragged somewhere else above ArchAddict', () => {

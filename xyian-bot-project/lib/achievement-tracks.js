@@ -39,6 +39,9 @@ function buildTracks(ch) {
                 { role: 'Arch Warlord',   threshold: 5000, emoji: '👑' },
                 { role: 'Arch Legend',    threshold: 20000, emoji: '🌟' },  // gates vision access — stays scarce
             ],
+            // Listed because `thanked` is opt-in, and naming one stat means naming them all.
+            // This is the only track that may have it (see trackRecords).
+            stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'thanked'],
             // 2026-11-03 expansion: every spine gets mid rungs with holders
             // today and top rungs at the ~5-year horizon (arithmetic beside
             // each entry in the catalog, from the full-history replay).
@@ -48,6 +51,7 @@ function buildTracks(ch) {
                 'on-a-roll', 'locked-in', 'fortnight-flame', 'iron-streak', 'seasoned-streak', 'unbroken',
                 'crowd-pleaser', 'applauded', 'fan-favorite', 'beloved', 'community-idol', 'living-legend',
                 'good-company', 'social-glue', 'conversationalist', 'voice-of-the-arch', 'grand-orator',
+                'battle-buddy', { id: 'arch-mentor', role: 'Arch Mentor' }, 'field-guide', 'quartermaster', 'master-at-arms', 'hero-of-the-arch',
             ],
             leaderboard: true,
         },
@@ -129,6 +133,9 @@ function buildTracks(ch) {
             name: 'Dab Corner', emoji: '🌿',
             channels: { include: [ch.dabCorner] },
             stats: ['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies'],
+            // A thank-you said here still counts for Community, but the bot says nothing
+            // about it here: "7 so far" in this channel would read as a seller's rating.
+            quietThanks: true,
             // 2026-11-03 expansion: the corner's own 420-themed ladder — the
             // theme lives in names and numbers (4, 42, 210, 420); the stats
             // stay presence, approval and conversation per the brainstorm's
@@ -193,6 +200,7 @@ function buildTracks(ch) {
 const ACHIEVEMENT_ROLES = Object.freeze([
     { name: 'Arch Adept',         color: 0x3498db },
     { name: 'Dab Corner Regular', color: 0x3ba55d },
+    { name: 'Arch Mentor',        color: 0xc5e86c, place: 'channel' },
     { name: 'Runesmith',          color: 0xd98e4a, place: 'channel' },
     { name: 'Build Theorist',     color: 0xa29bfe, place: 'channel' },
     { name: 'Ambassador',         color: 0x85c1e9, place: 'channel' },

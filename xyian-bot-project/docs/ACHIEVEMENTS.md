@@ -12,7 +12,8 @@ and tier is a `stat >= threshold` predicate over those stats. `lib/achievement-t
 is **config**: which channels feed which track, which catalog badges each
 track lists, and the tier ladders. bot.js feeds live events and persists state
 through `lib/state-store.js` to `data/achievements.json` (Railway volume,
-gitignored, missing = empty). `!achievements rebuild` replays all channel
+gitignored, missing = empty). The live hook and the replay build a message's
+event in the same function (`messageEvent` in `lib/history.js`). `!achievements rebuild` replays all channel
 history through the same reducer — so a threshold is **a number plus a
 rebuild, never a reset**. Unlocks are merged on rebuild and never removed;
 the one exception is `!achievements recalibrate`, which demotes TIERS (never
@@ -57,14 +58,19 @@ badges) whose threshold the owner raised.
    only from launch (like `roleGrants`, listed in `UNREPLAYABLE_STATS`, which
    a rebuild carries over instead of zeroing). Prefer composing existing
    stats; if a new stat is unavoidable, decide its replayability explicitly
-   and add it to `STATS`, `STAT_LABELS`, the reducer, and the opt-in list if
-   it could read as consumption anywhere.
+   and add it to `STATS`, `STAT_LABELS`, `emptyUser`, the reducer, and the
+   opt-in list if it could read as consumption anywhere. Member records
+   written before the release do not have the field, so add with `|| 0`. A
+   replayable stat is wrong until someone runs the rebuild: the deploy notice
+   names it on every boot until then (`waitingForRebuild`), and anything that
+   shows a total checks `isReplayed` and says so. `thanked` (v3.41.0) is the
+   worked example.
 
 ## The tracks and their themes
 
 | Track | Theme / voice | Spines (badges) | Tiers |
 |---|---|---|---|
-| community | Arch military | msgs (intro only), days, streaks, appreciated, replies | Tactician 100 → Veteran 300 → Warlord 5,000 → Legend 20,000 msgs |
+| community | Arch military | msgs (intro only), days, streaks, appreciated, replies, thanked (Battle Buddy 1 → **Arch Mentor 5** → Hero of the Arch 100) | Tactician 100 → Veteran 300 → Warlord 5,000 → Legend 20,000 msgs |
 | strategy | theorycrafting lab | msgs (Strategist → **Build Theorist 50** → Unified Theory 2,500), days (Study Group → Tenured 365), replies (Lab Partner 10 → Nobel Material 1,000) | — |
 | rune-forge | blacksmith | msgs (**Runesmith 25** → Runelord 1,500), days (Forge Apprentice 7 → Everburning Forge 365), appreciated (Fine Craft, Masterwork) | — |
 | guild-hall | the hall and its hearth | days (Seat by the Fire 7 → **Hearthguard 30** → Hall Eternal 1,000), replies (War Council 50 → Voice of the Hall 1,000), appreciated (Hall Favorite 25 → Saga of the Hall 500) | — |
@@ -74,7 +80,7 @@ badges) whose threshold the owner raised.
 | arch-ai | wizardry | aiQuestions (Arch Adept 1 → Oracle's Equal 250) | — |
 | leadership | the roundtable | roleGrants (Door Opener 1 → Realm Builder 250) | — |
 
-**Bold** rungs also grant a Discord role: Build Theorist, Runesmith,
+**Bold** rungs also grant a Discord role: Arch Mentor, Build Theorist, Runesmith,
 Hearthguard, Ambassador, and Clip Director (for Double Feature). Arch Adept
 and Dab Corner Regular are the two older ones. A post in #rune-and-gear-builds
 counts for Rune Forge, Strategy and Community at once. Guild Hall counts both
@@ -86,6 +92,54 @@ ladder (approved suggestions, `lib/contributions.js`) — a different system,
 shown side by side in `!rank`. Never name an achievement so it could be
 confused with those roles, and note the in-game "Gear Achievements"
 (Halloween update) are Archero 2's own feature, unrelated to this system.
+
+## Thank-you points
+
+Say thanks to a member and they get a point (Kyle's design, 2026-12-22). Who is
+thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
+`lib/achievements.js`. The message: `announceThanks` in bot.js.
+
+- **It has to be aimed at someone:** a reply to a member, or a message that
+  @mentions exactly one. In a reply, the person replied to gets the point even if
+  somebody else is mentioned. A name typed as plain text ("Thanks Ben!") is not a
+  mention. A loose "thanks" credits nobody, and that is most of them: 212 of the
+  350 in the server's history.
+- **What counts as thanks:** thanks, thank you, thank u, thankyou, thx, ty, tysm,
+  tyvm, cheers, appreciate it, appreciate you. Whole words, any case. "No thanks"
+  and "no thank you" do not count; neither does a quote, a link or the name of a
+  custom emoji. Nor does asking: "I'd appreciate it", "would really appreciate it",
+  "appreciate it if you could".
+- **One point per thanker and helper per day,** on the Pacific day the badges use.
+  A second thanks that day is silent. The pairs are saved with the achievements
+  (`thanksToday`, two days at most), so a redeploy does not reopen the day.
+- **Not for yourself, not for a bot,** and a message that starts with `!` never counts.
+- **Community track only.** `thanked` is opt-in and no other track may list it. A
+  tally of thanks on the #dab-corner track would read as a seller's rating. A
+  thank-you posted in #dab-corner counts for Community, like any other post there.
+- **Quiet in #dab-corner, for the same reason.** The point counts and any role, DM
+  and #achievements post still happen, but the bot posts nothing about it in the
+  channel or its threads, and the #achievements post does not say where it was.
+  Commands run there (`!rank`, `!achievements`, `!spotlight`, the rebuild summary)
+  leave out the total, the thank-you badges and their progress. The switch is
+  `quietThanks: true` on the track in `lib/achievement-tracks.js`; a new command
+  that prints badges or stats has to pass `hiddenStats(channel)` as `hide`.
+- **One message in the channel, and it pings nobody:** "Name got a thank-you point!
+  7 so far.", with the badge on a second line when there is one. The badge also gets
+  its #achievements post and DM, as every badge does.
+- **In #arch-ai the bot stays out of it:** a thank-you that replies to or @mentions
+  another member gets no AI answer and no access notice, even with a question in
+  it, because the question is for that member too. The rebuild does not count it as
+  an AI question either. "Thanks Ben!" in plain text is answered like any message.
+- **A rebuild reads what is in Discord now,** so it can differ from live counting: a
+  deleted thank-you is gone, an edited one counts as it reads now, and when the
+  message replied to was deleted, the point survives only if the reply had its ping
+  on. Text chat inside voice channels counts live but is not read back (nobody had
+  used it by December 2026).
+- **What members do while a rebuild runs is not lost.** It takes minutes, so bot.js
+  keeps those events and adds the ones the walk missed (`withLive`).
+- **Until the first rebuild** the total is left out of the message, because "1 so
+  far" would be wrong for someone with twenty. `!rank` and `!achievements` show it
+  with a note that older ones are still being added.
 
 ## Member of the Month
 
@@ -168,10 +222,11 @@ them.
 
 ## Current calibration snapshot (2026-12-22, for drift checks)
 
-104 badges across 9 tracks, catalog of 100, from 107 community members.
+110 badges across 9 tracks, catalog of 106, from 107 community members.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
 11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least
 one. Helper ladder: Lab Partner 13, Build Doctor 4, Lead Researcher 1.
+Thank-you points: Battle Buddy 30, Arch Mentor 10, Field Guide 4, Quartermaster 1.
 
 Where the last 90 days of chat happened: guild channels 37%, #cross-server
 23%, #rune-and-gear-builds 15%, #arch-ai 1.4%. That is why the new roles are
