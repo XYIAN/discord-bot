@@ -55,6 +55,10 @@ test('suggest! and opinion! with the bang on the wrong side', () => {
         { cmd: 'suggest', argText: 'the Oracle order is wrong, armor is last' });
     assert.strictEqual(detectBareCommand('Opinion! Dragoon beats Oracle for PvE').cmd, 'opinion');
 });
+test('record! with the bang on the wrong side', () => {
+    assert.deepStrictEqual(detectBareCommand('record! tower 4120'), { cmd: 'record', argText: 'tower 4120' });
+    assert.strictEqual(detectBareCommand('Record !').cmd, 'record');
+});
 test('"!addfact" mid-message with a fact after it', () => {
     assert.strictEqual(detectBareCommand('ok then !addfact Griffin Amulet caps at level 5').cmd, 'addfact');
 });
@@ -74,6 +78,9 @@ test('"suggest" and "opinion" as ordinary English', () => {
         'opinion on the Oracle set?',
         'can you suggest! a build',            // bang, but not at the start
         "that's just my opinion! what is the best rune",
+        'record tower floor so far?',
+        'new record! how do I get past 4120',
+        'records! who holds them',
     ]) assert.strictEqual(detectBareCommand(q), null, q);
 });
 test('questions ABOUT the command', () => {
@@ -103,6 +110,13 @@ test('a member who can add facts gets the corrected !addfact line', () => {
     assert.match(out, /Nothing was saved/);
     assert.match(out, /```\n!addfact Best oracle pieces to godforge after weapon are necklace and then helmet\n```/);
     assert.doesNotMatch(out, /!suggest/);
+});
+test('record: nothing was sent, and no word about facts or suggestions', () => {
+    for (const canAddFact of [true, false]) {
+        const out = bareCommandReply({ cmd: 'record', argText: 'tower 4120', canAddFact, canAddOpinion: canAddFact, scholarTier: SCHOLAR });
+        assert.match(out, /Nothing was sent.*attach your screenshot to the same message: `!record tower 4120`/);
+        assert.doesNotMatch(out, /suggest|fact|Arch Scholar/i);
+    }
 });
 test('a member who cannot is given !suggest, not a command that bounces again', () => {
     const out = bareCommandReply({ cmd: 'addfact', argText: 'Best oracle pieces to godforge after weapon are necklace and then helmet', canAddFact: false, canAddOpinion: false, scholarTier: SCHOLAR });

@@ -5,6 +5,7 @@
 // The commands inside the real bot.js: test/server-records.bot.test.js.
 
 const assert = require('assert');
+const { PermissionsBitField } = require('discord.js');
 const R = require('../lib/server-records');
 const { createRecordDesk } = require('../lib/server-records-desk');
 const A = require('../lib/achievements');
@@ -58,12 +59,14 @@ test('values: the ways members write them', () => {
         ['9,812,345', 'power', 9812345], ['9.812.345', 'power', 9812345], ['9812345', 'power', 9812345], ['power 9.8m', 'power', 9800000], ['9.8m power', 'power', 9800000],
         ['4120', 'floor', 4120], ['4,120', 'floor', 4120], ['4.120', 'floor', 4120], ['floor 4120', 'floor', 4120], ['4120 finally did it!', 'floor', 4120], ['4120 the best', 'floor', 4120], ['<4120>', 'floor', 4120],
         ['1.5t', 'damage', 1.5e12], ['350b', 'damage', 350e9], ['1,234.56B', 'damage', 1234.56e9], ['267T', 'damage', 267e12],
+        ['5,480B', 'damage', 5.48e12], ['12.512t', 'damage', 12.512e12], ['999.9t', 'damage', 999.9e12],
+        ['4 120', 'floor', 4120], ['floor 4 120', 'floor', 4120], ['4 120 finally!', 'floor', 4120], ['4120 155 tries', 'floor', 4120], ['9 812 345', 'power', 9812345], ['1 234.5b', 'damage', 1234.5e9],
     ];
     for (const [text, unit, want] of cases) assert.strictEqual(R.parseValue(text, unit), want, text);
 });
 
 test('values that cannot be right are refused: no unit, half a floor, nonsense', () => {
-    for (const [text, unit] of [['9.8', 'power'], ['9812', 'power'], ['9.8t', 'power'], ['1.5', 'damage'], ['4120.5', 'floor'], ['0', 'floor'], ['99999', 'floor'], ['abc', 'floor'], ['', 'floor'], ['-5', 'floor'], ['1,,2', 'floor'], ['4120x', 'floor'], ['9.8mm', 'power']]) {
+    for (const [text, unit] of [['9.8', 'power'], ['9812', 'power'], ['9.8t', 'power'], ['1.5', 'damage'], ['4120.5', 'floor'], ['0', 'floor'], ['99999', 'floor'], ['abc', 'floor'], ['', 'floor'], ['-5', 'floor'], ['1,,2', 'floor'], ['4120x', 'floor'], ['9.8mm', 'power'], ['12,512t', 'damage'], ['12 512t', 'damage']]) {
         assert.strictEqual(R.parseValue(text, unit), null, `${text} as ${unit}`);
     }
 });
@@ -76,6 +79,11 @@ test('the type may have spaces in it, and the longest name that leaves a value w
     assert.deepStrictEqual(read('tower 4000 11.2m'), ['tower4000', '11.2m']);
     assert.deepStrictEqual(read('tower 4000'), ['tower', '4000'], 'floor 4000, not a record without a value');
     assert.deepStrictEqual(read('hard mode chapter 150 10.5m'), ['hard150', '10.5m']);
+    for (const s of ['4000 finally!', '4000 🎉', '4000 <:pog:1234567890>', '4 000', '4,000 at last']) assert.deepStrictEqual(read(`tower ${s}`), ['tower', s], 'words after the floor do not make it a power record');
+    for (const s of ['11.2', 'at 9.8m']) assert.deepStrictEqual(read(`tower 4000 ${s}`), ['tower4000', s], 'a second number is a power, also when it is typed wrong');
+    assert.deepStrictEqual(read('sky tower floor 4000 9.8m'), ['tower4000', '9.8m']);
+    assert.deepStrictEqual(read('sky tower floor 4000'), ['tower', 'floor 4000']);
+    assert.deepStrictEqual(read('campaign 200 finally'), ['campaign200', 'finally'], 'the member is told how to write the power');
     assert.deepStrictEqual(read('<tower> 4120'), ['tower', '4120']);
     assert.deepStrictEqual(read('tower'), ['tower', '']);
     assert.deepStrictEqual(read('campaign 205 9.8m'), [null, ''], 'a chapter without a record is not guessed at');
@@ -278,7 +286,7 @@ function deskOn(disk, over = {}) {
         hasImage: (m) => m.image !== false,
         sendToReview: async (p) => { log.review.push(p.content); return {}; },
         isModerator: () => true, isAdmin: () => true, deny: async () => 'denied', roleNames: {},
-        feedId: 'feed',
+        feedId: 'feed', publicChannelId: 'open', commandChannelId: 'bots', isGeneral: () => false,
         fetchChannel: async (id) => ({ id, name: id, send: async (p) => { log.feed.push(p); } }),
         fetchUser: async () => ({ send: async (p) => { log.dm.push(p.content); } }),
         syncBadges: () => { log.badges++; return { unlocked: [], revoked: [] }; },
@@ -286,7 +294,10 @@ function deskOn(disk, over = {}) {
     });
     return { desk, log };
 }
-const message = (id, over = {}) => ({ author: { id, username: `${id}_name` }, member: {}, guild: {}, channel: { id: 'c' }, url: link(id), said: [], async reply(p) { this.said.push(p.content || p.embeds[0]); return p; }, ...over });
+/** `seen`: what @everyone may do there. discord.js answers for a thread with its parent's permissions, and null when it has none. */
+const EVERYONE = { id: 'g' };
+const channel = (seen = ['ViewChannel'], type = 0) => ({ id: 'c', type, permissionsFor: (who) => (who === EVERYONE && seen ? new PermissionsBitField(seen) : null) });
+const message = (id, over = {}) => ({ author: { id, username: `${id}_name` }, member: {}, guild: { roles: { everyone: EVERYONE } }, channel: channel(), url: link(id), said: [], async reply(p) { this.said.push(p.content || p.embeds[0]); return p; }, ...over });
 const say = async (desk, cmd, id, argText, over) => { const m = message(id, over); await desk[cmd](m, argText); return m.said[0]; };
 
 test('A RESTART between the submission and the approval loses nothing and doubles nothing', async () => {
@@ -299,6 +310,16 @@ test('A RESTART between the submission and the approval loses nothing and double
     assert.match(await say(again.desk, 'approve', 'off', 'R1'), /not waiting any more: it was approved by off_name/);
     assert.strictEqual(again.log.feed.length, 0);
     assert.deepStrictEqual(again.desk.held(), { ana: { username: 'ana_name', count: 1 } });
+});
+
+test('a channel that not everyone can open is refused, because the message link is the proof', async () => {
+    const disk = {};
+    const { desk, log } = deskOn(disk);
+    const closed = { 'hidden channel': channel([]), 'other permissions only': channel(['SendMessages']), 'private thread in a public channel': channel(['ViewChannel'], 12), 'thread without a parent': channel(null, 11) };
+    for (const [what, where] of Object.entries(closed)) assert.match(await say(desk, 'submit', 'ana', 'tower 4100', { channel: where }), /Not everyone can open this channel.*<#open>/, what);
+    assert.match(await say(desk, 'list', 'ana', 'tower 4100', { channel: channel([]) }), /Not everyone can open this channel/, '"!records tower 4100" with a screenshot is the same submission');
+    assert.deepStrictEqual([disk.json, log.review], [undefined, []], 'nothing is saved and no official is asked');
+    assert.match(await say(desk, 'submit', 'ana', 'tower 4100', { channel: channel(['ViewChannel'], 11) }), /Sent to the officials/, 'a public thread is fine');
 });
 
 test('two officials approving at the same moment: one announcement', async () => {

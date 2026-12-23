@@ -665,9 +665,9 @@ function waitingForRebuild(state, tracks) {
 // ── recalibration ───────────────────────────────────────────────────────────
 
 /**
- * The one deliberate exception to "unlocks are never removed": when the OWNER
- * raises a tier threshold, members who no longer meet it lose that TIER (and
- * its role). Badges are never touched — they were earned at the threshold of
+ * A deliberate exception to "unlocks are never removed" (the other one is a removed
+ * server record, syncRecordsHeld): when the OWNER raises a tier threshold, members
+ * who no longer meet it lose that TIER (and its role). Badges are never touched — they were earned at the threshold of
  * their day. Returns the demotions without applying them.
  */
 function recalibratePlan(state, tracks) {

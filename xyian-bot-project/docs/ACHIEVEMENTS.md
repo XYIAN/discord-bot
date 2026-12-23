@@ -15,9 +15,10 @@ through `lib/state-store.js` to `data/achievements.json` (Railway volume,
 gitignored, missing = empty). The live hook and the replay build a message's
 event in the same function (`messageEvent` in `lib/history.js`). `!achievements rebuild` replays all channel
 history through the same reducer — so a threshold is **a number plus a
-rebuild, never a reset**. Unlocks are merged on rebuild and never removed;
-the one exception is `!achievements recalibrate`, which demotes TIERS (never
-badges) whose threshold the owner raised.
+rebuild, never a reset**. Unlocks are merged on rebuild and never removed.
+Only two commands take something back: `!achievements recalibrate` demotes TIERS
+(never badges) whose threshold the owner raised, and `!removerecord` takes back
+the badges a wrong server record gave (see "Server records").
 
 ## Design rules (each one was paid for)
 
@@ -167,7 +168,11 @@ command does: `lib/server-records-desk.js`. The ledger: `data/server-records.jso
 - **The ledger is the only truth.** The current record is the best approved entry,
   worked out each time. Removing a wrong one brings the one before it back, and
   every entry stays in the file with its status.
-- **Only the message link is stored.** Discord's image addresses expire.
+- **Only the message link is stored.** Discord's image addresses expire. The link is
+  the proof, so a record sent in a channel or private thread that @everyone cannot
+  open is refused, and the reply names a public channel.
+- **`!records pending` does not answer with the queue in #general,** because `!approve`
+  and `!reject` do not work there.
 - **Adding a type** is one entry in `RECORD_TYPES`. Never rename an `id`. When the
   game moves on, add a new milestone (`campaign220`) next to the old one.
 
@@ -181,7 +186,7 @@ cannot double or lose one.
 
 **It counts different types, not approvals.** Otherwise floor 4,001, then 4,002, then
 4,003 would be three. Holding a record once is enough: being beaten takes nothing
-away. The one exception is `!removerecord`: a record that was wrong was never held,
+away. Only `!removerecord` does: a record that was wrong was never held,
 so the badges it gave go with it.
 
 ## Member of the Month

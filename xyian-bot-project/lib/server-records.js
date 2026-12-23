@@ -32,7 +32,7 @@
 const RECORD_TYPES = Object.freeze([
     { id: 'campaign200', emoji: '⚔️', label: 'Lowest power to clear Campaign Chapter 200', better: 'lower', unit: 'power', example: '9.8m', proof: 'Campaign Chapter 200 cleared, and the power', aliases: ['chapter200', 'campaignchapter200'] },
     { id: 'hard150', emoji: '💀', label: 'Lowest power to clear Hard Mode Chapter 150', better: 'lower', unit: 'power', example: '10.5m', proof: 'Hard Mode Chapter 150 cleared, and the power', aliases: ['hardmode150', 'hardchapter150', 'hardmodechapter150', 'heroic150'] },
-    { id: 'tower4000', emoji: '🪜', label: 'Lowest power to clear Sky Tower Floor 4000', better: 'lower', unit: 'power', example: '11.2m', proof: 'Sky Tower Floor 4000 cleared, and the power', aliases: ['skytower4000', 'floor4000', 'towerfloor4000'] },
+    { id: 'tower4000', emoji: '🪜', label: 'Lowest power to clear Sky Tower Floor 4000', better: 'lower', unit: 'power', example: '11.2m', proof: 'Sky Tower Floor 4000 cleared, and the power', aliases: ['skytower4000', 'floor4000', 'towerfloor4000', 'skytowerfloor4000'] },
     { id: 'tower', emoji: '🗼', label: 'Highest Sky Tower floor cleared', better: 'higher', unit: 'floor', example: '4120', proof: 'the cleared floor number', aliases: ['skytower'] },
     { id: 'jungle', emoji: '🌴', label: 'Highest Shackled Jungle stage cleared', better: 'higher', unit: 'stage', example: '1900', proof: 'the cleared stage number', aliases: ['shackledjungle'] },
     { id: 'tide', emoji: '🌊', label: 'Most damage in one Abyssal Tide run', better: 'higher', unit: 'damage', example: '12.5t', proof: 'the damage on the result screen', aliases: ['abyssaltide', 'abyssal'] },
@@ -41,14 +41,15 @@ const RECORD_TYPES = Object.freeze([
 
 /**
  * How each unit is read and shown. The limits only catch typing mistakes, such as
- * `9.8` without its `m`; an official judges the rest. They are not the game's own
- * limits: Sky Tower had 4,500 floors in December 2026 and grows with updates.
+ * `9.8` without its `m`, or `12,512t` for 12.512T; an official judges the rest. They
+ * are not the game's own limits: Sky Tower had 4,500 floors in December 2026 and
+ * grows with updates.
  */
 const UNITS = Object.freeze({
     power: { min: 1e6, max: 1e8, whole: false, show: (n) => `**${n}** power`, noun: 'power' },
     floor: { min: 1, max: 1e4, whole: true, show: (n) => `floor **${n}**`, noun: 'a floor number' },
     stage: { min: 1, max: 1e4, whole: true, show: (n) => `stage **${n}**`, noun: 'a stage number' },
-    damage: { min: 1e6, max: 1e18, whole: false, show: (n) => `**${n}** damage`, noun: 'damage' },
+    damage: { min: 1e6, max: 1e15, whole: false, show: (n) => `**${n}** damage`, noun: 'damage' },
 });
 
 /** Per member in any 24 hours. More than one try at every type, and still a stop for someone who floods the review channel. */
@@ -77,10 +78,12 @@ function readDigits(digits, hasSuffix) {
     return Number(`${whole.join('')}.${parts[parts.length - 1]}`);
 }
 
-/** The number at the start of `text`, or null. What follows it ("4120 finally!") is ignored. */
+/** The number at the start of `text`, or null. "4 120" is 4,120. What follows the number ("4120 finally!", "4120 155 tries") is ignored. */
 function parseValue(text, unitName) {
     const unit = UNITS[unitName];
-    const m = VALUE.exec(String(text || '').replace(/[<>*`]/g, '').trim().replace(/^(?:power|pwr|damage|dmg|floor|stage)\s+/i, ''));
+    const m = VALUE.exec(String(text || '').replace(/[<>*`]/g, '').trim()
+        .replace(/^(?:power|pwr|damage|dmg|floor|stage)\s+/i, '')
+        .replace(/^\d{1,3}(?: \d{3})+(?!\d)/, (grouped) => grouped.replace(/ /g, '')));
     if (!m) return null;
     const raw = readDigits(m[1].replace(/[.,'’]+$/, ''), Boolean(m[2])) * (m[2] ? SUFFIX[m[2].toLowerCase()] : 1);
     if (!Number.isFinite(raw)) return null;
@@ -92,7 +95,9 @@ function parseValue(text, unitName) {
 /**
  * `tower 4000 11.2m` → { type: tower4000, valueText: '11.2m' }.
  * The type may be typed with spaces ("sky tower 4120"). The longest name that still
- * leaves something for the value wins, so `tower 4000` is floor 4000 on `tower`.
+ * leaves a number for the value wins, so `tower 4000` and `tower 4000 finally!` are
+ * floor 4000 on `tower`. The number does not have to be a good one: `tower 4000 11.2`
+ * is a power without its `m`, and the member is told so.
  */
 function parseSubmission(argText) {
     const words = String(argText || '').trim().split(/\s+/).filter(Boolean);
@@ -102,8 +107,8 @@ function parseSubmission(argText) {
         const type = RECORD_TYPES.find((t) => t.id === name || t.aliases.includes(name));
         if (!type) continue;
         const valueText = words.slice(n).join(' ');
-        if (valueText) return { type, valueText };
-        bare = bare || { type, valueText: '' };
+        if (/\d/.test(valueText.replace(/<a?:\w+:\d+>/g, ''))) return { type, valueText };          // a custom emoji has digits in its id
+        bare = bare || { type, valueText };
     }
     return bare || { type: null, valueText: '' };
 }
@@ -245,6 +250,7 @@ const text = {
     notBetter: (type, current, userId) => `❌ That does not beat the record. **${type.label}** is at ${result(current)}, held by ${current.userId === userId ? 'you' : `<@${current.userId}>`}. You need a ${type.better} number; a tie does not count.`,
     dailyLimit: () => `⏳ That is ${DAILY_MAX} records in 24 hours. Try again tomorrow.`,
     serverOnly: () => '❌ Post it in the server, so an official can open your screenshot.',
+    privateChannel: (publicId) => `❌ Not everyone can open this channel, and your screenshot is the proof. Send it again in a public one, for example <#${publicId}>.`,
     notSaved: () => '❌ I could not save that, so nothing has changed. Try again in a minute, or tell an admin (it is logged).',
     submitted: ({ entry, replaced }, feedId, reached) =>
         `📨 **${labelOf(entry)}**: ${result(entry)}. ${reached
@@ -253,6 +259,7 @@ const text = {
         `If it is approved you get a ping in <#${feedId}>. If not, you get a DM with the reason.`,
 
     // For officials.
+    pendingElsewhere: (channelId) => `Use \`!records pending\` in another channel, for example <#${channelId}>. \`!approve\` and \`!reject\` do not work here.`,
     review: ({ entry, current, alsoWaiting }) =>
         `🏁 **Record R${entry.id}** from ${entry.username} (${entry.userId})\n` +
         `**${labelOf(entry)}**: ${result(entry)}\n` +

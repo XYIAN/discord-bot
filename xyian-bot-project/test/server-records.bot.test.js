@@ -12,11 +12,11 @@ process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
-const { Client, Collection } = require('discord.js');
+const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
 
-const DEBUG = '1424329611969433703', FEED = '1547116531161497600', CLIPS = '1419944149410648116', GENERAL = 'general-id', RECRUIT = '1419944464608268410';
+const DEBUG = '1424329611969433703', FEED = '1547116531161497600', CLIPS = '1419944149410648116', GENERAL = 'general-id', RECRUIT = '1419944464608268410', ARCH_AI = '1424322391160393790', JUNGLE = '1487167728556052752', TOWER = '1487582846548971620';
 const IMAGE = 'https://cdn.discordapp.com/attachments/1/2/shot.png?ex=soon';
 const saved = {};
 // As the volume looks after a restart in the middle of an approval: the ledger has it, the badge store does not.
@@ -35,12 +35,13 @@ const healed = JSON.parse(JSON.stringify(saved.achievements || null));
 // ── a small Discord ─────────────────────────────────────────────────────────
 
 const sent = [];
-const channelNamed = (id, name) => ({ id, name, type: 0, isThread: () => false, sendTyping: async () => {},
+const everyone = { id: 'g', name: '@everyone' };
+const channelNamed = (id, name, seen = ['ViewChannel']) => ({ id, name, type: 0, isThread: () => false, permissionsFor: (who) => (who === everyone ? new PermissionsBitField(seen) : null), sendTyping: async () => {},
     send: async (payload) => { sent.push({ to: id, ...(typeof payload === 'string' ? { content: payload } : payload) }); return { id: 'sent' }; } });
-const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [CLIPS]: channelNamed(CLIPS, 'clips-and-highlights'), [GENERAL]: channelNamed(GENERAL, 'general'), [RECRUIT]: channelNamed(RECRUIT, 'guild-recruit') };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [CLIPS]: channelNamed(CLIPS, 'clips-and-highlights'), [GENERAL]: channelNamed(GENERAL, 'general'), [RECRUIT]: channelNamed(RECRUIT, 'guild-recruit'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [JUNGLE]: channelNamed(JUNGLE, 'shackled-jungle', []) };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
-const modRole = { id: 'r-mod', name: 'Moderator' }, adminRole = { id: 'r-admin', name: 'XYIAN OFFICIAL' };
+const aiRole = { id: 'r-ai', name: 'AI Enabled' }, modRole = { id: 'r-mod', name: 'Moderator' }, adminRole = { id: 'r-admin', name: 'XYIAN OFFICIAL' };
 const members = {};
 function member(id, held = []) {
     const user = { id, username: `${id}_name`, bot: false, send: async (p) => { sent.push({ to: `dm:${id}`, ...p }); }, displayAvatarURL: () => 'https://example.com/a.png' };
@@ -48,7 +49,7 @@ function member(id, held = []) {
     return members[id];
 }
 client.users.fetch = async (id) => { if (!members[id]) throw new Error('Unknown User'); return members[id].user; };
-const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: new Collection() } };
+const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: new Collection(), everyone } };
 let id = 100;
 async function say(from, text, { image = false, channel = CLIPS, dm = false } = {}) {
     const mid = String(id++);
@@ -69,7 +70,7 @@ const records = () => saved['server-records'].entries;
 const badgesOf = (who) => Object.keys(((saved.achievements.tracks.records || { users: {} }).users[who] || { unlocked: {} }).unlocked);
 
 for (const m of ['ana', 'ben', 'eve', 'owner']) member(m);
-member('off', [modRole]); member('off2', [modRole]); member('chief', [adminRole]);
+member('fay', [aiRole]); member('off', [modRole]); member('off2', [modRole]); member('chief', [adminRole]);
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -90,6 +91,17 @@ test('missing type, value or image: one short reply, and officials hear nothing'
         assert.strictEqual(posts.length, 1, `${text}: ${JSON.stringify(posts)}`);
     }
     assert.strictEqual(saved['server-records'], undefined, 'nothing was stored');
+});
+test('a guild-only channel is refused before anything is saved, and the reply names a public one', async () => {
+    const posts = await say('ana', '!record jungle 1900', { image: true, channel: JUNGLE });
+    assert.match(answer(posts), new RegExp(`Not everyone can open this channel.*<#${TOWER}>`));
+    assert.strictEqual(posts.length, 1, JSON.stringify(posts));
+    assert.strictEqual(saved['server-records'], undefined, 'nothing was stored');
+});
+test('"record! tower 4120" in #arch-ai is told that nothing was sent, and goes no further', async () => {
+    const posts = await say('fay', 'record! tower 4120', { image: true, channel: ARCH_AI });
+    assert.match(answer(posts), /Nothing was sent[\s\S]*`!record tower 4120`/);
+    assert.deepStrictEqual([to(posts, DEBUG), saved['server-records']], [[], undefined], 'no official is asked and nothing is stored');
 });
 test('a submission goes to the channel suggestions use, with the message link and never the image address', async () => {
     const posts = await say('ana', '!record tower 4100 finally!', { image: true });
@@ -160,6 +172,18 @@ test('!records lists every type, works in #general and in a DM, and shows past h
     assert.strictEqual(answer(await say('ana', '!records', { dm: true })), all);
     assert.match(answer(await say('ana', '!records tower')), /^R3 · floor \*\*4,200\*\* · <@ben>[^\n]*\nR2 · floor \*\*4,100\*\* · <@ana>/);
     assert.match(answer(await say('ana', '!records nonsense')), /do not know that record type/);
+});
+test('the queue is not shown in #general, where !approve does not work', async () => {
+    const reply = answer(await say('off', '!records pending', { channel: GENERAL }));
+    assert.strictEqual(reply, `Use \`!records pending\` in another channel, for example <#${ARCH_AI}>. \`!approve\` and \`!reject\` do not work here.`);
+    assert.deepStrictEqual(await say('off', '!approve R2', { channel: GENERAL }), [], 'why it says so');
+    assert.match(answer(await say('off', '!records pending', { channel: ARCH_AI })), /Nothing is waiting|R\d/);
+});
+test('a line break after the command word is a space, in every channel', async () => {
+    for (const channel of [GENERAL, CLIPS, ARCH_AI]) {
+        assert.match(answer(await say('ana', '!record\ntower 4100', { image: true, channel })), /does not beat the record/, channel);
+        assert.match(answer(await say('ana', '!records\ntower', { channel })), /R3 · floor/, channel);
+    }
 });
 test('a submission needs the server, and "!records" typed with a screenshot is taken as one', async () => {
     assert.match(answer(await say('ana', '!record tide 1.6t', { dm: true, image: true })), /Post it in the server/);

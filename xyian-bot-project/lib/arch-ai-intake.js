@@ -38,13 +38,13 @@ function hit(cmd, argText) {
 }
 
 /**
- * Does this non-command message look like a mistyped knowledge command?
- * Returns `{ cmd: 'addfact'|'suggest'|'opinion', argText }` or null.
+ * Does this non-command message look like a mistyped command?
+ * Returns `{ cmd: 'addfact'|'suggest'|'opinion'|'record', argText }` or null.
  *
  * Deliberately narrow, because a false positive swallows a real question:
- *  - "suggest" and "opinion" are ordinary English ("suggest a build for PvE",
- *    "opinion on Oracle?"), so they only count with the bang attached, at the
- *    very start: `suggest! …`, `opinion! …`.
+ *  - "suggest", "opinion" and "record" are ordinary English ("suggest a build for
+ *    PvE", "opinion on Oracle?"), so they only count with the bang attached, at
+ *    the very start: `suggest! …`, `opinion! …`, `record! …`.
  *  - "addfact" is not a word, so it counts at the start in any form
  *    (`addfact …`, `addfact! …`, `add fact: …`), and mid-message when a bang
  *    is attached AND a fact-sized text follows — the 23 November message was
@@ -56,7 +56,7 @@ function detectBareCommand(content) {
     if (!text || text.startsWith('!')) return null;
 
     // Bang on the wrong side, at the start.
-    let m = text.match(/^(add\s?fact|suggest|opinion)\s?!+\s*([\s\S]*)$/i);
+    let m = text.match(/^(add\s?fact|suggest|opinion|record)\s?!+\s*([\s\S]*)$/i);
     if (m) return hit(m[1], m[2]);
 
     // No bang at all, at the start.
@@ -82,7 +82,8 @@ function echoable(argText) {
  * The reply to a mistyped command. Always leads with the fact the model got
  * wrong — nothing was saved — then hands back a line that WILL work for this
  * member: a member who cannot add facts directly is given `!suggest` instead
- * of a command that would only bounce them a second time.
+ * of a command that would only bounce them a second time. A record is not a fact
+ * and needs a screenshot, so it has its own text.
  *
  * @param {object} o
  * @param {string} o.cmd                    from detectBareCommand
@@ -92,6 +93,8 @@ function echoable(argText) {
  * @param {{name: string, threshold: number}} [o.scholarTier]  the first tier that can add facts
  */
 function bareCommandReply({ cmd, argText, canAddFact, canAddOpinion, scholarTier }) {
+    if (cmd === 'record') return '⚠️ **Nothing was sent.** Start with the `!` and attach your screenshot to the same message: `!record tower 4120`';
+
     const allowed = cmd === 'suggest'
         || (cmd === 'addfact' && canAddFact)
         || (cmd === 'opinion' && canAddOpinion);

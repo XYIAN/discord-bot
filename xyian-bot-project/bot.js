@@ -2388,6 +2388,9 @@ function syncRecordBadges(held, { revokeFor } = {}) {
     return { unlocked, revoked };
 }
 
+/** #general and its like. Only the commands in GENERAL_OK work there. */
+const isGeneralChat = ({ name }) => Boolean(name) && (CONFIG.generalChatNames.includes(name) || name.toLowerCase().includes('general'));
+
 const recordDesk = createRecordDesk({
     load: () => stateStore.loadState(SERVER_RECORDS_STORE, serverRecords.emptyState()),
     save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
@@ -2396,6 +2399,9 @@ const recordDesk = createRecordDesk({
     isModerator, isAdmin, deny: denyAndLog,
     roleNames: { moderator: MOD_ROLES_TEXT, admin: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' },
     feedId: CONFIG.channels.achievements,
+    publicChannelId: welcomeCopy.CHANNELS.skyTower.id,
+    commandChannelId: CONFIG.channels.archAi,
+    isGeneral: isGeneralChat,
     fetchChannel: (id) => client.channels.fetch(id).catch(() => null),
     fetchUser: (id) => client.users.fetch(id),
     syncBadges: syncRecordBadges,
@@ -2423,7 +2429,7 @@ client.on('messageCreate', async (message) => {
     if (message.channel.name && message.channel.name.toLowerCase().includes('recruit')) return;
 
     // General chat: only !help and !menu
-    if (message.channel.name && (CONFIG.generalChatNames.includes(message.channel.name) || message.channel.name.toLowerCase().includes('general'))) {
+    if (isGeneralChat(message.channel)) {
         const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
@@ -2436,7 +2442,7 @@ client.on('messageCreate', async (message) => {
 
     if (isCommand) {
         const rest = message.content.slice(1).trim();
-        const spaceIdx = rest.indexOf(' ');
+        const spaceIdx = rest.search(/\s/);               // a line break too: on a phone, Enter adds one
         const cmd = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
         const argText = spaceIdx === -1 ? '' : rest.slice(spaceIdx + 1).trim();
 
