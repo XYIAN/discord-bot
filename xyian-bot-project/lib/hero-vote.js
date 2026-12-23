@@ -148,7 +148,7 @@ function resultEmbed(round, earlier, cfg) {
         title: resultTitle(round.label),
         description: `${sections.join('\n\n')}\n\nThis is what our members voted, not an official tier list. They were asked to compare all heroes ${cfg.assume}.`,
         color: COLOR,
-        footer: { text: '!herovote shows the open vote or the last result' },
+        footer: { text: 'Type !herovote in #general to see the open vote or the last result' },
     };
 }
 

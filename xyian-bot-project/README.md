@@ -125,7 +125,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!timeout @user <30m\|2h\|7d> [reason]` / `!untimeout @user` | Moderator+ | Mute a member, or lift it early |
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
-| `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one |
+| `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
 | `!post-guild-requirements` | Officials / Admin | Post the guild requirements embed in the current channel (for #guild-requirements) |
