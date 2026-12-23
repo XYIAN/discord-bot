@@ -21,7 +21,8 @@ community itself writes and moderators review.
   and each tier unlocks direct knowledge commands.
 - **Ranks and achievements.** Activity across the server earns community ranks,
   and seven tracks (strategy channels, AI questions and others) award their own
-  badges. One reducer computes all of it, and a rebuild command replays channel
+  badges. Thanking a member who helped gives them a point toward the Arch Mentor
+  role. One reducer computes all of it, and a rebuild command replays channel
   history through the same code.
 - **Server upkeep.** Welcome messages and DMs for new members, reaction-role
   access to the AI, guild verification, a daily reset reminder, recruitment

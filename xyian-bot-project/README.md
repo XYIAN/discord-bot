@@ -28,6 +28,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
+- **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -96,9 +97,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!ping` | Everyone | Bot status |
 | `!help` / `!menu` | Everyone | Command list |
 | `!contributors` | Everyone | Leaderboard of top contributors |
-| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, per-track stats, badge count, unlocked perks |
+| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, thank-you points, per-track stats, badge count, unlocked perks |
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
-| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, and your perks |
+| `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
 | `!spotlight @user` | Fixture or Arch Veteran | Perk: show someone's rank and badges |
@@ -258,7 +259,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 
 > **Every push to main = a Railway deploy. The bot parses `CHANGELOG.md` to get the version and release notes. If the changelog is wrong or missing, the deploy is INVISIBLE — no debug log, no release notes, no notification.**
 
-1. **ALWAYS update CHANGELOG.md before pushing.** Every single time. No exceptions.
+1. **Update CHANGELOG.md before merging to main.** The one exception is a merge members would not notice (dependencies, internal docs, tooling, skills): it may go without an entry, and #changelog then posts nothing.
 2. **Newest version MUST be the first `## [x.x.x]` entry.** The bot regex grabs the first match. If an older version is above a newer one, the wrong version is used.
 3. **Semver order: newest → oldest, top → bottom.** `3.10.0` comes before `3.9.17` (10 > 9).
 4. **Verify after push:** #changelog and #debug-logs should show the new version within ~60 seconds.

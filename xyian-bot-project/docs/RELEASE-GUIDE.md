@@ -1,6 +1,6 @@
 # Release Guide — Commit, Push & Deploy
 
-Every `git push` to `main` triggers a Railway deploy. The bot reads `CHANGELOG.md` on startup and posts to Discord automatically. This guide ensures nothing gets missed.
+Every merge or push to `main` triggers a Railway deploy, docs-only changes included. The bot reads `CHANGELOG.md` on startup and posts to Discord automatically. This guide ensures nothing gets missed. The short, ordered version is the project skill `.claude/skills/elder-release/SKILL.md`.
 
 ## Before You Push
 
@@ -48,15 +48,51 @@ node -e "require('./data/knowledge.json'); console.log('✅ Valid JSON')"
 
 A broken JSON file will crash the bot on deploy.
 
+### 5. Create new roles
+
+If this version grants a Discord role that does not exist yet, create it before
+the merge: `node xyian-bot-project/scripts/create-achievement-roles.js --dry`,
+then without `--dry`. The bot finds roles by name, so a missing one is a grant
+that never happens.
+
 ## The Push
 
+Work goes through a branch and a pull request. Kyle says yes before the merge,
+because the merge is the deploy.
+
 ```bash
-git add <files>
+git fetch origin
+git switch -c feat/<name> origin/main   # never from whatever happens to be checked out
+git add <files>          # by name, never -A
 git commit -m "vX.Y.Z: Short description of what changed"
-git push
+git push -u origin HEAD
+git log --oneline origin/main..HEAD     # only this release's commits
+gh pr create --repo XYIAN/discord-bot --base main
+gh pr checks <n>         # both Node versions green
+gh pr merge <n> --repo XYIAN/discord-bot --merge     # after Kyle's yes
 ```
 
-**Commit message format:** Start with the version number so it's easy to trace deploys to commits.
+**Commit message format:** Start with the version number so it's easy to trace deploys to commits. No `Co-Authored-By` or `Generated with` lines.
+
+**Do not merge from ten minutes before the daily reset until its post is up**
+(midnight UTC, which is 4 PM Pacific in winter and 5 PM in summer). The reset post is a timer set at boot, and nothing
+sends a missed one, so a bot restarting at that moment skips the day. `!reset`
+posts it by hand, but only on the same Pacific day. After midnight Pacific leave
+it alone: the manual post counts as that day's, and the bot then skips the
+automatic one.
+
+**Stacked pull requests** need a step between merges. The repo keeps merged
+branches, so GitHub does not move the next one to `main` by itself, and merging it
+as it is lands on the old branch and deploys nothing. After the base is merged and
+checked: `gh pr edit <n> --repo XYIAN/discord-bot --base main`, then on its branch
+`git merge origin/main` and push, so CI runs on what will be deployed. Before
+merging, `gh pr view <n> --repo XYIAN/discord-bot --json baseRefName` must say
+`main`.
+
+**Nothing a member would notice?** Dependencies, internal docs, tooling and skills
+may go without a changelog entry and without a version in the title. CI and
+Kyle's yes still apply. The boot notice then shows the current version and
+`already posted — skipped`, which is correct.
 
 ## What Happens on Deploy
 
@@ -74,15 +110,87 @@ Railway detects the push and redeploys automatically. On startup, the bot:
 Copy this for each release:
 
 ```
-- [ ] CHANGELOG.md updated with new version entry
+- [ ] CHANGELOG.md updated with new version entry (or nothing a member would notice)
 - [ ] README.md updated (if features/commands/docs changed)
 - [ ] knowledge.json valid (if edited)
 - [ ] Commit message starts with version number
-- [ ] Pushed to main
+- [ ] New roles created (if the version grants any)
+- [ ] Kyle said yes, pull request merged, not around midnight UTC
 - [ ] CI green for the pushed commit (`gh run list --limit 1`)
 - [ ] Verified deploy in #debug-logs
 - [ ] Verified changelog posted (or correctly skipped) in #changelog
+- [ ] `!achievements rebuild dry`, then `!achievements rebuild` (if a badge, track or threshold was added or changed; a raised tier threshold also needs `!achievements recalibrate`)
+- [ ] Asked a plain question in #arch-ai and read the answer
 ```
+
+## If a deploy goes wrong
+
+Normal is a `🚀 Bot deployed!` notice in `#debug-logs` within about three minutes
+of the merge. Railway stops the old copy before the new one is live, because the
+service has a volume, so a failed deploy can mean **the bot is offline**.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| No boot notice, deployment `in_progress` | Still building, or stuck | Wait up to ten minutes, then treat it as a failure |
+| No boot notice, deployment `failure` | The build broke, or the bot crashed before `/health` answered | The reason is only in Railway's log, which needs Kyle's login. Compare with `npm ci` and `npm test` on a clean checkout |
+| No boot notice, deployment `success` | The process runs but is not logged in to Discord, or it cannot post to `#debug-logs`. The bot retries a failed login once, after 5 seconds, then stays offline while `/health` still answers | Is XY Elder shown online in Discord? If not, Kyle restarts the service in Railway. Then the same log: `Login failed`, or the `Post channels healthy` line |
+| Boot notice shows the old version | Its `⏰` time is before the merge: it is the old notice, so see the rows above. After the merge, with no changelog entry in it: normal. With one: it is not the first `## [x.y.z]` in `CHANGELOG.md` | For the last case only, fix the order (see below) in a new pull request |
+| `⚠️ changelog post failed` | The bot is fine, the post is not | Read the reason on that line. The next restart tries again |
+| Healthy, but answers are wrong or harmful | A knowledge or prompt change | `!ai off` (owner) stops answers in `#arch-ai` and survives redeploys. Then fix |
+
+Deployment state, without the dashboard:
+
+```bash
+ID=$(gh api 'repos/XYIAN/discord-bot/deployments?per_page=1' --jq '.[0].id')
+gh api "repos/XYIAN/discord-bot/deployments/$ID/statuses" --jq '.[] | "\(.state) \(.created_at)"'
+```
+
+**Fix forward if the bot is up and the fix is small:** a new patch version, same
+steps as any release.
+
+**A bad knowledge release is always fixed forward, never rolled back.** `!ai off`
+if the answers do harm, then a corrective fragment on top of the bad text. A
+rollback does not restore the old facts. They are on the volume, and booting the
+old `seeds/` over them leaves a mix:
+
+- **Stays:** every new entry, and every correction no earlier release had made to
+  the same entry.
+- **Goes back to its older text:** a path or community fact that an earlier release
+  also repaired, because the old `seeds/knowledge.json` still lists it in
+  `_repairs` or `_custom_facts_repairs`.
+- **Old and new side by side:** a community fact whose first 60 characters changed.
+  The boot merge takes the two for different facts.
+
+Simulated on v3.38.4, a rollback undoes 21 of its 44 corrected paths and 5 of its
+11 corrected community facts. Booting the newer `seeds/` again brings the newer
+text back, the wrong part included, which is what the corrective fragment has to
+match.
+
+**Roll back code if the bot is down or the cause is unclear.** Both ways need Kyle:
+
+1. *Fastest:* Railway, the service's Deployments tab, the three dots on the last
+   good deployment, **Rollback**. Kyle clicks it. `main` still holds the bad
+   change, so do step 2 before anything else is merged.
+2. *In git:* on a branch from `origin/main`, undo the code but keep the changelog
+   and the knowledge files:
+   ```bash
+   git revert -m 1 --no-commit <merge commit>
+   git checkout HEAD -- xyian-bot-project/CHANGELOG.md xyian-bot-project/data \
+       xyian-bot-project/seeds xyian-bot-project/test/knowledge-render.test.js
+   ```
+   Add a new patch entry on top that says what was undone, and run `npm test`. If
+   the undone code was the prompt renderer, re-pin the render test. Then pull
+   request and merge as usual.
+
+**What a rollback does not undo:**
+
+- **Knowledge.** A Railway rollback past a knowledge release leaves the mix
+  described above, until a deploy carries the newer `seeds/` again. Step 2 keeps
+  them for that reason. Write any correction against those files: against reverted
+  ones the merge can find nothing to repair, and then nothing reaches production.
+- **Achievement unlocks and roles** already granted.
+- **Posts.** After a Railway rollback the bot may post the older version's notes
+  to `#changelog` again, because it compares only with the newest post there.
 
 ## Common Scenarios
 
@@ -90,26 +198,26 @@ Copy this for each release:
 1. Write a fragment under `data/knowledge-fragments/` and merge it with `scripts/merge-knowledge.js` — never edit `data/knowledge.json` by hand (full procedure: `docs/KNOWLEDGE-DROP-PLAYBOOK.md`)
 2. Re-pin `test/knowledge-render.test.js`, run `npm test` from the repo root, run `scripts/answer-check.js`
 3. Add patch entry to `CHANGELOG.md`
-4. Commit, push
+4. Release as above
 
 ### New feature (command, system, integration)
 1. Edit `bot.js`
 2. Add minor entry to `CHANGELOG.md`
 3. Update `README.md`
 4. Update relevant docs if needed
-5. Commit, push
+5. Release as above
 
 ### Docs-only update (no bot changes)
 1. Edit the doc files
-2. Add patch entry to `CHANGELOG.md`
-3. Commit, push
-4. Note: The bot will redeploy but `#changelog` will post the new version — this is fine and expected
+2. Add a patch entry to `CHANGELOG.md` only if members would notice (see "The Push")
+3. Release as above
+4. Note: The bot redeploys either way. With an entry it posts the new version to `#changelog`; without one it says `already posted — skipped`
 
 ### Posting content to Discord channels (rules, guides, etc.)
 1. Post via terminal/API (not bot code)
 2. Add patch entry to `CHANGELOG.md` describing what was posted
 3. Update `README.md` if a new channel was filled
-4. Commit, push
+4. Release as above
 
 ## Smoke test for the v3.12.0 vision release
 
@@ -185,7 +293,7 @@ The bot uses `md.match(/^## \[(\d+\.\d+\.\d+)\]/m)` to parse the version — it 
 
 ## What NOT to Do
 
-- **Don't push without updating CHANGELOG.md** — The deploy notification will show the old version and `#changelog` will skip (since it's a duplicate). This makes it impossible to trace what changed.
+- **Don't push a change members would notice without updating CHANGELOG.md** — The deploy notification will show the old version and `#changelog` will skip (since it's a duplicate). This makes it impossible to trace what changed.
 - **Don't break semver ordering in CHANGELOG.md** — Newest version must always be first. A v3.9.x entry above a v3.10.x entry will cause the bot to parse the wrong version.
 - **Don't edit `bot.js` version manually** — Version comes from `CHANGELOG.md` only.
 - **Don't push broken JSON** — This will crash the bot. Always validate first.

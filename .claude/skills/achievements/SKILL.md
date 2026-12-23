@@ -41,7 +41,8 @@ year, top rungs that the TOP member needs years to reach.
 
 5. **Release.** CHANGELOG entry at the top (minor bump — it's a feature; the
    changelog is the version source, package.json is not), commit subject
-   starting `vX.Y.0:`, no trailers, push `main`, watch #debug-logs for the
+   starting `vX.Y.0:`, no trailers, then the `elder-release` skill: Kyle's
+   yes, roles created, merge, and #debug-logs for the
    boot notice.
 
 6. **Rebuild.** Owner runs `!achievements rebuild dry`, reads it, then

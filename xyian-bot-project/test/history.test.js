@@ -6,7 +6,7 @@
 // `!achievements rebuild` replaces every member's stats with what this returns,
 // so a truncated or miskeyed walk is a mass wipe that looks like a success.
 const assert = require('assert');
-const { channelsFor, collectHistory, reactedByOthers } = require('../lib/history');
+const { channelsFor, collectHistory, withLive, reactedByOthers } = require('../lib/history');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -103,6 +103,12 @@ test("the bot's own reaction is not appreciation, and messages are kept only whe
     assert.ok(!('message' in plain[0]), 'a full rebuild must not hold every message in memory');
     const kept = (await collectHistory(guild(c()), new Set(['a']), { keepMessages: true })).events.find((e) => e.type === 'reaction');
     assert.strictEqual(kept.message, real);
+});
+test('withLive adds what the walk missed and nothing it already has', async () => {
+    const seen = message();
+    const { events } = await collectHistory(guild(channel('ai', [seen])), new Set(['ai']), { archAiId: 'ai' });
+    const live = [{ type: 'message', messageId: seen.id }, { type: 'aiQuestion', messageId: seen.id }, { type: 'message', messageId: 'later' }, { type: 'reaction', messageId: seen.id }];
+    assert.deepStrictEqual(withLive(events, live).slice(events.length), [live[2], live[3]]);
 });
 test('reactedByOthers: only a self-reaction or a bot does not count', async () => {
     const m = (...rs) => message({ reactions: { cache: new Coll(rs.map((r, i) => [String(i), r])) } });
