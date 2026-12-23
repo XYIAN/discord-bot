@@ -77,9 +77,8 @@ gh pr merge <n> --repo XYIAN/discord-bot --merge     # after Kyle's yes
 **Do not merge from ten minutes before the daily reset until its post is up**
 (midnight UTC, which is 4 PM Pacific in winter and 5 PM in summer). The reset post is a timer set at boot, and nothing
 sends a missed one, so a bot restarting at that moment skips the day. `!reset`
-posts it by hand, but only on the same Pacific day. After midnight Pacific leave
-it alone: the manual post counts as that day's, and the bot then skips the
-automatic one.
+posts it by hand, at any hour: the post names the game day it is in, and the next
+automatic one still goes out.
 
 **Stacked pull requests** need a step between merges. The repo keeps merged
 branches, so GitHub does not move the next one to `main` by itself, and merging it
@@ -131,6 +130,7 @@ service has a volume, so a failed deploy can mean **the bot is offline**.
 
 | What you see | What it means | What to do |
 |---|---|---|
+| No boot notice, and no deployment at all for the merge | GitHub has the merge but Railway never picked it up, not even as a skipped deploy. A normal merge gets a deployment within seconds. Check with the first command below: is the newest `sha` the merge commit? It happened with [PR 33](https://github.com/XYIAN/discord-bot/pull/33) on 22 December 2026 | In Railway, which needs Kyle's login: open the service, press Cmd+K, choose **Deploy latest commit** (not Railway's AI agent). The bot was never stopped, so nothing is offline meanwhile |
 | No boot notice, deployment `in_progress` | Still building, or stuck | Wait up to ten minutes, then treat it as a failure |
 | No boot notice, deployment `failure` | The build broke, or the bot crashed before `/health` answered | The reason is only in Railway's log, which needs Kyle's login. Compare with `npm ci` and `npm test` on a clean checkout |
 | No boot notice, deployment `success` | The process runs but is not logged in to Discord, or it cannot post to `#debug-logs`. The bot retries a failed login once, after 5 seconds, then stays offline while `/health` still answers | Is XY Elder shown online in Discord? If not, Kyle restarts the service in Railway. Then the same log: `Login failed`, or the `Post channels healthy` line |
@@ -141,6 +141,7 @@ service has a volume, so a failed deploy can mean **the bot is offline**.
 Deployment state, without the dashboard:
 
 ```bash
+gh api 'repos/XYIAN/discord-bot/deployments?per_page=3' --jq '.[] | "\(.sha[0:7]) \(.created_at)"'
 ID=$(gh api 'repos/XYIAN/discord-bot/deployments?per_page=1' --jq '.[0].id')
 gh api "repos/XYIAN/discord-bot/deployments/$ID/statuses" --jq '.[] | "\(.state) \(.created_at)"'
 ```

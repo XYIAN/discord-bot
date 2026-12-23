@@ -1,0 +1,110 @@
+'use strict';
+
+// The event lines in the daily reset. Run:
+//   node xyian-bot-project/test/event-calendar.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { EVENTS, calendarLines, gameDay, parseDay, dayLabel, SOON_DAYS, RECENT_DAYS } = require('../lib/event-calendar');
+const knowledge = require('../data/knowledge.json');
+
+let passed = 0;
+function test(name, fn) {
+    try { fn(); passed++; console.log(`  ✓ ${name}`); }
+    catch (e) { console.error(`  ✗ ${name}\n    ${e.message}`); process.exitCode = 1; }
+}
+
+const at = (iso) => Date.parse(iso);
+const DAY = 86_400_000;
+const event = (over) => ({ name: 'Test Event', start: '2027-03-10', end: null, why: 'it matters.', ...over });
+const on = (iso, over) => calendarLines(at(`${iso}T00:00:00Z`), [event(over)]).join('\n');
+const textAt = (p) => { const v = p.split('.').reduce((o, k) => o?.[k], knowledge); return typeof v === 'string' ? v : JSON.stringify(v); };
+const withYear = (iso) => `${dayLabel(parseDay(iso))} ${iso.slice(0, 4)}`;
+
+console.log('event-calendar: the entries');
+
+test('every entry is complete and its dates are real', () => {
+    for (const e of EVENTS) {
+        assert.ok(e.name && e.why.endsWith('.'), `${e.name}: why should be one sentence`);
+        assert.notStrictEqual(parseDay(e.start), null, `${e.name}: bad start ${e.start}`);
+        assert.ok(e.end === null || parseDay(e.end) >= parseDay(e.start), `${e.name}: bad end ${e.end}`);
+        assert.ok(fs.existsSync(path.join(__dirname, '..', e.source)), `${e.name}: no such source ${e.source}`);
+    }
+});
+
+test('the bot would answer the same date: each start is in the knowledge base', () => {
+    for (const e of EVENTS) {
+        const text = textAt(e.knowledge);
+        assert.ok(text, `${e.name}: nothing at ${e.knowledge}`);
+        assert.ok(text.includes(withYear(e.start)), `${e.name}: ${e.knowledge} does not say ${withYear(e.start)}`);
+    }
+});
+
+test('each end is in the knowledge base too, or is the Guild Expedition sign-up window', () => {
+    for (const e of EVENTS.filter((x) => x.end)) {
+        if (e.name === 'Guild Expedition sign-up') {
+            assert.strictEqual(knowledge.guild.guild_expedition.weekly_schedule.registration.slice(0, 21), 'Mon 00:00 - Tue 23:59');
+            assert.strictEqual(new Date(e.start).getUTCDay(), 1, 'sign-up opens on a Monday');
+            assert.strictEqual(new Date(e.end).getUTCDay(), 2, 'sign-up closes on a Tuesday');
+        } else {
+            assert.ok(textAt(e.knowledge).includes(withYear(e.end)), `${e.name}: ${e.knowledge} does not say ${withYear(e.end)}`);
+        }
+    }
+});
+
+console.log('event-calendar: what a day says');
+
+test('nothing is called started before its UTC day, on any day', () => {
+    for (let t = at('2026-12-01T00:00:00Z'); t < at('2027-03-01T00:00:00Z'); t += DAY) {
+        for (const e of EVENTS.filter((x) => t < at(`${x.start}T00:00:00Z`))) {
+            for (const line of calendarLines(t, [e])) {
+                assert.match(line, /^\*\*(On \d|Tomorrow, )/, `${new Date(t).toISOString()}: ${line}`);
+            }
+        }
+    }
+});
+
+test('the day turns over at midnight UTC, which is 4 PM Pacific the day before', () => {
+    const lines = (iso) => calendarLines(at(iso)).join('\n');
+    assert.match(lines('2026-12-25T15:30:00-08:00'), /\*\*Tomorrow, 26 December:\*\* Treasure Rush/);
+    assert.match(lines('2026-12-25T16:00:00-08:00'), /\*\*Starts today:\*\*\n• \*\*Treasure Rush:\*\*/);
+    assert.match(lines('2026-12-26T15:58:00-08:00').split('\n')[0], /Starts today/);
+});
+
+test('a timer that fires a moment early still posts the new day', () => {
+    assert.strictEqual(gameDay(at('2026-12-25T23:59:59.950Z')), gameDay(at('2026-12-26T00:00:00Z')));
+    assert.strictEqual(gameDay(at('2026-12-25T23:50:00Z')), gameDay(at('2026-12-25T00:00:00Z')));
+});
+
+test('an unknown end is never mentioned, and the entry stops after its first week', () => {
+    for (let d = -10; d < 40; d++) {
+        const iso = new Date(at('2027-03-10T00:00:00Z') + d * DAY).toISOString().slice(0, 10);
+        const text = on(iso);
+        assert.doesNotMatch(text, /\bends?\b|until|on now/i, iso);
+        assert.strictEqual(text !== '', d >= -SOON_DAYS && d <= RECENT_DAYS, `${iso}: "${text}"`);
+    }
+});
+
+test('a known end: starts, runs, ends soon, ends today, gone', () => {
+    const end = '2027-03-20';
+    assert.match(on('2027-03-10', { end }), /^\*\*Starts today:\*\*\n• \*\*Test Event \(until 20 March\):\*\* it matters\.$/);
+    assert.strictEqual(on('2027-03-16', { end }), '**On now, until 20 March:** Test Event');
+    assert.strictEqual(on('2027-03-17', { end }), '**Ends 20 March:** Test Event. It matters.');
+    assert.strictEqual(on('2027-03-20', { end, lastCall: 'Spend it.' }), '**Ends today:** Test Event. Spend it.');
+    assert.strictEqual(on('2027-03-21', { end }), '');
+});
+
+test('events that share a date share a line', () => {
+    const two = [event({ name: 'A' }), event({ name: 'B' }), event({ name: 'C', start: '2027-03-11' })];
+    assert.deepStrictEqual(calendarLines(at('2027-03-09T00:00:00Z'), two), ['**Tomorrow, 10 March:** A, B', '**On 11 March:** C']);
+    assert.deepStrictEqual(calendarLines(at('2027-03-12T00:00:00Z'), two), ['**Started 11 March:** C', '**Started 10 March:** A, B']);
+});
+
+test('an empty calendar, a finished one and a mistyped date all say nothing', () => {
+    assert.deepStrictEqual(calendarLines(at('2026-12-26T00:00:00Z'), []), []);
+    assert.deepStrictEqual(calendarLines(at('2027-06-01T00:00:00Z')), []);
+    assert.strictEqual(on('2027-03-10', { start: '2027-02-31' }), '');
+    assert.strictEqual(on('2027-03-10', { end: '20 March' }), '');
+});
+
+console.log(`${passed} passed`);
