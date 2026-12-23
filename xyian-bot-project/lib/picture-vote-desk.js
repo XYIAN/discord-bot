@@ -152,6 +152,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return false;
     });
 
+    const twice = (fn) => fn().catch(fn);
+
     /**
      * The winner's picture for the result: { files, pictures }. Read from the post, whose links are fresh; the ones
      * from the start of the vote have expired. A result without a picture is better than no result.
@@ -162,7 +164,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (!pictures.length) return { files: [], pictures };
             const post = await client.rest.get(`/channels/${vote.channelId}/messages/${vote.messageId}`);
             const shown = post.components.flatMap((c) => c.components || []).filter((c) => c.type === 12).flatMap((g) => g.items);
-            const files = await Promise.all(pictures.map(async ({ name }) => ({ attachment: await download(shown[vote.images.indexOf(name)].media), name })));
+            const files = await Promise.all(pictures.map(async ({ name }) => ({ attachment: await twice(() => download(shown[vote.images.indexOf(name)].media)), name })));
             return { files, pictures };
         } catch (e) {
             console.warn(`⚠️  Picture vote ${vote.id}: the result goes out without a picture: ${e.message}`);
@@ -184,7 +186,14 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 const winners = await winnersOf(vote);
                 pictures = winners.pictures;
                 vote = patch(id, { result: { triedAt: now() } });
-                message = await send(vote, { ...P.resultPayload(vote, urlOf(vote), pictures), files: winners.files }, `pv-${id}-r`);
+                const post = (files) => send(vote, { ...P.resultPayload(vote, urlOf(vote), pictures), files }, `pv-${id}-r`);
+                message = await post(winners.files).catch((e) => {
+                    // A plain no from Discord means nothing was posted, for example without the right to attach files. Then the words go alone.
+                    if (!winners.files.length || isGone(e) || !(e.status >= 400 && e.status < 500)) throw e;
+                    console.warn(`⚠️  Picture vote ${id}: the result goes out without a picture: ${e.message}`);
+                    pictures = [];
+                    return post([]);
+                });
             }
             vote = patch(id, { result: { ...vote.result, messageId: message.id, pictures } });
         }

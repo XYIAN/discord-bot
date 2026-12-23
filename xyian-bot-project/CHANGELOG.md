@@ -7,7 +7,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 ## [3.46.1] - 2026-12-23
 ### Picture votes look better
 - 🏆 The result of a picture vote now shows the picture that won, with its name on top and a button back to the vote.
-- 🖼️ Every picture in a vote is shown whole and at the same size, so no choice looks bigger than another.
+- 🖼️ All pictures in a vote are now the same size, so no choice looks bigger than another.
 - 🟪 The vote bars are now all the same length, so you can compare them at a glance.
 
 ## [3.46.0] - 2026-12-23

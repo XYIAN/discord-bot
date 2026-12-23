@@ -50,7 +50,8 @@ Three cases, because no API can do them:
    sees: in v3.46.0 every test passed while the vote bars came out in different lengths,
    the winner had no picture and an internal id stood at the bottom. Put a new or changed
    post in `#beta-testing` and open it in **Claude in Chrome**, at full width and in a
-   column as narrow as a phone.
+   column as narrow as a phone. How to post it before the merge: step 1.2 of the
+   `elder-release` skill.
 
 Anything else — reading, checking, measuring — should be text.
 

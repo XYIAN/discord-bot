@@ -596,6 +596,22 @@ test('resultPayload: many different ideas are not one winner, so the best choice
     assert.ok(level.includes('Apple') && level.includes('Berry') && /1 vote each/.test(level), level);
     assert.doesNotMatch(said(P.resultPayload(votes(vote(), ideas), LINK, [])), /came first/, 'no choice got a vote');
 });
+test('resultPayload: the pictures of a tie are all the same size, three of them too', () => {
+    const images = SIX.slice(0, 5), choices = ['A', 'B', 'C', 'D', 'E'], v = vote({ images, choices });
+    for (let n = 1; n <= 5; n++) {
+        const tie = votes(v, Array.from({ length: n }, (_, i) => [String(i + 1), i]));
+        const b = fits(P.resultPayload(tie, LINK, P.winnerPictures(tie)), `${n} tied`);
+        const small = media(b, 11).map((t) => t.media.url.replace('attachment://', ''));
+        if (n === 1 || n % 2 === 0) assert.deepStrictEqual([shownIn(b).flat(), shownIn(b).every((g) => g.length === Math.min(n, 2)), small], [images.slice(0, n), true, []]);
+        else assert.deepStrictEqual([shownIn(b), small], [[], images.slice(0, n)]);
+    }
+});
+test('resultPayload: a trophy for every choice that leads, none for a pile of different ideas', () => {
+    const trophies = (list) => lines(P.resultPayload(votes(vote(), list), LINK, [])).slice(1).filter((l) => l.includes('🏆')).map((l) => l.match(/\*\*(.+?)\*\*/)[1]);
+    assert.deepStrictEqual(trophies([['1', 1], ['2', 1], ['3', 0]]), ['Berry']);
+    assert.deepStrictEqual(trophies([['1', 'other', 'Plum'], ['2', 'other', 'Rye'], ['3', 0]]), []);
+    assert.deepStrictEqual(trophies([['1', 'other', 'Plum'], ['2', 0]]), ['Apple', 'Other'], 'level with a choice');
+});
 test('winnerPictures: the winner, every one of a tie, the only picture there is, and none when Other wins or nobody voted', () => {
     const v = vote({ images: ['1.png', '2.png', '3.png'] });
     const names = (x) => P.winnerPictures(x).map((p) => p.name);
@@ -1366,7 +1382,7 @@ test('a tie shows both pictures; a result nobody won shows none and downloads no
     const w = await opened({}, START, pics(3));
     await w.click('1001', 2); await w.click('1002', 0);
     await w.say('close real');
-    assert.deepStrictEqual(w.results()[0].files.map((f) => f.name), ['1.png', '3.png']);
+    assert.deepStrictEqual(w.results()[0].files.map((f) => [f.name, String(f.bytes)]), ['1.png', '3.png'].map((n) => [n, `bytes behind https://cdn.invalid/attachments/${w.posts()[0].id}/${n}?ex=fresh`]), 'each its own picture');
     assert.deepStrictEqual(namesIn(w.results()[0].body), ['1.png', '3.png']);
     const none = await opened({}, START, pics(3));
     none.downloads.length = 0;
@@ -1374,6 +1390,7 @@ test('a tie shows both pictures; a result nobody won shows none and downloads no
     assert.deepStrictEqual([none.results().length, none.results()[0].files.length, none.downloads.length], [1, 0, 0]);
 });
 for (const [what, breakIt] of [
+    ['Discord does not let the bot attach', (w) => { w.onSend = (phase, payload) => { if (phase === 'before' && (payload.files || []).length) throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 }); }; }],
     ['cannot be downloaded', (w) => { w.onDownload = () => { throw new Error('404'); }; }],
     ['cannot be found on the post', (w) => { w.onGet = (route) => { if (/messages\/\d+$/.test(route)) throw new Error('503'); }; }],
 ]) {
@@ -1383,7 +1400,7 @@ for (const [what, breakIt] of [
         await w.advance(MINUTE);
         breakIt(w);
         await w.say('close real');
-        w.onDownload = w.onGet = null;
+        w.onDownload = w.onGet = w.onSend = null;
         assert.strictEqual(w.results().length, 1);
         assert.deepStrictEqual([w.results()[0].files.length, namesIn(w.results()[0].body)], [0, []]);
         assert.ok(said(w.results()[0].body).includes('Berry'));
@@ -1393,6 +1410,40 @@ for (const [what, breakIt] of [
         assert.doesNotMatch(said(w.results()[0].body), /Rude/, 'and it can still be edited');
     });
 }
+test('one download that fails is tried again, so a hiccup does not cost the picture', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 1);
+    let failed = 0;
+    w.onDownload = () => { if (!failed++) throw new Error('504'); };
+    await w.say('close real');
+    assert.deepStrictEqual(w.results()[0].files.map((f) => f.name), ['2.png']);
+});
+test('Discord being down is not a refusal: the result waits and keeps its picture', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 1);
+    w.onSend = (phase) => { if (phase === 'before') throw unavailable(); };
+    await quietly(() => w.say('close real'));
+    assert.strictEqual(w.results().length, 0);
+    w.onSend = null;
+    await quietly(() => w.run(w.now + 5 * MINUTE));
+    assert.deepStrictEqual(w.results().map((m) => m.files.map((f) => f.name)), [['2.png']]);
+});
+test('stopped right after a result without its picture went out: the next start does not ask Discord for a picture it does not have', async () => {
+    const w = await opened({}, 'start Best cake? | Apple | Berry | 1 day', pics(2));
+    await w.click('1001', 1);
+    await w.run(T0 + DAY - MINUTE);
+    w.onDownload = () => { throw new Error('404'); };
+    w.onSend = (phase) => { if (phase === 'after') { w.saveWorks = false; throw killed(); } };
+    w.now = T0 + DAY;
+    await quietly(() => w.desk.tick());
+    w.onSend = w.onDownload = null; w.saveWorks = true;
+    w.now += 40 * MINUTE;
+    w.restart();
+    await quietly(() => w.run(w.now + 2 * HOUR));
+    assert.strictEqual(w.results().length, 1);
+    assert.deepStrictEqual(w.state().open, []);
+    assert.deepStrictEqual(w.state().past[0].pictures, []);
+});
 test('close real does the same now, and a new vote can start right after', async () => {
     const w = await opened();
     await w.click('1001', 0);

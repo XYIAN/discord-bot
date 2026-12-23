@@ -84,7 +84,7 @@ const emptyState = () => ({ open: [], past: [] });
 
 /**
  * Every picture has to be the same size, or the vote is not fair. Discord makes the first of three bigger and cuts four
- * to a wide strip, but two side by side stay whole. So the pictures go up in pairs, and an odd one gets a tile for Other
+ * to a wide strip, but two square ones side by side stay whole. So the pictures go up in pairs, and an odd one gets a tile for Other
  * beside it. The desk attaches the tile under this name.
  */
 const OTHER_TILE = 'other.png';
@@ -264,7 +264,7 @@ function headline({ question, total, rows }) {
     // Many different ideas are not one winner.
     const most = Math.max(...choices.map((r) => r.votes));
     const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
-    return under('✍️ Most votes went to other ideas', most ? `\nOf the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : '');
+    return under('✍️ Other ideas got the most votes', most ? `\nOf the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : '');
 }
 
 /** The pictures that belong on the result: the winner's, all of them in a tie, or the only one there is. */
@@ -281,6 +281,12 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
     const text = (content) => ({ type: TYPE.text, content });
     const ranked = [...rows.slice(0, -1).sort((a, b) => b.votes - a.votes), rows.at(-1)];
     const typed = ideaLines(ideas);
+    // Many different ideas are not one winner, so they get no trophy either.
+    const ideasLead = rows.at(-1).leads && !rows.slice(0, -1).some((r) => r.leads);
+    // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
+    const shown = pictures.length > 1 && pictures.length % 2
+        ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
+        : inPairs(pictures.map((p) => picture(p.name, p.label)));
     return {
         flags: COMPONENTS_V2,
         components: [{
@@ -288,8 +294,8 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
             accent_color: COLOR,
             components: [
                 text(`${headline({ question, total, rows })}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
-                ...inPairs(pictures.map((p) => picture(p.name, p.label))),
-                text(ranked.map((r) => rowText(r, true)).join('\n')),
+                ...shown,
+                text(ranked.map((r) => rowText(r, !ideasLead || r !== rows.at(-1))).join('\n')),
                 ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
                 ...(url ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 5, label: 'See the vote', url }] }] : []),
             ],
