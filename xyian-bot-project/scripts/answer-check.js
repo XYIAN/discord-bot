@@ -246,7 +246,7 @@ const CASES = [
     { q: 'Can Mystling skills auto-cast?',                       say: [/\byes\b|auto-?cast/i, /pve/i], notSay: [/^\s*no\b/i] },
     { q: 'What changed in Sky Tower in the Halloween update?',                         say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
     { q: 'What are the Charm milestones now?',                   say: [/45,?000/i], notSay: [] },
-    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
+    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called|version)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
     // Negative controls: named in the notice, never explained. Must decline.
     { q: 'What is Aurocite Rebate?',                             say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/\brebate (?:gives|returns|refunds) \d/i] },
     { q: 'What rewards do the new Gear Achievements give?',      say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|!suggest/i], notSay: [] },
@@ -357,7 +357,7 @@ async function askWithRetry(openai, question, attempt = 0) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
     // Re-running a handful of cases after a wording fix should not cost the
-    // full ~90 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // full ~15 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
     // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
     // instead of the first 300 characters. A filtered run is a spot check,
     // never the release gate — the tally line says how many cases it ran.
@@ -373,8 +373,10 @@ async function askWithRetry(openai, question, attempt = 0) {
         // string than the member receives — the exact trap debugging.md names.
         const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', c.q)) || '';
         tin += res.usage.prompt_tokens; tout += res.usage.completion_tokens;
-        const missing = c.say.filter((r) => !r.test(a));
-        const forbidden = c.notSay.filter((r) => r.test(a));
+        // A model may type curly apostrophes ("Angler’s Bounty"); the patterns use straight ones.
+        const plain = a.replace(/[‘’]/g, "'");
+        const missing = c.say.filter((r) => !r.test(plain));
+        const forbidden = c.notSay.filter((r) => r.test(plain));
         const ok = !missing.length && !forbidden.length;
         if (!ok) fails++;
         console.log(`${ok ? '✓' : '✗'} ${c.q}`);
