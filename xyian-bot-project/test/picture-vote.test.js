@@ -9,6 +9,8 @@
 // one from what was really saved, like a Railway redeploy. Nothing here waits on a
 // real timer or touches the network.
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { MessagePayload, Collection, Options } = require('discord.js');
 const P = require('../lib/picture-vote');
 const { createPictureVote } = require('../lib/picture-vote-desk');
@@ -38,7 +40,10 @@ function* nodes(list) {
 }
 const all = (b) => [...nodes(b.components)];
 const buttons = (b) => all(b).filter((c) => c.type === 2);
-const ids = (b) => buttons(b).map((c) => c.custom_id);
+const ids = (b) => buttons(b).filter((c) => c.style !== 5).map((c) => c.custom_id);
+/** The result is the message with a button that links to the vote. */
+const linkOf = (b) => (buttons(b).find((c) => c.style === 5) || {}).url;
+const namesIn = (b) => [...JSON.stringify(b.components || []).matchAll(/attachment:\/\/([^"]+)/g)].map((m) => m[1]);
 const embedText = (e) => [e.title, e.description, ...(e.fields || []).flatMap((f) => [f.name, f.value]), e.footer && e.footer.text, e.author && e.author.name].filter(Boolean).join('\n');
 /** Every word a reader sees in a message, whatever kind of message it is. */
 function said(payload) {
@@ -62,26 +67,10 @@ function fits(payload, what = 'payload') {
     for (const g of list.filter((c) => c.type === 12)) assert.ok(g.items.length >= 1 && g.items.length <= 10, `${what}: a gallery of ${g.items.length}`);
     for (const btn of buttons(b)) {
         assert.ok(typeof btn.label === 'string' && btn.label.length >= 1 && btn.label.length <= 80, `${what}: a button label of ${String(btn.label).length}`);
-        assert.ok(btn.custom_id.length <= 100, `${what}: a custom id of ${btn.custom_id.length}`);
+        if (btn.style === 5) assert.ok(/^https:\/\//.test(btn.url) && btn.url.length <= 512 && !btn.custom_id, `${what}: a link button takes a url and no custom id`);
+        else assert.ok(btn.custom_id.length <= 100, `${what}: a custom id of ${btn.custom_id.length}`);
     }
     assert.strictEqual(new Set(ids(b)).size, ids(b).length, `${what}: the same custom id twice`);
-    return b;
-}
-/** An embed message that Discord would accept. Returns its body. */
-function embedFits(payload, what = 'embed') {
-    const b = body(payload);
-    assert.ok(b.embeds && b.embeds.length >= 1 && b.embeds.length <= 10, `${what}: no embed`);
-    assert.ok((b.content || '').length <= 2000);
-    let total = 0;
-    for (const e of b.embeds) {
-        assert.ok((e.title || '').length <= 256, `${what}: title`);
-        assert.ok((e.description || '').length <= 4096, `${what}: description of ${(e.description || '').length}`);
-        assert.ok((e.fields || []).length <= 25, `${what}: fields`);
-        for (const f of e.fields || []) assert.ok(f.name.length >= 1 && f.name.length <= 256 && f.value.length >= 1 && f.value.length <= 1024, `${what}: field "${f.name.slice(0, 30)}"`);
-        assert.ok(((e.footer && e.footer.text) || '').length <= 2048, `${what}: footer`);
-        total += embedText(e).length;
-    }
-    assert.ok(total <= 6000, `${what}: ${total} characters, Discord allows 6000 for the embeds of a message`);
     return b;
 }
 /** Nobody can be pinged by this message. */
@@ -89,6 +78,7 @@ function pingsNobody(payload, what = 'payload') {
     const m = body(payload).allowed_mentions;
     assert.ok(m && Array.isArray(m.parse) && m.parse.length === 0 && !(m.users || []).length && !(m.roles || []).length, `${what}: allowed mentions are ${JSON.stringify(m)}`);
 }
+const TILE = String(fs.readFileSync(path.join(__dirname, '..', 'assets', 'picture-vote-other.png')));
 const media = (b, type) => all(b).filter((c) => c.type === type);
 const lines = (payload) => said(payload).split('\n');
 
@@ -318,6 +308,10 @@ test('nothing changes its arguments', () => {
 
 // ── render ──────────────────────────────────────────────────────────────────
 
+test('tally: only every vote is 100%, and one vote is never 0%', () => {
+    const v = votes(vote(), Array.from({ length: 300 }, (_, i) => [String(1000 + i), i ? 0 : 1]));
+    assert.deepStrictEqual(P.tally(v).rows.map((r) => r.percent), [99, 1, 0, 0]);
+});
 test('render, open: the question, every choice with votes and percent, the closing time, and the buttons in order', () => {
     const v = votes(vote(), [['1', 0], ['2', 0], ['3', 1]]);
     const payload = P.render(v, { state: 'open' });
@@ -337,17 +331,49 @@ test('render, open: the question, every choice with votes and percent, the closi
     assert.ok(buttons(b).every((x) => !x.disabled && x.style !== 5));
     assert.match(buttons(b)[3].label, /other/i);
 });
-test('render: one picture is a gallery of one and no thumbnails; one per choice is all of them plus a thumbnail each', () => {
+const shownIn = (b) => media(b, 12).map((g) => g.items.map((i) => i.media.url.replace('attachment://', '')));
+test('render: one picture is a gallery of one and no thumbnails; one per choice also gets a thumbnail each', () => {
     const one = body(P.render(vote(), { state: 'open' }));
-    assert.deepStrictEqual(media(one, 12).flatMap((g) => g.items.map((i) => i.media.url)), ['attachment://1.png']);
+    assert.deepStrictEqual(shownIn(one), [['1.png']]);
     assert.strictEqual(media(one, 11).length, 0);
     const images = ['1.png', '2.jpg', '3.webp'];
     const each = body(P.render(vote({ images }), { state: 'open' }));
-    assert.deepStrictEqual(media(each, 12).flatMap((g) => g.items.map((i) => i.media.url)), images.map((n) => `attachment://${n}`));
     assert.deepStrictEqual(media(each, 11).map((t) => t.media.url), images.map((n) => `attachment://${n}`), 'in the order of the choices');
     for (const s of all(each).filter((c) => c.type === 9 && c.accessory.type === 11)) {
         const which = images.indexOf(s.accessory.media.url.replace('attachment://', ''));
         assert.ok(s.components.map((c) => c.content).join('\n').includes(CHOICES[which]), `the thumbnail ${s.accessory.media.url} sits beside ${CHOICES[which]}`);
+    }
+});
+test('render: with a picture per choice every picture is as big as the others, so they go up in pairs and an odd one gets the tile for Other', () => {
+    for (let n = 2; n <= 6; n++) {
+        const images = SIX.slice(0, n), v = vote({ images, choices: ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, n) });
+        for (const state of ['open', 'preview', 'closed']) {
+            const galleries = shownIn(fits(P.render(v, { state })));
+            assert.ok(galleries.every((g) => g.length === 2), `${n} pictures, ${state}: ${JSON.stringify(galleries)}`);
+            assert.deepStrictEqual(galleries.flat(), [...images, ...(n % 2 ? ['other.png'] : [])], 'in the order of the choices, the tile last');
+        }
+    }
+    assert.strictEqual(vote({ images: ['1.png'] }).tile, undefined, 'one picture for the whole vote stands alone');
+});
+test('the tile for Other is a square picture that Discord accepts', () => {
+    const png = fs.readFileSync(path.join(__dirname, '..', 'assets', 'picture-vote-other.png'));
+    assert.strictEqual(png.subarray(1, 4).toString(), 'PNG');
+    assert.strictEqual(png.readUInt32BE(16), png.readUInt32BE(20), 'as wide as it is high');
+    assert.ok(png.length < P.LIMITS.imageBytes / 8, `${png.length} bytes`);
+});
+test('the bars are all equally long, one vote already shows, and only every vote fills one', () => {
+    const squares = (l) => [...l].filter((c) => c === '🟪' || c === '⬛');
+    const barsOf = (v) => lines(P.render(v, { state: 'open' })).filter((l) => /^[🟪⬛]+$/u.test(l)).map((l) => squares(l));
+    const many = votes(vote(), Array.from({ length: 200 }, (_, i) => [String(1000 + i), i ? 0 : 1]));
+    for (const v of [vote(), votes(vote(), [['1', 0]]), votes(vote(), [['1', 0], ['2', 1], ['3', 1]]), many]) {
+        const bars = barsOf(v);
+        assert.deepStrictEqual(bars.map((x) => x.length), [8, 8, 8, 8]);
+        P.tally(v).rows.forEach((r, i) => {
+            const full = bars[i].filter((c) => c === '🟪').length;
+            assert.strictEqual(full > 0, r.votes > 0, `${r.votes} votes, ${full} squares`);
+            assert.strictEqual(full === 8, r.votes > 0 && r.votes === P.tally(v).total, `${r.votes} of ${P.tally(v).total}, ${full} squares`);
+            assert.ok(bars[i].join('').startsWith('🟪'.repeat(full)), 'filled from the left');
+        });
     }
 });
 test('render, preview: the same buttons, all disabled', () => {
@@ -529,33 +555,70 @@ test('the idea box comes back with what that person typed before, as they typed 
 // ── The result and what is kept ─────────────────────────────────────────────
 
 const LINK = 'https://discord.com/channels/g/votes/1453000000000000000';
-test('resultPayload: an embed with the winner, every row, the ideas, a link, and the vote id in the footer', () => {
+const heading = (payload) => lines(payload)[0];
+test('resultPayload: the winner in the heading, then every row, the ideas and a button to the vote', () => {
     const v = votes(vote({ id: 'vote-77' }), [['1', 1], ['2', 1], ['3', 0], ['4', 'other', 'Lemon drizzle']]);
-    const payload = P.resultPayload(v, LINK);
-    const b = embedFits(payload);
+    const payload = P.resultPayload(v, LINK, []);
+    const b = fits(payload);
+    pingsNobody(payload);
     const text = said(payload);
+    assert.match(heading(payload), /^## 🏆 Berry wins$/);
     assert.ok(text.includes('Best cake?'));
     for (const c of CHOICES) assert.ok(text.includes(c), c);
     assert.match(text, /other/i);
     assert.ok(text.includes('Lemon drizzle'));
     assert.match(text, /50\s?%/);
-    assert.ok(JSON.stringify(b).includes(LINK), 'no link to the vote');
-    assert.ok(b.embeds.some((e) => e.footer && e.footer.text.includes('vote-77')), 'the footer does not carry the vote id');
-    assert.ok(!(b.flags & V2), 'a normal message');
-    assert.doesNotMatch(text, /undefined|NaN/);
+    assert.match(text, /4 votes/);
+    const at = (label) => text.indexOf(`**${label}**`);
+    assert.ok(at('Berry') < at('Apple') && at('Apple') < at('Cocoa') && at('Cocoa') < at('Other'), 'the most votes first, Other last');
+    assert.strictEqual(linkOf(b), LINK);
+    assert.strictEqual(ids(b).length, 0, 'nothing to vote on');
+    assert.ok(!text.includes('vote-77'), 'an internal id is of no use to a reader');
+    assert.doesNotMatch(text, /undefined|NaN|\btest\b/i);
+    assert.match(said(P.resultPayload({ ...v, test: true }, LINK, [])), /test/i, 'a test says that it was one');
 });
 test('resultPayload: a tie names both, and nobody voting says so instead of naming a winner', () => {
-    const tie = said(P.resultPayload(votes(vote(), [['1', 0], ['2', 2]]), LINK));
-    assert.match(tie, /tie|draw|share|joint|level|both|equal/i);
-    assert.ok(tie.includes('Apple') && tie.includes('Cocoa'));
-    const none = said(P.resultPayload(vote(), LINK));
-    assert.match(none, /no ?(one|body)|no votes|0 votes|not a single|without (a )?vote/i);
-    assert.doesNotMatch(none, /\bw[io]n(s|ner)?\b[^\n]*(Apple|Berry|Cocoa)|(Apple|Berry|Cocoa)[^\n]*\bw[io]ns?\b/i);
-    embedFits(P.resultPayload(vote(), LINK));
+    const tie = P.resultPayload(votes(vote(), [['1', 0], ['2', 2]]), LINK, []);
+    assert.match(heading(tie), /tie/i);
+    assert.ok(heading(tie).includes('Apple') && heading(tie).includes('Cocoa') && !heading(tie).includes('Berry'));
+    const none = said(P.resultPayload(vote(), LINK, []));
+    assert.match(none, /nobody voted/i);
+    assert.doesNotMatch(none, /🏆|\bw[io]n(s|ner)?\b/i);
+    fits(P.resultPayload(vote(), LINK, []));
+});
+test('resultPayload: many different ideas are not one winner, so the best choice is named too', () => {
+    const ideas = [['1', 'other', 'Lemon'], ['2', 'other', 'Plum'], ['3', 'other', 'Rye']];
+    const other = P.resultPayload(votes(vote(), [...ideas, ['4', 1], ['5', 1], ['6', 0]]), LINK, []);
+    assert.doesNotMatch(heading(other), /\bwins\b/);
+    assert.match(heading(other), /idea/i);
+    assert.match(lines(other)[2], /\*\*Berry\*\* came first with 2 votes/);
+    const level = lines(P.resultPayload(votes(vote(), [...ideas, ['4', 1], ['5', 0]]), LINK, []))[2];
+    assert.ok(level.includes('Apple') && level.includes('Berry') && /1 vote each/.test(level), level);
+    assert.doesNotMatch(said(P.resultPayload(votes(vote(), ideas), LINK, [])), /came first/, 'no choice got a vote');
+});
+test('winnerPictures: the winner, every one of a tie, the only picture there is, and none when Other wins or nobody voted', () => {
+    const v = vote({ images: ['1.png', '2.png', '3.png'] });
+    const names = (x) => P.winnerPictures(x).map((p) => p.name);
+    assert.deepStrictEqual(P.winnerPictures(votes(v, [['1', 1]])), [{ name: '2.png', label: 'Berry' }]);
+    assert.deepStrictEqual(names(votes(v, [['1', 0], ['2', 2], ['3', 2]])), ['3.png'], 'a choice with fewer votes stays off');
+    assert.deepStrictEqual(names(votes(v, [['1', 0], ['2', 2]])), ['1.png', '3.png']);
+    assert.deepStrictEqual(names(votes(v, [['1', 0], ['2', 'other', 'Plum']])), ['1.png'], 'a tie with Other');
+    assert.deepStrictEqual(names(votes(v, [['1', 'other', 'Plum']])), []);
+    assert.deepStrictEqual(names(v), []);
+    assert.deepStrictEqual(names(votes(vote(), [['1', 1]])), ['1.png']);
+});
+test('isResultOf: the result of this vote only, not another result, not the vote itself', () => {
+    const v = votes(vote(), [['1', 0]]), other = `${LINK}1`;
+    const message = (payload) => ({ components: body(payload).components });
+    assert.strictEqual(P.isResultOf(message(P.resultPayload(v, LINK, [])), LINK), true);
+    assert.strictEqual(P.isResultOf(message(P.resultPayload(v, other, [])), LINK), false);
+    assert.strictEqual(P.isResultOf(message(P.render(v, { state: 'closed' })), LINK), false);
+    assert.strictEqual(P.isResultOf({}, LINK), false);
 });
 test('resultPayload fits Discord for the worst vote', () => {
-    for (const f of FILLS) embedFits(P.resultPayload(worst(() => fill(f)), LINK), `ideas of ${JSON.stringify(f)}`);
-    embedFits(P.resultPayload(worst((i) => fill(FILLS[i % FILLS.length]), { images: ['1.png'], test: true }), LINK));
+    const shown = SIX.map((name, i) => ({ name, label: WORST_CHOICES[i] }));
+    for (const f of FILLS) fits(P.resultPayload(worst(() => fill(f)), LINK, shown), `ideas of ${JSON.stringify(f)}`);
+    fits(P.resultPayload(worst((i) => fill(FILLS[i % FILLS.length]), { images: ['1.png'], test: true }), LINK, shown));
 });
 test('summary: the numbers and the ideas are kept; who voted for what is not', () => {
     const v = { ...votes(vote({ id: 'vote-77' }), [['111111', 1], ['222222', 1], ['333333', 0], ['444444', 'other', 'Lemon'], ['555555', 'other', 'Rude']]), messageId: '1453000000000000000' };
@@ -645,7 +708,8 @@ function world({ at = T0 } = {}) {
             const b = body(payload);                                    // an invalid payload fails here, as it would at Discord
             let m = b.nonce != null && b.enforce_nonce ? w.messages.find((x) => x.channelId === id && x.nonce === b.nonce && w.now - x.at < 3 * MINUTE) : null;
             if (!m) {
-                m = { id: snowflake(w.now, ++seq), channelId: id, at: w.now, authorId: 'elder', nonce: b.nonce, payload, body: b, files: (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: f.attachment })) };
+                m = { id: snowflake(w.now, ++seq), channelId: id, at: w.now, authorId: 'elder', nonce: b.nonce, payload, body: b, files: (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment })) };
+                for (const name of namesIn(b)) assert.ok(m.files.some((f) => f.name === name), `Discord refuses a post that shows ${name} without that file`);
                 w.messages.push(m);
             }
             if (w.onSend) w.onSend('after', payload, id, m);
@@ -659,6 +723,7 @@ function world({ at = T0 } = {}) {
                 const m = w.messages.find((x) => x.channelId === id && x.id === String(mid));
                 if (!m) throw unknownMessage();
                 const b = body(payload);
+                for (const name of namesIn(b)) assert.ok(m.files.some((f) => f.name === name), `Discord refuses an edit that shows ${name}, which that message does not have`);
                 m.body = { ...m.body, ...b };
                 w.edits.push({ id: m.id, at: w.now, payload, body: b });
                 if (w.onEdit) w.onEdit('after', mid, payload);
@@ -672,7 +737,7 @@ function world({ at = T0 } = {}) {
             },
         },
     });
-    const raw = (m) => ({ id: m.id, channel_id: m.channelId, author: { id: m.authorId, bot: m.authorId === 'elder' }, content: m.body.content || '', embeds: m.body.embeds || [], components: m.body.components || [], flags: m.body.flags || 0, timestamp: new Date(m.at).toISOString(), attachments: m.files.map((f, i) => ({ id: String(i), filename: f.name })) });
+    const raw = (m) => ({ id: m.id, channel_id: m.channelId, author: { id: m.authorId, bot: m.authorId === 'elder' }, content: m.body.content || '', embeds: m.body.embeds || [], components: JSON.parse(JSON.stringify(m.body.components || []).replace(/attachment:\/\/([^"]+)/g, `https://cdn.invalid/attachments/${m.id}/$1?ex=fresh`)), flags: m.body.flags || 0, timestamp: new Date(m.at).toISOString(), attachments: m.files.map((f, i) => ({ id: String(i), filename: f.name })) });
     const client = {
         user: { id: 'elder' },
         channels: { fetch: async (id) => { only(id); return channel(id); } },
@@ -696,7 +761,7 @@ function world({ at = T0 } = {}) {
             client, channelId: 'votes', generalId: 'general', state: JSON.parse(w.disk),
             save: (s) => { w.saves++; if (w.saveWorks) w.disk = JSON.stringify(s); return w.saveWorks; },
             report: async (text, options) => { w.reports.push(String(text)); w.acts.push(Boolean(options && options.act)); if (w.onReport) w.onReport(text); },
-            download: async (a) => { w.downloads.push(a); if (w.onDownload) w.onDownload(a); return Buffer.from(`bytes of ${a.name}`); },
+            download: async (a) => { w.downloads.push(a); if (w.onDownload) w.onDownload(a); return Buffer.from(a.name ? `bytes of ${a.name}` : `bytes behind ${a.url}`); },
             isGeneral: (c) => Boolean(c) && c.id === 'general',
             now: () => w.now,
             later: (fn, ms) => { assert.ok(Number.isFinite(ms) && ms >= 0, `later(${ms})`); const t = { fn, due: w.now + ms, n: ++timerSeq }; w.timers.push(t); return t; },
@@ -775,8 +840,8 @@ function world({ at = T0 } = {}) {
         return i;
     };
     w.in = (channelId) => w.messages.filter((m) => m.channelId === channelId);
-    w.posts = (channelId = 'votes') => w.in(channelId).filter((m) => m.body.flags & V2);
-    w.results = (channelId = 'votes') => w.in(channelId).filter((m) => (m.body.embeds || []).length);
+    w.posts = (channelId = 'votes') => w.in(channelId).filter((m) => m.body.flags & V2 && !linkOf(m.body));
+    w.results = (channelId = 'votes') => w.in(channelId).filter((m) => linkOf(m.body));
     w.link = (m) => `https://discord.com/channels/g/${m.channelId}/${m.id}`;
     return w.restart();
 }
@@ -874,7 +939,7 @@ test('pictures: at most 24 MB together', async () => {
 test('pictures can come from the message the command replies to; its own pictures win when it has some', async () => {
     const replied = world(), theirs = [pic('image/jpeg'), pic('image/jpeg'), pic('image/jpeg')];
     await replied.say(START, { reference: theirs });
-    assert.deepStrictEqual(replied.posts()[0].files.map((f) => String(f.bytes)), theirs.map((f) => `bytes of ${f.name}`));
+    assert.deepStrictEqual(replied.posts()[0].files.map((f) => String(f.bytes)), [...theirs.map((f) => `bytes of ${f.name}`), TILE]);
     assert.deepStrictEqual(replied.vote().images, ['1.jpg', '2.jpg', '3.jpg']);
 
     const own = world(), mine = pic('image/webp');
@@ -928,7 +993,7 @@ test('preview answers with the vote and disabled buttons; nothing is posted or s
     assert.ok(buttons(b).every((x) => x.disabled === true));
     assert.ok(said(w.lastReply).includes('Best cake?'));
     assert.match(said(w.lastReply), /preview/i);
-    assert.deepStrictEqual((w.lastReply.files || []).map((f) => f.name || f.data.name), ['1.png', '2.png', '3.png']);
+    assert.deepStrictEqual((w.lastReply.files || []).map((f) => f.name || f.data.name), ['1.png', '2.png', '3.png', 'other.png']);
     assert.deepStrictEqual({ sends: w.sends, saves: w.saves, disk: w.disk, messages: w.messages.length }, { sends: 0, saves: 0, disk: JSON.stringify(P.emptyState()), messages: 0 });
     const next = await w.say(START, { files: [pic()] });
     assert.strictEqual(w.posts().length, 1, `a preview does not stand in the way of the real one: ${next}`);
@@ -1253,11 +1318,11 @@ test('due: one result, the post in its closed form, the vote moved to past witho
     await w.run(T0 + 2 * DAY);
     assert.strictEqual(w.results().length, 1);
     const result = w.results()[0];
-    embedFits(result.payload, 'the result');
+    fits(result.payload, 'the result');
     const text = said(result.body);
     assert.ok(text.includes('Berry') && text.includes('Lemon drizzle'), text);
-    assert.ok(JSON.stringify(result.body).includes(w.link(post)), 'the result links to the vote');
-    assert.ok(result.body.embeds.some((e) => e.footer && e.footer.text.includes(id)));
+    assert.strictEqual(linkOf(result.body), w.link(post), 'the result links to the vote');
+    assert.ok(!text.includes(id), 'no internal id for the reader');
     assert.strictEqual(buttons(post.body).length, 0, 'the buttons are gone');
     assert.ok(lines(post.body).some((l) => l.includes('🏆') && l.includes('Berry')));
     assert.doesNotMatch(said(post.body), /Lemon drizzle/, 'the closed post leaves the ideas to the result');
@@ -1278,6 +1343,56 @@ test('due: one result, the post in its closed form, the vote moved to past witho
     assert.strictEqual(w.results().length, 1);
     assert.strictEqual(w.sends, 2);
 });
+test('the result shows the picture that won, taken from the post, whose link has not expired', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 1);
+    const post = w.posts()[0];
+    assert.deepStrictEqual(post.files.map((f) => f.name), ['1.png', '2.png', '3.png', 'other.png']);
+    assert.strictEqual(String(post.files[3].bytes), TILE);
+    w.downloads.length = 0;
+    await w.run(w.vote().closesAt);
+    const url = `https://cdn.invalid/attachments/${post.id}/2.png?ex=fresh`;
+    assert.deepStrictEqual(w.downloads.map((a) => a.url), [url]);
+    const result = w.results()[0];
+    assert.deepStrictEqual(result.files.map((f) => [f.name, String(f.bytes)]), [['2.png', `bytes behind ${url}`]]);
+    assert.deepStrictEqual(namesIn(result.body), ['2.png']);
+    assert.deepStrictEqual(w.state().past[0].pictures, [{ name: '2.png', label: 'Berry' }]);
+    await w.say('');
+    fits(w.lastReply, 'the last result, asked for');
+    assert.ok(said(w.lastReply).includes('Berry wins'));
+    assert.deepStrictEqual(namesIn(body(w.lastReply)), [], 'an answer has no files of its own');
+});
+test('a tie shows both pictures; a result nobody won shows none and downloads nothing', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 2); await w.click('1002', 0);
+    await w.say('close real');
+    assert.deepStrictEqual(w.results()[0].files.map((f) => f.name), ['1.png', '3.png']);
+    assert.deepStrictEqual(namesIn(w.results()[0].body), ['1.png', '3.png']);
+    const none = await opened({}, START, pics(3));
+    none.downloads.length = 0;
+    await none.say('close real');
+    assert.deepStrictEqual([none.results().length, none.results()[0].files.length, none.downloads.length], [1, 0, 0]);
+});
+for (const [what, breakIt] of [
+    ['cannot be downloaded', (w) => { w.onDownload = () => { throw new Error('404'); }; }],
+    ['cannot be found on the post', (w) => { w.onGet = (route) => { if (/messages\/\d+$/.test(route)) throw new Error('503'); }; }],
+]) {
+    test(`a picture that ${what} does not hold the result back, and no words are lost with it`, async () => {
+        const w = await opened({}, START, pics(3));
+        await w.click('1001', 1); await w.idea('1002', 'Rude thing');
+        await w.advance(MINUTE);
+        breakIt(w);
+        await w.say('close real');
+        w.onDownload = w.onGet = null;
+        assert.strictEqual(w.results().length, 1);
+        assert.deepStrictEqual([w.results()[0].files.length, namesIn(w.results()[0].body)], [0, []]);
+        assert.ok(said(w.results()[0].body).includes('Berry'));
+        assert.deepStrictEqual(w.state().past[0].pictures, []);
+        assert.strictEqual(w.acts.filter(Boolean).length, 0, 'nothing for an official to do');
+        await w.say('hide 1002', { from: MOD });
+        assert.doesNotMatch(said(w.results()[0].body), /Rude/, 'and it can still be edited');
+    });
+}
 test('close real does the same now, and a new vote can start right after', async () => {
     const w = await opened();
     await w.click('1001', 0);
@@ -1340,7 +1455,7 @@ for (const moment of ['while the result is on its way to Discord', 'while the po
         await w.click('1001', 0);
         let late = null;
         const click = () => { if (!late) late = w.press('1002', `pv:${id}:1`); };
-        if (moment.includes('result')) w.onSend = (phase, payload) => { if (phase === 'before' && !(payload.flags & V2)) click(); };
+        if (moment.includes('result')) w.onSend = (phase, payload) => { if (phase === 'before' && linkOf(body(payload))) click(); };
         else w.onEdit = (phase, mid, payload) => { if (phase === 'before' && !buttons(body({ flags: V2, ...payload })).length) click(); };
         await w.say('close real');
         w.onSend = w.onEdit = null;
@@ -1687,10 +1802,11 @@ test('hide reaches the last closed vote: the result message is edited and the id
     await w.say('hide <@1001>', { from: MOD, mentions: ['1001'] });
     assert.strictEqual(w.edits.length, edits + 1);
     assert.strictEqual(w.edits.at(-1).id, result.id);
-    embedFits(w.edits.at(-1).payload, 'the edited result');
+    fits(w.edits.at(-1).payload, 'the edited result');
     assert.doesNotMatch(said(result.body), /Rude/);
     assert.match(said(result.body), /Lemon/);
-    assert.ok(result.body.embeds.some((e) => e.footer && e.footer.text.includes(w.state().past[0].id)), 'still the result of that vote');
+    assert.strictEqual(linkOf(result.body), w.state().past[0].url, 'still the result of that vote');
+    assert.deepStrictEqual(namesIn(result.body), ['1.png'], 'and still with its picture');
     assert.deepStrictEqual(w.state().past[0].ideas, [{ userId: '1002', text: 'Lemon' }]);
     assert.strictEqual(w.state().past[0].total, 3, 'the vote still counts');
     assert.deepStrictEqual(w.state().past[0].rows.map((r) => r.votes), [1, 0, 0, 2]);
@@ -1705,9 +1821,11 @@ test('hide reaches the last closed vote: the result message is edited and the id
 test('hide between a result whose answer got lost and the next try: the idea goes from that result too', async () => {
     const w = await opened();
     await w.idea('1001', 'Something rude'); await w.idea('1002', 'Lemon');
-    w.onSend = (phase, payload) => { if (phase === 'after' && !(payload.flags & V2)) throw unavailable(); };
+    let lost = 0;
+    w.onSend = (phase, payload) => { if (phase === 'after' && linkOf(body(payload))) { lost++; throw unavailable(); } };
     await quietly(() => w.say('close real'));
     w.onSend = null;
+    assert.strictEqual(lost, 1, 'the answer to the result never got lost');
     assert.strictEqual(w.results().length, 1, 'it did arrive');
     assert.match(said(w.results()[0].body), /Something rude/);
     await w.say('hide 1001', { from: MOD });
@@ -1847,7 +1965,7 @@ test('stopped before the post reached Discord: the vote is dropped with a report
 });
 for (const [when, phase, sentBefore] of [['before the result reached Discord', 'before', 0], ['after the result was posted but before that was recorded', 'after', 1]]) {
     test(`stopped ${when}: the next start posts ${sentBefore ? 'no second one' : 'it once'} and finishes the closing`, async () => {
-        const w = await opened({}, 'start Best cake? | Apple | Berry | 1 day');
+        const w = await opened({}, 'start Best cake? | Apple | Berry | 1 day', pics(2));
         await w.click('1001', 1); await w.click('1002', 1); await w.idea('1003', 'Lemon');
         await w.run(T0 + DAY - MINUTE);
         w.onSend = (p) => { if (p === phase) { w.saveWorks = false; throw killed(); } };
@@ -1862,6 +1980,8 @@ for (const [when, phase, sentBefore] of [['before the result reached Discord', '
         assert.deepStrictEqual(w.state().open, []);
         assert.strictEqual(w.state().past.length, 1);
         assert.strictEqual(w.state().past[0].total, 3);
+        assert.deepStrictEqual(namesIn(w.results()[0].body), ['2.png'], 'with the picture that won');
+        assert.deepStrictEqual(w.state().past[0].pictures.map((x) => x.name), ['2.png']);
         assert.strictEqual(buttons(w.posts()[0].body).length, 0);
         await w.run(w.now + 2 * DAY, HOUR);
         assert.strictEqual(w.results().length, 1);
@@ -2148,7 +2268,8 @@ test('the worst vote end to end: every post, edit, answer and result fits Discor
     assert.ok(w.edits.length >= 3);
     for (const [n, m] of w.posts().entries()) { fits(m.payload, `post ${n}`); pingsNobody(m.payload, `post ${n}`); }
     for (const [n, e] of w.edits.entries()) { fits({ flags: V2, ...e.payload }, `edit ${n}`); pingsNobody(e.payload, `edit ${n}`); }
-    embedFits(w.results()[0].payload, 'the result');
+    fits(w.results()[0].payload, 'the result');
+    pingsNobody(w.results()[0].payload, 'the result');
     for (const i of answers) for (const r of i.replies) {
         assert.strictEqual(r.flags, ONLY_YOU);
         assert.deepStrictEqual(r.allowedMentions.parse, []);

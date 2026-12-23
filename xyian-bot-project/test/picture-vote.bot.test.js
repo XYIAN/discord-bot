@@ -71,7 +71,7 @@ channelNamed(DEBUG, 'debug-logs'); channelNamed(ROUNDTABLE, 'leadership-roundtab
 client.channels.fetch = async (id) => channels[id] || channelNamed(id, `channel-${id}`);
 client.rest.get = async (route, options = {}) => {
     const [, , channelId, , messageId] = route.split('/');
-    const raw = (m) => { const b = body(m.payload); return { id: m.id, channel_id: m.to, author: { id: 'elder', bot: true }, content: b.content || '', embeds: b.embeds || [], components: b.components || [], flags: b.flags || 0 }; };
+    const raw = (m) => { const b = body(m.payload); return { id: m.id, channel_id: m.to, author: { id: 'elder', bot: true }, content: b.content || '', embeds: b.embeds || [], components: JSON.parse(JSON.stringify(b.components || []).replace(/attachment:\/\//g, `https://cdn.invalid/attachments/${m.id}/`)), flags: b.flags || 0 }; };
     const here = posted.filter((m) => m.to === channelId);
     if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw gone(); return raw(m); }
     const after = options.query && options.query.get && options.query.get('after');
@@ -377,9 +377,10 @@ test('a moderator hides an idea: it leaves the board, the vote still counts', as
 
 test('close real posts one result next to the vote and keeps the numbers, not the ballots', async () => {
     const { all, officials } = await say('ben', '!picvote close real', ADMIN);
-    const results = all.filter((p) => !p.reply && p.to === vote.to && (body(p).embeds || []).length);
+    const results = all.filter((p) => !p.reply && p.to === vote.to && buttons(p).some((c) => c.style === 5));
     assert.strictEqual(results.length, 1);
     assert.ok(said(results[0]).includes('Red'));
+    assert.ok(results[0].files.length >= 1 && results[0].files.every((f) => Buffer.isBuffer(f.attachment)), 'the picture that won is on the result');
     assert.ok(!said(results[0]).includes('A green one'), 'a hidden idea is in the result');
     assert.strictEqual(state().open.length, 0);
     assert.strictEqual(state().past.length, 1);

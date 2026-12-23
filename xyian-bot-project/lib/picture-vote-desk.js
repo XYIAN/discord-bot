@@ -12,12 +12,14 @@
 // and after a restart the bot looks in the channel before it sends again. Same
 // approach as lib/hero-vote.js.
 
+const path = require('path');
 const P = require('./picture-vote');
 const { idAt } = require('./hero-vote');
 
 const NEEDS = { start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', hide: 'moderator' };
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const PAST_KEPT = 50;
+const OTHER_TILE = path.join(__dirname, '..', 'assets', 'picture-vote-other.png');
 
 /** Numbers on the post: soon after the first click, then at most one edit every 5 seconds. Discord allows about one a second. */
 const FIRST_EDIT_MS = 1500;
@@ -150,24 +152,49 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return false;
     });
 
+    /**
+     * The winner's picture for the result: { files, pictures }. Read from the post, whose links are fresh; the ones
+     * from the start of the vote have expired. A result without a picture is better than no result.
+     */
+    async function winnersOf(vote) {
+        const pictures = P.winnerPictures(vote);
+        try {
+            if (!pictures.length) return { files: [], pictures };
+            const post = await client.rest.get(`/channels/${vote.channelId}/messages/${vote.messageId}`);
+            const shown = post.components.flatMap((c) => c.components || []).filter((c) => c.type === 12).flatMap((g) => g.items);
+            const files = await Promise.all(pictures.map(async ({ name }) => ({ attachment: await download(shown[vote.images.indexOf(name)].media), name })));
+            return { files, pictures };
+        } catch (e) {
+            console.warn(`⚠️  Picture vote ${vote.id}: the result goes out without a picture: ${e.message}`);
+            return { files: [], pictures: [] };
+        }
+    }
+
     async function closeSteps(id) {
         let vote = find(id);
         const again = Boolean(vote.result);
         // Once the result is on its way, somebody deleting the vote no longer stops it.
         await editPost(vote, 'closed').catch((e) => { if (!isGone(e) || !vote.result) throw e; });
         if (!vote.result || !vote.result.messageId) {
-            const found = vote.result ? await findSent(vote, vote.result.triedAt, (m) => (m.embeds || []).some((x) => x.footer && x.footer.text === `Picture vote ${id}`)) : null;
-            if (!found) vote = patch(id, { result: { triedAt: now() } });
-            const message = found || await send(vote, P.resultPayload(vote, urlOf(vote)), `pv-${id}-r`);
-            vote = patch(id, { result: { ...vote.result, messageId: message.id } });
+            const found = vote.result ? await findSent(vote, vote.result.triedAt, (m) => P.isResultOf(m, urlOf(vote))) : null;
+            let message = found, pictures;
+            if (found) {
+                pictures = P.winnerPictures(vote).filter((p) => JSON.stringify(found.components).includes(`/${p.name}`));
+            } else {
+                const winners = await winnersOf(vote);
+                pictures = winners.pictures;
+                vote = patch(id, { result: { triedAt: now() } });
+                message = await send(vote, { ...P.resultPayload(vote, urlOf(vote), pictures), files: winners.files }, `pv-${id}-r`);
+            }
+            vote = patch(id, { result: { ...vote.result, messageId: message.id, pictures } });
         }
         if (again) {
             // The result was public while this vote still counted as open. An idea hidden in between has to go from it too.
             await client.channels.fetch(vote.channelId)
-                .then((channel) => channel.messages.edit(vote.result.messageId, P.resultPayload(vote, urlOf(vote))))
+                .then((channel) => channel.messages.edit(vote.result.messageId, P.resultPayload(vote, urlOf(vote), vote.result.pictures)))
                 .catch((e) => { if (!isGone(e)) throw e; });
         }
-        const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId };
+        const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId, pictures: vote.result.pictures };
         const rest = without(id);
         mustCommit(vote.test ? rest : { ...rest, past: [...state.past, done].slice(-PAST_KEPT) });
         edits.delete(id);
@@ -252,8 +279,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             ...asked, id: newId(), images: pictures.images, test, by: message.author.id, now: now(),
             guildId: target.guildId || message.guildId, channelId: target.id || channelId,
         });
-        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: pictures.files };
-        const opened = await open(vote, pictures.files);
+        const files = [...pictures.files, ...(vote.tile ? [{ attachment: OTHER_TILE, name: vote.tile }] : [])];
+        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files };
+        const opened = await open(vote, files);
         if (!test) await tell(`${nameOf(opened)} is open in <#${opened.channelId}> until ${P.stamp(opened.closesAt, 'F')}`);
         return P.text.started(opened, urlOf(opened));
     }
@@ -281,7 +309,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!last || !last.ideas.some((x) => x.userId === userId)) return P.text.nothingToHide(userId);
         const cleaned = { ...last, ideas: last.ideas.filter((x) => x.userId !== userId) };
         await client.channels.fetch(last.channelId)
-            .then((channel) => channel.messages.edit(last.resultId, { embeds: [P.resultEmbed(cleaned)], allowedMentions: P.NO_PINGS }))
+            .then((channel) => channel.messages.edit(last.resultId, P.result(cleaned)))
             .catch((e) => { if (!isGone(e)) throw e; });
         mustCommit({ ...state, past: [...state.past.slice(0, -1), cleaned] });
         return P.text.hiddenLater(userId, last);
@@ -331,7 +359,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         if (vote) return `The vote is closed. The result is on its way to <#${vote.channelId}>.`;
         const last = state.past.at(-1);
-        return last ? { embeds: [P.resultEmbed(last)] } : 'There has been no picture vote yet.';
+        return last ? P.result({ ...last, pictures: [] }) : 'There has been no picture vote yet.';
     }
 
     function split(argText) {

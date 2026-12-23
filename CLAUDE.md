@@ -22,7 +22,8 @@ better structured — worth copying *decisions* from, not its architecture.
   nothing to #changelog because the parser only understood bullets).
 - **Only `screenshots/` directories are gitignored** — `*.png` / `*.jpg` are
   NOT (checked with `git check-ignore`, 2026-09-28). Put every image under a
-  `screenshots/` folder and `git add` files by name, never `-A`.
+  `screenshots/` folder and `git add` files by name, never `-A`. The one exception is
+  `xyian-bot-project/assets/`: pictures the bot itself posts, so they have to be tracked.
 - **Production runs OpenAI `gpt-6-luna`**, named only in `lib/ai-model.js` (the bot,
   `answer-check.js` and `ask.js` all read it). It replaced `gpt-4o-mini` on
   2026-12-22, which OpenAI shuts down on 14 January 2027. It reads our long prompt far
@@ -92,11 +93,12 @@ prints the message ids that `--reply-to` and `--edit` take.
 
 Reviewing member conversations by screenshotting the Discord app is slow, takes
 a dozen round trips to read what one command prints, and has already typed into
-somebody's half-written DM. **Screen/browser control has exactly two legitimate
-uses, each with its own tool: acting as Kyle on Discord (test messages, admin
-commands like `!recruit`) via Claude in Chrome — his real logged-in browser,
-never the desktop app — and iPhone Mirroring via desktop control, for game
-data capture only.**
+somebody's half-written DM. **Screen/browser control has exactly three legitimate
+uses. Two go through Claude in Chrome — his real logged-in browser, never the
+desktop app: acting as Kyle on Discord (test messages, admin commands like
+`!recruit`), and looking at how a new or changed bot post LOOKS (Kyle's rule since
+the first picture vote result worked but looked broken). The third is iPhone
+Mirroring via desktop control, for game data capture only.**
 Everything else — reading, checking, measuring — has a text path. Find it or
 write it. The one exception is reading the **official Archero 2 Discord**, where
 the bot is not a member: use the `official-discord` project skill.
@@ -184,6 +186,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   totals and the typed ideas with their member ids are kept; who pressed which
   picture is not. Closing or cancelling a real vote needs the word `real`, because
   neither can be undone. Try changes out with `!picvote test` in #beta-testing.
+  The pictures go up in pairs because Discord crops or shrinks any other number, with
+  `assets/picture-vote-other.png` beside an odd one. The bot recognizes a result it
+  already posted by the link in its button, so keep that link when changing the result.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
