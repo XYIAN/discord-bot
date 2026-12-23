@@ -45,7 +45,7 @@ function buildDailyReset({ now, knowledge, archAiChannelId, events }) {
 
     const fields = [{
         name: '⚔️ For your guild today',
-        value: `Monster Invasion ${SHARED.monsterInvasion}x · Donations ${SHARED.donations}x (the first is free) · Gold Rush`,
+        value: `Monster Invasion ${SHARED.monsterInvasion}x · Donations ${SHARED.donations}x (the first is free)`,
         inline: false,
     }];
     const question = dailyQuestion(knowledge, day, archAiChannelId);

@@ -88,10 +88,9 @@ await test('the same moment always gives the same post', () => {
     assert.deepStrictEqual(build('2026-12-28T00:00:00Z'), build('2026-12-28T00:00:00Z'));
 });
 
-await test('the guild numbers come from lib/guild-requirements.js', () => {
+await test('the guild line asks for the confirmed dailies only, with the numbers from lib/guild-requirements.js', () => {
     const [guild] = build('2027-01-21T00:00:00Z').fields;
-    assert.ok(guild.value.includes(`Monster Invasion ${SHARED.monsterInvasion}x`));
-    assert.ok(guild.value.includes(`Donations ${SHARED.donations}x`));
+    assert.strictEqual(guild.value, `Monster Invasion ${SHARED.monsterInvasion}x · Donations ${SHARED.donations}x (the first is free)`);
 });
 
 await test('bot.js posts this text, still rotating under the same key, and keeps no copy', () => {
