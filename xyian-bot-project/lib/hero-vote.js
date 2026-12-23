@@ -178,6 +178,7 @@ const NEEDS = { on: 'owner', off: 'owner', preview: 'admin', start: 'admin', can
  * @param {(text: string) => Promise<*>} deps.report   one line to #debug-logs
  */
 function createHeroVote({ client, channelId, state, save, report, now = Date.now, cfg = CONFIG }) {
+    if (!state || typeof state !== 'object') state = {};
     state.enabledAt ||= null;
     state.open ||= null;
     state.past ||= [];
@@ -373,14 +374,27 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
     return {
         tick,
         isOn: () => Boolean(state.enabledAt),
+        /**
+         * The vote members can take part in right now, for other posts to mention:
+         * { closesAt, channelId, polls: ['PvP', 'PvE'] }, or null. Changes nothing and
+         * never throws, so a broken state file cannot stop the daily reset.
+         */
+        openVote() {
+            try {
+                const polls = state.open ? slots(state.open).filter(({ slot }) => slot.messageId && now() < slot.closesAt).map(({ poll }) => poll.label) : [];
+                return polls.length ? { closesAt: closesAt(state.open), channelId: state.open.channelId, polls } : null;
+            } catch (e) {
+                console.error(`⚠️  Hero vote: could not read data/hero-vote.json: ${e.message}`);
+                return null;
+            }
+        },
         /** Who may run it: 'owner', 'admin' or null for everyone. */
         needs: (argText) => NEEDS[actionOf(argText)] || null,
         /** The reply to `!herovote <argText>`. Check needs() first. Never throws. */
         async command(argText) {
-            const action = actionOf(argText);
-            if (!action) return status();
+            const action = actionOf(argText) || 'status';
             try {
-                return await inTurn(actions[action]);
+                return action === 'status' ? status() : await inTurn(actions[action]);
             } catch (e) {
                 console.error(`❌ !herovote ${action} failed: ${e.message}`);
                 return `❌ That did not work: ${e.message}. \`!herovote\` shows where the vote stands.`;

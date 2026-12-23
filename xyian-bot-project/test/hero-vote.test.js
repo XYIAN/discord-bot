@@ -9,6 +9,7 @@ const assert = require('assert');
 const { MessagePayload } = require('discord.js');
 const H = require('../lib/hero-vote');
 const CONFIG = require('../lib/hero-vote-config');
+const { buildDailyReset } = require('../lib/daily-reset');
 const knowledge = require('../data/knowledge.json');
 
 const tests = [];
@@ -459,6 +460,48 @@ test('turned off while it could not post: it stops trying', async () => {
     w.onSend = null;
     await w.run(JAN_1 + 10 * DAY);
     assert.strictEqual(w.messages.length, 0);
+});
+
+// ── The line in the daily reset ─────────────────────────────────────────────
+
+/** Run until `until`; the game days ('YYYY-MM-DD', UTC) whose reset post mentions the vote. */
+async function reminded(w, until) {
+    const days = [];
+    for (let reset = Math.ceil(w.now / DAY) * DAY; reset <= until; reset += DAY) {
+        await w.run(reset, 10 * MINUTE);
+        const before = w.disk;
+        if (buildDailyReset({ now: w.now, knowledge: {}, events: [], vote: w.vote.openVote() }).description.includes('Hero vote')) days.push(new Date(reset).toISOString().slice(0, 10));
+        assert.strictEqual(w.disk, before, 'asking changes nothing');
+    }
+    return days;
+}
+test('the reset mentions the vote from the first post after it opens to the last one that is gone before it closes', async () => {
+    const w = world();
+    await w.say('on');
+    assert.deepStrictEqual(await reminded(w, T('2027-01-31T00:00:00Z')), ['2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07']);
+});
+test('a vote that is cancelled, not posted yet or closed but not counted is not mentioned', async () => {
+    const w = await january();
+    assert.deepStrictEqual(w.vote.openVote(), { closesAt: JAN_1 + 7 * DAY, channelId: 'chat', polls: ['PvP', 'PvE'] });
+    w.now = JAN_1 + 7 * DAY;
+    assert.strictEqual(w.vote.openVote(), null, 'closed, ranking not posted yet');
+    w.now = JAN_1 + DAY;
+    await w.say('cancel');
+    assert.strictEqual(w.vote.openVote(), null, 'cancelled');
+    const stuck = world();
+    await stuck.say('on');
+    stuck.now = JAN_1;
+    stuck.onSend = () => { throw new Error('503'); };
+    await quietly(() => stuck.vote.tick());
+    assert.strictEqual(stuck.vote.openVote(), null, 'not posted');
+});
+test('weekly: mentioned every day except the Monday it closes', async () => {
+    const w = world({ cfg: WEEKLY });
+    await w.say('on');
+    const days = await reminded(w, T('2027-01-19T00:00:00Z'));
+    const expected = [];
+    for (let d = T('2026-12-29T00:00:00Z'); d <= T('2027-01-19T00:00:00Z'); d += DAY) if (new Date(d).getUTCDay() !== 1) expected.push(new Date(d).toISOString().slice(0, 10));
+    assert.deepStrictEqual(days, expected);
 });
 
 // ── Weekly ──────────────────────────────────────────────────────────────────

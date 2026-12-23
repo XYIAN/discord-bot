@@ -1817,7 +1817,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
     try {
         // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
         // question from lib/knowledge-gaps.js. Any day can be previewed there.
-        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi });
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi, vote: heroVote.openVote() });
         const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();

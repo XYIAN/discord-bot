@@ -15,7 +15,7 @@ const assert = require('assert');
 const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
 
-const DEBUG = '1424329611969433703', VOTES = '1585131714437451866', GENERAL = 'general-id';
+const DEBUG = '1424329611969433703', VOTES = '1585131714437451866', GENERAL = 'general-id', RESET = '1419944149410648115';
 const saved = {};
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 stateStore.loadState = (name, defaults) => defaults;
@@ -30,7 +30,7 @@ const sent = [];
 const asPayload = (p) => (typeof p === 'string' ? { content: p } : p);
 const channelNamed = (id, name) => ({ id, name, type: 0, guildId: 'g', isThread: () => false,
     send: async (p) => { sent.push({ to: id, ...asPayload(p) }); return { id: String(sent.length), poll: null }; } });
-const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [VOTES]: channelNamed(VOTES, 'community-votes'), [GENERAL]: channelNamed(GENERAL, 'general') };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [VOTES]: channelNamed(VOTES, 'community-votes'), [GENERAL]: channelNamed(GENERAL, 'general'), [RESET]: channelNamed(RESET, 'general') };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 let id = 1;
@@ -85,6 +85,11 @@ test('the owner turns it on without posting; then an admin can start it, in #com
     assert.deepStrictEqual(polls.map((p) => p.to), [VOTES, VOTES]);
     assert.ok(polls.every((p) => p.enforceNonce && p.nonce.length <= 25 && p.allowedMentions.parse.length === 0));
     assert.match((await say('ana', '!herovote')).reply.embeds[0].description, /Open now/);
+});
+test('the daily reset in #general mentions the open vote', async () => {
+    await say('ben', '!reset', { ...ADMIN, channel: DEBUG });
+    const post = sent.find((p) => p.to === RESET).embeds[0].data;
+    assert.match(post.description, /🗳️ \*\*Hero vote:\*\* open until <t:\d+:D>\. Vote for the best PvP and PvE hero in <#1585131714437451866>\./);
 });
 test('the vote only ever writes its own file, never the knowledge base', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['hero-vote']);
