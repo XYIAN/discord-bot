@@ -30,7 +30,7 @@ changes one of the files below holds it until it is merged or closed.
 
 | Resource | Why |
 |---|---|
-| OpenAI, through `answer-check.js` and `ask.js` | 200,000 tokens a minute for the whole organisation, and one prompt is about 96,000. A second run anywhere, even one `ask.js` question, can make both fail |
+| OpenAI, through `answer-check.js` and `ask.js` | 2 million tokens a minute for the whole organisation, and one prompt is about 97,000: some 20 questions a minute, the live bot included. One full run fits, or two halves with `ANSWER_CHECK_PACING_MS=4800` each. A second full run beside it can make both fail |
 | Kyle's Chrome on the Mac | One signed-in browser. All Discord work that acts as Kyle goes through it |
 | `data/knowledge.json`, its `seeds/` mirror, and the pinned numbers in `test/knowledge-render.test.js` | They change together. Two drops at once cannot be merged by hand |
 | The top of `CHANGELOG.md` | The first heading is the version the bot runs. Only the PR being released adds one. Other threads put their release note in the PR description |
