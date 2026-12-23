@@ -298,7 +298,7 @@ A fact reaching the prompt is not the same as the bot saying it. Before shipping
 a change to `knowledge.json`:
 
 ```bash
-node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$1.80 and ~70 min for 125 cases — run it in the background
+node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$2.10 and ~90 min for 143 cases — run it in the background
 ```
 
 Two rules this has already caught the hard way:

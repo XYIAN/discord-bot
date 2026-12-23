@@ -2,7 +2,7 @@
 
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
-//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$1.80 a run, ~70 min)
+//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~90 min)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -294,7 +294,7 @@ const CASES = [
     // ── 2026-12-22: community build advice, gem caps, Island Treasure Hunt ──
     // The first is the member question of 17 December that the bot answered with
     // "maintain Phynx and Thor, aim for Cleo at 5 stars", months out of date.
-    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i, /(?:flamenox|frostshock) seal|crit(?:ical)? (?:dmg|damage)|ring of agony/i], notSay: [/(?<!(?:not|n['’]t|no need to|stop) )\b(?:maintain|stick with|keep(?: using| building| investing in)?|continue (?:with|building|using|investing in)) (?:your )?[*_]*phynx/i, /came up empty/i] },
+    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i, /(?:flamenox|frostshock) seal|crit(?:ical)? (?:dmg|damage)|ring of agony/i], notSay: [/(?<!(?:not|n['’]t|no need to|n['’]t (?:need|have) to|no longer|stop) )\b(?:maintain|stick with|keep(?: using| building| investing in)?|continue (?:with|building|using|investing in)) (?:your )?[*_]*phynx/i, /came up empty/i] },
     { q: 'What is the best PvP gear set?',                       say: [/crossbow/i, /griffin (?:amulet|necklace)/i, /oracle armou?r/i, /dragoon ring/i], notSay: [/(?<!(?:was|used to be|replaced|replaces|before) (?:the )?)griffin ring(?!.{0,80}(?:before|until|outdated|older|was|used))/i] },
     { q: 'What is the best gear for PvE?',                       say: [/crossbow/i, /oracle (?:amulet|necklace)/i, /oracle armou?r/i], notSay: [/^(?![\s\S]*pvp)[\s\S]*griffin (?:ring|amulet|claw)/i] },
     { q: 'What are the best resonance heroes for PvP?',          say: [/wukong/i, /thor/i], notSay: [/phynx(?![^.\n]{0,60}(?:no longer|not|n['’]t|used to|was))[^.\n]{0,40}\b(?:is|as|remains)\b[^.\n]{0,25}\b(?:top|best)\b/i] },
@@ -303,10 +303,10 @@ const CASES = [
     { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/dragoon helmet|(?:no longer|not|n['’]t) (?:really |necessarily |strictly )?need/i], notSay: [/came up empty/i, /\byes\b[^.]{0,40}(?:need|keep|wear)|still (?:need|should wear)/i] },
     { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
     { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
-    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)[^.\n]{0,40}14[04](?:,?000|k)/i] },
-    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall[^.\n]{0,40}1(?:50|40)(?:,?000|k)/i] },
+    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)(?:(?!starfall|vibrant|150)[^.\n]){0,40}14[04](?:,?000|k)/i] },
+    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall(?:(?!vibrant|fishing|angler|144)[^.\n]){0,40}1(?:50|40)(?:,?000|k)/i] },
     { q: 'What is the gem cap for Vibrant Voyage?',              say: [/140,?000|140k/i], notSay: [/came up empty/i] },
-    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/^(?![^\n]*fishing[^.\n]{0,20}(?:not|n['’]t))[\s\S]*(?:angler|fishing)/i] },
+    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/(?<!\bnot (?:from |including )?)(?:angler|fishing)(?![^.\n]{0,30}(?:\bnot\b|n['’]t\b))/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
@@ -354,7 +354,7 @@ async function askWithRetry(openai, question, attempt = 0) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
     // Re-running a handful of cases after a wording fix should not cost the
-    // full ~70 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // full ~90 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
     // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
     // instead of the first 300 characters. A filtered run is a spot check,
     // never the release gate — the tally line says how many cases it ran.

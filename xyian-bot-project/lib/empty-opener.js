@@ -34,8 +34,9 @@ const SPECIFICS = [
 
 /** Signs that the rest is itself an "I don't know". */
 const ADMITS_A_GAP = [
-    /\bnot (?:currently )?(?:documented|recorded|specified|covered)\b/i,
-    /\b(?:is|are|was|were)n['’]t (?:documented|recorded|specified|covered|part of|in my)\b/i,
+    /(?:\bnot|n['’]t) (?:(?:yet|currently|been|officially) ){0,2}(?:documented|recorded|specified|covered|revealed|announced|known|part of|in my)\b/i,
+    /\b(?:is|are|remains?) (?:still )?unknown\b/i,
+    /\bnot (?:sure|certain)\b|\b(?:can['’]t|cannot) (?:confirm|say)\b/i,
     /\b(?:do|does)(?:n['’]t| not) (?:have|know|cover|mention|say|include)\b/i,
     /\bno (?:data|details?|information|records?)\b/i,
     /\b(?:mystery|murky|unclear)\b/i,

@@ -35,6 +35,9 @@
       "game_modes.events.fishing",
       "game_modes.events.carnival_tasks",
       "game_modes.arena.arena_and_peak_arena_damage_reduction",
+      "game_modes.campaign.overview",
+      "event_shop.advice.legendary_shard_path",
+      "event_shop.advice.milestone_planning",
       "event_shop.island_store.milestone_gates.island_points_200000",
       "event_shop.island_store.milestone_gates.island_points_300000",
       "event_shop.island_store.milestone_gates.island_points_400000",
@@ -141,9 +144,16 @@
     },
     "arena": {
       "arena_and_peak_arena_damage_reduction": "Version 1.2.0 (in-game Notice captured 7 December 2026) rebalanced damage reduction values in Arena and Peak Arena battles. That one sentence is the whole of item 3 of the notice's Balance Adjustments. The notice gives no numbers, does not say whether damage reduction was raised or lowered, does not say which damage reduction values it means or how they relate to the DMG REDUC stat, and gives no effective date — those are not documented; say so and point at !suggest. 'Arena' named beside 'Peak Arena' is read here as the standard 1v1 Arena (Main Arena); the item does not mention Rumble Ladder, All-Star Cup or Mega All-Star Cup. The PvP recommendations recorded here (weapons.pve_vs_pvp_rankings, gear_sets.pvp_mixed_set, pvp_meta) were updated on 22 December 2026, after this rebalance."
+    },
+    "campaign": {
+      "overview": "Campaign is the main PvE mode where you fight against computer enemies. It is vastly different from PvP — bonuses and strategies change drastically between the two. For gear see weapons.pve_vs_pvp_rankings: Dragoon is the base for both."
     }
   },
   "event_shop": {
+    "advice": {
+      "legendary_shard_path": "Island Treasure Hunt events trade event participation (Island Points) for Legendary hero shards (which heroes, from 2 January 2027: see game_modes.events.island_treasure_hunt) that the standard Guild Store does not stock, since it only carries Rare. Events are the primary Legendary hero progression path for active F2P players. Recorded before 15 October 2026, when the Airship Trade notice named 'Characters' among the Guild Trade rewards without saying which heroes or whether they are shards; whether events are still the primary Legendary path is not documented (see characters.shards).",
+      "milestone_planning": "Milestone progression is high leverage: plan participation to clear the highest Island Points tier you can reach each event. From 2 January 2027 the tiers are 100,000, 200,000, 300,000 and 400,000 points (see game_modes.events.island_treasure_hunt)."
+    },
     "island_store": {
       "milestone_gates": {
         "island_points_200000": "Until 1 January 2027: Defiance of Fate Artifact Choice Chest (cost 2), Limited Mythic Artifact Shard Choice Chest (cost 10), Choice Epic Etched Rune Chest (cost 12). From 2 January 2027 see game_modes.events.island_treasure_hunt.",
@@ -153,6 +163,12 @@
     }
   },
   "custom_facts_repairs": [
+    {
+      "match_text": "twinborn runes are a new method of merging runes together and can be done from legendary or higher. It essentially merges the two runes into one slot where you can still upgrade and enchant them separately while still merged \n\nIt is expensive to merge and costs both scraps and twinborn cores the scraps is made from salvaging any runes where as twinborn cores are only given from events or buy directly in the store for money or auracrite \n\n(Added 30 September 2026 from XYIAN, the guild owner: the Twinborn Core cost is 160 Twinborn Cores for an Etched rune, 80 for a Blessing rune, 40 for an Enhancement rune or an Ability rune — in his words 'x2 x2 x2 per rarity'; whether the cost also changes with the rarity tier of the runes being merged is not documented; see runes.twinborn_runes. He gave no scraps amount, so how many scraps a merge costs is not documented. He also stated that Twinborn unlocks after you obtain your first Mythic rune; what 'from legendary or higher' refers to, and how it relates to that unlock, is not documented.)\n\nAs of 2026-07-29, when this was recorded, the best event for cores was fishing. As you fish and accumulate higher weight, the store unlocks more and more cores to buy for 12800 silver tickets (the primary fishing currency) or the legendary rare currency for catching rare fish which is golden tickets where it requires 5 per core and unlocks about two per 1000k kg\n\n(Note: whether 'silver tickets' and 'golden tickets' are the in-game names is not recorded. The Version 1.1.9 in-game Notice of 17 September 2026 names 'King Fisher Tickets' as what the Fullmoon Pool fishing zone has a higher chance of landing — whether King Fisher Tickets are the same as these golden or silver tickets is not documented, so do not treat them as the same.)",
+      "text": "twinborn runes are a new method of merging runes together and can be done from legendary or higher. It essentially merges the two runes into one slot where you can still upgrade and enchant them separately while still merged \n\nIt is expensive to merge and costs both scraps and twinborn cores the scraps is made from salvaging any runes where as twinborn cores are only given from events or buy directly in the store for money or auracrite \n\n(Added 30 September 2026 from XYIAN, the guild owner: the Twinborn Core cost is 160 Twinborn Cores for an Etched rune, 80 for a Blessing rune, 40 for an Enhancement rune or an Ability rune — in his words 'x2 x2 x2 per rarity'; whether the cost also changes with the rarity tier of the runes being merged is not documented; see runes.twinborn_runes. He gave no scraps amount, so how many scraps a merge costs is not documented. He also stated that Twinborn unlocks after you obtain your first Mythic rune; what 'from legendary or higher' refers to, and how it relates to that unlock, is not documented.)\n\nAs of 2026-07-29, when this was recorded, the best event for twinborn cores was fishing. As you fish and accumulate higher weight, the store unlocks more and more twinborn cores to buy for 12800 silver tickets (the primary fishing currency) or the legendary rare currency for catching rare fish which is golden tickets where it requires 5 per core and unlocks about two per 1000k kg\n\n(Note: whether 'silver tickets' and 'golden tickets' are the in-game names is not recorded. The Version 1.1.9 in-game Notice of 17 September 2026 names 'King Fisher Tickets' as what the Fullmoon Pool fishing zone has a higher chance of landing — whether King Fisher Tickets are the same as these golden or silver tickets is not documented, so do not treat them as the same.)",
+      "reason": "Said only \"cores\"; since 22 December 2026 the knowledge base also covers skin cores, which do not come from fishing.",
+      "repaired_at": "2026-12-22"
+    },
     {
       "match_text": "For PvP mixed set — Weapon: Crossbow, Amulet: Griffin Amulet, Ring: Griffin Ring, Helmet: Dragoon Helm. (recorded 2026-06-23, before the Version 1.1.9 Dragoon Set rebalance of 17 September 2026; whether the Dragoon pieces still fit this mix is not documented; also recorded before the Griffin Amulet counterattack cap of player ATK*10000 per hit in the in-game Notice captured 15 October 2026, whose effect on this mix is not documented)",
       "text": "For PvP mixed set — Weapon: Crossbow, Amulet: Griffin Amulet, Ring: Dragoon Ring, Helmet: Dragoon Helm, Armor: Oracle Armor, Boots: Dragoon Boots. (Updated 22 December 2026 with the community; the ring was the Griffin Ring before the Version 1.1.9 Dragoon Set rebalance of 17 September 2026.)",

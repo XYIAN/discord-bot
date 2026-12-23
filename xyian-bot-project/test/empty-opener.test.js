@@ -73,6 +73,14 @@ test('the right hero, the wrong thing about them', () => {
     unchanged(`${EMPTY}${HELP} However, Demeter unlocks at 400,000 points in Island Treasure Hunt.`, 'What rarity is Demeter?');
     unchanged(`${EMPTY}${HELP} However, I can tell you that Poison DMG was raised by 10% in Version 1.1.9.`, 'Which element is best against poison bosses?');
 });
+test('other ways of saying "I don\'t know"', () => {
+    for (const gap of ['The rarity of Demeter has not been documented as of Version 1.1.9.', "Demeter's rarity hasn't been revealed as of Version 1.1.9.",
+        "Demeter's rarity is not yet known as of Version 1.1.9.", "Demeter's rarity remains unknown as of December 2026.",
+        "I'm not sure about the rarity of Demeter as of December 2026.", "I can't confirm the rarity of Demeter as of December 2026."]) unchanged(`${EMPTY}${HELP} ${gap}`, 'What rarity is Demeter?');
+});
+test('"known for" is not a gap', () => {
+    assert.ok(dropFalseEmptyOpener(`${EMPTY} Phynx is known for Bleed damage and fell behind in September 2026.`, 'Is Phynx still good for PvP?').startsWith('Phynx is known'));
+});
 test('a guess with a date in it', () => {
     unchanged(`${EMPTY}${HELP} However, the Frostbane Dagger might be a reward from the December 2026 event.`, 'How do I get the Frostbane Dagger?');
     unchanged(`${EMPTY}${HELP} Meeseeks could be related to the September 2026 update.`, 'Who is Mr. Meeseeks?');
