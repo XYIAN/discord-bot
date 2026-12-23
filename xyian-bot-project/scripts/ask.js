@@ -7,7 +7,7 @@
 //   node scripts/ask.js --repeat 3 "What does Healing Sprite do at Mythic?"
 //
 // Why this exists beside answer-check.js: answer-check prints only the first
-// 300 characters of an answer and runs every case (~25 min, ~$0.65). When one
+// 300 characters of an answer and runs every case (~15 min, ~$2.10). When one
 // case fails you need the WHOLE answer, several samples of it, in under two
 // minutes — a wrong answer that repeats 3 times in 3 is a defect in the entry;
 // one that appears 1 time in 3 is sampling. Each call costs about a cent.
@@ -23,6 +23,8 @@ const OpenAI = require('openai');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', 'knowledge-render'));
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
+const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
+const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
 
 const argv = process.argv.slice(2);
 let repeat = 1;
@@ -34,8 +36,8 @@ if (!process.env.OPENAI_API_KEY) { console.error('OPENAI_API_KEY is not set (xyi
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTIONS));
-// Same ceiling answer-check.js paces against: tokens ≈ chars / 4, 200k per minute.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || Math.ceil((systemPrompt.length / 4) / 180000 * 60000));
+// Same ceiling answer-check.js paces against: tokens ≈ chars / 4, 2M per minute, kept under 1.5M.
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || Math.ceil((systemPrompt.length / 4) / 1500000 * 60000));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
@@ -43,11 +45,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log(`prompt: ${systemPrompt.length} chars · ${questions.length} call(s) · ${Math.round(PACING_MS / 1000)}s apart`);
     for (let i = 0; i < questions.length; i++) {
         const res = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: questions[i] }],
-            max_tokens: 600, temperature: 0.4,
         });
-        const a = priceGuard.appendPriceCaveat(res.choices[0]?.message?.content?.trim() || '') || '';
+        const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', questions[i])) || '';
         console.log(`\n### ${questions[i]}  [${res.choices[0].finish_reason}, ${res.usage.completion_tokens} tokens]\n${a}`);
         if (i < questions.length - 1) await sleep(PACING_MS);
     }

@@ -56,8 +56,8 @@ The repo root is `/Users/kyle/code/discord/discord-bot`; the bot lives in
   rest is *not documented*, and points at `!suggest`. No inference, no
   "probably", no negatives from silence ("there is no switch for runes" when
   the notes merely did not mention one).
-- **The consumer is gpt-4o-mini** (`../CLAUDE.md`, "Production runs
-  gpt-4o-mini"). So: repair the old entry instead of adding a contradicting
+- **The consumer is a small model** (`lib/ai-model.js`; gpt-4o-mini until
+  December 2026, gpt-6-luna since). So: repair the old entry instead of adding a contradicting
   sibling; put a caveat *inside* the value it qualifies; make an enumeration
   complete before any qualifier; keep dates absolute with the year; never leave
   "newest", "latest", "begins", "ends on", "in this update" pointing at a
@@ -398,7 +398,7 @@ cd /Users/kyle/code/discord/discord-bot && npm test      # every test/*.test.js,
 
 ## Step 7 — answer check (paid, mandatory before shipping)
 
-`scripts/answer-check.js` asks the real gpt-4o-mini every case and asserts on
+`scripts/answer-check.js` asks the real model every case and asserts on
 the ANSWER. Before running:
 
 - re-pin cases that assumed the old "newest" values (chapter ranges, tiers);
@@ -617,7 +617,8 @@ batches, v3.36.3):
   And two regexes failed on CORRECT answers ("two different labels for the same
   track", "cannot say it was nerfed") — fix the regex, never the entry.
 - **Answer-check pacing scales with the prompt.** tokens ≈ render chars ÷ 4;
-  keep (60 ÷ pacing seconds) × tokens under the 200k/min ceiling. At 278k
+  keep (60 ÷ pacing seconds) × tokens under the ceiling. Since December 2026
+  that is 2M/min and a full run takes ~15 min. Under the old 200k/min: at 278k
   chars that is 24 s a call, ~30 min and ~$0.80 for 75 cases. At 378k
   chars (after the Version 1.2.0 drop, 7 December 2026) it is 32 s a call,
   ~70 min and ~$1.80 for 125 cases.

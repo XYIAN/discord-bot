@@ -17,7 +17,8 @@
  * An unknown model yields null rather than a confidently wrong number.
  */
 const PRICING_PER_MILLION = {
-    'gpt-4o-mini': { input: 0.15, cachedInput: 0.075, output: 0.60 },
+    'gpt-6-luna': { input: 0.10, cachedInput: 0.01, output: 0.50 },   // read 2026-12-22; a first (cache-writing) call costs 0.125
+    'gpt-4o-mini': { input: 0.15, cachedInput: 0.075, output: 0.60 }, // until 2026-12-22, kept for the older days in the ledger
     'gpt-4o': { input: 2.50, cachedInput: 1.25, output: 10.00 },
 };
 
@@ -36,7 +37,7 @@ function emptyState() {
  * never break answering the question the user actually asked.
  *
  * `cachedTokens` comes from `usage.prompt_tokens_details.cached_tokens` and is
- * billed at half rate. It matters more than it looks: OpenAI caches on a stable
+ * billed far cheaper. It matters more than it looks: OpenAI caches on a stable
  * prompt PREFIX, so the current fixed knowledge dump is the most cache-friendly
  * shape possible. Any future change that reorders the prompt per question
  * forfeits that discount — and without this field there is no way to tell what

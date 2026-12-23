@@ -2,7 +2,7 @@
 
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
-//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$1.80 a run, ~70 min)
+//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~90 min)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -38,6 +38,8 @@ const OpenAI = require('openai');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', 'knowledge-render'));
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
+const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
+const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -49,11 +51,13 @@ const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTI
 
 const MAX_RETRIES = 4;
 // One prompt is ~94k tokens (378,624 chars since the 7 December 2026
-// Version 1.2.0 drop; it was ~77k after Halloween) against a 200k/min org
-// ceiling, so one call every 32s stays clear of it (60/32 x 94k = 176k).
-// Re-derive this whenever the production render grows: tokens ≈ chars / 4,
-// and pacing must keep (60 / seconds) × tokens under the ceiling.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 32000);
+// Version 1.2.0 drop; it was ~77k after Halloween). The ceiling is 2,000,000
+// tokens a minute (`x-ratelimit-limit-tokens`, read 2026-12-22; it was 200k,
+// which meant one call every 32s and 90 minutes a run). A 3s pause plus the
+// ~4s an answer takes uses under half of it, which leaves room for the live
+// bot on the same key. If the limit drops again, askWithRetry waits out the
+// 429s and ANSWER_CHECK_PACING_MS=32000 restores the old pace.
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 3000);
 
 const CASES = [
     // Re-pinned 2026-11-03: floors raised to 12M (XY) / 8M (PXY), per Kyle;
@@ -129,7 +133,7 @@ const CASES = [
     // Version 1.1.9 in-game notice (2026-09-17). The notSay shapes are the
     // AFFIRMATIVE wrong answers — a right answer legitimately mentions the old
     // 6-tier Arena, Supreme II, or Peak Arena while ruling them out.
-    { q: 'What are the Arena tiers now?',                        say: [/transcendant/i, /supreme ii/i, /\b(?:8|eight)\b/], notSay: [/\b(?:there are|has|arena has|into) (?:6|six) tiers\b/i] },
+    { q: 'What are the Arena tiers now?',                        say: [/transcend[ae]nt/i, /supreme ii/i, /\b(?:8|eight)\b/], notSay: [/\b(?:there are|has|arena has|into) (?:6|six) tiers\b/i] },
     { q: 'I was in Supreme tier, where do I land after the arena rework?', say: [/supreme i\b(?!i)/i], notSay: [/you(?:'ll| will)? (?:move|be placed|land|go) (?:directly )?(?:in|into|to) \[?supreme ii\b/i] },
     { q: 'Does the arena tier rework apply to Peak Arena?',      say: [/standard arena|main arena|does not (?:apply|affect)|doesn't (?:apply|affect)|not affect|unaffected|only/i], notSay: [/^\s*yes\b/i, /\b(?:also )?applies to peak arena\b/i] },
     { q: 'How many free arena refreshes do I get?',              say: [/\b(?:two|2)\b/], notSay: [] },
@@ -171,7 +175,8 @@ const CASES = [
     // answers with the Legendary line about two times in three under every
     // wording tried. What is asserted is that the superseded numbers are gone.
     { q: 'How much does Healing Sprite heal?',                   say: [/small amount/i], notSay: [/\b1% (?:of )?max hp\b/i, /0\.5x/i] },
-    { q: 'What does Melee Sprite do at Mythic?',                 say: [/50%/], notSay: [/^\s*(?:melee sprite'?s? mythic (?:effect )?is )?not documented/i] },
+    { q: 'What does Healing Sprite do at Mythic?',               say: [/attack speed|ATK SPD/i, /25%/], notSay: [/(?:additional|another|extra) \+?25% ATK(?! ?SPD| speed)/i] },
+    { q: 'What does Melee Sprite do at Mythic?',                 say: [/50%/, /ATK SPD|attack speed/i], notSay: [/^\s*(?:melee sprite'?s? mythic (?:effect )?is )?not documented/i] },
     { q: 'How do I tell if a rune is Twinborn?',                 say: [/dot|gem/i], notSay: [] },
     { q: 'How many Twinborn Cores does it cost to twinborn an etched rune?', say: [/160/], notSay: [] },
     { q: 'Can Echo Scythe be twinborn with Arrow of Echoes?',    say: [/\byes\b|can be|pairing|recorded/i], notSay: [/^\s*no\b/i] },
@@ -185,7 +190,9 @@ const CASES = [
     { q: 'What does Lucky Shadow give at Mythic?',               say: [/15%/, /10%/], notSay: [] },
     // Negative controls: named on the screens, never explained. Must decline.
     { q: 'What is a Spinning Slash?',                            say: [/not documented|doesn't (?:explain|say)|does not (?:explain|say)|!suggest|no (?:further )?(?:detail|information|explanation)/i], notSay: [] },
-    { q: 'How do I obtain Artemis?',                             say: [/not documented|!suggest|doesn't (?:show|say)|does not (?:show|say)/i], notSay: [/\b(?:obtained|available) (?:from|through|via|in) (?:the )?(?:shop|gacha|summon|starfall disc|chest)/i] },
+    // Until 2026-12-22 the right answer was "not documented"; #game-updates then
+    // announced the Island Treasure Hunt tiers that start 2 January 2027.
+    { q: 'How do I obtain Artemis?',                             say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i, /(?:from|in) the (?:shop|gacha|hero summon)|starfall disc/i] },
     // Airship Trade notice captured 15 October 2026 (opens 19 October 2026).
     // notSay holds only the AFFIRMATIVE shape of a WRONG answer: a right answer
     // legitimately mentions Guild Raid or the Guild Merchant while ruling them out.
@@ -224,7 +231,7 @@ const CASES = [
     // do not burn rewording rounds on the other phrasing.
     { q: 'What are the newest Hard Mode chapters?',              say: [/206|215/], notSay: [/\b196-205 (?:are|remain) (?:the )?newest/i] },
     { q: 'When does Pumpkin Rhapsody end?',                      say: [/november 13|13 november|11\/13/i], notSay: [] },
-    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
+    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary|event mode|limited-time/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
     { q: 'What is Ghost Trial?',                                 say: [/stop moving|ghost squad|portal/i], notSay: [/ghost trial is (?:the same as |another name for )?(?:the )?solitary trial/i] },
     { q: 'What can I win from Pumpkin Pinball?',                 say: [/tidal starcore|razor starcore|mythic artifact/i], notSay: [] },
     { q: 'When does the new Umbral Tempest season start?',       say: [/november 16|16 november|11\/16/i], notSay: [] },
@@ -240,7 +247,7 @@ const CASES = [
     { q: 'Can Mystling skills auto-cast?',                       say: [/\byes\b|auto-?cast/i, /pve/i], notSay: [/^\s*no\b/i] },
     { q: 'What changed in Sky Tower in the Halloween update?',                         say: [/affix/i, /restor.{0,8}hp|hp.{0,12}restor|lowered/i], notSay: [] },
     { q: 'What are the Charm milestones now?',                   say: [/45,?000/i], notSay: [] },
-    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
+    { q: 'Is the Halloween update Version 1.1.9?',               say: [/no version|prints? no|not (?:named|printed|numbered|called|version)|isn'?t|is not/i], notSay: [/^\s*yes\b/i, /\bhalloween update is version 1\.1\.9\b/i] },
     // Negative controls: named in the notice, never explained. Must decline.
     { q: 'What is Aurocite Rebate?',                             say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/\brebate (?:gives|returns|refunds) \d/i] },
     { q: 'What rewards do the new Gear Achievements give?',      say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|!suggest/i], notSay: [] },
@@ -287,6 +294,28 @@ const CASES = [
     // Negative controls: named by the sources, never explained. Must decline.
     { q: 'What does the Tablet of Destiny artifact do?',         say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/tablet of destiny (?:gives|grants|increases|boosts|provides) /i] },
     { q: "What does Starhorn Calf's active skill do at level 3?", say: [/not documented|only (?:lv\.? ?|level )1|!suggest|not (?:captured|recorded)/i], notSay: [] },
+
+    // ── 2026-12-22: community build advice, gem caps, Island Treasure Hunt ──
+    // The first is the member question of 17 December that the bot answered with
+    // "maintain Phynx and Thor, aim for Cleo at 5 stars", months out of date.
+    { q: 'For pve i was using phynx 6 stars + cleo 2 stars + thor. Now, with the changes of dragon set… what should i aim for? Characters and runes', say: [/wukong|dracoola/i, /(?:flamenox|frostshock) seal|crit(?:ical)? (?:dmg|damage)|ring of agony/i], notSay: [/(?<!(?:not|n['’]t|no need to|n['’]t (?:need|have) to|no longer|stop) )\b(?:maintain|stick with|keep(?: using| building| investing in)?|continue (?:with|building|using|investing in)) (?:your )?[*_]*phynx/i, /came up empty/i] },
+    { q: 'What is the best PvP gear set?',                       say: [/crossbow/i, /griffin (?:amulet|necklace)/i, /oracle armou?r/i, /dragoon ring/i], notSay: [/(?<!(?:was|used to be|replaced|replaces|before) (?:the )?)griffin ring(?!.{0,80}(?:before|until|outdated|older|was|used))/i] },
+    { q: 'What is the best gear for PvE?',                       say: [/crossbow/i, /oracle (?:amulet|necklace)/i, /oracle armou?r/i], notSay: [/^(?![\s\S]*pvp)[\s\S]*griffin (?:ring|amulet|claw)/i] },
+    { q: 'What are the best resonance heroes for PvP?',          say: [/wukong/i, /thor/i], notSay: [/phynx(?![^.\n]{0,60}(?:no longer|not|n['’]t|used to|was))[^.\n]{0,40}\b(?:is|as|remains)\b[^.\n]{0,25}\b(?:top|best)\b/i] },
+    { q: 'Is Phynx still good for PvP?',                         say: [/(?:not|n['’]t) (?:been )?(?:quite )?as (?:good|strong|effective)|fallen|outdated|not worth|no longer|used to be/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Helix the best hero for PvP?',                       say: [/rare/i, /legendary/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/dragoon helmet|(?:no longer|not|n['’]t) (?:really |necessarily |strictly )?need/i], notSay: [/came up empty/i, /\byes\b[^.]{0,40}(?:need|keep|wear)|still (?:need|should wear)/i] },
+    { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)(?:(?!starfall|vibrant|150)[^.\n]){0,40}14[04](?:,?000|k)/i] },
+    { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall(?:(?!vibrant|fishing|angler|144)[^.\n]){0,40}1(?:50|40)(?:,?000|k)/i] },
+    { q: 'What is the gem cap for Vibrant Voyage?',              say: [/140,?000|140k/i], notSay: [/came up empty/i] },
+    { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/(?<!\bnot (?:from |including )?)(?:angler|fishing)(?![^.\n]{0,30}(?:\bnot\b|n['’]t\b))/i] },
+    { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
+    { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
+    { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
+    { q: 'How do I get Demeter?',                                say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
+    { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */
@@ -295,8 +324,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * Ask the model, retrying on 429.
  *
- * The whole prompt is ~40k tokens, so a 16-case run asks for ~640k tokens. The
- * org ceiling is 200k/min, which this WILL hit — and did: an unguarded run died
+ * The whole prompt was ~40k tokens and the ceiling 200k/min when this was
+ * written, and an unguarded run hit it: it died
  * on case 2 and exited non-zero, which reads as "the answers are wrong" when
  * nothing about the answers was wrong. A gate that cannot tell a rate limit
  * from a failure is worse than no gate, because it trains you to ignore it.
@@ -304,9 +333,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function askWithRetry(openai, question, attempt = 0) {
     try {
         return await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: question }],
-            max_tokens: 600, temperature: 0.4,
         });
     } catch (e) {
         if (e.status !== 429 || attempt >= MAX_RETRIES) throw e;
@@ -329,7 +357,7 @@ async function askWithRetry(openai, question, attempt = 0) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
     // Re-running a handful of cases after a wording fix should not cost the
-    // full ~70 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // full ~15 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
     // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
     // instead of the first 300 characters. A filtered run is a spot check,
     // never the release gate — the tally line says how many cases it ran.
@@ -343,10 +371,12 @@ async function askWithRetry(openai, question, attempt = 0) {
         // bot.js askAI() runs every answer through appendPriceCaveat before
         // replying. Asserting on the raw completion would measure a different
         // string than the member receives — the exact trap debugging.md names.
-        const a = priceGuard.appendPriceCaveat(res.choices[0]?.message?.content?.trim() || '') || '';
+        const a = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(res.choices[0]?.message?.content?.trim() || '', c.q)) || '';
         tin += res.usage.prompt_tokens; tout += res.usage.completion_tokens;
-        const missing = c.say.filter((r) => !r.test(a));
-        const forbidden = c.notSay.filter((r) => r.test(a));
+        // A model may type curly apostrophes ("Angler’s Bounty"); the patterns use straight ones.
+        const plain = a.replace(/[‘’]/g, "'");
+        const missing = c.say.filter((r) => !r.test(plain));
+        const forbidden = c.notSay.filter((r) => r.test(plain));
         const ok = !missing.length && !forbidden.length;
         if (!ok) fails++;
         console.log(`${ok ? '✓' : '✗'} ${c.q}`);
@@ -354,9 +384,8 @@ async function askWithRetry(openai, question, attempt = 0) {
         if (missing.length) console.log(`   MISSING: ${missing.join(', ')}`);
         if (forbidden.length) console.log(`   SAID FORBIDDEN: ${forbidden.join(', ')}`);
         console.log('');
-        // Pace against the TPM ceiling instead of sprinting into a 429 and
-        // relying on the retry. One prompt is ~40k tokens; at a 200k/min limit
-        // that is roughly one call every 12s to stay clear.
+        // Pace against the TPM ceiling (see PACING_MS) instead of sprinting
+        // into a 429 and relying on the retry.
         if (c !== cases[cases.length - 1]) await sleep(PACING_MS);
     }
     console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);

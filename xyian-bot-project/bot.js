@@ -44,9 +44,11 @@ const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
 const prompts = require('./lib/prompt');
+const { CHAT_MODEL, chatSettings } = require('./lib/ai-model');
 const guildReqs = require('./lib/guild-requirements');
 const welcomeCopy = require('./lib/welcome');
 const priceGuard = require('./lib/price-guard');
+const { dropFalseEmptyOpener } = require('./lib/empty-opener');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
 const guildVerify = require('./lib/guild-verify');
@@ -177,8 +179,8 @@ const CONFIG = {
         // Vision-specific flag. If false but aiEnabled is true, image attachments
         // are stripped and the message is treated as a text-only question.
         visionEnabled: true,
-        // Vision cost guardrails — keep these tight; gpt-4o-mini vision is
-        // ~10–50× the cost of text-only Q&A per call.
+        // Vision cost guardrails — keep these tight: an image costs far more
+        // than a line of text, and it can come from anyone with the role.
         visionMaxImages: 2,
         visionDetail: 'low',          // 'low' | 'high' | 'auto' — 'low' is ~85 tokens/image
         visionCooldownMs: 60_000,     // per-user vision cooldown
@@ -1619,21 +1621,20 @@ async function askAI(question, username, userId) {
 
     try {
         const res = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [
                 { role: 'system', content: systemPrompt },
                 ...priorContext,
                 { role: 'user', content: question },
             ],
-            max_tokens: 600,
-            temperature: 0.4,
         });
-        recordApiUsage('gpt-4o-mini', res.usage, systemPrompt.length);
+        recordApiUsage(CHAT_MODEL, res.usage, systemPrompt.length);
         const raw = res.choices[0]?.message?.content?.trim();
         // The prompt asks for a staleness caveat on any real-money figure; the
         // model follows that inconsistently, so enforce it here instead of
         // hoping. No-op unless the answer actually quotes a price.
-        const answer = priceGuard.appendPriceCaveat(raw);
+        // Same idea for "came up empty" in front of a real answer.
+        const answer = priceGuard.appendPriceCaveat(dropFalseEmptyOpener(raw, question));
         if (answer && answer.length > 5) {
             storeExchange(userId, question, answer);
             return answer;
@@ -1648,12 +1649,11 @@ async function askAI(question, username, userId) {
 }
 
 // ── Vision Q&A (screenshots) ────────────────────────────────────────────────
-// gpt-4o-mini is already multimodal — we hand it Discord's CDN image URLs
+// The model reads images too (lib/ai-model.js) — we hand it Discord's CDN image URLs
 // alongside the text question. The vision pass also returns a structured
 // CANDIDATES block of new facts the bot doesn't already know, which we route
 // into the suggestions queue for admin review.
 //
-// Cost shape on gpt-4o-mini vision: ~10–50× a text-only call per request.
 // Guardrails enforced here + at the messageCreate handler:
 //   - CONFIG.features.visionMaxImages    (cap images per call)
 //   - CONFIG.features.visionDetail       ('low' clamps each image to ~85 tokens)
@@ -1728,16 +1728,14 @@ async function askAIWithVision(question, imageUrls, username, userId) {
 
     try {
         const res = await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(1000),  // more than a text answer: leaves room for the CANDIDATES block
             messages: [
                 { role: 'system', content: visionPrompt },
                 ...priorContext,
                 { role: 'user', content: userContent },
             ],
-            max_tokens: 1000,  // bumped from 700 to leave room for CANDIDATES block
-            temperature: 0.4,
         });
-        recordApiUsage('gpt-4o-mini', res.usage, visionPrompt.length);
+        recordApiUsage(CHAT_MODEL, res.usage, visionPrompt.length);
         const raw = res.choices[0]?.message?.content?.trim();
         if (raw && raw.length > 5) {
             const { reply: rawReply, candidates } = splitVisionResponse(raw);

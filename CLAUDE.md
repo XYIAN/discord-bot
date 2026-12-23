@@ -23,7 +23,10 @@ better structured — worth copying *decisions* from, not its architecture.
 - **Only `screenshots/` directories are gitignored** — `*.png` / `*.jpg` are
   NOT (checked with `git check-ignore`, 2026-09-28). Put every image under a
   `screenshots/` folder and `git add` files by name, never `-A`.
-- **Production runs OpenAI `gpt-4o-mini`.** Assume a SMALL model: it follows the
+- **Production runs OpenAI `gpt-6-luna`**, named only in `lib/ai-model.js` (the bot,
+  `answer-check.js` and `ask.js` all read it). It replaced `gpt-4o-mini` on
+  2026-12-22, which OpenAI shuts down on 14 January 2027. It reads our long prompt far
+  more reliably, but keep writing facts for a SMALL model: it follows the
   most directive sentence it finds, does not reconcile facts that disagree — it
   picks one — and will not notice that a stale "no data on X" line is outranked
   by fifty facts about X. Every contradiction in `data/knowledge.json` is a
@@ -41,8 +44,8 @@ better structured — worth copying *decisions* from, not its architecture.
   itself: Railway deploys on push regardless unless "Wait for CI" is enabled on
   the service. A red run after a push means production is already running it.
 - `node xyian-bot-project/scripts/answer-check.js` — asks the REAL model the real
-  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$1.80 and ~70
-  minutes for 125 cases (it paces itself under the 200k/min TPM ceiling) — run
+  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$2.10 and ~15
+  minutes for 143 cases (it paces itself under the 2M/min token limit) — run
   it in the background and read the log. **Run it before
   shipping any change to `data/knowledge.json` or to a prompt.** Every other
   test checks what was RENDERED into the prompt; only this checks what the bot
