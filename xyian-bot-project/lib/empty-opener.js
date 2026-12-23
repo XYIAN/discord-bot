@@ -15,12 +15,18 @@
 // #arch-ai that carried it up to 2026-12-22 were read: 9 had text after it, and
 // in all 9 that text was filler or a second "not documented". Dropping it there
 // would turn an honest "I don't know" into a confident non-answer. So the reply
-// must open with exactly that sentence, and the rest must name everything the
+// must open with that sentence, and the rest must name everything the
 // member asked about, cite something specific, and not admit a gap of its own.
 // In doubt, leave the reply alone.
 
 /** The template sentence on its own. "…came up empty on the drop rates" says WHAT is missing, so it stays. */
 const OPENER = /^\s*I(?:['’]ve| have) searched every corner of my memory and came up empty\s*[.!]+\s*/i;
+/**
+ * "…came up empty regarding Dracoola's suitability for Sky Tower. However, community advice
+ * suggests…" names what is missing and then answers it (2026-12-22). It counts as false only
+ * when the very next words are the community advice the member asked about.
+ */
+const OPENER_ABOUT = /^\s*I(?:['’]ve| have) searched every corner of my memory and came up empty (?:regarding|on|about) [^.!?\n]{1,100}[.!]+\s*(?=(?:However|That said|But|Still),? community advice (?:suggests|says|recommends)\b)/i;
 const HELP_ME_OUT = /^Someone help me out[^.!\n]*!suggest[^.!\n]*[.!]*\s*/i;
 const CONNECTIVE = /^(?:However|That said|But|Still)\s*,?\s+/i;
 
@@ -62,8 +68,9 @@ function subjectWords(question) {
  */
 function dropFalseEmptyOpener(text, question) {
     const s = String(text == null ? '' : text);
-    if (!OPENER.test(s)) return s;
-    const rest = s.replace(OPENER, '').replace(HELP_ME_OUT, '').replace(CONNECTIVE, '').trim();
+    const opener = [OPENER, OPENER_ABOUT].find((re) => re.test(s));
+    if (!opener) return s;
+    const rest = s.replace(opener, '').replace(HELP_ME_OUT, '').replace(CONNECTIVE, '').trim();
     const lower = rest.toLowerCase();
     // Every word, not any: "What rarity is Demeter?" is not answered by where Demeter unlocks.
     const subject = subjectWords(question);

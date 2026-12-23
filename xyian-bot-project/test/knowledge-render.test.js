@@ -35,10 +35,10 @@ test('renders the live knowledge base to the pinned length and hash', () => {
     // message what moved. If it fails after you edited lib/knowledge-render.js,
     // stop: you have changed what the bot is allowed to say.
     const out = renderKnowledge(KNOWLEDGE);
-    assert.strictEqual(out.length, 394078, 'rendered length changed');
+    assert.strictEqual(out.length, 395072, 'rendered length changed');
     assert.strictEqual(
         sha(out),
-        'f76c3a9d0cf2e100d4065738394785011aa42faaa2e1c129660cc3b77f11ed0c',
+        'a6872638d890f93e174dc8f5461a057cec45efb9166db51894ac01911eabcb84',
         'rendered content changed',
     );
 });
@@ -237,10 +237,10 @@ test('pins the production configuration, not just the defaults', () => {
     // { suppress, compact }. Pinning only the default left the real prompt
     // unpinned — a change to suppression or compaction would not have moved it.
     const out = renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS);
-    assert.strictEqual(out.length, 385915, 'production render length changed');
+    assert.strictEqual(out.length, 386909, 'production render length changed');
     assert.strictEqual(
         sha(out),
-        '99c7ccc8a23442e32333801868c2198da23fe959f876f36884002f1abba48586',
+        '7d14fe25abeb9d16343fd47f379374e5c418f3c0e00d938ec752f9fb1269577a',
         'production render content changed',
     );
 });

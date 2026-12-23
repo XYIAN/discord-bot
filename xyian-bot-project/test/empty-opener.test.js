@@ -78,6 +78,16 @@ test('other ways of saying "I don\'t know"', () => {
         "Demeter's rarity is not yet known as of Version 1.1.9.", "Demeter's rarity remains unknown as of December 2026.",
         "I'm not sure about the rarity of Demeter as of December 2026.", "I can't confirm the rarity of Demeter as of December 2026."]) unchanged(`${EMPTY}${HELP} ${gap}`, 'What rarity is Demeter?');
 });
+test('an opener that names the topic, then the community advice on it', () => {
+    const about = "I've searched every corner of my memory and came up empty regarding Dracoola's suitability for Sky Tower. ";
+    const q = 'Should I use Dracoola in Sky Tower?';
+    // The real reply of 2026-12-22: the right answer behind a false "came up empty".
+    assert.ok(dropFalseEmptyOpener(`${about}However, community advice suggests that Dracoola is good for PvE. But in Sky Tower one hit can kill you, so he is not recommended unless he is at 8 stars.`, q)
+        .startsWith('Community advice suggests that Dracoola'));
+    unchanged(`${about}However, he has 8 stars at most and Sky Tower has 4500 floors, so Dracoola is an option.`, q);
+    unchanged(`${about}However, community advice suggests that Dracoola is good for PvE. Sky Tower is not documented.`, q);
+    unchanged(`I've searched every corner of my memory and came up empty on the specifics of "Sword Intent." It was mentioned in the Season 4 patch notes.`, 'What is Sword Intent?');
+});
 test('"known for" is not a gap', () => {
     assert.ok(dropFalseEmptyOpener(`${EMPTY} Phynx is known for Bleed damage and fell behind in September 2026.`, 'Is Phynx still good for PvP?').startsWith('Phynx is known'));
 });

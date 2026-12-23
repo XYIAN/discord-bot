@@ -7,7 +7,7 @@
 //   node scripts/ask.js --repeat 3 "What does Healing Sprite do at Mythic?"
 //
 // Why this exists beside answer-check.js: answer-check prints only the first
-// 300 characters of an answer and runs every case (~25 min, ~$0.65). When one
+// 300 characters of an answer and runs every case (~15 min, ~$2.10). When one
 // case fails you need the WHOLE answer, several samples of it, in under two
 // minutes — a wrong answer that repeats 3 times in 3 is a defect in the entry;
 // one that appears 1 time in 3 is sampling. Each call costs about a cent.
@@ -35,8 +35,8 @@ if (!process.env.OPENAI_API_KEY) { console.error('OPENAI_API_KEY is not set (xyi
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTIONS));
-// Same ceiling answer-check.js paces against: tokens ≈ chars / 4, 200k per minute.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || Math.ceil((systemPrompt.length / 4) / 180000 * 60000));
+// Same ceiling answer-check.js paces against: tokens ≈ chars / 4, 2M per minute, kept under 1.5M.
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || Math.ceil((systemPrompt.length / 4) / 1500000 * 60000));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {

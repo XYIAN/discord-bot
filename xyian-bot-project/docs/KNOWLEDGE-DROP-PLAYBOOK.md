@@ -617,7 +617,8 @@ batches, v3.36.3):
   And two regexes failed on CORRECT answers ("two different labels for the same
   track", "cannot say it was nerfed") — fix the regex, never the entry.
 - **Answer-check pacing scales with the prompt.** tokens ≈ render chars ÷ 4;
-  keep (60 ÷ pacing seconds) × tokens under the 200k/min ceiling. At 278k
+  keep (60 ÷ pacing seconds) × tokens under the ceiling. Since December 2026
+  that is 2M/min and a full run takes ~15 min. Under the old 200k/min: at 278k
   chars that is 24 s a call, ~30 min and ~$0.80 for 75 cases. At 378k
   chars (after the Version 1.2.0 drop, 7 December 2026) it is 32 s a call,
   ~70 min and ~$1.80 for 125 cases.

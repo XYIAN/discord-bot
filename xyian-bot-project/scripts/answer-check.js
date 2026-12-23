@@ -50,11 +50,13 @@ const systemPrompt = prompts.buildTextPrompt(renderKnowledge(KB, PRODUCTION_OPTI
 
 const MAX_RETRIES = 4;
 // One prompt is ~94k tokens (378,624 chars since the 7 December 2026
-// Version 1.2.0 drop; it was ~77k after Halloween) against a 200k/min org
-// ceiling, so one call every 32s stays clear of it (60/32 x 94k = 176k).
-// Re-derive this whenever the production render grows: tokens ≈ chars / 4,
-// and pacing must keep (60 / seconds) × tokens under the ceiling.
-const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 32000);
+// Version 1.2.0 drop; it was ~77k after Halloween). The ceiling is 2,000,000
+// tokens a minute (`x-ratelimit-limit-tokens`, read 2026-12-22; it was 200k,
+// which meant one call every 32s and 90 minutes a run). A 3s pause plus the
+// ~4s an answer takes uses under half of it, which leaves room for the live
+// bot on the same key. If the limit drops again, askWithRetry waits out the
+// 429s and ANSWER_CHECK_PACING_MS=32000 restores the old pace.
+const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 3000);
 
 const CASES = [
     // Re-pinned 2026-11-03: floors raised to 12M (XY) / 8M (PXY), per Kyle;
@@ -320,8 +322,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /**
  * Ask the model, retrying on 429.
  *
- * The whole prompt is ~40k tokens, so a 16-case run asks for ~640k tokens. The
- * org ceiling is 200k/min, which this WILL hit — and did: an unguarded run died
+ * The whole prompt was ~40k tokens and the ceiling 200k/min when this was
+ * written, and an unguarded run hit it: it died
  * on case 2 and exited non-zero, which reads as "the answers are wrong" when
  * nothing about the answers was wrong. A gate that cannot tell a rate limit
  * from a failure is worse than no gate, because it trains you to ignore it.
@@ -379,9 +381,8 @@ async function askWithRetry(openai, question, attempt = 0) {
         if (missing.length) console.log(`   MISSING: ${missing.join(', ')}`);
         if (forbidden.length) console.log(`   SAID FORBIDDEN: ${forbidden.join(', ')}`);
         console.log('');
-        // Pace against the TPM ceiling instead of sprinting into a 429 and
-        // relying on the retry. One prompt is ~40k tokens; at a 200k/min limit
-        // that is roughly one call every 12s to stay clear.
+        // Pace against the TPM ceiling (see PACING_MS) instead of sprinting
+        // into a 429 and relying on the retry.
         if (c !== cases[cases.length - 1]) await sleep(PACING_MS);
     }
     console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);
