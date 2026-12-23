@@ -55,8 +55,8 @@ badges) whose threshold the owner raised.
    them at the very bottom, where their color never shows.
 6. **New stats are a last resort.** A badge on an existing stat replays from
    history for free. A new stat either replays (channel-derived) or counts
-   only from launch (like `roleGrants`, listed in `UNREPLAYABLE_STATS`, which
-   a rebuild carries over instead of zeroing). Prefer composing existing
+   only from launch (like `roleGrants` and `recordsHeld`, listed in
+   `UNREPLAYABLE_STATS`, which a rebuild carries over instead of zeroing). Prefer composing existing
    stats; if a new stat is unavoidable, decide its replayability explicitly
    and add it to `STATS`, `STAT_LABELS`, `emptyUser`, the reducer, and the
    opt-in list if it could read as consumption anywhere. Member records
@@ -79,6 +79,7 @@ badges) whose threshold the owner raised.
 | dab-corner | 420 culture | msgs (42 → 210 → 420), days (3 → 7 → 30 → 42 → 120), streak (Blunt Rotation 4), appreciated, replies | — (deliberately no ladder) |
 | arch-ai | wizardry | aiQuestions (Arch Adept 1 → Oracle's Equal 250) | — |
 | leadership | the roundtable | roleGrants (Door Opener 1 → Realm Builder 250) | — |
+| records | the record book | recordsHeld (Record Holder 1 → Triple Crown 3 → One for the Books 5) | — |
 
 **Bold** rungs also grant a Discord role: Arch Mentor, Build Theorist, Runesmith,
 Hearthguard, Ambassador, and Clip Director (for Double Feature). Arch Adept
@@ -140,6 +141,48 @@ thanked: `lib/thanks.js`. The cap, the count and the badges: `applyThanks` in
 - **Until the first rebuild** the total is left out of the message, because "1 so
   far" would be wrong for someone with twenty. `!rank` and `!achievements` show it
   with a note that older ones are still being added.
+
+## Server records
+
+A member posts a feat with a screenshot, an official approves it, and it stands
+until somebody beats it (Kyle, 2026-12-22, after #world-records on the official
+server). The types, the rules and every text: `lib/server-records.js`. What each
+command does: `lib/server-records-desk.js`. The ledger: `data/server-records.json`
+(Railway volume, gitignored, missing = empty).
+
+| Who | Command |
+|---|---|
+| Everyone | `!record <type> <result>` with an image attached, `!record` for the types, `!records`, `!records <type>` for past holders |
+| Moderator and up | `!records pending`, `!approve R5`, `!reject R5 <reason>` |
+| XYIAN OFFICIAL, ProjectXY Official, Admin | `!removerecord R5 [reason]` |
+
+- **`R5` is a record, `5` is a suggestion.** `!approve` and `!reject` serve both
+  queues, so the R is required.
+- **What does not beat the record never reaches an official.** A tie does not count.
+  What counts is the record at the moment of the approval, so with two waiting for
+  the same type, check the older one first (the review post names it).
+- **One waiting submission per member and type.** A new one replaces it, which is
+  also how a typo is fixed. Ten submissions per member in 24 hours.
+- **Nobody approves their own record,** whatever their role.
+- **The ledger is the only truth.** The current record is the best approved entry,
+  worked out each time. Removing a wrong one brings the one before it back, and
+  every entry stays in the file with its status.
+- **Only the message link is stored.** Discord's image addresses expire.
+- **Adding a type** is one entry in `RECORD_TYPES`. Never rename an `id`. When the
+  game moves on, add a new milestone (`campaign220`) next to the old one.
+
+**Why a rebuild keeps the badge.** `!achievements rebuild` replays messages, and an
+approval is not a message. So the badge is not counted up at all: `recordsHeld` is
+SET from the ledger (`syncRecordsHeld` in `lib/achievements.js`) after each approval
+and removal, and at every boot. A rebuild carries the number over like `roleGrants`,
+and if the badge store is ever lost, the next boot works the badges out again.
+Setting the same number twice changes nothing, so a restart between the two saves
+cannot double or lose one.
+
+**It counts different types, not approvals.** Otherwise floor 4,001, then 4,002, then
+4,003 would be three. Holding a record once is enough: being beaten takes nothing
+away. The one exception is `!removerecord`: a record that was wrong was never held,
+so the badges it gave go with it.
 
 ## Member of the Month
 
@@ -222,7 +265,8 @@ them.
 
 ## Current calibration snapshot (2026-12-22, for drift checks)
 
-110 badges across 9 tracks, catalog of 106, from 107 community members.
+113 badges across 10 tracks, catalog of 109, from 107 community members. The three
+Server Records badges open with no holders: old feats are not filled in.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
 11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least
 one. Helper ladder: Lab Partner 13, Build Doctor 4, Lead Researcher 1.

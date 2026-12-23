@@ -182,6 +182,16 @@ function buildTracks(ch) {
             achievements: ['door-opener', 'recruiter', 'roundtable-steward', 'roundtable-marshal', 'realm-builder'],
             leaderboard: false,
         },
+
+        // Feats an official approved (lib/server-records.js). No message feeds it and there
+        // is nothing to replay: the records ledger sets the count (syncRecordsHeld).
+        records: {
+            name: 'Server Records', emoji: '🏁',
+            channels: { include: [] },
+            stats: ['recordsHeld'],
+            achievements: ['record-holder', 'triple-crown', 'one-for-the-books'],
+            leaderboard: false,
+        },
     };
 }
 

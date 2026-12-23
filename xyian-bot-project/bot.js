@@ -40,6 +40,8 @@ const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
+const serverRecords = require('./lib/server-records');
+const { createRecordDesk } = require('./lib/server-records-desk');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
@@ -2374,6 +2376,33 @@ client.on('guildMemberAdd', async (member) => {
     } catch { /* DMs disabled */ }
 });
 
+// ── Server records ──────────────────────────────────────────────────────────
+// Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
+
+const SERVER_RECORDS_STORE = 'server-records';
+
+/** Set every member's record badges from the ledger. Safe to run at any time: it sets, it does not add. */
+function syncRecordBadges(held, { revokeFor } = {}) {
+    const { unlocked, revoked, changed } = achievements.syncRecordsHeld(achievementState, TRACKS, held, { ts: Date.now(), revokeFor });
+    if (changed) saveAchievements();
+    return { unlocked, revoked };
+}
+
+const recordDesk = createRecordDesk({
+    load: () => stateStore.loadState(SERVER_RECORDS_STORE, serverRecords.emptyState()),
+    save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
+    hasImage: (message) => extractImageUrls(message).length > 0,
+    sendToReview: sendToAdmin,                     // where !suggest goes
+    isModerator, isAdmin, deny: denyAndLog,
+    roleNames: { moderator: MOD_ROLES_TEXT, admin: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' },
+    feedId: CONFIG.channels.achievements,
+    fetchChannel: (id) => client.channels.fetch(id).catch(() => null),
+    fetchUser: (id) => client.users.fetch(id),
+    syncBadges: syncRecordBadges,
+    announceUnlocks,
+});
+syncRecordBadges(recordDesk.held());               // a restart between saving an approval and saving its badge heals here
+
 // ── Message handler ─────────────────────────────────────────────────────────
 
 const spamTracker = new Map();
@@ -2395,7 +2424,7 @@ client.on('messageCreate', async (message) => {
 
     // General chat: only !help and !menu
     if (message.channel.name && (CONFIG.generalChatNames.includes(message.channel.name) || message.channel.name.toLowerCase().includes('general'))) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2428,6 +2457,8 @@ client.on('messageCreate', async (message) => {
                         '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
                         '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
                         '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
+                        '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
+                        '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
@@ -2449,6 +2480,7 @@ client.on('messageCreate', async (message) => {
                         '`!edit <#> <text>` — Fix typos / clean OCR errors before approval\n' +
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
+                        '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
                         '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give a guild member their Guild Verified role (xy → XYIAN Guild Verified, pxy → ProjectXY Guild Verified)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
@@ -2460,6 +2492,7 @@ client.on('messageCreate', async (message) => {
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
                         '`!ban @user [reason]` — Ban a member\n' +
                         '`!unban <user id> [reason]` — Lift a ban\n' +
+                        '`!removerecord R<#> [reason]` — Take back a wrong server record\n' +
                         '`!setupreaction` — Post a reaction-role message\n' +
                         '`!recruit` — Send guild recruitment now\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
@@ -2533,6 +2566,7 @@ client.on('messageCreate', async (message) => {
                     const bits = [];
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
+                    else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -3105,6 +3139,10 @@ client.on('messageCreate', async (message) => {
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
 
+            case 'record': return recordDesk.submit(message, argText);
+            case 'records': return recordDesk.list(message, argText);
+            case 'removerecord': return recordDesk.remove(message, argText);
+
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
                 // The weekly knowledge report + dated backup, on demand. Exists
@@ -3170,6 +3208,7 @@ client.on('messageCreate', async (message) => {
 
             case 'approve': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                if (recordDesk.isRecordId(argText)) return recordDesk.approve(message, argText);
                 const args = parseApproveArgs(argText);
                 if (!args.id || Number.isNaN(args.id)) {
                     return message.reply('Usage: `!approve <#> [category] [key] [| override text]`\nExamples:\n`!approve 5` — files into custom_facts\n`!approve 5 runes frostshard_rune` — files into knowledge.runes.frostshard_rune\n`!approve 5 weapons | Cleaned up text` — categorize + override the text in one shot');
@@ -3256,6 +3295,7 @@ client.on('messageCreate', async (message) => {
 
             case 'reject': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                if (recordDesk.isRecordId(argText)) return recordDesk.reject(message, argText);
                 const rejSuggestions = loadSuggestions();
                 const parts = argText.split(/\s+/);
                 const rejectId = parseInt(parts[0], 10);
