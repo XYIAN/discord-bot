@@ -159,6 +159,9 @@ command does: `lib/server-records-desk.js`. The ledger: `data/server-records.jso
 
 - **`R5` is a record, `5` is a suggestion.** `!approve` and `!reject` serve both
   queues, so the R is required.
+- **Officials are asked in #leadership-roundtable,** like for a new suggestion
+  (`sendToOfficials` in bot.js). If the bot cannot post there it uses #debug-logs. A
+  removed record is only logged, in #debug-logs.
 - **What does not beat the record never reaches an official.** A tie does not count.
   What counts is the record at the moment of the approval, so with two waiting for
   the same type, check the older one first (the review post names it).

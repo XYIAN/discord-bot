@@ -16,7 +16,7 @@ const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
 
-const DEBUG = '1424329611969433703', FEED = '1547116531161497600', CLIPS = '1419944149410648116', GENERAL = 'general-id', RECRUIT = '1419944464608268410', ARCH_AI = '1424322391160393790', JUNGLE = '1487167728556052752', TOWER = '1487582846548971620';
+const DEBUG = '1424329611969433703', ROUNDTABLE = '1498069222801277038', FEED = '1547116531161497600', CLIPS = '1419944149410648116', GENERAL = 'general-id', RECRUIT = '1419944464608268410', ARCH_AI = '1424322391160393790', JUNGLE = '1487167728556052752', TOWER = '1487582846548971620';
 const IMAGE = 'https://cdn.discordapp.com/attachments/1/2/shot.png?ex=soon';
 const saved = {};
 // As the volume looks after a restart in the middle of an approval: the ledger has it, the badge store does not.
@@ -38,7 +38,7 @@ const sent = [];
 const everyone = { id: 'g', name: '@everyone' };
 const channelNamed = (id, name, seen = ['ViewChannel']) => ({ id, name, type: 0, isThread: () => false, permissionsFor: (who) => (who === everyone ? new PermissionsBitField(seen) : null), sendTyping: async () => {},
     send: async (payload) => { sent.push({ to: id, ...(typeof payload === 'string' ? { content: payload } : payload) }); return { id: 'sent' }; } });
-const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [FEED]: channelNamed(FEED, 'achievements'), [CLIPS]: channelNamed(CLIPS, 'clips-and-highlights'), [GENERAL]: channelNamed(GENERAL, 'general'), [RECRUIT]: channelNamed(RECRUIT, 'guild-recruit'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [JUNGLE]: channelNamed(JUNGLE, 'shackled-jungle', []) };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [ROUNDTABLE]: channelNamed(ROUNDTABLE, 'leadership-roundtable'), [FEED]: channelNamed(FEED, 'achievements'), [CLIPS]: channelNamed(CLIPS, 'clips-and-highlights'), [GENERAL]: channelNamed(GENERAL, 'general'), [RECRUIT]: channelNamed(RECRUIT, 'guild-recruit'), [ARCH_AI]: channelNamed(ARCH_AI, 'arch-ai'), [JUNGLE]: channelNamed(JUNGLE, 'shackled-jungle', []) };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 const aiRole = { id: 'r-ai', name: 'AI Enabled' }, modRole = { id: 'r-mod', name: 'Moderator' }, adminRole = { id: 'r-admin', name: 'XYIAN OFFICIAL' };
@@ -101,12 +101,13 @@ test('a guild-only channel is refused before anything is saved, and the reply na
 test('"record! tower 4120" in #arch-ai is told that nothing was sent, and goes no further', async () => {
     const posts = await say('fay', 'record! tower 4120', { image: true, channel: ARCH_AI });
     assert.match(answer(posts), /Nothing was sent[\s\S]*`!record tower 4120`/);
-    assert.deepStrictEqual([to(posts, DEBUG), saved['server-records']], [[], undefined], 'no official is asked and nothing is stored');
+    assert.deepStrictEqual([to(posts, ROUNDTABLE), to(posts, DEBUG), saved['server-records']], [[], [], undefined], 'no official is asked and nothing is stored');
 });
 test('a submission goes to the channel suggestions use, with the message link and never the image address', async () => {
     const posts = await say('ana', '!record tower 4100 finally!', { image: true });
     assert.match(answer(posts), /Highest Sky Tower floor cleared\*\*: floor \*\*4,100\*\*\. Sent to the officials/);
-    const [review] = to(posts, DEBUG);
+    const [review] = to(posts, ROUNDTABLE);
+    assert.deepStrictEqual(to(posts, DEBUG), []);
     assert.match(review.content, /Record R2[\s\S]*ana_name[\s\S]*Nobody holds this one yet[\s\S]*https:\/\/discord\.com\/channels\/g\/[\s\S]*`!approve R2` or `!reject R2 <reason>`/);
     assert.deepStrictEqual(review.allowedMentions, { parse: [] });
     assert.ok(!JSON.stringify(saved).includes('cdn.discordapp') && !JSON.stringify(posts).includes('cdn.discordapp'));
@@ -126,7 +127,7 @@ test('a plain number is still a suggestion, never a record', async () => {
     assert.strictEqual(records().find((e) => e.id === 2).status, 'pending');
 });
 test('the approval: one announcement that pings only the holder and names the badge, one DM, no second post', async () => {
-    const posts = await say('off', '!approve R2', { channel: DEBUG });
+    const posts = await say('off', '!approve R2', { channel: ROUNDTABLE });
     const feed = to(posts, FEED);
     assert.strictEqual(feed.length, 1, JSON.stringify(posts));
     assert.strictEqual(feed[0].content, '<@ana>');
@@ -207,6 +208,7 @@ test('THE REAL REBUILD keeps the badge, also for a record approved while it runs
 test('removing a wrong record: the one before it is back, the badge it gave is gone, and it is logged', async () => {
     const posts = await say('chief', '!removerecord R3 edited picture');
     assert.match(answer(posts), /R3 removed.*The record is back at floor \*\*4,100\*\*, held by <@ana>\.\nBadge taken back: 🏁 \*\*Record Holder\*\*/);
+    assert.deepStrictEqual(to(posts, ROUNDTABLE), [], 'nobody has to act on it');
     assert.match(to(posts, DEBUG)[0].content, /By chief_name \(chief\)\. Reason: edited picture/);
     assert.deepStrictEqual(badgesOf('ben'), []);
     assert.deepStrictEqual(badgesOf('ana'), ['record-holder']);

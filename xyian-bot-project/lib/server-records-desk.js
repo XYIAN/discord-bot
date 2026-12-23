@@ -16,7 +16,8 @@ const R = require('./server-records');
  * @param {() => object} deps.load               the saved ledger, or an empty one
  * @param {(state: object) => boolean} deps.save  false when the write failed
  * @param {(message: object) => boolean} deps.hasImage
- * @param {(payload: object) => Promise<object|null>} deps.sendToReview  the channel suggestions are reviewed in; null when it could not post
+ * @param {(payload: object) => Promise<object|null>} deps.sendToReview  asks the officials, where suggestions go too; null when it could not post
+ * @param {(payload: object) => Promise<object|null>} deps.sendToLog     a line that asks nobody for anything
  * @param {(member: object) => boolean} deps.isModerator  may approve and reject
  * @param {(member: object) => boolean} deps.isAdmin      may remove
  * @param {(message: object, cmd: string, who: string) => Promise} deps.deny
@@ -149,7 +150,7 @@ function createRecordDesk(deps) {
         if (!commit(done.state)) return reply(message, R.text.notSaved());
         const { revoked } = deps.syncBadges(R.recordsHeld(state), { revokeFor: done.entry.userId });
         const summary = R.text.removed(done, revoked.map((r) => r.achievement));
-        await deps.sendToReview({ content: `${summary}\nBy ${message.author.username} (${message.author.id}). Reason: ${reasonFrom(argText)}`, allowedMentions: { parse: [] } });
+        await deps.sendToLog({ content: `${summary}\nBy ${message.author.username} (${message.author.id}). Reason: ${reasonFrom(argText)}`, allowedMentions: { parse: [] } });
         return reply(message, summary);
     }
 

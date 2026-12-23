@@ -15,11 +15,11 @@ longer read and can be removed from Railway. Do not add a webhook for a new
 channel: add its ID to `CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
-`#general`, the recruit channel and `#debug-logs`, plus **Read Message
+`#general`, the recruit channel, `#debug-logs` and `#leadership-roundtable`, plus **Read Message
 History** in `#general` (the daily reset checks whether a member has posted
 before it cleans up the previous one) and **Attach Files** in `#debug-logs`.
 It checks these at every start and logs
-`✅ Post channels healthy: general, recruit, admin`, or names what is missing.
+`✅ Post channels healthy: general, recruit, admin, officials`, or names what is missing.
 
 Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
@@ -49,7 +49,7 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| Verification requests for officials | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records (both fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)

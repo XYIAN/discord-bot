@@ -279,12 +279,13 @@ test('no other track records it, so #dab-corner and the rest stay as they were',
 // ── the desk: restart, failed save, two at once ─────────────────────────────
 
 function deskOn(disk, over = {}) {
-    const log = { review: [], feed: [], dm: [], badges: 0 };
+    const log = { review: [], staff: [], feed: [], dm: [], badges: 0 };
     const desk = createRecordDesk({
         load: () => (disk.json ? JSON.parse(disk.json) : R.emptyState()),
         save: (s) => { if (disk.full) return false; disk.json = JSON.stringify(s); return true; },
         hasImage: (m) => m.image !== false,
         sendToReview: async (p) => { log.review.push(p.content); return {}; },
+        sendToLog: async (p) => { log.staff.push(p.content); return {}; },
         isModerator: () => true, isAdmin: () => true, deny: async () => 'denied', roleNames: {},
         feedId: 'feed', publicChannelId: 'open', commandChannelId: 'bots', isGeneral: () => false,
         fetchChannel: async (id) => ({ id, name: id, send: async (p) => { log.feed.push(p); } }),

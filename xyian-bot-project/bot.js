@@ -231,7 +231,7 @@ const CONFIG = {
 
 /**
  * The channels the bot posts to on its own: the daily reset, the recruitment
- * ad, and every #debug-logs line.
+ * ad, every #debug-logs line, and what officials have to check.
  *
  * These were three webhook URLs in the environment until v3.39.0. They are
  * channel ids now and the bot posts as itself — see lib/channel-post.js for
@@ -243,6 +243,7 @@ function postTargets() {
         general: CONFIG.channels.general,
         recruit: CONFIG.channels.guildRecruit,
         admin: CONFIG.channels.debugLogs,
+        officials: CONFIG.channels.leadership,
     };
 }
 
@@ -1486,7 +1487,7 @@ async function memberPostedSinceOurs(channelId, previousId) {
  * Before the first ready there is no guild in the cache and nothing can be
  * posted; those lines reach Railway's log only.
  *
- * @param {'general'|'recruit'|'admin'} target
+ * @param {'general'|'recruit'|'admin'|'officials'} target
  * @param {string|null} trackingKey  a lib/rotating-post.js key, or null for a permanent post
  */
 async function sendToChannel(target, trackingKey, content) {
@@ -1596,6 +1597,21 @@ async function sendToAdmin(content) {
     // Record for dedup, but never let it block the actual alert.
     try { logForwarder.noteExplicitAlert(content); } catch { /* best effort */ }
     return sendToChannel('admin', null, content);
+}
+
+/**
+ * Ask the officials to check something: a new suggestion, a new server record.
+ *
+ * #leadership-roundtable, because only some of them can open #debug-logs: a
+ * suggestion waited there unseen from 12 to 22 December 2026. When that post fails
+ * it goes to #debug-logs after all. Members wrote part of the text, so it pings
+ * nobody. A line that asks nobody for anything belongs in sendToAdmin.
+ *
+ * Returns the message, or null when neither channel took it.
+ */
+async function sendToOfficials(content) {
+    const payload = { ...channelPost.toPayload(content), allowedMentions: { parse: [] } };
+    return await sendToChannel('officials', null, payload) || sendToAdmin(payload);
 }
 
 /**
@@ -2217,11 +2233,7 @@ client.on('messageReactionAdd', async (reaction, user) => {
                 `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`) and run \`!newxy @${info.username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${info.username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
             await sendToAdmin({ content: request });
             // Officials read #leadership-roundtable, not #debug-logs — post it where it can be acted on.
-            if (CONFIG.channels.leadership) {
-                const lead = await client.channels.fetch(CONFIG.channels.leadership).catch((e) => { console.error(`❌ Could not fetch leadership channel ${CONFIG.channels.leadership}: ${e.message}`); return null; });
-                if (!lead) console.error(`❌ Verification request for ${info.username} reached #debug-logs only — leadership channel unavailable`);
-                else await lead.send({ content: request }).catch((e) => console.error(`❌ Could not post verification request to leadership: ${e.message}`));
-            }
+            await sendToChannel('officials', null, { content: request });
             await user.send('⚔️ Your guild verification request has been sent! An admin will review it shortly.');
         } catch (e) {
             console.error('❌ Guild verify request error:', e.message);
@@ -2396,7 +2408,8 @@ const recordDesk = createRecordDesk({
     save: (state) => stateStore.saveState(SERVER_RECORDS_STORE, state),
     // The "quiet #arch-ai" change moves this helper to lib/arch-ai-intake.js. Either order of merging works; keep only the first name after it.
     hasImage: (message) => (archAiIntake.extractImageUrls || extractImageUrls)(message).length > 0,
-    sendToReview: sendToAdmin,                     // where !suggest goes
+    sendToReview: sendToOfficials,                 // where !suggest goes
+    sendToLog: sendToAdmin,
     isModerator, isAdmin, deny: denyAndLog,
     roleNames: { moderator: MOD_ROLES_TEXT, admin: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' },
     feedId: CONFIG.channels.achievements,
@@ -3142,7 +3155,7 @@ client.on('messageCreate', async (message) => {
                 });
                 if (!saveSuggestions(suggestions)) return message.reply('❌ Could not save your suggestion — nothing was recorded. Try again in a minute, or tell an admin (it is logged).');
                 recordSuggestion(message.author.id);
-                await sendToAdmin({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
+                await sendToOfficials({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
 
@@ -3627,11 +3640,11 @@ client.on('messageCreate', async (message) => {
                     answer +
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
-                // Notify #debug-logs so mods know the queue grew.
+                // Tell the officials that the queue grew.
                 const adminLines = queuedCandidates.map(c =>
                     `  • #${c.id} [${c.confidence}] ${c.proposed_category ? `→ \`${c.proposed_category}.${c.proposed_key || 'auto'}\` ` : ''}${c.text.slice(0, 200)}`
                 ).join('\n');
-                await sendToAdmin({
+                await sendToOfficials({
                     content:
                         `📸 **New vision candidates** from ${message.author.username} (screenshot review queue):\n` +
                         adminLines +
