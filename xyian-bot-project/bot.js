@@ -169,6 +169,7 @@ const CONFIG = {
         betaTesting: '1429497007814479903',
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
+        communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -2151,7 +2152,7 @@ const client = new Client({
 
 const heroVote = createHeroVote({
     client,
-    channelId: CONFIG.channels.crossServer,
+    channelId: CONFIG.channels.communityVotes,
     state: stateStore.loadState('hero-vote', {}),
     save: (state) => stateStore.saveState('hero-vote', state),
     report: (text) => sendToAdmin({ content: clip(text) }),

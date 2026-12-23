@@ -15,7 +15,7 @@ const assert = require('assert');
 const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
 
-const DEBUG = '1424329611969433703', CHAT = '1425322796820725760', GENERAL = 'general-id';
+const DEBUG = '1424329611969433703', VOTES = '1585131714437451866', GENERAL = 'general-id';
 const saved = {};
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 stateStore.loadState = (name, defaults) => defaults;
@@ -30,7 +30,7 @@ const sent = [];
 const asPayload = (p) => (typeof p === 'string' ? { content: p } : p);
 const channelNamed = (id, name) => ({ id, name, type: 0, guildId: 'g', isThread: () => false,
     send: async (p) => { sent.push({ to: id, ...asPayload(p) }); return { id: String(sent.length), poll: null }; } });
-const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [CHAT]: channelNamed(CHAT, 'cross-server'), [GENERAL]: channelNamed(GENERAL, 'general') };
+const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [VOTES]: channelNamed(VOTES, 'community-votes'), [GENERAL]: channelNamed(GENERAL, 'general') };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 let id = 1;
@@ -75,14 +75,14 @@ test('an admin can preview, but cannot turn it on, and start does nothing while 
 test('the preview fits in one Discord message', async () => {
     assert.ok((await say('ben', '!herovote preview', ADMIN)).reply.content.length <= 2000);
 });
-test('the owner turns it on without posting; then an admin can start it, in #cross-server, pinging nobody', async () => {
+test('the owner turns it on without posting; then an admin can start it, in #community-votes, pinging nobody', async () => {
     const on = await say('owner', '!herovote on');
     assert.match(on.reply.content, /is \*\*on\*\*/);
     assert.strictEqual(on.polls.length, 0);
     assert.ok(saved['hero-vote'].enabledAt);
     const { reply, polls } = await say('ben', '!herovote start', ADMIN);
-    assert.match(reply.content, /vote is open in <#1425322796820725760>/);
-    assert.deepStrictEqual(polls.map((p) => p.to), [CHAT, CHAT]);
+    assert.match(reply.content, /vote is open in <#1585131714437451866>/);
+    assert.deepStrictEqual(polls.map((p) => p.to), [VOTES, VOTES]);
     assert.ok(polls.every((p) => p.enforceNonce && p.nonce.length <= 25 && p.allowedMentions.parse.length === 0));
     assert.match((await say('ana', '!herovote')).reply.embeds[0].description, /Open now/);
 });

@@ -18,7 +18,7 @@ module.exports = {
     /** Bot down at the start time: still post up to this many days late, then wait for the next one. Keep it shorter than the interval. */
     catchUpDays: 5,
 
-    /** Fewer votes than this in a poll and no ranking is made. About 12 people chat in #cross-server in a week (December 2026). */
+    /** Fewer votes than this in a poll and no ranking is made. About 12 people are active in our main chat in a week (December 2026). */
     minVotes: 5,
 
     /** Stars and skins change the order of heroes a lot and a poll cannot ask for them, so every vote assumes the same. */
