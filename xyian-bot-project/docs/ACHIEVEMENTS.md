@@ -149,7 +149,8 @@ console.log(Object.values(s.tracks.community.users).filter(u=>(u.days||0)>=90).l
 4. **Preview** — re-run `achievements-report.js`: the report now shows who
    would hold the new badges. Sanity-check the counts against step 1.
 5. **Release** — CHANGELOG entry (minor version: it's a feature), commit
-   (subject starts with the version, no trailers), push `main`.
+   (subject starts with the version, no trailers), pull request, merge after
+   Kyle's yes ([RELEASE-GUIDE.md](RELEASE-GUIDE.md)).
 6. **Rebuild** — after the deploy boot notice, the owner runs
    `!achievements rebuild dry`, reads the summary, then `!achievements
    rebuild`. Newly-reachable badges unlock silently (no per-member spam);
