@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.46.0] - 2026-12-23
+### Votes with pictures
+- 🖼️ **Picture votes** are new in #community-votes. Look at the pictures and press the button under your favorite.
+- ✍️ **Got a better idea?** Press **Other…** and type it. It shows up on the vote right away, with your name.
+- 🔁 One vote each. You can change yours until the vote closes, and then XY Elder posts the result.
+- 🔎 `!picvote` shows the open vote or the last result. While a vote is open, the daily reset links to it.
+- 🛡️ **Officials:** `!picvote start <question> | <choice> | <choice>` with the pictures attached. `!picvote preview` shows it first, and `!picvote test` tries it out in a testing channel.
+
 ## [3.45.0] - 2026-12-22
 
 ### Server records: post a feat, take the title

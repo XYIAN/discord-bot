@@ -39,6 +39,7 @@ const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
+const { createPictureVote } = require('./lib/picture-vote-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -1822,7 +1823,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
     try {
         // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
         // question from lib/knowledge-gaps.js. Any day can be previewed there.
-        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi, vote: heroVote.openVote() });
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi, vote: heroVote.openVote(), pictureVote: pictureVote.openVote() });
         const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();
@@ -2080,6 +2081,32 @@ function setupHeroVote() {
     setInterval(heroVote.tick, 60 * 1000);
     heroVote.tick();
     console.log(heroVote.isOn() ? '✅ Hero vote is on' : 'ℹ️  Hero vote is off until the owner types !herovote on');
+}
+
+// ── Picture vote ────────────────────────────────────────────────────────────
+// Pictures with vote buttons and a text box for other ideas. The rules are in
+// lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js.
+
+const pictureVote = createPictureVote({
+    client,
+    channelId: CONFIG.channels.communityVotes,
+    state: stateStore.loadState('picture-vote', null),
+    save: (state) => stateStore.saveState('picture-vote', state),
+    report: (text) => sendToAdmin({ content: clip(text) }),
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+    download: async (attachment) => {
+        const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
+        if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
+        return Buffer.from(await response.arrayBuffer());
+    },
+});
+
+// The bot's only buttons. A new feature with buttons adds its own listener; each ignores ids that are not its own.
+client.on('interactionCreate', pictureVote.interaction);
+
+function setupPictureVote() {
+    setInterval(pictureVote.tick, 60 * 1000);
+    pictureVote.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2368,7 +2395,7 @@ client.on('messageCreate', async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2405,6 +2432,7 @@ client.on('messageCreate', async (message) => {
                         '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
+                        '`!picvote` — The open picture vote, or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2442,7 +2470,8 @@ client.on('messageCreate', async (message) => {
                         '`!recruit` — Send guild recruitment now\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
-                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n\n' +
+                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
+                        '`!picvote start <question> | <choice> | <choice>` + pictures — Picture vote (also `preview`, `test`, `close`, `cancel`, `hide @user`)\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
@@ -2628,6 +2657,13 @@ client.on('messageCreate', async (message) => {
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await heroVote.command(argText));
+            }
+            case 'picvote':
+            case 'picturevote': {
+                const needs = pictureVote.needs(argText);
+                const may = !needs || isOwner(message.author) || (needs === 'admin' ? isAdmin(message.member) : isModerator(message.member));
+                if (!may) return denyAndLog(message, clip(`picvote ${argText}`, 200), needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
+                return pictureVote.command(message, argText);
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -3742,6 +3778,7 @@ client.once('clientReady', async () => {
     setupDailyMessaging();
     setupMonthlyAward();
     setupHeroVote();
+    setupPictureVote();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make
