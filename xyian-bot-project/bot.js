@@ -38,7 +38,8 @@ const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeC
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
-const { threadParentId, thankedBy, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
+const { createHeroVote } = require('./lib/hero-vote');
+const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
@@ -170,6 +171,7 @@ const CONFIG = {
         betaTesting: '1429497007814479903',
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
+        communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -1802,7 +1804,7 @@ async function sendGeneralResetMessage({ force = false } = {}) {
     try {
         // The text is lib/daily-reset.js: events from lib/event-calendar.js, the
         // question from lib/knowledge-gaps.js. Any day can be previewed there.
-        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi });
+        const post = dailyReset.buildDailyReset({ now, knowledge, archAiChannelId: CONFIG.channels.archAi, vote: heroVote.openVote() });
         const embed = new EmbedBuilder().setTitle(post.title).setDescription(post.description).addFields(post.fields);
         if (CONFIG.features.tipOfTheDay) {
             const tip = getRandomFact();
@@ -2043,6 +2045,24 @@ const client = new Client({
     ],
     partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
+
+// ── Hero vote ───────────────────────────────────────────────────────────────
+// lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.
+// Off until the owner types `!herovote on`.
+
+const heroVote = createHeroVote({
+    client,
+    channelId: CONFIG.channels.communityVotes,
+    state: stateStore.loadState('hero-vote', {}),
+    save: (state) => stateStore.saveState('hero-vote', state),
+    report: (text) => sendToAdmin({ content: clip(text) }),
+});
+
+function setupHeroVote() {
+    setInterval(heroVote.tick, 60 * 1000);
+    heroVote.tick();
+    console.log(heroVote.isOn() ? '✅ Hero vote is on' : 'ℹ️  Hero vote is off until the owner types !herovote on');
+}
 
 // ── Reaction-role system ────────────────────────────────────────────────────
 
@@ -2300,7 +2320,7 @@ client.on('messageCreate', async (message) => {
 
     // General chat: only !help and !menu
     if (message.channel.name && (CONFIG.generalChatNames.includes(message.channel.name) || message.channel.name.toLowerCase().includes('general'))) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2334,6 +2354,7 @@ client.on('messageCreate', async (message) => {
                         '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
                         '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
+                        '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2368,13 +2389,15 @@ client.on('messageCreate', async (message) => {
                         '`!setupreaction` — Post a reaction-role message\n' +
                         '`!recruit` — Send guild recruitment now\n' +
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
-                        '`!reset` — Send daily reset now\n\n' +
+                        '`!reset` — Send daily reset now\n' +
+                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
-                        '`!motm preview` — This month so far, sent to #debug-logs'
+                        '`!motm preview` — This month so far, sent to #debug-logs\n' +
+                        '`!herovote on` / `off` — The automatic hero vote'
                     )
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2546,6 +2569,12 @@ client.on('messageCreate', async (message) => {
                     .setDescription(`On the first of each month, the member with the most posts others reacted to holds the **${monthlyAward.AWARD_ROLE}** role for the month. One reaction or ten, a post counts once. Winners sit out the next two months, and the server owner is not in the running.\n\n${past.length ? past.map((w) => `**${monthlyAward.monthLabel(w.month)}** — <@${w.userId}> (${w.posts} posts)`).join('\n') : 'No winner yet. The next one is announced on the first of the month.'}`)
                     .setColor(0x7cffcb);
                 return message.reply({ embeds: [embed] });
+            }
+            case 'herovote': {
+                const needs = heroVote.needs(argText);
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return message.reply(await heroVote.command(argText));
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -3653,6 +3682,7 @@ client.once('clientReady', async () => {
     setupDailyResetMessaging();
     setupDailyMessaging();
     setupMonthlyAward();
+    setupHeroVote();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

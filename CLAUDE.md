@@ -168,6 +168,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Member of the Month** (`lib/monthly-award.js`) replays the month from
   history on the first, 9 AM Pacific, rather than counting live. The walk is
   `lib/history.js`, shared with the achievements rebuild.
+- **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
+  posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
+  when they close. Off until the owner types `!herovote on`. The daily reset links
+  to an open vote. Members can only read that channel; whether they can vote there
+  without chat rights is to be checked on the first real vote, 1 January 2027.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

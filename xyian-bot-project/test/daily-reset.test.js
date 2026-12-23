@@ -9,6 +9,7 @@ const { EmbedBuilder } = require('discord.js');
 const dailyReset = require('../lib/daily-reset');
 const { dayKey } = require('../lib/schedule');
 const { SHARED } = require('../lib/guild-requirements');
+const { createHeroVote } = require('../lib/hero-vote');
 const knowledge = require('../data/knowledge.json');
 const { buildDailyReset, TITLE } = dailyReset;
 
@@ -27,13 +28,14 @@ const all = (p) => [p.title, p.description, ...p.fields.flatMap((f) => [f.name, 
  * a fake clock. `state` is schedule-state.json, so a second copy given the same
  * object is a restart. Returns the days the posts named, in order.
  */
-function boot(state, posts = []) {
+function boot(state, posts = [], voteState = {}) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
     const from = src.indexOf('let resetLock');
     assert.ok(from > -1, 'bot.js no longer has the reset lock');
     let clock = 0, timers = [];
     const deps = {
         dailyReset, EmbedBuilder, knowledge, scheduleState: state,
+        heroVote: createHeroVote({ state: voteState, now: () => clock }),
         schedule: require('../lib/schedule'),
         CONFIG: { channels: { archAi: '1', general: '2' }, features: {} },
         Date: { now: () => clock },
@@ -147,6 +149,36 @@ await test('the day of the deploy: a value stored by v3.41.1 neither skips nor d
             const named = `${d.getUTCDate()} ${d.toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })}`;
             assert.deepStrictEqual(bot.posts, [named], `old post ${new Date(lastOldPost).toISOString()}, stored ${dayKey(lastOldPost)}`);
         }
+    }
+});
+
+const VOTE = { closesAt: at('2027-01-08T18:00:00Z'), channelId: '1585131714437451866', polls: ['PvP', 'PvE'] };
+const line = (iso, vote) => build(iso, { vote }).description.split('\n').find((l) => l.includes('Hero vote')) || null;
+
+await test('an open hero vote gets one line, with the channel and the closing date', () => {
+    assert.strictEqual(line('2027-01-02T00:00:00Z', VOTE), '🗳️ **Hero vote:** open until <t:1799431200:D>. Vote for the best PvP and PvE hero in <#1585131714437451866>.');
+    assert.strictEqual(line('2027-01-02T00:00:00Z', null), null);
+    assert.strictEqual(line('2027-01-02T00:00:00Z', undefined), null);
+});
+
+await test('no line in the last post before the vote closes, because that post is still up afterwards', () => {
+    assert.ok(line('2027-01-07T00:00:00Z', VOTE));
+    assert.ok(line('2027-01-07T23:58:00Z', VOTE), '!reset by hand, two minutes before the last post');
+    assert.strictEqual(line('2027-01-07T23:59:59.900Z', VOTE), null, 'a timer that fires a moment early is already the last post');
+    assert.strictEqual(line('2027-01-08T00:00:00Z', VOTE), null);
+    assert.strictEqual(line('2027-01-08T19:00:00Z', VOTE), null, 'closed');
+    const atReset = { ...VOTE, closesAt: at('2027-01-08T00:00:00Z') };
+    assert.ok(line('2027-01-07T00:00:00Z', atReset), 'closes exactly when the next post replaces this one');
+    assert.strictEqual(line('2027-01-07T00:00:00Z', { ...atReset, closesAt: atReset.closesAt - 1 }), null);
+});
+
+await test('a missing or broken vote state never stops the reset', async () => {
+    const good = { messageId: '1', closesAt: VOTE.closesAt };
+    for (const voteState of [null, [], 'x', 7, { open: 'x' }, { open: {} }, { open: { polls: null } }, { open: { polls: { pvp: null } } }, { open: { polls: { pvp: { messageId: '1', closesAt: 'soon' } } } }, { past: 7, open: { polls: { pvp: good, pve: 3 } } }]) {
+        const bot = boot({ lastResetDayKey: null }, [], voteState);
+        const error = console.error; console.error = () => {};
+        try { await bot.at('2027-01-02T00:00:00Z'); } finally { console.error = error; }
+        assert.deepStrictEqual(bot.posts, ['2 January'], JSON.stringify(voteState));
     }
 });
 

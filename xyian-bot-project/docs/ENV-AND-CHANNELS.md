@@ -47,6 +47,7 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
+| Hero vote: polls and rankings, read-only for members | community-votes | `1585131714437451866` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
 | Verification requests for officials | leadership-roundtable | `1498069222801277038` |
