@@ -1,0 +1,25 @@
+'use strict';
+
+// ── The model Arch AI runs on ────────────────────────────────────────────────
+// The one place that names it. The bot, scripts/answer-check.js and
+// scripts/ask.js all take their settings from here: a check that asks a
+// different model than the one members talk to proves nothing.
+//
+// gpt-4o-mini ran Arch AI until 2026-12-22. OpenAI shuts it down on 14 January
+// 2027 and names gpt-6-luna as the replacement. The old model also could not
+// hold the whole knowledge base: asked about one rune, it read out another
+// one's list, and which entry it got wrong moved every time the text changed.
+//
+// What gpt-6-luna accepts (tried against the API, 2026-12-22):
+//   max_tokens                      rejected, it is max_completion_tokens now
+//   temperature 0.4                 rejected unless reasoning_effort is 'none'
+//   reasoning_effort 'none'         no hidden thinking eating the answer's tokens
+const CHAT_MODEL = 'gpt-6-luna';
+
+/** Request settings for one answer. Spread into chat.completions.create(). */
+function chatSettings(maxTokens) {
+    if (!Number.isInteger(maxTokens) || maxTokens <= 0) throw new Error(`chatSettings needs a token limit, got ${maxTokens}`);
+    return { model: CHAT_MODEL, max_completion_tokens: maxTokens, temperature: 0.4, reasoning_effort: 'none' };
+}
+
+module.exports = { CHAT_MODEL, chatSettings };

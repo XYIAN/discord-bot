@@ -56,8 +56,8 @@ The repo root is `/Users/kyle/code/discord/discord-bot`; the bot lives in
   rest is *not documented*, and points at `!suggest`. No inference, no
   "probably", no negatives from silence ("there is no switch for runes" when
   the notes merely did not mention one).
-- **The consumer is gpt-4o-mini** (`../CLAUDE.md`, "Production runs
-  gpt-4o-mini"). So: repair the old entry instead of adding a contradicting
+- **The consumer is a small model** (`lib/ai-model.js`; gpt-4o-mini until
+  December 2026, gpt-6-luna since). So: repair the old entry instead of adding a contradicting
   sibling; put a caveat *inside* the value it qualifies; make an enumeration
   complete before any qualifier; keep dates absolute with the year; never leave
   "newest", "latest", "begins", "ends on", "in this update" pointing at a
@@ -398,7 +398,7 @@ cd /Users/kyle/code/discord/discord-bot && npm test      # every test/*.test.js,
 
 ## Step 7 — answer check (paid, mandatory before shipping)
 
-`scripts/answer-check.js` asks the real gpt-4o-mini every case and asserts on
+`scripts/answer-check.js` asks the real model every case and asserts on
 the ANSWER. Before running:
 
 - re-pin cases that assumed the old "newest" values (chapter ranges, tiers);

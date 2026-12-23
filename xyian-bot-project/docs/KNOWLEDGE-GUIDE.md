@@ -59,7 +59,7 @@ That left no way to correct a fact once filed, which bites hardest exactly when
 it matters most: when a provisional source (an in-game *Update Preview*, a
 leak, a translation) gets a NAME wrong and the official notes later correct it.
 The stale fact keeps sitting in the `ADDITIONAL FACTS` block contradicting the
-corrected category — and gpt-4o-mini does not reconcile two facts that
+corrected category — and a small model does not reconcile two facts that
 disagree, it picks one. A wrong name left behind is a coin-flip on the answer.
 
 A fragment may therefore carry a `custom_facts_repairs` array:

@@ -23,7 +23,10 @@ better structured — worth copying *decisions* from, not its architecture.
 - **Only `screenshots/` directories are gitignored** — `*.png` / `*.jpg` are
   NOT (checked with `git check-ignore`, 2026-09-28). Put every image under a
   `screenshots/` folder and `git add` files by name, never `-A`.
-- **Production runs OpenAI `gpt-4o-mini`.** Assume a SMALL model: it follows the
+- **Production runs OpenAI `gpt-6-luna`**, named only in `lib/ai-model.js` (the bot,
+  `answer-check.js` and `ask.js` all read it). It replaced `gpt-4o-mini` on
+  2026-12-22, which OpenAI shuts down on 14 January 2027. It reads our long prompt far
+  more reliably, but keep writing facts for a SMALL model: it follows the
   most directive sentence it finds, does not reconcile facts that disagree — it
   picks one — and will not notice that a stale "no data on X" line is outranked
   by fifty facts about X. Every contradiction in `data/knowledge.json` is a

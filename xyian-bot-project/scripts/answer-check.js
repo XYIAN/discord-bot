@@ -39,6 +39,7 @@ const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', '
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
+const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -332,9 +333,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function askWithRetry(openai, question, attempt = 0) {
     try {
         return await openai.chat.completions.create({
-            model: 'gpt-4o-mini',
+            ...chatSettings(600),
             messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: question }],
-            max_tokens: 600, temperature: 0.4,
         });
     } catch (e) {
         if (e.status !== 429 || attempt >= MAX_RETRIES) throw e;
