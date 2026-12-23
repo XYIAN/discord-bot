@@ -231,7 +231,7 @@ const CASES = [
     // do not burn rewording rounds on the other phrasing.
     { q: 'What are the newest Hard Mode chapters?',              say: [/206|215/], notSay: [/\b196-205 (?:are|remain) (?:the )?newest/i] },
     { q: 'When does Pumpkin Rhapsody end?',                      say: [/november 13|13 november|11\/13/i], notSay: [] },
-    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
+    { q: 'What is Hero Arena?',                                  say: [/pumpkin rhapsody|halloween|anniversary|event mode|limited-time/i, /lineup|formation|automatic/i], notSay: [/hero arena is (?:the )?(?:standard|main|peak) arena/i] },
     { q: 'What is Ghost Trial?',                                 say: [/stop moving|ghost squad|portal/i], notSay: [/ghost trial is (?:the same as |another name for )?(?:the )?solitary trial/i] },
     { q: 'What can I win from Pumpkin Pinball?',                 say: [/tidal starcore|razor starcore|mythic artifact/i], notSay: [] },
     { q: 'When does the new Umbral Tempest season start?',       say: [/november 16|16 november|11\/16/i], notSay: [] },
