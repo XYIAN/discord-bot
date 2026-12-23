@@ -59,7 +59,7 @@ function parseStart(argText) {
     if (last) {
         days = Number(last[1] || last[2]);
         choices.pop();
-    } else if (/^\d+\s*(?:d|h|w|hours?|weeks?|months?)$/i.test(choices.at(-1) || '')) {
+    } else if (/^\d+(?:[.,]\d+)?\s*(?:d|h|w|days?|hours?|weeks?|months?)$/i.test(choices.at(-1) || '')) {
         // A time in a form we do not take, or a choice such as "3D"? Asking beats a wrong button on a public post.
         return { ok: false, reason: 'time' };
     }

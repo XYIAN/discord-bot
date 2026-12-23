@@ -307,11 +307,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         hide(message, rest) {
             const userId = (/^(?:<@!?)?(\d+)>?$/.exec(rest.trim()) || [])[1];
             if (!userId) return P.text.hideUsage();
-            const vote = testHere(message) || real();
-            const done = vote ? P.hideIdea(vote, userId) : { ok: false };
-            if (!done.ok) return hideLater(userId);
+            const done = [testHere(message), real()].filter(Boolean).map((vote) => P.hideIdea(vote, userId)).find((x) => x.ok);
+            if (!done) return hideLater(userId);
             mustCommit(withVote(done.vote));
-            touch(vote.id);
+            touch(done.vote.id);
             return P.text.hidden(userId);
         },
     };
