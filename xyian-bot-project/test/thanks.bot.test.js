@@ -196,7 +196,8 @@ test('#arch-ai: thanks to a member brings no AI answer, with or without AI acces
 });
 test('#arch-ai: a request in a reply is a question, not a thank-you', async () => {
     member('rae', 'Rae', [aiRole]);
-    const posts = await say({ from: 'rae', text: "I'd appreciate it if someone told me the best rune for Oracle", replied: members.dee, channel: ARCH_AI });
+    client.user = elder;                               // @mentioned below: without that, a reply to a member is not for the bot
+    const posts = await say({ from: 'rae', text: "<@elder> I'd appreciate it if someone told me the best rune for Oracle", replied: members.dee, mentions: [elder], channel: ARCH_AI });
     assert.ok(posts.some((p) => JSON.stringify(p.embeds || '').includes('AI features are currently offline')), 'reached the Q&A path');
     assert.ok(!posts.some((p) => /thank-you point/.test(p.content || '')));
 });
