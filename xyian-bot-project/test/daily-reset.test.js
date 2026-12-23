@@ -10,6 +10,7 @@ const dailyReset = require('../lib/daily-reset');
 const { dayKey } = require('../lib/schedule');
 const { SHARED } = require('../lib/guild-requirements');
 const { createHeroVote } = require('../lib/hero-vote');
+const { createPictureVote } = require('../lib/picture-vote-desk');
 const knowledge = require('../data/knowledge.json');
 const { buildDailyReset, TITLE } = dailyReset;
 
@@ -28,7 +29,7 @@ const all = (p) => [p.title, p.description, ...p.fields.flatMap((f) => [f.name, 
  * a fake clock. `state` is schedule-state.json, so a second copy given the same
  * object is a restart. Returns the days the posts named, in order.
  */
-function boot(state, posts = [], voteState = {}) {
+function boot(state, posts = [], voteState = {}, pictureState = null) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
     const from = src.indexOf('let resetLock');
     assert.ok(from > -1, 'bot.js no longer has the reset lock');
@@ -36,6 +37,7 @@ function boot(state, posts = [], voteState = {}) {
     const deps = {
         dailyReset, EmbedBuilder, knowledge, scheduleState: state,
         heroVote: createHeroVote({ state: voteState, now: () => clock }),
+        pictureVote: createPictureVote({ state: pictureState, now: () => clock }),
         schedule: require('../lib/schedule'),
         CONFIG: { channels: { archAi: '1', general: '2' }, features: {} },
         Date: { now: () => clock },

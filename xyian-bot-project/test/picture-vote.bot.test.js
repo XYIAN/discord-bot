@@ -1,0 +1,436 @@
+'use strict';
+
+// Drives the REAL handlers in bot.js for `!picvote`: the message handler and the
+// `interactionCreate` listener. Run:
+//   node xyian-bot-project/test/picture-vote.bot.test.js
+//
+// Same approach as hero-vote.bot.test.js: the login is a no-op, state lives in
+// memory, channels record what is sent, and nothing reaches the network (fetch is
+// a stub that hands back a few bytes). The vote itself is tested in
+// picture-vote.test.js; this checks who may do what, that a refusal repeats
+// nothing a member typed, and that bot.js is wired to the feature.
+process.env.OPENAI_API_KEY = '';
+process.env.DISCORD_TOKEN = 'test';
+process.env.OWNER_ID = 'owner';
+process.env.PORT = '0';
+
+const assert = require('assert');
+const { Client, Collection, MessagePayload, Options } = require('discord.js');
+const stateStore = require('../lib/state-store');
+const P = require('../lib/picture-vote');
+
+const DEBUG = '1424329611969433703', ROUNDTABLE = '1498069222801277038', GENERAL = 'general-id', RESET = '1419944149410648115', LAB = '1600000000000000001', OFFICE = '1600000000000000002';
+const V2 = 32768, ONLY_YOU = 64;
+
+const saved = {};
+stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
+stateStore.loadState = (name, defaults) => defaults;
+
+// No network: pictures "download" from here, and anything else that tries is an error.
+const fetched = [];
+global.fetch = async (url) => { fetched.push(String(url)); return new Response(Buffer.from(`picture ${url}`), { status: 200, headers: { 'content-type': 'image/png' } }); };
+for (const name of ['https', 'http']) { const mod = require(name); mod.request = mod.get = () => { throw new Error(`${name} request in a test`); }; }
+
+let client;
+Client.prototype.login = async function () { client = this; return 'test'; };
+const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../bot.js');
+for (const k of ['log', 'warn']) console[k] = quiet[k];
+
+// ── a small Discord ─────────────────────────────────────────────────────────
+
+const TARGET = { client: { options: { jsonTransformer: Options.createDefault().jsonTransformer || ((x) => x) } } };
+const asPayload = (p) => (typeof p === 'string' ? { content: p } : p);
+/** What discord.js would put on the wire. */
+const body = (p) => new MessagePayload(TARGET, asPayload(p)).resolveBody().body;
+function* nodes(list) { for (const c of list || []) { yield c; yield* nodes(c.components); if (c.accessory) yield* nodes([c.accessory]); if (c.component) yield* nodes([c.component]); } }
+const buttons = (p) => [...nodes(body(p).components)].filter((c) => c.type === 2);
+const embedText = (e) => [e.title, e.description, ...(e.fields || []).flatMap((f) => [f.name, f.value]), e.footer && e.footer.text].filter(Boolean).join('\n');
+/** Every word a reader sees. */
+const said = (p) => { if (!p) return ''; const b = body(p); return [b.content, ...(b.embeds || []).map(embedText), ...[...nodes(b.components)].filter((c) => c.type === 10).map((c) => c.content)].filter(Boolean).join('\n'); };
+const isVote = (p) => Boolean(body(p).flags & V2);
+
+const sent = [];           // everything since the last say()
+const posted = [];         // every message that exists in a channel: { id, to, payload }
+let seq = 0;
+const snowflake = () => String(((BigInt(Date.now()) - 1420070400000n) << 22n) + BigInt(++seq));
+const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008, status: 404 });
+const channels = {};
+function channelNamed(id, name) {
+    return channels[id] = {
+        id, name, type: 0, guildId: 'g', guild: { id: 'g' }, isThread: () => false, isTextBased: () => true, sendTyping: async () => {},
+        send: async (p) => { const m = { id: snowflake(), to: id, payload: asPayload(p) }; posted.push(m); sent.push({ to: id, id: m.id, ...asPayload(p) }); return { id: m.id, channelId: id, guildId: 'g', poll: null }; },
+        messages: {
+            edit: async (mid, p) => { const m = posted.find((x) => x.to === id && x.id === String(mid)); if (!m) throw gone(); m.payload = { ...m.payload, ...asPayload(p) }; return { id: m.id }; },
+            delete: async (mid) => { const i = posted.findIndex((x) => x.to === id && x.id === String(mid)); if (i < 0) throw gone(); posted.splice(i, 1); },
+        },
+    };
+}
+channelNamed(DEBUG, 'debug-logs'); channelNamed(ROUNDTABLE, 'leadership-roundtable'); channelNamed(GENERAL, 'general'); channelNamed(RESET, 'general'); channelNamed(LAB, 'bot-lab'); channelNamed(OFFICE, 'officers');
+// The test does not need to know which channel the vote goes to: any other id is a channel too.
+client.channels.fetch = async (id) => channels[id] || channelNamed(id, `channel-${id}`);
+client.rest.get = async (route, options = {}) => {
+    const [, , channelId, , messageId] = route.split('/');
+    const raw = (m) => { const b = body(m.payload); return { id: m.id, channel_id: m.to, author: { id: 'elder', bot: true }, content: b.content || '', embeds: b.embeds || [], components: b.components || [], flags: b.flags || 0 }; };
+    const here = posted.filter((m) => m.to === channelId);
+    if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw gone(); return raw(m); }
+    const after = options.query && options.query.get && options.query.get('after');
+    return here.filter((m) => !after || BigInt(m.id) > BigInt(after)).slice(0, 100).reverse().map(raw);
+};
+
+let messageSeq = 1;
+const MEMBER = {}, MOD = { held: ['Moderator'] }, ADMIN = { held: ['XYIAN OFFICIAL'] };
+const picture = (n, contentType = 'image/png') => ({ id: `77${n}`, name: `my picture ${n}.png`, contentType, size: 50_000, url: `https://cdn.invalid/attachments/${n}.png`, proxyURL: `https://media.invalid/${n}.png` });
+const pictures = (n) => Array.from({ length: n }, (_, i) => picture(i + 1));
+/** A message typed by `from`. Runs every messageCreate listener of the real bot. */
+async function say(from, text, { channel = LAB, held = [], files = [] } = {}) {
+    sent.length = 0;
+    const user = { id: from, username: `${from}_name`, bot: false, displayAvatarURL: () => 'https://example.com/a.png' };
+    const member = { id: from, displayName: from, user, permissions: { has: () => false }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])), add: async () => {} } };
+    const guild = { id: 'g', channels: { cache: new Collection() }, members: { fetch: async () => member }, roles: { cache: new Collection() } };
+    const message = {
+        id: String(messageSeq++), author: user, member, guild, guildId: 'g', channel: channels[channel], channelId: channel, content: text, createdTimestamp: Date.now(), webhookId: null, system: false, partial: false, reference: null,
+        attachments: new Collection(files.map((f) => [f.id, f])), embeds: [], reactions: { cache: new Collection() }, mentions: { repliedUser: null, users: new Collection(), members: new Collection(), roles: new Collection() },
+        fetchReference: async () => { throw gone(); },
+        reply: async (p) => { sent.push({ to: channel, reply: true, ...asPayload(p) }); return { id: 'r' }; },
+    };
+    for (const fn of client.listeners('messageCreate')) await fn(message);
+    const replies = sent.filter((p) => p.reply);
+    return { reply: replies[0], replies, log: sent.filter((p) => p.to === DEBUG), officials: sent.filter((p) => p.to === ROUNDTABLE), votes: sent.filter((p) => !p.reply && isVote(p)), all: sent.slice() };
+}
+/** A button or a text box arriving. Runs every interactionCreate listener of the real bot. */
+async function press(userId, customId, { kind = 'button', text } = {}) {
+    const i = {
+        id: String(messageSeq++), customId, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: LAB, message: { id: '1' }, replies: [], modals: [], replied: false, deferred: false,
+        isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isChatInputCommand: () => false, isCommand: () => false, isContextMenuCommand: () => false, isAutocomplete: () => false, isStringSelectMenu: () => false, isAnySelectMenu: () => false, isMessageComponent: () => kind === 'button', isRepliable: () => true, inGuild: () => true,
+        fields: { getTextInputValue: (key) => { assert.strictEqual(key, 'idea'); return text; } },
+        reply: async (p) => { i.replied = true; i.replies.push(p); return {}; },
+        showModal: async (m) => { i.replied = true; i.modals.push(typeof m.toJSON === 'function' ? m.toJSON() : m); },
+        deferReply: async () => { i.deferred = true; }, deferUpdate: async () => { i.deferred = true; }, editReply: async (p) => { i.replies.push(p); }, followUp: async (p) => { i.replies.push(p); },
+    };
+    const listeners = client.listeners('interactionCreate');
+    assert.ok(listeners.length >= 1, 'bot.js has no interactionCreate listener');
+    for (const fn of listeners) await fn(i);
+    return i;
+}
+/** Nobody but the author can be pinged by this message, whatever its text. A string falls back on the client's default. */
+function pingsOnly(payload, author, what) {
+    const m = payload.allowedMentions || client.options.allowedMentions;
+    assert.ok(m, `${what}: no allowedMentions, so Discord parses every mention in the text`);
+    assert.deepStrictEqual(m.parse || [], [], `${what}: parse`);
+    assert.deepStrictEqual((m.roles || []).slice(), [], `${what}: roles`);
+    assert.ok((m.users || []).every((id) => id === author), `${what}: users ${JSON.stringify(m.users)}`);
+}
+const state = () => saved['picture-vote'];
+const open = (isTest = false) => ((state() || {}).open || []).find((v) => Boolean(v.test) === isTest);
+const DENIED = /needs \*\*|owner-only/;
+const START = '!picvote start Which banner next? | Red | Blue | 3 days';
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('any member can look, also in #general, under both names', async () => {
+    for (const typed of ['!picvote', '!picturevote', '!picvote status', '!PicVote']) {
+        const { reply, log, votes } = await say('ana', typed, { channel: GENERAL });
+        assert.ok(reply, `${typed}: no answer in #general`);
+        assert.doesNotMatch(said(reply), DENIED, typed);
+        assert.ok(said(reply).length > 5, typed);
+        assert.strictEqual(log.length, 0, typed);
+        assert.strictEqual(votes.length, 0);
+    }
+    assert.ok((await say('ana', '!picvote')).reply, 'and outside #general');
+});
+
+test('a member is refused start, test, preview, close, cancel and hide, with a line in #debug-logs, and nothing changes', async () => {
+    for (const typed of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close', 'close real', 'cancel', 'cancel real', 'cancel test', 'hide 12345', 'START Q? | A | B', 'Cancel REAL']) {
+        for (const channel of [LAB, GENERAL]) {
+            const { reply, replies, log, votes, officials } = await say('ana', `!picvote ${typed}`, { channel, files: pictures(1) });
+            const word = typed.split(' ')[0].toLowerCase();
+            assert.strictEqual(replies.length, 1, typed);
+            assert.match(said(reply), DENIED, typed);
+            assert.strictEqual(log.length, 1, `${typed}: one line in #debug-logs`);
+            assert.match(log[0].content, new RegExp(`Denied.*!picvote ${word}`), typed);
+            assert.ok(log[0].content.includes('ana_name') && log[0].content.includes(`<#${channel}>`), log[0].content);
+            assert.strictEqual(votes.length, 0, typed);
+            assert.strictEqual(officials.length, 0, typed);
+        }
+    }
+    assert.strictEqual(state(), undefined, 'nothing was saved');
+    assert.strictEqual(posted.filter((m) => isVote(m.payload)).length, 0);
+    assert.strictEqual(fetched.length, 0, 'and no picture was downloaded for someone who may not start a vote');
+});
+
+test('SECURITY: a refusal repeats nothing the member typed after the first word, and neither message can ping anyone else', async () => {
+    const attacks = [
+        ['!picvote start ` @everyone look ZEBRA', ['@everyone', 'look', 'ZEBRA']],
+        ['!picvote start `` ``` @here <@&123456> <@999999> https://evil.example ZEBRA', ['@here', '123456', '999999', 'evil', 'ZEBRA', '```']],
+        ['!picvote start\n@everyone ZEBRA | A | B', ['@everyone', 'ZEBRA']],
+        ['!picvote start`@everyone ZEBRA', ['@everyone', 'ZEBRA']],
+        ['!picvote start@everyone ZEBRA | A | B', ['@everyone', 'ZEBRA']],
+        ['!picvote START\t@everyone\tZEBRA', ['@everyone', 'ZEBRA']],
+        ['!picvote hide <@&123>', ['<@&', '123']],
+        ['!picvote hide @everyone <@&123> ZEBRA', ['@everyone', '<@&', '123', 'ZEBRA']],
+        ['!picvote hide\n<@&123>', ['<@&', '123']],
+        ['!picvote cancel real @here ZEBRA', ['@here', 'ZEBRA', 'real']],
+        ['!picvote close **@everyone** ZEBRA', ['@everyone', 'ZEBRA']],
+        ['!picturevote test [ZEBRA](https://evil.example) @everyone | A | B', ['@everyone', 'ZEBRA', 'evil']],
+        ['!picvote preview <@&123> ZEBRA', ['<@&', '123', 'ZEBRA']],
+        ['!picvote @everyone ZEBRA', ['@everyone', 'ZEBRA']],
+        ['!picvote <@&123> start', ['<@&', '123']],
+    ];
+    for (const [typed, forbidden] of attacks) {
+        for (const channel of [LAB, GENERAL]) {
+            const { replies, log, all, votes } = await say('ana', typed, { channel });
+            assert.ok(replies.length >= 1, `${JSON.stringify(typed)}: no answer`);
+            for (const p of all) {
+                const where = `${JSON.stringify(typed)} → ${p.reply ? 'the answer' : `a message in ${p.to}`}`;
+                const text = said(p);
+                for (const piece of forbidden) assert.ok(!text.includes(piece), `${where} repeats ${JSON.stringify(piece)}: ${text}`);
+                pingsOnly(p, 'ana', where);
+            }
+            for (const line of log) assert.strictEqual((line.content.match(/`/g) || []).length % 2, 0, `${JSON.stringify(typed)}: the log line's code marks are unbalanced: ${line.content}`);
+            assert.strictEqual(votes.length, 0);
+        }
+    }
+    const first = await say('ana', '!picvote start ` @everyone look');
+    assert.match(said(first.reply), DENIED);
+    assert.strictEqual(first.log.length, 1);
+    assert.match(first.log[0].content, /Denied.*`!picvote start`/);
+    const role = await say('ana', '!picvote hide <@&123>');
+    assert.match(said(role.reply), DENIED);
+    assert.match(role.log[0].content, /Denied.*`!picvote hide`/);
+    assert.strictEqual(state(), undefined);
+});
+
+test('a moderator can hide, but cannot start, close or cancel', async () => {
+    const hide = await say('mia', '!picvote hide 12345', MOD);
+    assert.doesNotMatch(said(hide.reply), DENIED);
+    assert.strictEqual(hide.log.length, 0);
+    for (const word of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close real', 'cancel real']) {
+        const { reply, log } = await say('mia', `!picvote ${word}`, { ...MOD, files: pictures(1) });
+        assert.match(said(reply), DENIED, word);
+        assert.match(log[0].content, new RegExp(`Denied.*!picvote ${word.split(' ')[0]}`));
+    }
+    assert.strictEqual(state(), undefined);
+});
+
+test('an admin can preview: disabled buttons, said to be a preview, nothing posted or saved', async () => {
+    const { reply, votes, all } = await say('ben', '!picvote preview Which banner next? | Red | Blue', { ...ADMIN, files: pictures(2) });
+    assert.ok(isVote(reply), said(reply));
+    assert.strictEqual(buttons(reply).length, 3);
+    assert.ok(buttons(reply).every((b) => b.disabled === true));
+    assert.match(said(reply), /preview/i);
+    assert.ok(said(reply).includes('Which banner next?'));
+    pingsOnly(reply, 'ben', 'the preview');
+    assert.strictEqual(votes.length, 0);
+    assert.strictEqual(all.length, 1);
+    assert.strictEqual(state(), undefined);
+});
+
+test('test is refused in #general, even for an admin', async () => {
+    const { reply, votes, all } = await say('ben', '!picvote test Trial run? | A | B', { ...ADMIN, channel: GENERAL, files: pictures(1) });
+    assert.ok(said(reply).length > 10);
+    assert.doesNotMatch(said(reply), DENIED);
+    assert.strictEqual(votes.length, 0);
+    assert.strictEqual(all.filter((p) => isVote(p)).length, 0);
+    assert.ok(!open(true), 'a test vote was saved');
+});
+
+test('a test vote works in the channel it was typed in', async () => {
+    const { reply, votes } = await say('ben', '!picvote test Trial run? | A | B', { ...ADMIN, files: pictures(1) });
+    assert.strictEqual(votes.length, 1, said(reply));
+    assert.strictEqual(votes[0].to, LAB);
+    assert.match(said(votes[0]), /\btest\b/i);
+    assert.strictEqual(open(true).channelId, LAB);
+    const i = await press('ana', `pv:${open(true).id}:0`);
+    assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+    assert.strictEqual(P.tally(open(true)).total, 1);
+});
+
+test('with only a test vote open, cancel and close typed elsewhere do nothing', async () => {
+    for (const word of ['cancel', 'close', 'cancel real', 'close real']) await say('ben', `!picvote ${word}`, { ...ADMIN, channel: OFFICE });
+    assert.ok(open(true), 'the test vote is gone');
+    assert.strictEqual(posted.filter((m) => m.to === LAB && isVote(m.payload)).length, 1);
+});
+
+let vote;       // the real vote's post
+test('an admin starts the real vote from another channel: one post, pictures uploaded again, pinging nobody', async () => {
+    const before = fetched.length;
+    const { reply, votes, officials } = await say('ben', START, { ...ADMIN, files: pictures(2) });
+    assert.strictEqual(votes.length, 1, said(reply));
+    vote = votes[0];
+    assert.notStrictEqual(vote.to, LAB, 'the real vote goes to the vote channel, not where the command was typed');
+    assert.notStrictEqual(vote.to, GENERAL);
+    assert.strictEqual(vote.to, open().channelId);
+    pingsOnly(vote, null, 'the vote');
+    assert.deepStrictEqual(vote.allowedMentions.parse, []);
+    assert.strictEqual(vote.enforceNonce, true);
+    assert.ok(typeof vote.nonce === 'string' && vote.nonce.length <= 25);
+    assert.deepStrictEqual(vote.files.map((f) => f.name || f.data.name), ['1.png', '2.png']);
+    assert.deepStrictEqual(fetched.slice(before), ['https://cdn.invalid/attachments/1.png', 'https://cdn.invalid/attachments/2.png'], 'downloaded from the attachment urls');
+    assert.deepStrictEqual(buttons(vote).map((b) => b.custom_id), [0, 1, 'other'].map((k) => `pv:${open().id}:${k}`));
+    assert.strictEqual(open().messageId, vote.id);
+    assert.strictEqual(open().question, 'Which banner next?');
+    assert.strictEqual(open().closesAt - open().startedAt, 3 * 24 * 3600e3);
+    assert.strictEqual(officials.length, 0);
+    assert.ok(said(reply).includes(`https://discord.com/channels/g/${vote.to}/${vote.id}`) || said(reply).includes(`<#${vote.to}>`), said(reply));
+});
+
+test('a second real vote is refused while one is open', async () => {
+    const { votes, reply } = await say('ben', '!picvote start Another? | A | B', { ...ADMIN, files: pictures(1) });
+    assert.strictEqual(votes.length, 0, said(reply));
+    assert.strictEqual(state().open.filter((v) => !v.test).length, 1);
+    assert.strictEqual(open().question, 'Which banner next?');
+});
+
+test('buttons reach the feature through interactionCreate: a click counts and only that person is answered', async () => {
+    const i = await press('ana', `pv:${open().id}:1`);
+    assert.strictEqual(i.replies.length, 1);
+    assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+    assert.deepStrictEqual(i.replies[0].allowedMentions.parse, []);
+    assert.deepStrictEqual(P.tally(open()).rows.map((r) => r.votes), [0, 1, 0]);
+    await press('ana', `pv:${open().id}:0`);
+    await press('cy', `pv:${open().id}:0`);
+    assert.deepStrictEqual(P.tally(open()).rows.map((r) => r.votes), [2, 0, 0]);
+    assert.strictEqual(P.tally(open()).total, 2);
+});
+
+test('the text box reaches it too: Other opens it, sending it puts the idea on the board', async () => {
+    const box = await press('555000111222333444', `pv:${open().id}:other`);
+    assert.strictEqual(box.modals.length, 1);
+    assert.strictEqual(box.replies.length, 0);
+    assert.strictEqual(box.modals[0].custom_id, `pv:${open().id}:idea`);
+    assert.ok(box.modals[0].title.length <= 45);
+    assert.strictEqual(P.tally(open()).total, 2, 'opening the box is not a vote');
+    const sentBox = await press('555000111222333444', box.modals[0].custom_id, { kind: 'modal', text: 'A green one @everyone' });
+    assert.strictEqual(sentBox.replies[0].flags, ONLY_YOU);
+    assert.deepStrictEqual(sentBox.replies[0].allowedMentions.parse, []);
+    assert.deepStrictEqual(P.tally(open()).ideas, [{ userId: '555000111222333444', text: 'A green one @everyone' }]);
+    assert.deepStrictEqual(P.tally(open()).rows.map((r) => r.votes), [2, 0, 1]);
+});
+
+test('interactions that are not the vote\'s are left alone, and a vote the bot does not know is answered as closed', async () => {
+    const other = await press('ana', 'something:else:0');
+    assert.deepStrictEqual([other.replies.length, other.modals.length, other.deferred], [0, 0, false]);
+    const lost = await press('ana', 'pv:no-such-vote:0');
+    assert.strictEqual(lost.replies.length, 1);
+    assert.strictEqual(lost.replies[0].flags, ONLY_YOU);
+    assert.match(lost.replies[0].content, /clos|ended|over|no longer/i);
+    assert.strictEqual(P.tally(open()).total, 3);
+});
+
+test('status works in #general for any member and links to the open vote', async () => {
+    const link = `https://discord.com/channels/g/${vote.to}/${vote.id}`;
+    for (const typed of ['!picvote', '!picturevote']) {
+        const { reply, log } = await say('ana', typed, { channel: GENERAL });
+        assert.ok(said(reply).includes(link), `${typed}: ${said(reply)}`);
+        assert.strictEqual(log.length, 0);
+        pingsOnly(reply, 'ana', 'the status');
+    }
+});
+
+// bot.js posts the reset once per game day, so the real vote and the test vote are checked in the same post.
+test('the daily reset in #general mentions the open real vote (question, channel, closing date) and not the open test vote', async () => {
+    assert.ok(open() && open(true), 'both votes are open for this check');
+    await say('ben', '!reset', { ...ADMIN, channel: DEBUG });
+    const post = sent.find((p) => p.to === RESET);
+    assert.ok(post, 'the daily reset was not posted');
+    assert.doesNotMatch(said(post), /Trial run\?/);
+    assert.ok(!said(post).includes(`<#${LAB}>`), 'the test channel is in the reset');
+    assert.strictEqual(said(post).split('\n').filter((l) => /picture vote/i.test(l)).length, 1, said(post));
+    const line = said(post).split('\n').find((l) => l.includes('Which banner next?'));
+    assert.ok(line, said(post));
+    assert.ok(line.includes(`<#${vote.to}>`), line);
+    assert.match(line, new RegExp(`<t:${Math.floor(open().closesAt / 1000)}(:[a-zA-Z])?>`));
+});
+
+test('cancel in the test channel removes the test vote and leaves the real one', async () => {
+    await say('ben', '!picvote cancel', ADMIN);
+    assert.ok(!open(true));
+    assert.strictEqual(posted.filter((m) => m.to === LAB && isVote(m.payload)).length, 0, 'its post is deleted');
+    assert.ok(open() && posted.some((m) => m.id === vote.id));
+    assert.strictEqual(P.tally(open()).total, 3);
+});
+
+test('an admin\'s cancel or close without a word, and a moderator\'s, never touch the real vote; the answer says what to type', async () => {
+    for (const word of ['cancel', 'close', 'cancel the test vote', 'close it']) {
+        for (const channel of [LAB, OFFICE, GENERAL]) {
+            const { reply } = await say('ben', `!picvote ${word}`, { ...ADMIN, channel });
+            assert.ok(open(), `${word} in ${channel} ended the real vote`);
+            assert.strictEqual(P.tally(open()).total, 3);
+            assert.ok(posted.some((m) => m.id === vote.id), `${word}: the post was deleted`);
+            assert.ok(said(reply).includes(`!picvote ${word.split(' ')[0]} real`), said(reply));
+            assert.ok(said(reply).includes('Which banner next?'), said(reply));
+        }
+    }
+    await say('mia', '!picvote cancel real', MOD);
+    assert.ok(open());
+});
+
+test('a moderator hides an idea: it leaves the board, the vote still counts', async () => {
+    const { reply, log } = await say('mia', '!picvote hide 555000111222333444', MOD);
+    assert.doesNotMatch(said(reply), DENIED);
+    assert.strictEqual(log.filter((l) => /Denied/.test(l.content)).length, 0);
+    assert.deepStrictEqual(P.tally(open()).ideas, []);
+    assert.deepStrictEqual(P.tally(open()).rows.map((r) => r.votes), [2, 0, 1]);
+});
+
+test('close real posts one result next to the vote and keeps the numbers, not the ballots', async () => {
+    const { all, officials } = await say('ben', '!picvote close real', ADMIN);
+    const results = all.filter((p) => !p.reply && p.to === vote.to && (body(p).embeds || []).length);
+    assert.strictEqual(results.length, 1);
+    assert.ok(said(results[0]).includes('Red'));
+    assert.ok(!said(results[0]).includes('A green one'), 'a hidden idea is in the result');
+    assert.strictEqual(state().open.length, 0);
+    assert.strictEqual(state().past.length, 1);
+    assert.strictEqual(state().past[0].total, 3);
+    assert.ok(!('ballots' in state().past[0]));
+    assert.strictEqual(buttons(posted.find((m) => m.id === vote.id).payload).length, 0, 'the post still has buttons');
+    assert.strictEqual(officials.length, 0, 'an ordinary closing does not go to #leadership-roundtable');
+    for (const p of all.filter((x) => !x.reply)) pingsOnly(p, null, `a message in ${p.to}`);
+    const late = await press('zed', `pv:${state().past[0].id}:0`);
+    assert.match(late.replies[0].content, /clos|ended|over|no longer/i);
+    const status = await say('ana', '!picvote', { channel: GENERAL });
+    assert.ok(said(status.reply).length > 5);
+    assert.doesNotMatch(said(status.reply), DENIED);
+});
+
+test('a cancelled real vote is reported in #debug-logs, without pings, and not to the officials', async () => {
+    const started = await say('ben', '!picvote start One more? @everyone | A | B', { ...ADMIN, files: pictures(1) });
+    assert.strictEqual(started.votes.length, 1, said(started.reply));
+    const { log, officials, all } = await say('ben', '!picvote cancel real', ADMIN);
+    assert.ok(!open());
+    assert.ok(!posted.some((m) => m.id === started.votes[0].id), 'the post is still there');
+    assert.ok(log.length >= 1, 'no line in #debug-logs');
+    assert.strictEqual(officials.length, 0);
+    for (const p of all.filter((x) => !x.reply)) pingsOnly(p, null, `a message in ${p.to}`);
+    assert.strictEqual(state().past.length, 1, 'a cancelled vote has no result to keep');
+});
+
+test('!help names it for members and admins, and still fits in an embed', async () => {
+    for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
+        const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
+        assert.match(help, /!picvote/, who);
+        assert.ok(help.length <= 4096, `${who}: ${help.length} characters`);
+    }
+});
+
+test('the vote only ever writes its own state file, never the knowledge base or the hero vote', () => {
+    assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['picture-vote']);
+    assert.deepStrictEqual(Object.keys(state()).sort(), ['open', 'past']);
+});
+
+test('nothing but the picture downloads touched the network', () => {
+    assert.ok(fetched.length >= 4 && fetched.every((url) => url.startsWith('https://cdn.invalid/attachments/')), JSON.stringify(fetched));
+});
+
+(async () => {
+    let passed = 0;
+    console.log = quiet.log;
+    for (const [name, fn] of tests) {
+        try { await fn(); passed++; console.log(`  ✓ ${name}`); }
+        catch (e) { console.error(`  ✗ ${name}\n    ${e.message}`); process.exitCode = 1; }
+    }
+    console.log(`\n${passed}/${tests.length} passed`);
+    process.exit(process.exitCode || 0);                // the health server and the vote's edit timers keep running otherwise
+})();

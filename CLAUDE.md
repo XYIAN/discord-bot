@@ -175,6 +175,14 @@ a message box unless Kyle asked for that post; add new traps to the list.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
+- **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
+  the Discord half): `!picvote start` with pictures attached. The only feature with
+  buttons and a text box, so the only `interactionCreate` listener; its ids start
+  with `pv:`. Ideas typed under "Other" are public at once (Kyle's decision);
+  `!picvote hide @user` takes one off, also from the last result. After closing, the
+  totals and the typed ideas with their member ids are kept; who pressed which
+  picture is not. Closing or cancelling a real vote needs the word `real`, because
+  neither can be undone. Try changes out with `!picvote test` in #beta-testing.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can

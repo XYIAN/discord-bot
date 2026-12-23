@@ -31,6 +31,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
+- **Picture votes** — Officials start a vote with pictures (`!picvote`). Members press a button under them, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -104,6 +105,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!herovote` | Everyone | Best PvP and PvE hero: the open vote or the last result |
+| `!picvote` | Everyone | The open picture vote, or the last result |
 | `!record <type> <result>` | Everyone | Send a server record, with a screenshot attached (`!record` lists the types) |
 | `!records [type]` | Everyone | Who holds each server record, or past holders of one |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
@@ -131,6 +133,10 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
 | `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
+| `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most |
+| `!picvote preview …` / `test …` | Officials / Admin | Same text as `start`. `preview` only shows it; `test` runs a working vote in the channel you type it in |
+| `!picvote close real` / `cancel real` | Officials / Admin | End the real vote now with a result, or remove it without one. `test` instead of `real` means the test vote. Use `cancel`, do not delete the post by hand: the bot needs up to an hour to notice |
+| `!picvote hide @user` | Moderator+ | Take that member's typed idea off the open vote, or off the last result. Their vote still counts |
 | `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
@@ -259,7 +265,7 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 | #arch-ai-privacy-policy | AI data disclosure, OpenAI processing, what's not private |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
-| #community-votes | The hero vote: polls and rankings. Only the bot posts there |
+| #community-votes | The hero vote and picture votes, with their results. Only the bot posts there |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel
