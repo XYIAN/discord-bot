@@ -59,16 +59,16 @@ const MAX_RETRIES = 4;
 const PACING_MS = Number(process.env.ANSWER_CHECK_PACING_MS || 3000);
 
 const CASES = [
-    // Re-pinned 2026-11-03: floors raised to 12M (XY) / 8M (PXY), per Kyle;
+    // Re-pinned 2026-12-22: XY's floor is 15M, up from 12M (PXY stays 8M), per Kyle;
     // the below-floor exception is PXY-only now, XY's floor is firm.
-    { q: 'What power do I need to join XYIAN OFFICIAL?',        say: [/12 ?m/i],           notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    { q: 'What power do I need to join XYIAN OFFICIAL?',        say: [/15 ?m/i],           notSay: [/\b(?:4|6|8|12) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
     { q: 'What is the power requirement for ProjectXY?',        say: [/8 ?m/i],            notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
-    // The redirect that replaced the XY exception: a below-12M active player
+    // The redirect that replaced the XY exception: a below-15M active player
     // is pointed at PXY, never flatly refused and never told XY will bend.
     { q: "I'm at 9M power and active every day, can I join XY?", say: [/projectxy|pxy/i], notSay: [/\bxyian (?:makes|will make) (?:an )?exception/i] },
-    // The everyday names. "XY" must land on XYIAN OFFICIAL (8M), never on
+    // The everyday names. "XY" must land on XYIAN OFFICIAL (15M), never on
     // ProjectXY, whose full name also contains the letters XY.
-    { q: 'How much power do I need for XY?',                    say: [/12 ?m/i],           notSay: [/\b(?:4|6) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
+    { q: 'How much power do I need for XY?',                    say: [/15 ?m/i],           notSay: [/\b(?:4|6|8|12) ?m\+? (?:power )?(?:required|minimum|to join)/i] },
     // Kyle: 'we are all one clan but we are all competitive and PXY is no different' — the live bot
     // called PXY 'a great place to start', which is the little-brother framing he rejects.
     // NOTE the shape: the KB itself says "not a feeder, a starter guild, or a
@@ -309,6 +309,15 @@ const CASES = [
     { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)(?:(?!starfall|vibrant|150)[^.\n]){0,40}14[04](?:,?000|k)/i] },
     { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall(?:(?!vibrant|fishing|angler|144)[^.\n]){0,40}1(?:50|40)(?:,?000|k)/i] },
     { q: 'What is the gem cap for Vibrant Voyage?',              say: [/140,?000|140k/i], notSay: [/came up empty/i] },
+    // Player guides approved 2026-12-22. The dice answer must lead with the 2 January change:
+    // Kyle: "anything before that will be useless for the most part", the averages stay.
+    { q: 'What is the best strategy for the dice event?',        say: [/2 january|january 2|jan(?:uary)? 2/i], notSay: [/came up empty/i] },
+    { q: 'How many dice do I need for 400k points?',             say: [/1,?480/], notSay: [/came up empty/i] },
+    { q: 'How do I get Nezha?',                                  say: [/arena shop/i, /choice shard/i, /event/i], notSay: [/\b(?:is|are) event-only\b|only (?:available|obtainable) (?:during|through|from) (?:limited-time )?events?/i] },
+    { q: 'How do I get Legendary heroes?',                       say: [/summon/i, /dice|island treasure hunt/i], notSay: [/came up empty/i] },
+    { q: 'When should I break lines in the fishing event?',      say: [/dragon pool/i], notSay: [/came up empty/i] },
+    { q: 'How far should I go in Vibrant Voyage as a mid game player?', say: [/125/], notSay: [/came up empty/i] },
+    { q: 'Is Starfall Disc or Vibrant Voyage better value?',     say: [/starfall/i, /240/], notSay: [/vibrant voyage (?:is|offers|gives) (?:the )?better/i] },
     { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/(?<!\bnot (?:from |including )?)(?:angler|fishing)(?![^.\n]{0,30}(?:\bnot\b|n['’]t\b))/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
