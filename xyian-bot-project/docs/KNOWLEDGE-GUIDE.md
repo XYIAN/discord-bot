@@ -329,7 +329,7 @@ node validate-data-quality.js
 ## How the Bot Uses This Data
 
 1. **Q&A** — `knowledgeAsText()` serializes all categories into a text block that's passed as context to OpenAI's system prompt. The AI answers questions using only this data.
-2. **Daily questions** — `findKnowledgeGaps()` scans for empty categories and incomplete entries, then generates a persona-voiced question to ask the community.
+2. **Daily questions** — `lib/knowledge-gaps.js` looks for real heroes whose entry says something is missing (no stat, "not shown", "not documented") and asks #general for it in the daily reset. Helper notes and empty categories are never asked about. No real gap means no question that day.
 3. **Random facts** — `getRandomFact()` pulls from notes, descriptions, and custom facts for tips.
 
 The more complete and accurate the data, the better the bot answers. Every entry matters.
