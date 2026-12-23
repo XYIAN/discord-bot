@@ -4,6 +4,18 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.43.0] - 2026-12-22
+
+### XY Elder stays out of your conversations
+
+In #arch-ai, XY Elder now answers questions and leaves the rest of the chat alone.
+
+- 💬 **Replying to another member?** XY Elder stays quiet. @mention it in your reply if you want its answer.
+- 🧙 **Replying to XY Elder** always gets an answer, and so does a plain question. No question mark needed.
+- 😂 **An emoji, a GIF or a "lol"** no longer sets off an answer.
+- 🔒 **No AI role yet?** The message that tells you how to get it comes once a day at most, not after every post.
+- 🦸 **Otta shards:** the Guild Shop sells 5 every week. Arch AI wrongly named Demon King Atreus there too.
+
 ## [3.42.0] - 2026-12-22
 
 ### The daily reset tells you what is on
