@@ -139,7 +139,7 @@ this in a channel on the trap list.
 So the monthly refresh means **editing our existing thread and adding one real
 update as a reply**, not opening a new one. The live thread is
 [`1546626243204489236`](https://discord.com/channels/1268830572743102505/1546626243204489236),
-opened 2026-09-07. On 2026-12-22 it still said 10M+ power; our minimum is 12M+
+opened 2026-09-07. On 2026-12-22 it still said 10M+ power; our minimum is 15M+
 (`lib/guild-requirements.js`), so the next refresh should fix that.
 
 ## Ideas worth borrowing

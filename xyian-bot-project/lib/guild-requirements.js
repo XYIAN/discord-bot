@@ -32,7 +32,7 @@ const GUILDS = Object.freeze({
         short: 'XY',
         badge: '🏆',
         id: '213797',
-        power: '12M+',   // raised from 8M+ on 2026-11-03 (Kyle)
+        power: '15M+',   // raised from 12M+ on 2026-12-22 (Kyle); was 8M+ until 2026-11-03
         blurb: 'our founding guild',
     }),
     projectxy: Object.freeze({
@@ -56,7 +56,7 @@ const GUILDS = Object.freeze({
 const SHARED = Object.freeze({
     /**
      * The below-floor exception is ProjectXY-ONLY. Kyle, 2026-11-03, raising
-     * the floors to 12M/8M: exceptions for daily-active Discord members apply
+     * the floors (12M/8M then): exceptions for daily-active Discord members apply
      * to PXY; XYIAN's floor is firm. (His 2026-09-07 "we make exceptions…"
      * covered both guilds at the old floors.) Still rendered beside the floors
      * on every surface, so no surface reads as a hard no — a below-floor

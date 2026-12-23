@@ -89,7 +89,7 @@ test('recruitPointer() asks the XY-or-PXY question and carries the channel ref i
 });
 test('the power exception renders beside the floor on every surface', () => {
     // A floor stated without the exception reads as a hard no. Since
-    // 2026-11-03 the exception is PXY-only (XYIAN's 12M+ floor is firm), and
+    // 2026-11-03 the exception is PXY-only (XYIAN's floor is firm), and
     // every surface says exactly that, so a below-floor player is redirected
     // to PXY rather than flatly refused.
     for (const out of [recruitmentBullets(), welcomeLine(), powerField()]) {

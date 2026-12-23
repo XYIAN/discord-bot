@@ -4,6 +4,20 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.41.1] - 2026-12-22
+
+### XYIAN OFFICIAL is now 15M+, and Arch AI knows the events
+
+- 🏰 **XYIAN OFFICIAL now asks for 15M+ power.** ProjectXY stays at 8M+ and still makes exceptions for active players.
+- 🎲 **Island Treasure Hunt (dice):** how many dice each point tier takes, where to roll x10, and what changes on January 2. The best plan for the new rewards is not known yet, so the bot says so.
+- 🎣 **Angler's Bounty (fishing):** targets for each region, Dragon Pools, and how far 30,000 gems get you.
+- 🎟️ **Vibrant Voyage and Starfall Disc:** what tickets cost, where to stop, and which one is the better deal.
+- 🦸 **Where heroes come from:** Nezha from the Arena Shop, Epic choice shards and events. Legendary heroes from summon events, the dice event, packs, airships and the Guild Shop.
+
+The event tips come from player guides in the official Archero 2 Discord. They are advice, not official numbers. Did your own run go differently? Use `!suggest`.
+
+For maintainers: record in `docs/game-knowledge/updates/2026-12-22-event-guides.md`.
+
 ## [3.41.0] - 2026-12-22
 
 ### Say thanks, and it counts
