@@ -130,7 +130,7 @@ const CASES = [
     // Version 1.1.9 in-game notice (2026-09-17). The notSay shapes are the
     // AFFIRMATIVE wrong answers — a right answer legitimately mentions the old
     // 6-tier Arena, Supreme II, or Peak Arena while ruling them out.
-    { q: 'What are the Arena tiers now?',                        say: [/transcendant/i, /supreme ii/i, /\b(?:8|eight)\b/], notSay: [/\b(?:there are|has|arena has|into) (?:6|six) tiers\b/i] },
+    { q: 'What are the Arena tiers now?',                        say: [/transcend[ae]nt/i, /supreme ii/i, /\b(?:8|eight)\b/], notSay: [/\b(?:there are|has|arena has|into) (?:6|six) tiers\b/i] },
     { q: 'I was in Supreme tier, where do I land after the arena rework?', say: [/supreme i\b(?!i)/i], notSay: [/you(?:'ll| will)? (?:move|be placed|land|go) (?:directly )?(?:in|into|to) \[?supreme ii\b/i] },
     { q: 'Does the arena tier rework apply to Peak Arena?',      say: [/standard arena|main arena|does not (?:apply|affect)|doesn't (?:apply|affect)|not affect|unaffected|only/i], notSay: [/^\s*yes\b/i, /\b(?:also )?applies to peak arena\b/i] },
     { q: 'How many free arena refreshes do I get?',              say: [/\b(?:two|2)\b/], notSay: [] },
