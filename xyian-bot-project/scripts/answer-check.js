@@ -174,7 +174,8 @@ const CASES = [
     // answers with the Legendary line about two times in three under every
     // wording tried. What is asserted is that the superseded numbers are gone.
     { q: 'How much does Healing Sprite heal?',                   say: [/small amount/i], notSay: [/\b1% (?:of )?max hp\b/i, /0\.5x/i] },
-    { q: 'What does Melee Sprite do at Mythic?',                 say: [/50%/], notSay: [/^\s*(?:melee sprite'?s? mythic (?:effect )?is )?not documented/i] },
+    { q: 'What does Healing Sprite do at Mythic?',               say: [/attack speed|ATK SPD/i, /25%/], notSay: [/(?:additional|another|extra) \+?25% ATK(?! ?SPD| speed)/i] },
+    { q: 'What does Melee Sprite do at Mythic?',                 say: [/50%/, /ATK SPD|attack speed/i], notSay: [/^\s*(?:melee sprite'?s? mythic (?:effect )?is )?not documented/i] },
     { q: 'How do I tell if a rune is Twinborn?',                 say: [/dot|gem/i], notSay: [] },
     { q: 'How many Twinborn Cores does it cost to twinborn an etched rune?', say: [/160/], notSay: [] },
     { q: 'Can Echo Scythe be twinborn with Arrow of Echoes?',    say: [/\byes\b|can be|pairing|recorded/i], notSay: [/^\s*no\b/i] },
