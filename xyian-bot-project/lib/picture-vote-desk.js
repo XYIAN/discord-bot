@@ -13,7 +13,11 @@
 // approach as lib/hero-vote.js. A vote started from a panel has the id of its draft,
 // and the draft goes in the same save that records the post. So a second press finds
 // the vote instead of opening another one.
+//
+// PRIVATE MESSAGES (letters) are the least important thing here. They have a queue of
+// their own, which nothing waits for: not a click, not a closing, not a result.
 
+const crypto = require('crypto');
 const path = require('path');
 const P = require('./picture-vote');
 const { idAt } = require('./hero-vote');
@@ -31,18 +35,33 @@ const EDIT_EVERY_MS = 5000;
 /** Without clicks, one edit an hour: it is how the bot notices that somebody deleted the post. */
 const LOOK_EVERY_MS = 60 * 60 * 1000;
 
+/** Private messages: the first one soon after the click, so that a second thought is in it already, then one a second. */
+const FIRST_LETTER_MS = 2000;
+const LETTER_EVERY_MS = 1000;
+/** Somebody pressing buttons all day: their message changes at once, then after 1 minute, 2, 4 and so on, up to an hour. After a quiet hour it starts over. */
+const LETTER_EDIT_MS = 60 * 1000;
+const LETTER_EDIT_MOST_MS = 60 * 60 * 1000;
+/** Every failed save is a line in #debug-logs, so private messages do not try again every second. */
+const DISK_PAUSE_MS = 10 * 60 * 1000;
+
 /** Discord's "Unknown Channel" and "Unknown Message": deleted, so asking again will not help. */
 const isGone = (e) => e.code === 10003 || e.code === 10008;
 /** Discord's "Missing Access": the channel is there, but the bot may no longer look into it. */
 const isClosedOff = (e) => e.code === 50001;
 /** Discord understood and refused, so nothing was posted. After any other error that is not known. */
 const isNo = (e) => e.status >= 400 && e.status < 500;
+/** Private messages closed, no server in common any more, no such person, or a bot: this person cannot get one. */
+const takesNone = (e) => [50007, 50278, 50001, 50033, 10013].includes(e.code);
+/** Too fast, or the bot is not signed in. Discord says no here as well, but only for now. */
+const isNotNow = (e) => e.status === 429 || e.status === 401 || e.code === 40003;
+/** Discord compares the nonces of everything a bot sends, not only within one channel, so every private message needs its own. 25 characters at most. */
+const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')).digest('base64url').slice(0, 25);
 
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string} deps.channelId      where real votes go
- * @param {object} deps.state          as loaded: { open, past, drafts }; there are no drafts before the first `!picvote new`
+ * @param {object} deps.state          as loaded: { open, past, drafts, mailings, quiet }; the last three are only there once they were needed
  * @param {(state: object) => boolean} deps.save       false when the write failed
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(attachment: object) => Promise<Buffer>} deps.download
@@ -242,10 +261,201 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId, pictures: vote.result.pictures };
         const rest = without(id);
-        mustCommit(vote.test ? rest : { ...rest, past: [...state.past, done].slice(-PAST_KEPT) });
+        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done) });
         edits.delete(id);
+        notes.delete(id);                                                       // the result does not wait because of the messages about the votes
+        writeSoon(0);
         await tell(`${nameOf(vote)}: closed with ${P.count(done.total)}, result posted in <#${vote.channelId}>.`);
         return true;
+    }
+
+    // ── Private messages ────────────────────────────────────────────────────
+    // One after the other. discord.js waits out a rate limit however long it is, and other private messages wait behind it.
+    // Never twice: before a first message the bot looks whether it is there already. If that cannot be found out, nothing
+    // is sent for now. So a message whose answer got lost is found again, and at worst somebody gets none.
+
+    const mailings = () => (Array.isArray(state.mailings) ? state.mailings.filter((m) => m && Array.isArray(m.left)) : []);
+    const mailingOf = (id) => mailings().find((m) => m.id === id) || null;
+    /** Who has switched these messages off. */
+    const quiet = () => (Array.isArray(state.quiet) ? state.quiet : []);
+    const isQuiet = (userId) => quiet().includes(userId);
+
+    /** The vote with a message to write to this person. The click counts without one too. */
+    function withLetter(vote, userId) {
+        try {
+            return isQuiet(userId) ? vote : P.oweLetter(vote, userId, now());
+        } catch (e) {
+            console.warn(`⚠️  Picture vote ${vote.id}: no private message about a vote: ${e.message}`);
+            return vote;
+        }
+    }
+
+    /** The list for the result, to be saved with the closing. Without a list if anything is wrong with it: the closing goes first. */
+    function withMailing(vote, done) {
+        try {
+            // Its button leads to the result. The message about the vote leads to the vote, which is how the bot tells the two apart.
+            const mailing = P.createMailing(vote, { ...done, url: urlOf({ ...vote, messageId: done.resultId }), quiet: quiet(), now: now() });
+            return mailing ? { mailings: [...mailings(), mailing] } : {};
+        } catch (e) {
+            console.warn(`⚠️  Picture vote ${vote.id}: nobody gets the result as a private message: ${e.message}`);
+            return {};
+        }
+    }
+
+    /** Per vote and person: { tries, retryAt, edits, editedAt }. Only in memory: after a restart everybody has a clean slate. */
+    const notes = new Map();
+    function noteOf(id, userId) {
+        if (!notes.has(id)) notes.set(id, new Map());
+        if (!notes.get(id).has(userId)) notes.get(id).set(userId, { tries: 0, retryAt: 0, edits: 0, editedAt: -Infinity });
+        return notes.get(id).get(userId);
+    }
+    let lettersPausedUntil = 0;
+    /** Like mustCommit(), and then no private message for a while. */
+    function keep(next) {
+        if (commit(next)) return;
+        lettersPausedUntil = now() + DISK_PAUSE_MS;
+        throw new Error('could not save data/picture-vote.json');
+    }
+
+    /** Whether the last change of somebody's message is long enough ago. Towards the closing that takes less: what stays in there has to be their last vote. */
+    function rested({ id, closesAt }, userId) {
+        const { edits: n, editedAt } = noteOf(id, userId);
+        return !n || now() >= editedAt + Math.min(LETTER_EDIT_MOST_MS, LETTER_EDIT_MS * 2 ** (n - 1), (closesAt - editedAt) / 2);
+    }
+
+    /** What to do next: { id, userId, run, giveUp }, or null. Whoever failed waits longer each time, and the others go on meanwhile. */
+    function nextLetter() {
+        if (now() < lettersPausedUntil) return null;
+        const over = mailings().find((m) => P.mailingIsOver(m, now()));
+        if (over) return { id: over.id, userId: '', run: () => finishMailing(over.id), giveUp: () => {} };
+        const votes = state.open.flatMap((vote) => P.lettersDue(vote, now()).filter((userId) => rested(vote, userId) && (P.letterOf(vote, userId).messageId || !isQuiet(userId)))
+            .map((userId) => ({ id: vote.id, userId, run: () => writeVote(vote.id, userId), giveUp: (e) => endLetter(vote.id, userId, e) })));
+        const results = mailings().flatMap((m) => m.left
+            .map((userId) => ({ id: m.id, userId, run: () => writeResult(m.id, userId), giveUp: (e) => keepCheckedOff(m.id, userId, takesNone(e) ? 'refused' : 'failed') })));
+        return [...votes, ...results].find(({ id, userId }) => now() >= noteOf(id, userId).retryAt) || null;
+    }
+
+    /** Our message with a button to `url` in a private chat, when it is there already. */
+    const findLetter = (channelId, since, url) => findSent({ channelId }, since, (m) => P.leadsTo(m, url));
+
+    /** Tell somebody what they voted for, or change what an earlier message says about it. */
+    async function writeVote(id, userId) {
+        const before = P.letterOf(find(id), userId), url = urlOf(find(id));
+        const dm = before.messageId ? await client.channels.fetch(before.channelId) : await client.users.createDM(userId);
+        const there = before.messageId || (await findLetter(dm.id, before.at, url) || {}).id;
+
+        const vote = find(id), off = isQuiet(userId);                           // again: getting here can have taken a while
+        if (!vote || now() >= vote.closesAt || (off && !there)) return;
+        const { n } = vote.ballots[userId];
+        const letter = P.voteLetter(vote, userId, { url, off });
+        const messageId = there || (await dm.send({ ...letter, nonce: nonceOf(id, userId, 'vote'), enforceNonce: true })).id;
+        if (there) {
+            await dm.messages.edit(there, letter);
+            const note = noteOf(id, userId);
+            note.edits = now() - note.editedAt >= LETTER_EDIT_MOST_MS ? 1 : note.edits + 1;
+            note.editedAt = now();
+        }
+        // The vote it shows, not the newest one. And once more if the switch was pressed meanwhile.
+        if (find(id)) keep(withVote(P.setLetter(find(id), userId, { n: isQuiet(userId) === off ? n : 0, channelId: dm.id, messageId })));
+    }
+
+    /** They deleted the message, or take none. No second one: they would get a ping for something they did not want. */
+    function endLetter(id, userId, e) {
+        const vote = find(id);
+        if (vote) keep(withVote(P.setLetter(vote, userId, { over: true, ...(takesNone(e) ? { refused: true } : {}) })));
+    }
+
+    const keepCheckedOff = (id, userId, what) => keep({ ...state, mailings: mailings().map((m) => (m.id === id ? P.checkOff(m, userId, what) : m)) });
+
+    /** The picture for the result that is going out, fetched once for everybody: { id, files }. Without it the words are enough. */
+    let art = null;
+    async function artFor({ id, channelId: where, resultId, picture }) {
+        if (!art || art.id !== id) {
+            const files = picture ? await copies({ channelId: where, messageId: resultId }, [picture]).catch((e) => {
+                console.warn(`⚠️  Picture vote ${id}: the private messages go out without a picture: ${e.message}`);
+                return [];
+            }) : [];
+            art = { id, files };
+        }
+        return art.files;
+    }
+
+    async function writeResult(id, userId) {
+        const mailing = mailingOf(id);
+        const files = isQuiet(userId) ? [] : await artFor(mailing);
+        const dm = isQuiet(userId) ? null : await client.users.createDM(userId);
+        const there = dm && await findLetter(dm.id, mailing.at, mailing.url);
+        if (!there) {
+            if (isQuiet(userId)) return keepCheckedOff(id, userId, 'refused');  // also when it was pressed while we were waiting for Discord
+            if (P.mailingIsOver(mailing, now())) return;                        // and that wait can have been a long one
+            const post = (withFiles) => dm.send({ ...P.resultLetter(mailing, { picture: withFiles.length ? mailing.picture : null }), files: withFiles, nonce: nonceOf(id, userId, 'result'), enforceNonce: true });
+            await post(files).catch((e) => {
+                if (!files.length || !isNo(e) || isNotNow(e) || takesNone(e)) throw e;
+                art = { id, files: [] };                                        // it is the picture that Discord does not take, for the others too
+                return post([]);
+            });
+        }
+        keepCheckedOff(id, userId, 'sent');
+    }
+
+    async function finishMailing(id) {
+        const mailing = mailingOf(id);
+        const line = `${nameOf(mailing)}: ${P.text.delivered(mailing)}`;
+        console.log(line);                                                      // the numbers go with the list, and #debug-logs may not get them
+        keep({ ...state, mailings: mailings().filter((m) => m.id !== id) });
+        art = null;
+        await tell(line);
+    }
+
+    async function writeOne() {
+        const job = nextLetter();
+        if (!job) return;
+        const note = noteOf(job.id, job.userId);
+        try {
+            await job.run();
+            note.tries = 0;
+        } catch (e) {
+            note.tries++;                                                       // first, so that nothing below can lead to a try every second
+            note.retryAt = now() + Math.min(60, 2 ** (note.tries - 1)) * 60000;
+            // No ids in the log: it would say who voted.
+            if (!takesNone(e)) console.warn(`⚠️  Picture vote ${job.id}: a private message did not go out: ${e.message}`);
+            if (isNo(e) && !isNotNow(e)) job.giveUp(e);
+        }
+    }
+
+    /** From the click to the message, and from one message to the next. A timer is waiting or a message is on its way while `writing`. */
+    let writing = false;
+    /** Costs nothing when there is nothing to write. Never throws: a click or a closing calls it. */
+    function writeSoon(ms) {
+        try {
+            for (const id of notes.keys()) if (!find(id) && !mailingOf(id)) notes.delete(id);
+            if (writing || !nextLetter()) return;
+            writing = true;
+            later(() => {
+                writeOne().catch((e) => console.warn(`⚠️  Picture vote: private messages wait: ${e.message}`)).then(() => {
+                    writing = false;
+                    writeSoon(LETTER_EVERY_MS);
+                });
+            }, ms);
+        } catch (e) {
+            console.warn(`⚠️  Picture vote: private messages do not work: ${e.message}`);
+        }
+    }
+
+    /** "No more vote messages" and "Turn them back on", pressed in a private chat, where there is no server and no member. It counts for good. */
+    async function flip(i, off) {
+        const userId = i.user.id;
+        const letterIn = (vote) => (P.letterOf(vote, userId) || {}).messageId;
+        if (isQuiet(userId) !== off) {
+            const others = quiet().filter((id) => id !== userId);
+            // Every message about an open vote says whether the result comes. The ones they did not press are due again.
+            const open = state.open.map((v) => (letterIn(v) && letterIn(v) !== i.message.id ? P.setLetter(v, userId, { ...P.letterOf(v, userId), n: 0 }) : v));
+            if (!commit({ ...state, open, quiet: off ? [...others, userId] : others })) return whisper(i, P.text.notSaved());
+            writeSoon(0);
+        }
+        // About an open vote it is written anew. A message about a vote that is over keeps what they voted for, which nobody knows any more.
+        const vote = state.open.find((v) => letterIn(v) === i.message.id);
+        await i.update(vote ? P.voteLetter(vote, userId, { url: urlOf(vote), off }) : P.switched(i.message, off));
     }
 
     // Commands and the timer must not post at the same moment, so they take turns.
@@ -268,7 +478,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     let cleanUpAt = 0;
     /** Call every minute: it costs nothing unless something is due. Never throws. After an error that vote waits 1 minute, then longer, up to an hour. */
-    const tick = () => inTurn(async () => {
+    function tick() {
+        writeSoon(0);
+        return inTurn(lookAfterVotes);
+    }
+
+    async function lookAfterVotes() {
         // Nothing waits for this one, and every failed save is a line in #debug-logs.
         if (now() >= cleanUpAt && drafts().some(isOver) && !commit({ ...state, drafts: drafts().filter((d) => !isOver(d)) })) cleanUpAt = now() + LOOK_EVERY_MS;
         for (const vote of [...state.open]) {
@@ -286,7 +501,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 if (e.failures === 1) await tell(`❌ ${nameOf(vote)} did not go through and is retried until it does: ${err.message}`);
             }
         }
-    });
+    }
 
     // ── Commands ────────────────────────────────────────────────────────────
 
@@ -315,7 +530,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     function newId() {
-        const taken = new Set([...state.open, ...state.past, ...drafts()].map((x) => x.id));
+        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings()].map((x) => x.id));
         let t = now();
         while (taken.has(t.toString(36))) t++;
         return t.toString(36);
@@ -328,6 +543,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (already) return P.text.alreadyOpen(already, urlOf(already));
         const found = await attachedTo(message);
         const asked = mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText);
+        if (!asked.ok && asked.reason === 'many' && !argText.trim()) return P.text.tooManyPictures(found.length);
         if (!asked.ok) return P.text.parse[asked.reason](mode);
         const pictures = await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
@@ -342,7 +558,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 throw e;
             }
             // Only now, so that a panel nobody ever saw does not end somebody's working one.
-            const kept = P.newestDrafts(drafts(), inUse);
+            const kept = P.newestDrafts(drafts(), (id) => id === draft.id || inUse(id));
             if (kept.length < drafts().length) commit({ ...state, drafts: kept });
             return null;
         }
@@ -540,12 +756,18 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
         if (!draftOf(id)) return;                                              // thrown away while this press waited, and the panel says so
         const target = await client.channels.fetch(test ? at.channelId : channelId);
-        if (test && isGeneral(target)) return whisper(i, P.text.notInGeneral());
+        if (test && isGeneral(target)) return whisper(i, P.text.notTriedInGeneral());
         const already = state.open.find((v) => v.test === test);
         if (already) return whisper(i, P.text.alreadyOpen(already, urlOf(already)));
+        const pressed = draftOf(id);                                            // again: Throw away does not wait for its turn
+        if (!pressed) return;
         let files;
-        try { files = await copies(at, draftOf(id).images); }
-        catch (e) { if (isGone(e)) return panelGone(i, id); throw e; }
+        try { files = await copies(at, pressed.images); }
+        catch (e) {
+            if (!draftOf(id)) return;                                           // thrown away meanwhile, and its pictures went with it
+            if (isGone(e)) return panelGone(i, id);
+            throw e;
+        }
 
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
         if (!draft) return;
@@ -587,7 +809,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             return finish(at, P.text.panelDropped());
         }
         const typed = (key) => i.fields.getTextInputValue(key);
-        const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values) };
+        const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values, i.component?.options?.map((o) => o.value)) };
         if (!commit({ ...state, drafts: drafts().map((d) => (d.id === id ? changed : d)) })) return whisper(i, P.text.notSaved());
         if (why) return whisper(i, P.text.wrongWords(why));
         await seen(i);
@@ -610,8 +832,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!done.ok) {
             return { closed: P.text.voteClosed, same: () => P.text.same(vote.choices[choice]), unknown: P.text.unknown, empty: P.text.empty }[done.reason]();
         }
-        if (!commit(withVote(done.vote))) return P.text.notSaved();
+        if (!commit(withVote(withLetter(done.vote, userId)))) return P.text.notSaved();
         touch(vote.id);
+        writeSoon(FIRST_LETTER_MS);
         if (other) return done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
         return P.text.voted(vote.choices[choice], done.before !== null);
     }
@@ -624,6 +847,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const [, draftId, part] = /^pv:([a-z0-9]+):([a-z]+)$/.exec(i.customId) || [];
             if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, draftId, part);
             if (kind === 'menu') return;                                        // a vote has none
+            if (i.customId === 'pv:dm:off' || i.customId === 'pv:dm:on') return await flip(i, i.customId === 'pv:dm:off');
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];
             const vote = find(id);
             const isOpen = vote && now() < vote.closesAt;
