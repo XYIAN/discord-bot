@@ -25,7 +25,7 @@
  *
  * Env (required): DISCORD_TOKEN. Every post goes out with the bot token; there
  *   are no channel webhooks (removed in v3.39.0, see lib/channel-post.js).
- * Env (optional): OPENAI_API_KEY, OWNER_ID, PORT
+ * Env (optional): OPENAI_API_KEY, OWNER_ID, CONTRIBUTORS, PORT
  * See docs/ENV-AND-CHANNELS.md for the full list.
  */
 
@@ -34,7 +34,8 @@ const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
-const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
@@ -326,18 +327,18 @@ const SEEDS_DIR = path.join(__dirname, 'seeds');
 // authoritative snapshot of knowledge.json under seeds/ (outside any mount
 // path) and copy it in when the live file is missing. Idempotent and
 // non-destructive — never overwrites an existing target. Other data files
-// (suggestions/activity/feedback) already treat "missing" as empty, so they
-// don't need seeding.
+// (activity/feedback) already treat "missing" as empty, so they don't need
+// seeding.
 function seedDataFiles() {
     if (!fs.existsSync(DATA_DIR)) {
         try { fs.mkdirSync(DATA_DIR, { recursive: true }); }
         catch (e) { console.error('❌ Could not create data dir:', e.message); return; }
     }
     if (!fs.existsSync(SEEDS_DIR)) return;
-    // suggestions.json is the contribution ledger — it MUST be seeded too.
-    // Treating "missing" as empty silently wiped every member's earned rank
-    // when the volume was first attached.
-    const seedables = ['knowledge.json', 'suggestions.json'];
+    // Not suggestions.json, the contribution ledger: its seed has keys instead of
+    // member ids, and a raw copy would leave records that count for nobody and that
+    // no later merge repairs. restoreSuggestionsLedger() rebuilds it at ready.
+    const seedables = ['knowledge.json'];
     for (const filename of seedables) {
         const target = path.join(DATA_DIR, filename);
         const seed = path.join(SEEDS_DIR, filename);
@@ -1233,23 +1234,53 @@ async function reconcileContributorRoles(guild, { dryRun = false, reason = 'sche
 // silently reset to zero and their earned ranks became unreachable. seeds/
 // lives outside the mount, so it survives. Merge is additive only (live wins,
 // nothing is overwritten or removed), making this safe on every boot.
-function restoreSuggestionsLedger() {
+//
+// The seed is public and has keys instead of ids. CONTRIBUTORS says who they are; what
+// it cannot say, or says wrong, is held back and reported here on every boot.
+async function restoreSuggestionsLedger() {
     const seedPath = path.join(SEEDS_DIR, 'suggestions.json');
     if (!fs.existsSync(seedPath)) return 0;
     let archived;
     try { archived = JSON.parse(fs.readFileSync(seedPath, 'utf8')); }
     catch (e) { console.error(`❌ Could not read archived ledger: ${e.message}`); return 0; }
 
+    if (!setDamagedLedgerAside()) return 0;
+    const contributors = parseContributors(process.env.CONTRIBUTORS);
+    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id));
+
+    // From here to the save nothing may wait: a !suggest in between would be lost.
     const live = loadSuggestions();
-    const { records, restored } = mergeLedgers(live, archived);
-    if (restored > 0) {
-        saveSuggestions(records);
-        console.error(
-            `🛟 Restored ${restored} contribution record(s) missing from the live ledger ` +
-            `(had ${live.length}, now ${records.length}) — volume had shadowed them.`
-        );
+    const plan = restorePlan({ live, archived, contributors, knowledge, accounts, tiers: CONFIG.roleTiers });
+    if (plan.restored > 0 && !saveSuggestions(plan.records)) {
+        console.error('❌ Archived contributions could not be restored: the ledger was not saved. The next boot tries again.');
+        return 0;
     }
-    return restored;
+    for (const line of restoreReport(plan, live.length)) console.error(line);
+    return plan.restored;
+}
+
+/** id → the username Discord shows now, or null when Discord knows no such account. An id it could not look up is left out. */
+async function accountNames(ids) {
+    const names = new Map();
+    for (const id of ids) {
+        try { names.set(id, (await client.users.fetch(id)).username); }
+        catch (e) { if (e.code === 10013) names.set(id, null); }          // Unknown User
+    }
+    return names;
+}
+
+/** A damaged ledger reads as an empty one, and the next save would write over whatever can still be read in it. False when it is still in the way. */
+function setDamagedLedgerAside() {
+    if (!readLedgerForBackup().damaged) return true;
+    const name = `suggestions.damaged-${Date.now()}.json`;
+    try {
+        fs.renameSync(SUGGESTIONS_PATH, path.join(DATA_DIR, name));
+        console.error(`❌ The suggestions ledger was damaged. It is kept as data/${name}; restore the last weekly backup (docs/FACT-SYNC.md).`);
+        return true;
+    } catch (e) {
+        console.error(`❌ The suggestions ledger is damaged and could not be set aside: ${e.message}`);
+        return false;
+    }
 }
 
 // Merge curated facts (patch notes, audited history) from seeds/ into the live
@@ -3793,7 +3824,7 @@ client.once('clientReady', async () => {
     // sure every earned role is actually held. Runs at boot and daily, so a
     // missed grant can never become permanent again.
     try {
-        const restored = restoreSuggestionsLedger();
+        const restored = await restoreSuggestionsLedger();
         // restoreCuratedFacts() already ran at the top of boot, before the fact
         // count and deploy notice — see the comment there.
         backfillApproverAttribution();

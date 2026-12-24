@@ -25,8 +25,8 @@ const LABEL = { knowledge: 'the full knowledge base', ledger: 'the suggestions l
 function readLedger(raw) {
     if (typeof raw !== 'string') return { ok: false, records: [], problem: 'the file is missing or unreadable' };
     let records;
-    try { records = JSON.parse(raw); } catch { return { ok: false, records: [], problem: 'the file is damaged' }; }
-    if (!Array.isArray(records)) return { ok: false, records: [], problem: 'the file is not a list' };
+    try { records = JSON.parse(raw); } catch { return { ok: false, damaged: true, records: [], problem: 'the file is damaged' }; }
+    if (!Array.isArray(records)) return { ok: false, damaged: true, records: [], problem: 'the file is not a list' };
     records = records.filter(Boolean);
     if (!records.length) return { ok: false, records, problem: 'it is empty' };
     return { ok: true, records, raw, mark: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16) };
