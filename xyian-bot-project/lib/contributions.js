@@ -13,6 +13,9 @@
 
 const { wrongKeys, keysWithoutEntry, byKey } = require('./contributors');
 
+/** In the place of a username that was taken out with `!forget` (lib/forget-member.js). No username has a space in it. */
+const NAMELESS = 'a member';
+
 /** Count a user's approved contributions from the ledger. */
 function approvedCountFor(suggestions, userId) {
     if (!Array.isArray(suggestions) || !userId) return 0;
@@ -201,7 +204,8 @@ function creditedNames(archived, knowledge) {
     const facts = [];
     const walk = (o) => {
         if (!o || typeof o !== 'object') return;
-        if (typeof o.text === 'string' && typeof o.added_by === 'string') facts.push(o);
+        // A name that was taken out says nothing about whose key it is.
+        if (typeof o.text === 'string' && typeof o.added_by === 'string' && !o.added_by.startsWith(NAMELESS)) facts.push(o);
         Object.values(o).forEach(walk);
     };
     walk(knowledge);
@@ -424,6 +428,7 @@ function mergeSeedTopics(liveKb, seedKb) {
 }
 
 module.exports = {
+    NAMELESS,
     saveProblem,
     resolveContributors,
     creditedAccounts,

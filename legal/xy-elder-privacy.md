@@ -30,13 +30,18 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 ## Removing or correcting data
 
-**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges and rank go with it. Some things you can do yourself or get done faster:
+**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges, records and the roles the bot gave you for them go with it. So does a request for a guild role that nobody has answered yet. This works for people who left, too.
+
+- **What stays:** accepted facts, opinions, suggestions and ratings, without your name. If your name is inside the words of one, it is taken out by hand. A pick in an open vote, until the vote closes. If you switched off vote messages, that too. If you joined less than 7 days before, the numbers of new members count you, without your id.
+- **After that the bot does not count you any more.** For this it keeps a list with your id, the date, and a code made from your username, so that it knows your name again if an old backup brings it back. When you thank somebody, a code made from your id is kept for about two days, so that they get one point a day for it. If you want to be counted again, tell an official. You then start at zero.
+- **What you do later is saved like anybody's,** for example if you send a suggestion or ask for a guild role. If you join again, the bot welcomes you once more. For that it keeps your id and the time for 7 days, but not whether you write something. Like everybody, you are then also on the list of who got the last 500 welcome messages, with id and username.
+
+Some things you can do yourself or get done faster:
 
 - **Vote messages:** press "No more vote messages" under one.
-- **Vote ideas, pictures for a vote, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
-- **Counts, badges, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
+- **Vote ideas, pictures for a vote, single facts, opinions or records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
 
-Facts and suggestions in the public code come back until removed there. Old backups and GitHub versions can still contain them. Deleting a message or leaving the server does not remove what the bot saved.
+Not reached by this: most of the bot's posts, its private messages, backups in a staff channel, logs, and the public code on GitHub with its older versions. Names in there have to be taken out by hand. As long as something of yours is in there, the bot's settings also keep your id and username, to know whose it is. Deleting a message or leaving the server does not remove what the bot saved.
 
 ## Contact
 

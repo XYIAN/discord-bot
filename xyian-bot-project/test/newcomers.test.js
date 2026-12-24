@@ -14,6 +14,7 @@ const { hello, publicWelcome, dmWelcome } = require('../lib/welcome');
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const at = (iso) => Date.parse(iso);
+const START = at('2027-01-05T12:00:00Z');
 /** Discord refuses, as discord.js throws it. */
 const no = (message, code, status) => new DiscordAPIError({ message, code }, code, status, 'POST', 'https://discord.com/api', {});
 /** No answer in time, as discord.js throws it after its last try. It has a `code` as well: 20. */
@@ -73,9 +74,32 @@ test('a damaged file never stops the bot', () => {
     assert.deepStrictEqual(N.readState(good, 5), good);
 });
 
+test('forgotten within the 7 days: the row goes, and the week keeps the numbers it had', () => {
+    const [ana, ben, cat] = ['2027-01-03T10:00:00Z', '2027-01-04T10:00:00Z', '2027-01-05T10:00:00Z'].map(at);
+    const all = N.wrote(N.wrote(N.join(N.join(N.join(N.readState(null, ana), 'ana', ana), 'ben', ben), 'cat', cat), 'ana', ana + HOUR), 'ben', ben + HOUR);
+    const over = (state) => ['ana', 'ben', 'cat'].reduce((s, id) => N.count(s, id, { left: id === 'cat', now: ana + 9 * DAY }), state);
+    const gone = N.withoutMember(all, 'ana');
+    assert.doesNotMatch(JSON.stringify(gone), /ana/);
+    assert.deepStrictEqual(gone.weeks, { '2027-01-03': { joined: 1, wrote: 1, left: 0 } }, 'counted at once, because nobody looks later');
+    assert.deepStrictEqual([gone.people.ben, gone.people.cat, gone.since], [all.people.ben, all.people.cat, all.since]);
+    assert.deepStrictEqual(over(gone).weeks, over(all).weeks);
+    assert.strictEqual(N.withoutMember(gone, 'ana'), gone, 'not counted twice');
+    assert.strictEqual(N.withoutMember(all, 'dee'), all);
+    for (const broken of [{ people: { ana: null } }, { people: { ana: { at: 'x' } }, weeks: {} }]) assert.doesNotMatch(JSON.stringify(N.withoutMember(broken, 'ana')), /ana|joined/, 'a damaged row goes without a number');
+});
+test('somebody who is not counted joins: no note whether they wrote, and no number afterwards', () => {
+    let state = N.join(N.readState(null, 0), 'ana', START, { uncounted: true });
+    assert.deepStrictEqual(state.people.ana.todo, N.STEPS, 'the welcome is the same');
+    for (const step of N.STEPS) state = N.done(state, 'ana', step);
+    assert.deepStrictEqual(state.people.ana, { at: START, uncounted: true });
+    assert.strictEqual(N.wrote(state, 'ana', START + HOUR), state);
+    assert.strictEqual(N.back(state, 'ana', START + DAY).people.ana.uncounted, true, 'also when they leave and come back once more');
+    for (const after of [N.count(state, 'ana', { left: true, now: START + 7 * DAY }), N.withoutMember(state, 'ana')]) assert.deepStrictEqual([after.people, after.weeks], [{}, {}]);
+});
+
 // ── A small Discord ─────────────────────────────────────────────────────────
 
-const ELDER = 'elder', GENERAL = 'g', CROSS = 'x', START = at('2027-01-05T12:00:00Z');
+const ELDER = 'elder', GENERAL = 'g', CROSS = 'x';
 const never = new Promise(() => {});
 
 /**
@@ -83,7 +107,7 @@ const never = new Promise(() => {});
  * plug at the fifth thing the bot does: before it happens, or after it, but before the bot hears of it.
  */
 function world() {
-    const w = { now: START, saved: null, channels: { [GENERAL]: [], [CROSS]: [] }, members: new Map(), roles: new Set(), lines: [], tracked: new Set(), dms: new Map(), log: [], refuse: () => null, calls: 0 };
+    const w = { now: START, saved: null, channels: { [GENERAL]: [], [CROSS]: [] }, members: new Map(), roles: new Set(), lines: [], tracked: new Set(), dms: new Map(), log: [], refuse: () => null, calls: 0, forgotten: {}, waits: null };
     let nextId = 1;
     const post = (channelId, authorId, body) => { const m = { id: `m${nextId++}`, author: { id: authorId }, channelId, at: w.now, reactions: [], embeds: [], ...body }; (w.channels[channelId] ??= []).push(m); return m; };
     w.post = post;
@@ -103,7 +127,8 @@ function world() {
             if (last) { dead = true; return { hangs: true }; }
             return { result };
         };
-        const call = async (what, act) => { const { hangs, result } = does(what, act); return hangs ? never : result; };
+        /** `w.waits` = [what, promise]: Discord takes as long as the promise for that one. */
+        const call = async (what, act) => { const { hangs, result } = does(what, act); if (w.waits?.[0] === what) await w.waits[1]; return hangs ? never : result; };
         const sentIn = (channelId) => (m) => ({ id: m.id, react: (e) => call(`react ${e} ${channelId}`, () => { if (!m.reactions.includes(e)) m.reactions.push(e); }) });
         const send = (channelId) => (body) => call(`send ${channelId}`, () => post(channelId, ELDER, body)).then(sentIn(channelId));
 
@@ -141,9 +166,12 @@ function world() {
             generalId: () => GENERAL, crossServerId: () => CROSS,
             onPost: (id) => { does('track', () => { w.tracked.add(id); }); },
             onDm: (id, info) => { does('note', () => { w.dms.set(id, info); }); },
+            isCounted: (id) => !w.forgotten[id], wasForgotten: (id, joined) => joined <= w.forgotten[id],
         });
         return {
             ...desk,
+            /** `!forget`: the list first, then this desk. */
+            forgets: (id) => { w.forgotten[id] = w.now; return desk.removeMember(id); },
             joins: (id, options) => { w.members.set(id, { joined: w.now, ...options }); return desk.joined(memberOf(id)); },
             things: () => count,
         };
@@ -259,6 +287,16 @@ test('a start welcomes nobody who was there before, and nobody from more than a 
     await w.run().start();
     assert.strictEqual(w.in(GENERAL).length, 0);
     assert.strictEqual(w.saved.since, START);
+});
+test('they joined in time and wait for their turn at a start: the 24 hours end when the bot looks who it has missed, not while it welcomes the others', async () => {
+    const w = world();
+    await w.run().start();
+    for (const id of ['ana', 'ben']) w.members.set(id, { joined: w.now += MINUTE });
+    w.now += DAY - 3 * MINUTE;                              // two more minutes for ana, three for ben
+    w.refuse = () => { w.now += 20_000; return null; };     // whatever the bot does takes 20 seconds
+    await w.run().start();
+    assert.ok(w.now - w.members.get('ben').joined > DAY + MINUTE, 'his 24 hours were over long before his turn was');
+    for (const id of ['ana', 'ben']) assertWelcomed(w, id, id);
 });
 test('in a server with more members than Discord lists at once, a missed one is still found', async () => {
     const w = world();
@@ -470,6 +508,126 @@ test('nothing but ids, times and yes or no is saved', async () => {
     await bot.joins('ana');
     assert.doesNotMatch(JSON.stringify(w.saved), /_name/);
     assert.deepStrictEqual(w.saved.people, { ana: { at: START } });
+});
+
+// ── Forgetting somebody ─────────────────────────────────────────────────────
+
+/** A promise and the function that keeps it. */
+const gate = () => { let open; const until = new Promise((r) => { open = r; }); return { open, until }; };
+/** How many messages the bot has sent about them, wherever. */
+const about = (w, id) => [GENERAL, CROSS, `dm-${id}`].map((c) => w.in(c).filter((m) => m.author.id === ELDER && (c.startsWith('dm-') || JSON.stringify(m).includes(`<@${id}>`))).length);
+
+test('forgotten: the row goes, and no start and no tick brings it back or sends anything, also when the old posts were deleted by hand', async () => {
+    const w = world(), bot = w.run();
+    await bot.joins('ana'); await bot.joins('ben');
+    bot.wrote({ guildId: 'our-server', author: { id: 'ana' }, system: false });
+    w.now += HOUR;
+    await bot.forgets('ana');
+    assert.deepStrictEqual([Object.keys(w.saved.people), w.saved.weeks], [['ben'], { '2027-01-03': { joined: 1, wrote: 1, left: 0 } }]);
+    for (const c of [GENERAL, CROSS, 'dm-ana']) w.channels[c] = w.in(c).filter((m) => !JSON.stringify(m).includes('ana'));
+    const lines = w.lines.length;
+    for (let i = 0; i < 3; i++) { w.now += HOUR; const next = w.run(); await next.start(); await next.tick(); next.wrote({ guildId: 'our-server', author: { id: 'ana' }, system: false }); }
+    assert.deepStrictEqual([about(w, 'ana'), w.lines.length, Object.keys(w.saved.people)], [[0, 0, 0], lines, ['ben']]);
+    w.now = START + 8 * DAY; await w.run().tick();
+    assert.deepStrictEqual(w.saved.weeks, { '2027-01-03': { joined: 2, wrote: 1, left: 0 } }, 'everybody who joined is in the number once');
+});
+test('forgotten after they had left: counted as left, and when Discord does not answer, as still here', async () => {
+    for (const [answers, left] of [[true, 1], [false, 0]]) {
+        const w = world(), bot = w.run();
+        await bot.joins('ana');
+        w.members.delete('ana');
+        if (!answers) w.refuse = (what) => (what === 'members' ? new Error('no answer') : null);
+        await bot.forgets('ana');
+        assert.deepStrictEqual([w.saved.people, w.saved.weeks], [{}, { '2027-01-03': { joined: 1, wrote: 0, left } }]);
+    }
+});
+test('forgotten in the middle of the welcome: the step that is running ends, nothing comes after it, and the desk waits for it', async () => {
+    for (const [slow, sent] of [['role', [0, 0, 0]], [`send ${GENERAL}`, [1, 0, 0]], [`send ${CROSS}`, [1, 1, 0]], ['send dm-ana', [1, 1, 1]]]) {
+        const w = world(), bot = w.run(), { open, until } = gate();
+        w.waits = [slow, until];
+        const said = await quietly(async () => {
+            const joining = bot.joins('ana');
+            await settle();
+            let done = false;
+            const forgetting = bot.forgets('ana').then(() => { done = true; });
+            await settle();
+            assert.strictEqual(done, false, `${slow}: what it still writes down would come after the deletion`);
+            open(); w.waits = null;
+            await Promise.all([joining, forgetting]);
+        });
+        assert.deepStrictEqual([about(w, 'ana'), w.saved.people, said], [sent, {}, []], slow);
+        w.now += HOUR;
+        await w.run().start();
+        assert.deepStrictEqual(about(w, 'ana'), sent, `${slow}, and after a restart`);
+        assert.strictEqual(w.saved.weeks['2027-01-03'].joined, 1);
+    }
+});
+test('forgotten while tick() or start() is waiting for Discord: neither welcomes them nor counts them twice', async () => {
+    const w = world(), bot = w.run();
+    w.refuse = (what) => (what === `send ${CROSS}` ? noAnswer() : null);
+    await quietly(() => bot.joins('ana'));
+    w.refuse = () => null;
+    for (const start of [false, true]) {
+        const { open, until } = gate(), running = start ? w.run() : bot, before = JSON.stringify(w.saved);
+        w.waits = ['members', until];
+        const work = start ? running.start() : running.tick();
+        await settle();
+        const forgetting = running.forgets('ana');
+        open(); w.waits = null;
+        await Promise.all([work, forgetting]);
+        assert.deepStrictEqual([about(w, 'ana')[1], w.saved.people, w.saved.weeks], [0, {}, { '2027-01-03': { joined: 1, wrote: 0, left: 0 } }], start ? 'start' : 'tick');
+        if (!start) { w.saved = JSON.parse(before); w.forgotten = {}; }
+    }
+    // Two were missed while the bot was away. While the first one is welcomed, the second one is forgotten.
+    const v = world(), { open, until } = gate();
+    await v.run().start();
+    for (const id of ['ben', 'cat']) v.members.set(id, { joined: v.now += MINUTE });
+    v.waits = [`send ${GENERAL}`, until];
+    const next = v.run(), starting = next.start();
+    await settle();
+    await next.forgets('cat');
+    open(); v.waits = null;
+    await starting;
+    assert.deepStrictEqual([about(v, 'ben'), about(v, 'cat'), Object.keys(v.saved.people)], [[1, 1, 1], [0, 0, 0], ['ben']]);
+});
+test('the bot was stopped after they were put on the list, and before the rest: the next start sends them nothing any more', async () => {
+    const w = world(), bot = w.run();
+    w.refuse = (what) => (what === `send ${CROSS}` ? noAnswer() : null);
+    await quietly(() => bot.joins('ana'));
+    w.refuse = () => null;
+    w.forgotten.ana = w.now += MINUTE;
+    await w.run().start();
+    assert.deepStrictEqual([about(w, 'ana')[1], w.saved.people.ana], [0, { at: START }]);
+    await w.run().forgets('ana');
+    assert.deepStrictEqual(w.saved.people, {});
+});
+test('they leave and join again after they were forgotten: the whole welcome once, and nothing is counted', async () => {
+    const w = world(), bot = w.run();
+    await bot.joins('ana'); await bot.joins('ben');
+    await bot.forgets('ana');
+    for (const c of [GENERAL, CROSS, 'dm-ana']) w.channels[c] = [];
+    w.members.delete('ana'); w.roles.clear(); w.dms.clear(); w.tracked.clear();
+    const { weeks } = w.saved;
+    w.now += DAY;
+    await bot.joins('ana');
+    assert.deepStrictEqual([about(w, 'ana'), w.roles.has('ana r'), w.saved.people.ana], [[1, 1, 1], true, { at: w.now, uncounted: true }]);
+    bot.wrote({ guildId: 'our-server', author: { id: 'ana' }, system: false });
+    assert.deepStrictEqual(w.saved.people.ana, { at: w.now, uncounted: true }, 'whether they write something is not saved');
+    w.now += HOUR;
+    await w.run().start();
+    assert.deepStrictEqual(about(w, 'ana'), [1, 1, 1]);
+    w.now += 7 * DAY;
+    await w.run().tick();
+    assert.deepStrictEqual([w.saved.people, w.saved.weeks], [{}, { '2027-01-03': { ...weeks['2027-01-03'], joined: 2 } }], 'ben is in it, and she is not in it twice');
+});
+test('the desk gives its state and takes another one: false when it could not be saved', async () => {
+    const w = world(), bot = w.run();
+    await bot.joins('ana');
+    assert.deepStrictEqual(bot.state().people, { ana: { at: START } });
+    assert.strictEqual(bot.replace(N.withoutMember(bot.state(), 'ana')), true);
+    assert.deepStrictEqual([bot.state().people, w.saved.people], [{}, {}]);
+    const desk = createNewcomers({ client: {}, server: () => null, state: null, save: () => false, now: () => START });
+    assert.strictEqual(desk.replace(desk.state()), false);
 });
 
 (async () => {

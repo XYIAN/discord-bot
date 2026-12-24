@@ -745,7 +745,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                     .then((channel) => channel.messages.edit(entry.resultId, payload))
                     // `!picvote history` shows what is stored, so a channel the bot has lost must not keep the idea in there.
                     .catch((e) => { if (isClosedOff(e)) closedOff.add(entry.channelId); else if (!isGone(e)) throw e; });
-                mustCommit({ ...state, past: state.past.map((p) => (p === entry ? cleaned : p)) });
+                // By its id: `!forget` can have put a new object there since, also with the save of the one before.
+                mustCommit({ ...state, past: state.past.map((p) => (p.id === entry.id ? { ...p, ideas: p.ideas.filter((x) => x.userId !== userId) } : p)) });
                 done.push(entry);
             } catch (e) {
                 console.error(`❌ Picture vote ${entry.id}: could not take an idea off the result: ${e.message}`);

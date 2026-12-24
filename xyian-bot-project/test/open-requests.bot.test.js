@@ -53,6 +53,10 @@ global.setInterval = (fn, ms, ...rest) => { if (fn.name === 'tick') { ticks.push
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 require('../lib/home-server').id = SERVER;                 // the server these tests play in
+// `!forget` reads real files, so test/forget-member.bot.test.js has the command itself. Here it is the desk of the running bot that it asks.
+const deskModule = require('../lib/open-requests-desk'), { createRequestDesk } = deskModule;
+let desk;
+deskModule.createRequestDesk = (deps) => (desk = createRequestDesk(deps));
 const real = {}; for (const k of ['log', 'warn', 'error']) real[k] = console[k];
 const logged = [];
 
@@ -840,6 +844,212 @@ test('pressed again after a week without an answer: a second post, the same plac
     for (const post of [...posts, theList()]) assert.match(lineOn(channels[ROUNDTABLE][post.id], '31'), /by <@71>/);
 });
 
+// ── Forgetting somebody ─────────────────────────────────────────────────────
+
+/** Everything the officials can read, or null when somebody is in none of it. */
+const readsOf = (userId) => inChannel(ROUNDTABLE).filter((m) => new RegExp(`<@${userId}>|\`m${userId}\``).test(JSON.stringify(m))).map(words);
+const inFile = (userId) => JSON.stringify(saved['open-requests']).includes(`"${userId}"`);
+const DELETED = '⚔️ **Guild verification request**\n🧹 The bot has deleted this request.';
+/** A promise and the function that keeps it. The runner opens whatever a failed test left closed, or the next one would wait for good. */
+const gates = [];
+const gate = () => { let open; const until = new Promise((r) => { open = r; }); gates.push(open); return { open, until }; };
+
+test('forgotten while they wait: the post and the list lose them, the others keep their place and their buttons', async () => {
+    await morning();
+    const own = postAbout('31'), old = copy(own), others = saved['open-requests'].requests.filter((r) => r.userId !== '31');
+    assert.strictEqual(await desk.removeMember('31'), 0, 'no post is left as it was');
+    assert.deepStrictEqual([readsOf('31'), inFile('31'), words(own), buttons(own)], [[], false, DELETED, []]);
+    assert.deepStrictEqual([waitingOn(theList()), saved['open-requests'].requests], [['32', '33'], others]);
+    assert.match(words(theList()), /2 members are waiting/);
+    pressId(AMY, old, buttons(old)[0].custom_id);                            // an app that still shows the old buttons
+    await quiet();
+    assert.deepStrictEqual([whispers(AMY), rolesGiven()], [[R.text.unknown()], []]);
+    press(BOB, theList(), '32', 'XYIAN');
+    await quiet();
+    assert.match(lineOn(theList(), '32'), /by <@72>/);
+    await minute();
+    await restart();
+    await minute();
+    assert.deepStrictEqual([readsOf('31'), inFile('31'), waitingOn(theList())], [[], false, ['33']]);
+});
+test('forgotten after they had their answer: the posts from the last 30 days lose the name as well, also after a restart', async () => {
+    await morning();
+    press(AMY, theList(), '31', 'XYIAN'); press(AMY, theList(), '32', 'Handled');
+    await quiet(); await minute();
+    await restart();
+    later(20 * DAY);
+    const own = postAbout('31');
+    assert.strictEqual(await desk.removeMember('31'), 0);
+    assert.deepStrictEqual([readsOf('31'), inFile('31'), words(own)], [[], false, DELETED]);
+    assert.match(lineOn(postAbout('32'), '32'), /handled by <@71>/, 'nobody else');
+    later(11 * DAY);
+    await minute();
+    assert.deepStrictEqual(saved['open-requests'].posts.filter((p) => !p.list && p.ids.length === 1 && p.done === 1), [], 'and after the 30 days the bot forgets which posts these were');
+});
+test('an official is forgotten: their name goes from what they answered and whom they put on the list, and the requests go on', async () => {
+    await morning({ 31: [], 32: [], 33: [], 34: [] });
+    press(AMY, theList(), '31', 'XYIAN'); press(AMY, theList(), '32', 'Handled');
+    await quiet();
+    people['35'] = [];
+    await say(AMY, '!waiting <@35>');
+    await sword('35');
+    const waits = waitingOn(theList());
+    assert.strictEqual(await desk.removeMember(AMY), 0);
+    assert.ok(!inFile(AMY));
+    assert.deepStrictEqual(readsOf(AMY), []);
+    assert.deepStrictEqual([lineOn(postAbout('31'), '31'), lineOn(postAbout('32'), '32')], ['✅ <@31> (`m31`): **XYIAN Guild Verified**, by an official', '☑️ <@32> (`m32`): handled by an official']);
+    assert.match(lineOn(theList(), '35'), /added by an official <t:/);
+    assert.deepStrictEqual(waitingOn(theList()), waits);
+    later(DAY);
+    await sword('32');
+    assert.strictEqual(toMember('32').at(-1), guildVerify.alreadyHandledDm(), 'what an official has looked at does not come back');
+    press(BOB, theList(), '35', 'ProjectXY');
+    await quiet();
+    assert.deepStrictEqual(people['35'], [PROJECT]);
+    pressId(BOB, theList(), `gv:${requestOf('31').id}:xyian:x`);
+    await quiet();
+    assert.strictEqual(whispers(BOB).at(-1), 'ℹ️ An official was faster: <@31> has the role **XYIAN Guild Verified** now.');
+});
+test('Discord does not take the change of a post: the desk says how many, and changes them later, also after a restart and 30 days on', async () => {
+    for (const how of ['later', 'restart']) {
+        await morning();
+        press(AMY, theList(), '31', 'Handled');
+        await quiet();
+        before = (call) => { if (call.startsWith('PATCH')) throw no(0, 'Service Unavailable', 503); };
+        assert.strictEqual(await desk.removeMember('31'), 2, 'the own post and the list');
+        assert.strictEqual(inFile('31'), false, 'what is saved is gone all the same');
+        asked.length = 0;
+        assert.strictEqual(await desk.removeMember('31'), 2, 'typed again: they are still as they were');
+        assert.strictEqual(calls('PATCH').length, 2, 'and it did try again, without waiting for the next minute');
+        await minute();
+        assert.strictEqual(readsOf('31').length, 2);
+        before = () => {};
+        if (how === 'restart') await restart(); else for (let i = 0; i < 9; i++) await minute();
+        assert.deepStrictEqual(readsOf('31'), [], how);
+    }
+});
+test('forgotten while an official gives them the role: that ends first, and nothing of it is saved', async () => {
+    await morning();
+    const { open, until } = gate();
+    before = (call) => (call.startsWith('PUT /guilds/') ? until : undefined);
+    press(AMY, theList(), '31', 'XYIAN');
+    await new Promise((r) => setTimeout(r, 30));
+    let done = false;
+    const forgetting = desk.removeMember('31').then(() => { done = true; });
+    press(BOB, theList(), '31', 'ProjectXY');
+    await new Promise((r) => setTimeout(r, 30));
+    assert.strictEqual(done, false);
+    open();
+    await forgetting; await quiet();
+    assert.deepStrictEqual([people['31'], inFile('31'), readsOf('31')], [[XYIAN], false, []]);
+    assert.deepStrictEqual(whispers(BOB), [R.text.unknown()], 'who comes after that hears that the request is gone');
+});
+test('an official is forgotten in the middle of what they do for somebody else: that ends first, it counts, and their name is nowhere', async () => {
+    const given = `✅ <@31> (\`m31\`): **XYIAN Guild Verified**, by an official`;
+    const cases = {
+        'a button, and the role takes a while': [/^PUT \/guilds\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
+        'a button, and Discord takes a while to hear of it': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
+        '"Handled"': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'Handled'), '☑️ <@31> (`m31`): handled by an official'],
+        'the command': [/^PUT \/guilds\//, () => say(AMY, '!newxy <@31>'), given],
+        '!waiting @user': [/^GET \/guilds\/10\/members\/35$/, () => say(AMY, '!waiting <@35>'), null],
+    };
+    for (const [what, [slow, act, line]] of Object.entries(cases)) {
+        await morning();
+        people['35'] = [];
+        const { open, until } = gate();
+        let held = 0;
+        before = (call) => (slow.test(call) && !held++ ? until : undefined);
+        act();
+        for (let i = 0; i < 50 && !held; i++) await new Promise((r) => setTimeout(r, 5));
+        assert.strictEqual(held, 1, what);
+        let done = false;
+        const forgetting = desk.removeMember(AMY).then((left) => { done = true; return left; });
+        await new Promise((r) => setTimeout(r, 30));
+        assert.strictEqual(done, false, `${what}: it would save who it was after the deletion`);
+        open();
+        assert.strictEqual(await forgetting, 0, what);
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], what);
+        await quiet(); await minute();
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], `${what}, a minute later`);
+        if (line) assert.deepStrictEqual([waitingOn(theList()), lineOn(postAbout('31'), '31'), people['31']], [['32', '33'], line, what === '"Handled"' ? [] : [XYIAN]], what);
+        else { assert.deepStrictEqual(waitingOn(theList()), ['31', '32', '33', '35'], what); assert.match(lineOn(theList(), '35'), /added by an official <t:/); }
+    }
+});
+test('…also what they start while the posts are being written again, whether it ends before that or after. What somebody else is doing is not waited for', async () => {
+    for (const label of ['Handled', 'ProjectXY']) {
+        await morning();
+        press(AMY, theList(), '31', 'Handled');
+        await quiet();
+        const edit = gate(), role = gate(), other = gate();
+        before = (call, body) => (call.startsWith('PATCH') && /by an official/.test(JSON.stringify(body)) ? edit.until : call.startsWith(`PUT /guilds/${SERVER}/members/32/`) ? role.until : call.startsWith('PUT /guilds/') ? other.until : undefined);
+        press(BOB, theList(), '33', 'XYIAN');
+        const forgetting = desk.removeMember(AMY);
+        await new Promise((r) => setTimeout(r, 30));
+        press(AMY, theList(), '32', label);
+        await new Promise((r) => setTimeout(r, 30));
+        edit.open();
+        await new Promise((r) => setTimeout(r, 30));
+        role.open();
+        assert.strictEqual(await forgetting, 0);
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY), Boolean(requestOf('32').closed), requestOf('33').closed], [false, [], true, undefined], label);
+        other.open();
+        await quiet();
+        assert.match(lineOn(theList(), '33'), /by <@72>/, 'the other official keeps the name');
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], label);
+    }
+});
+test('forgotten while a post with their name is on its way: it is written again when it is there', async () => {
+    // Their own post, an edit of it, and the list.
+    const cases = {
+        own: async () => { send('MESSAGE_REACTION_ADD', { user_id: '34', channel_id: chatOf('34'), message_id: '1034', emoji: { id: null, name: '⚔️' }, type: 0, burst: false }); return '34'; },
+        edit: async () => { press(AMY, postAbout('32'), '32', 'Handled'); return '32'; },
+        list: async () => { say(AMY, '!waiting'); return '33'; },
+    };
+    for (const [what, doIt] of Object.entries(cases)) {
+        await morning({ 31: [], 32: [], 33: [], 34: [] });
+        if (what === 'own') { press(AMY, theList(), '34', 'XYIAN'); await quiet(); await getsRoles('34', []); }
+        const { open, until } = gate();
+        let held = 0;
+        before = (call) => { const mine = what === 'edit' ? call.startsWith('PATCH') : call === `POST /channels/${ROUNDTABLE}/messages`; if (!mine || held++) return undefined; return until; };
+        const userId = await doIt();
+        for (let i = 0; i < 50 && !held; i++) await new Promise((r) => setTimeout(r, 5));
+        assert.strictEqual(held, 1, what);
+        const forgetting = desk.removeMember(userId);
+        await new Promise((r) => setTimeout(r, 20));
+        open();
+        await forgetting; await quiet(); await minute();
+        assert.deepStrictEqual([readsOf(userId), inFile(userId)], [[], false], what);
+        assert.ok(waitingOn(theList()).includes('31'), `${what}: the others are still there`);
+    }
+});
+test('`!forget` puts a clean state in the place of this one: the posts follow, and it hears when that could not be saved', async () => {
+    await morning();
+    const { saveState } = stateStore;
+    stateStore.saveState = () => false;
+    try { assert.strictEqual(desk.replace(R.withoutMember(desk.state(), '31')), false); } finally { stateStore.saveState = saveState; }
+    await quiet();
+    assert.deepStrictEqual(readsOf('31'), []);
+    assert.strictEqual(desk.replace(desk.state()), true);
+    assert.ok(!inFile('31'));
+});
+test('a forgotten member presses ⚔️ again, a moment or an hour later: a new request at once, like from anybody', async () => {
+    for (const ms of [1000, HOUR]) {
+        await fresh({ 31: [], 32: [] });
+        await sword('31');
+        press(AMY, postAbout('31'), '31', 'Handled');
+        await quiet();
+        await desk.removeMember('31');
+        saved['welcome-dm-messages'] = saved['welcome-dm-messages'].filter(([, { userId }]) => userId !== '31');       // which the command takes out as well
+        (channels[chatOf('31')] ??= {})['1031'] = { id: '1031', channel_id: chatOf('31'), type: 0, content: '', author: { id: ELDER, username: 'elder' }, embeds: [{ title: 'Welcome to Arch 2 Addicts!' }] };
+        await restart();
+        later(ms);
+        await sword('31');
+        assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
+        assert.strictEqual(requestPosts().length, 2, 'not the old post, which has no buttons');
+        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3);
+    }
+});
+
 // ── The first start ─────────────────────────────────────────────────────────
 
 test('requests from before this version are on the first list, and only once taken over', async () => {
@@ -1033,6 +1243,7 @@ test('the picture votes still get their presses through the one listener', async
     for (const [name, fn] of chosen) {
         try { await fn(); real.log(`  ✓ ${name}`); }
         catch (e) { failed++; real.error(`  ✗ ${name}\n    ${only ? e.stack : e.message}${only ? `\n${logged.join('\n')}` : ''}`); }
+        for (const open of gates.splice(0)) open();
     }
     real.log(failed ? `\n${failed} failed` : `\nAll ${chosen.length} passed`);
     process.exit(failed ? 1 : 0);                          // the health server and the timers keep running otherwise
