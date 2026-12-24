@@ -400,9 +400,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function finishMailing(id) {
         const mailing = mailingOf(id);
+        const line = `${nameOf(mailing)}: ${P.text.delivered(mailing)}`;
+        console.log(line);                                                      // the numbers go with the list, and #debug-logs may not get them
         keep({ ...state, mailings: mailings().filter((m) => m.id !== id) });
         art = null;
-        await tell(`${nameOf(mailing)}: ${P.text.delivered(mailing)}`);
+        await tell(line);
     }
 
     async function writeOne() {

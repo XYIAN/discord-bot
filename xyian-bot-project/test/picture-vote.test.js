@@ -4082,6 +4082,21 @@ test('down for more than 24 hours with results still to send: they are dropped, 
     assert.deepStrictEqual([w.private.length, w.state().mailings], [0, []]);
     assert.ok(w.reports.at(-1).endsWith('result sent to 0 of 4 voters. 4 could not be reached.'), w.reports.at(-1));
 });
+test('the line about who got the result is in the log of the process first: a stop or a silent #debug-logs at that moment does not lose it', async () => {
+    const LINE = /result sent to 0 of 4 voters\. 4 could not be reached\.$/;
+    for (const lost of ['stopped after that save', 'the channel cannot be reached']) {
+        const w = await closing(VOTERS);
+        await w.say('close real');
+        w.now += 25 * HOUR;
+        if (lost.startsWith('stopped')) w.killAt = { save: w.saves + 1, when: 'after' }; else w.onReport = () => { throw unavailable(); };
+        const printed = [];
+        await quietly(async () => { console.log = (line) => { printed.push(String(line)); }; await w.boot(); await w.advance(MINUTE); });
+        assert.deepStrictEqual(w.state().mailings, [], lost);
+        assert.strictEqual(printed.filter((line) => LINE.test(line)).length, 1, lost);
+        assert.match(printed.find((line) => LINE.test(line)), /^🖼️/u, 'a line with a warning sign would be copied to #debug-logs, where it comes anyway');
+        assert.doesNotMatch(printed.join(), /100[1-4]/, 'no names');
+    }
+});
 test('Discord makes private messages wait without an end: clicks are answered, the vote closes on time, its result is posted, and a new vote opens', async () => {
     const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 1 day');
     w.onPrivate = () => new Promise(() => {});
