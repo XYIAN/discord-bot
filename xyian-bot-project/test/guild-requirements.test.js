@@ -106,13 +106,16 @@ test('applyLine() sends applicants to BOTH guild ids with the right floor beside
 });
 
 console.log('applying: the same words everywhere, and no "open" or "full"');
-// Kyle's words, 23 December 2026. The minimums are added where the text around does not name them.
+// Kyle's words, 23 December 2026. Arch AI gets them with the minimums, #general without the last sentence.
 const TEXT = "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here.";
+const TEXT_BRIEF = TEXT.replace(" Then you can't join, but you're welcome here.", '');
 const TEXT_WITH_POWER = TEXT.replace('XYIAN OFFICIAL', `XYIAN OFFICIAL (${GUILDS.xyian.power} power)`).replace('ProjectXY', `ProjectXY (${GUILDS.projectxy.power})`);
+/** Kyle approved these words without the minimums. The private message with them comes at the same moment. */
+const IN_GENERAL = 'the welcome in #general';
 /** Everything that says how to get into a guild, as members read it and as Arch AI is told it. */
 const SURFACES = {
     'the recruitment ad': recruitmentAd().description,
-    'the welcome in #general': publicWelcome({ memberMention: '<@1>', username: 'x', emoji: '🤖' }).description,
+    [IN_GENERAL]: publicWelcome({ memberMention: '<@1>', username: 'x', emoji: '🤖' }).description,
     'the welcome DM': dmWelcome({ username: 'x', emoji: '🤖', guildId: '1', postUrl: 'https://discord.com/channels/1/2/3' }).description,
     'the prompt for a question': buildTextPrompt(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS)),
     'the prompt for a screenshot': buildVisionPrompt(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), 'c'),
@@ -121,12 +124,16 @@ test('it says what is true whether or not a guild is full', () => {
     // An 11M player heard on 21 December 2026 that XYIAN is full. The ad of the next day still said "both recruiting".
     assert.strictEqual(applications(), TEXT);
     assert.strictEqual(applications({ withPower: true }), TEXT_WITH_POWER);
+    assert.strictEqual(applications({ brief: true }), TEXT_BRIEF);
 });
 test('the ad, both welcomes and both prompts say it word for word, once', () => {
-    for (const [where, text] of Object.entries(SURFACES)) assert.strictEqual(text.split(TEXT).length + text.split(TEXT_WITH_POWER).length, 3, where);
+    for (const [where, text] of Object.entries(SURFACES)) {
+        const wanted = where === IN_GENERAL ? TEXT_BRIEF : where.startsWith('the prompt') ? TEXT_WITH_POWER : TEXT;
+        assert.strictEqual(text.split(wanted).length, 2, where);
+    }
 });
-test('"right away" is only true from a certain power, so nobody reads it without the minimums', () => {
-    for (const [where, text] of Object.entries(SURFACES)) for (const g of Object.values(GUILDS)) assert.ok(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), '').includes(g.power), `${where}: ${g.name}`);
+test('"right away" is only true from a certain power: everything but the post in #general names the minimums beside it', () => {
+    for (const [where, text] of Object.entries(SURFACES)) if (where !== IN_GENERAL) for (const g of Object.values(GUILDS)) assert.ok(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), '').includes(g.power), `${where}: ${g.name}`);
     for (const prompt of ['the prompt for a question', 'the prompt for a screenshot']) assert.ok(SURFACES[prompt].includes(`"Right away" is only for players with ${GUILDS.projectxy.power} power`), prompt);
 });
 /** Only XYIAN OFFICIAL has a waitlist. */

@@ -6,12 +6,12 @@
  *
  * SHORT ON PURPOSE. Until v3.53.0 the post had 176 words and named 16 channels, and the
  * private message had 375. Of the 20 people who joined between 24 October and 23 December 2026, 9 never
- * wrote anything. test/welcome.test.js holds the two to 70 and 170 words: for something new in
+ * wrote anything. test/welcome.test.js holds the two to 85 and 170 words: for something new in
  * here, something else has to go.
  *
  * What both of them say is written once: the guilds in lib/guild-requirements.js, and how to
- * get AI access in aiLine(). The post names no power minimum of its own, so it takes the text
- * about applying that has them. Who gets what and when is in lib/newcomers.js.
+ * get AI access in aiAccess(). The words of the post and of the line in #cross-server are the ones Kyle
+ * approved on 23 December 2026: show Kyle a change first. Who gets what and when is in lib/newcomers.js.
  *
  * CHANNELS is what these texts point at. bot.js's CONFIG.channels is where the bot
  * sends things. They overlap, but a channel can be worth showing without the bot
@@ -36,20 +36,20 @@ function ch(key) {
     return `<#${CHANNELS[key].id}>`;
 }
 
-/** The AI, and the one place where a newcomer gets access: the 🤖 under their welcome post. `under` is how that post is called here. */
-const aiLine = (emoji, under) => `🧠 **Ask our AI:** ${ch('archAi')}. For access, tap ${emoji} under ${under}.`;
+/** The one place where a newcomer gets access to the AI: the 🤖 under their welcome post. `under` is how that post is called here. */
+const aiAccess = (emoji, under) => `For access, tap ${emoji} under ${under}.`;
 
 /** The post in #general. The bot puts the 🤖 under it. */
 function publicWelcome({ memberMention, username, emoji }) {
     return {
         title: `Welcome to Arch 2 Addicts, ${username}!`,
         description:
-            `Glad you're here, ${memberMention}!\n\n` +
-            `💬 **Chat:** ${ch('crossServer')}\n` +
-            `${aiLine(emoji, 'this post')}\n` +
-            `📜 **Rules:** ${ch('rules')}\n` +
-            `🏰 **Guilds:** ${ch('guildRecruit')}\n` +
-            guildReqs.applications({ withPower: true }),
+            `Hi ${memberMention}, good to have you here!\n\n` +
+            `- Meet everybody in ${ch('crossServer')}.\n` +
+            `- Ask our AI in ${ch('archAi')}. ${aiAccess(emoji, 'this post')}\n` +
+            `- Want to join a guild? Write your power in ${ch('guildRecruit')}.\n` +
+            `- Please read the rules: ${ch('rules')}\n\n` +
+            guildReqs.applications({ brief: true }),
         footer: 'Arch 2 Addicts',
     };
 }
@@ -82,7 +82,7 @@ function dmWelcome({ username, emoji, guildId, postUrl }) {
         description:
             `Glad you're here, ${username}! This is all you need on your first day:\n\n` +
             `💬 **Chat:** ${ch('crossServer')}. Tell us your power and your main hero.\n` +
-            `${aiLine(emoji, postUrl ? `[your welcome post](${postUrl})` : `the pinned message in ${ch('communityAi')}`)}\n` +
+            `🧠 **Ask our AI:** ${ch('archAi')}. ${aiAccess(emoji, postUrl ? `[your welcome post](${postUrl})` : `the pinned message in ${ch('communityAi')}`)}\n` +
             `📜 **Rules:** ${ch('rules')}. Please read them.\n` +
             `❓ **All commands:** type \`!help\` in ${ch('archAi')}.\n\n` +
             `${guildReqs.recruitPointer(`https://discord.com/channels/${guildId}/${CHANNELS.guildRecruit.id}`)}\n` +

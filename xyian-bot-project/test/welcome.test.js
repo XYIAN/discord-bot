@@ -27,8 +27,8 @@ function test(name, fn) {
 
 console.log('welcome.test.js');
 
-test('the post in #general stays within 70 words, the private message within 170', () => {
-    assert.ok(words(post.description) <= 70, `${words(post.description)} words`);
+test('the post in #general stays within 85 words, the private message within 170', () => {
+    assert.ok(words(post.description) <= 85, `${words(post.description)} words`);
     for (const { description } of [dm, dmWithoutPost]) assert.ok(words(description) <= 170, `${words(description)} words`);
 });
 test('Discord accepts both, also with the longest name', () => {
@@ -38,8 +38,17 @@ test('Discord accepts both, also with the longest name', () => {
 test('nothing is missing in the texts', () => {
     for (const w of [post, dm, dmWithoutPost]) assert.doesNotMatch(`${w.title}${w.description}${w.footer}`, /undefined|null|\[object Object\]|NaN/);
 });
+test('the post says exactly what Kyle approved', () => {
+    const [cross, ai, guilds, rules] = ['crossServer', 'archAi', 'guildRecruit', 'rules'].map((key) => `<#${welcome.CHANNELS[key].id}>`);
+    assert.strictEqual(post.title, 'Welcome to Arch 2 Addicts, TestPlayer!');
+    assert.strictEqual(post.description, `Hi <@${NEWCOMER}>, good to have you here!\n\n` +
+        `- Meet everybody in ${cross}.\n- Ask our AI in ${ai}. For access, tap 🤖 under this post.\n` +
+        `- Want to join a guild? Write your power in ${guilds}.\n- Please read the rules: ${rules}\n\n` +
+        "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range.");
+    assert.strictEqual(welcome.hello(NEWCOMER), `👋 Say hi to <@${NEWCOMER}>! What is your power, and who is your main hero?`);
+});
 test('the post has three places to go and the rules', () => {
-    assert.deepStrictEqual(channelsIn(post.description), ['crossServer', 'archAi', 'rules', 'guildRecruit']);
+    assert.deepStrictEqual(channelsIn(post.description), ['crossServer', 'archAi', 'guildRecruit', 'rules']);
 });
 test('the private message: where people talk, the AI, the rules, the guilds, the ⚔️', () => {
     assert.deepStrictEqual(channelsIn(dm.description), ['crossServer', 'archAi', 'rules', 'archAi']);
@@ -51,7 +60,7 @@ test('the private message ends with a short thank-you', () => {
     assert.match(dm.description.split('\n').at(-1), /^💜 Thank you/);
 });
 test('AI access is explained once in each, in the same words, and leads to the same 🤖', () => {
-    const line = (w) => w.description.split('\n').filter((l) => l.includes('🤖'));
+    const line = (w) => w.description.split('\n').filter((l) => l.includes('🤖')).map((l) => l.slice(l.indexOf('For access')));
     assert.strictEqual(line(post).length, 1);
     assert.deepStrictEqual(line(dm).map((l) => l.replace(`[your welcome post](${POST})`, 'this post')), line(post));
     assert.ok(![post, dm].some((w) => w.footer.includes('🤖')), 'not a second time in the footer');
