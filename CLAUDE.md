@@ -300,8 +300,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   14.28.1 still drops a reaction there, because it does not know the chat: `lib/private-chats.js`
   builds it. No log says so when one of the two is missing: that is why the ⚔️ under the welcome DM
   never worked before v3.50.1. Do not add `Partials.Channel` for it; that file says what it breaks.
-  The bot asks for reactions only, so Discord does not send it what members write there; the
-  picture vote only looks there for its own message. A test that calls a handler directly sees none
+  The bot asks for reactions only, so Discord does not send it what members write there. It reads
+  there in two cases, and the privacy page names both: the picture vote looks for its own message,
+  and a ⚔️ on a message that is not in the store makes it read that one message. A test that calls a handler directly sees none
   of this; `test/welcome-verification.bot.test.js` sends the packet through the real client.
 - **The title of the welcome DM is how an old one is recognized** (`isDmWelcome()` in
   `lib/welcome.js`), when its id is not in the store. Change it only together with that function.

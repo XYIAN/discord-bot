@@ -137,6 +137,25 @@ test('a press after the request was made: the member hears that the officials ha
     for (const where of [ROUNDTABLE, DEBUG]) assert.deepStrictEqual(requestsIn(where), [], where);
     assert.deepStrictEqual(wordsTo(chatOf('32')), [guildVerify.alreadyAskedDm()]);
 });
+test('a week later the officials are asked again: the request may have been overlooked, or the role is gone since', async () => {
+    const now = Date.now, DAY = 24 * 60 * 60 * 1000;
+    try {
+        Date.now = () => now() + 6 * DAY;
+        await react('32', '1032');
+        assert.deepStrictEqual(requestsIn(ROUNDTABLE), []);
+        Date.now = () => now() + 8 * DAY;
+        await react('32', '1032');
+    } finally { Date.now = now; }
+    assert.strictEqual(requestsIn(ROUNDTABLE).length, 1);
+    assert.deepStrictEqual(wordsTo(chatOf('32')), [guildVerify.alreadyAskedDm(), guildVerify.requestSentDm()]);
+});
+test('every answer has a nonce of its own, so Discord being slow does not say it twice', async () => {
+    await react('32', '1032');
+    await react('32', '1032');
+    const nonces = asked.filter((a) => a.call.includes(chatOf('32'))).map((a) => (a.body.enforce_nonce ? a.body.nonce : null));
+    assert.strictEqual(nonces.length, 2);
+    assert.ok(nonces.every(Boolean) && nonces[0] !== nonces[1], String(nonces));
+});
 test('it is saved before the copy goes out, so a restart in between makes no second request', async () => {
     let savedByThen;
     first = (call) => { if (call.includes(DEBUG)) savedByThen = isAsked('1036'); };
@@ -187,9 +206,9 @@ test('the request does not reach the officials: the member hears so, and can pre
     assert.deepStrictEqual(wordsTo(chatOf('33')), [guildVerify.requestFailedDm()]);
     assert.ok(!isAsked('1033'));
     assert.ok(alarms.some((l) => /verification request from m33 .*did not reach the officials/.test(l)), logged.join('\n'));
-    // The post may be there, and only Discord's answer got lost: the same nonce makes no second one.
+    // The post may be there, and only Discord's answer got lost: it tries once more, and the same nonce makes no second one.
     const nonces = () => asked.filter((a) => a.call.includes(ROUNDTABLE)).map((a) => [a.body.nonce, a.body.enforce_nonce]);
-    assert.deepStrictEqual(nonces(), [['gv-1033', true]]);
+    assert.deepStrictEqual(nonces(), [['gv-1033', true], ['gv-1033', true]]);
 
     first = () => {}; asked.length = 0;
     await react('33', '1033');
@@ -197,6 +216,15 @@ test('the request does not reach the officials: the member hears so, and can pre
     assert.deepStrictEqual(nonces(), [['gv-1033', true]]);
     assert.deepStrictEqual(wordsTo(chatOf('33')), [guildVerify.requestSentDm()]);
     assert.ok(isAsked('1033'));
+});
+test('only the first try gets lost: the member does not hear that it failed', async () => {
+    let tries = 0;
+    first = (call) => { if (call.includes(ROUNDTABLE) && ++tries === 1) throw new Error('other side closed'); };
+    inChat['904'] = welcomeDm('m54');
+    await react('54', '904');
+    assert.strictEqual(tries, 2);
+    assert.deepStrictEqual(wordsTo(chatOf('54')), [guildVerify.requestSentDm()]);
+    assert.ok(!alarms.some((l) => /did not reach the officials/.test(l)), alarms.join('\n'));
 });
 test('the officials have it, but the copy or the answer fails: the request still counts, once', async () => {
     first = refuse(DEBUG, `/channels/${chatOf('34')}/messages`);

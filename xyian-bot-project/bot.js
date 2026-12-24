@@ -29,7 +29,7 @@
  * See docs/ENV-AND-CHANNELS.md for the full list.
  */
 
-const { Client, GatewayIntentBits, Partials, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder, SnowflakeUtil } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
@@ -2182,7 +2182,7 @@ function trackReactionRoleMessage(messageId) {
 }
 
 /**
- * The newest 500 welcome DMs, and whether their ⚔️ was pressed already (`asked`).
+ * The newest 500 welcome DMs, and when the officials last got a request from it (`asked`).
  *
  * PERSISTED — this was an in-memory Map, and that is why ZERO guild
  * verification requests exist in the entire admin channel history: every
@@ -2207,12 +2207,16 @@ function saveWelcomeDm(messageId, info) {
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
+/** For this long after a request, another ⚔️ is told that the officials have it. Later it asks them again. */
+const VERIFICATION_ASKED_FOR = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
  * The request is made once it stands in #leadership-roundtable, which every official
  * reads. Only then is the welcome DM marked as asked and the member told so. Until then
- * the same ⚔️ can be pressed again. #debug-logs gets a copy.
+ * the same ⚔️ can be pressed again, and a week later as well: the first request may have been
+ * overlooked, or the member lost the role since. #debug-logs gets a copy.
  *
  * Returns what to tell the member, or null for nothing.
  */
@@ -2235,19 +2239,21 @@ async function requestVerification(message, user) {
     }
     const verified = Object.values(guildVerify.GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
     if (verified) return guildVerify.alreadyVerifiedDm(verified);
-    if (known?.asked) return guildVerify.alreadyAskedDm();
+    if (known?.asked && Date.now() - known.asked < VERIFICATION_ASKED_FOR) return guildVerify.alreadyAskedDm();
 
     const { username } = member.user;                      // the one of today: the commands below look for it
     const request = `⚔️ **Guild verification request**\n` +
         `User: <@${user.id}> (\`${username}\`)\n` +
         `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`). If you can't tell, ask them for their name in the game. ` +
         `Then run \`!newxy @${username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
-    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a second post.
-    if (!await sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true })) {
+    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a
+    // second post. So one is made at once, or the member would hear that a request failed which is there.
+    const ask = () => sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true });
+    if (!await ask() && !await ask()) {
         console.error(`❌ Guild verification request from ${username} (${user.id}) did not reach the officials. They can press ⚔️ again`);
         return guildVerify.requestFailedDm();
     }
-    saveWelcomeDm(message.id, { userId: user.id, username, asked: true });
+    saveWelcomeDm(message.id, { userId: user.id, username, asked: Date.now() });
     await sendToAdmin({ content: request });
     return guildVerify.requestSentDm();
 }
@@ -2263,7 +2269,8 @@ async function answerVerification(message, user) {
             console.error('❌ Guild verify request error:', e.message);
             return guildVerify.requestFailedDm();
         });
-        if (answer) await user.send(answer);
+        // A nonce of its own for every answer: discord.js tries again when Discord is slow, and that must not say it twice.
+        if (answer) await user.send({ content: answer, nonce: SnowflakeUtil.generate().toString(), enforceNonce: true });
     } catch (e) {
         const asked = welcomeDmMessages.get(message.id)?.asked;
         console.log(`⚠️  ${user.tag || user.id} could not be told about their ⚔️ (${e.message}).${asked ? ' The officials have the request' : ''}`);
