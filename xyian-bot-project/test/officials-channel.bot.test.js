@@ -180,13 +180,15 @@ test('a guild verification request still reaches both channels', async () => {
     client.guilds.cache.delete('g');                    // the test after this one starts without it
     for (const where of [ROUNDTABLE, DEBUG]) assert.strictEqual(about(sent, where, /Guild verification request/).length, 1, where);
 });
-test('at boot the bot says so when it cannot post in #leadership-roundtable', async () => {
+test('at boot the bot says so when it cannot post in #leadership-roundtable, or cannot read back in #cross-server', async () => {
     channels[ROUNDTABLE].may = ['ViewChannel'];
+    channels[CROSS].may = everything.filter((p) => p !== 'ReadMessageHistory');      // without it a new member would be pinged twice after a restart
     sent.length = 0;
     client.emit('clientReady');
     const alert = () => about(sent, DEBUG, /Post channel degraded/)[0];
     for (let i = 0; i < 200 && !alert(); i++) await new Promise((r) => setTimeout(r, 5));
     assert.match(alert() || JSON.stringify(sent.map(words)), /`officials` — missing permission\(s\): SendMessages, EmbedLinks/);
+    assert.match(alert(), /`crossServer` — missing permission\(s\): ReadMessageHistory/);
 });
 
 (async () => {

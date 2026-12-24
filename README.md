@@ -28,8 +28,8 @@ community itself writes and moderators review.
 - **A weekly quiz.** Five questions about the game, seen only by the member who
   plays, with a ranking when it closes. Every question names the fact it stands
   on, and a test fails when that fact changes.
-- **Server upkeep.** Welcome messages and DMs for new members, reaction-role
-  access to the AI, guild verification, a daily reset reminder, recruitment
+- **Server upkeep.** Short welcomes for new members, AI access with one tap,
+  guild verification, a daily reset reminder, recruitment
   posts and moderation commands.
 - **Releases that announce themselves.** On boot the bot reads `CHANGELOG.md`
   and posts new release notes to `#changelog`, once per version.
@@ -50,8 +50,9 @@ xyian-bot-project/
 └── docs/           release guide, knowledge playbook, persona, env reference
 ```
 
-CommonJS on Node, [discord.js](https://discord.js.org) 14, the OpenAI SDK and a
-small Express server for the health check. No build step.
+CommonJS on Node, [discord.js](https://discord.js.org) 14, the OpenAI SDK, [sharp](https://sharp.pixelplumbing.com)
+to put the pictures of a vote together, and a small Express server for the health
+check. No build step.
 
 A few decisions that shaped the code:
 
@@ -60,8 +61,8 @@ A few decisions that shaped the code:
   free of contradictions by tests, prompts are rendered by code in
   `lib/prompt.js` and `lib/knowledge-render.js`, and messages that are not
   questions never reach the model (`lib/arch-ai-intake.js`).
-- **One source for anything stated twice.** Guild power minimums appear in
-  channel posts, the welcome DM and the bot's answers. They live in
+- **One source for anything stated twice.** Guild power minimums, and what
+  happens when you apply, appear in channel posts, the welcome DM and the bot's answers. They live in
   `lib/guild-requirements.js`, and a test fails if any surface drifts.
 - **State survives redeploys.** Railway redeploys often. Anything that matters
   is written atomically through `lib/state-store.js` to the data volume.

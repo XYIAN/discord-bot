@@ -214,10 +214,12 @@ test('the quiz only ever writes its own file and the badges, never the knowledge
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), []);
     assert.ok(readFile(path.join(__dirname, '..', '..', '.gitignore'), 'utf8').split('\n').includes('xyian-bot-project/data/quiz.json'));
 });
-test('!help names it, with who may do what, and still fits in an embed', async () => {
-    const help = said(await say('ana', '!help'));
-    assert.match(help, /\*\*Everyone:\*\*[^]*`!quiz` —[^]*Admin[^]*`!quiz test` \/ `start` \/ `close real` —[^]*Owner only:[^]*`!quiz on` \/ `off`/);
-    assert.ok(body(await say('ana', '!help')).embeds[0].description.length <= 4096);
+test('!help names it, with who may do what, what only the owner can do in the part for that, and still fits in an embed', async () => {
+    const { description, fields } = body(await say('ana', '!help')).embeds[0], owner = fields.find((f) => f.name === 'Owner only').value;
+    assert.match(description, /\*\*Everyone:\*\*[^]*`!quiz` —[^]*Admin[^]*`!quiz test` \/ `start` \/ `close real` —/);
+    assert.match(owner, /`!quiz on` \/ `off` —/);
+    assert.doesNotMatch(description, /!quiz on/);
+    assert.ok(description.length <= 4096 && owner.length <= 1024, `${description.length} and ${owner.length}`);
 });
 test('no question counts as checked by accident: `checked` is true or false, nothing else', () => {
     assert.ok(asShipped.every((v) => v === true || v === false));

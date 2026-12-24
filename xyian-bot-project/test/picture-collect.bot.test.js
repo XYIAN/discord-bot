@@ -170,7 +170,7 @@ test('from the command to the vote, with everything that Discord sends read by d
 
     const [panel] = await say(BEN, '!picvote new', ADMIN);
     const [draft] = saved['picture-vote'].drafts;
-    assert.deepStrictEqual([draft.question, draft.choices, panel.files.length], ['New server icon?', ['[Free gems](https://evil.example)', 'Wukong'], 2]);
+    assert.deepStrictEqual([draft.question, draft.choices, panel.files.map((f) => f.name || f.data.name)], ['New server icon?', ['[Free gems](https://evil.example)', 'Wukong'], ['1.png', '2.png', 'board.webp']]);
     await arrives(BEN, [OFFICIAL_ROLE], 3, { component_type: 3, custom_id: `pv:${draft.id}:options`, values: ['other', 'dms', 'call', 'names'] }, { on: panel.id, channel: LAB });
     await click(BEN, [OFFICIAL_ROLE], `pv:${draft.id}:start`);
     assert.strictEqual(saved['picture-vote'].open.length, 1);
@@ -196,8 +196,8 @@ test('from another server nothing works, not even for somebody with the role of 
     assert.deepStrictEqual([JSON.stringify(saved), posted.length], [before, count]);
     assert.match((await click(BEN, [OFFICIAL_ROLE], 'pc:x:send')).heard, /This is closed/, 'the same press from our own server is answered');
 });
-test('the wiring: no listener of its own for clicks, one setting for the channel, a state file of its own, the officials where sendToOfficials() writes', () => {
-    assert.strictEqual(client.listenerCount('interactionCreate'), 2, 'one for picture votes with their collecting, one for the quiz');
+test('the wiring: one listener for clicks, one setting for the channel, a state file of its own, the officials where sendToOfficials() writes', () => {
+    assert.strictEqual(client.listenerCount('interactionCreate'), 1);
     const deps = wiring.createPictureCollect;
     assert.deepStrictEqual([deps.channelId, deps.officialIds()], [VOTES, [ROUNDTABLE, DEBUG]]);
     assert.strictEqual(wiring.createPictureVote.collect, wiring['createPictureCollect made']);

@@ -113,6 +113,7 @@ xyian-bot-project/data/server-records.json
 xyian-bot-project/data/rotating-posts.json
 xyian-bot-project/data/schedule-state.json
 xyian-bot-project/data/welcome-dm-messages.json
+xyian-bot-project/data/open-requests.json
 xyian-bot-project/data/*.json.tmp
 xyian-bot-project/data/*.before-restore-*.json
 xyian-bot-project/data/achievements.json
@@ -124,8 +125,10 @@ xyian-bot-project/data/quiz.json
 xyian-bot-project/data/picture-collect.json
 xyian-bot-project/data/activity.json
 xyian-bot-project/data/access-notices.json
+xyian-bot-project/data/newcomers.json
 xyian-bot-project/data/sync-report-state.json
 xyian-bot-project/data/feedback.json
+xyian-bot-project/data/forgotten.json
 
 # The live suggestions ledger, and a damaged one the bot set aside: they hold member ids.
 xyian-bot-project/data/suggestions*.json

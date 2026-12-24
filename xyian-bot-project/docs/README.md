@@ -14,6 +14,7 @@ the work on Discord itself. Each one points back at the doc here that owns the d
 | [OFFICIAL-DISCORD.md](OFFICIAL-DISCORD.md) | You are about to open the official Archero 2 server, or any Discord server in Chrome. Lists its channels and the ones that ban you for posting ([trap list](discord-trap-channels.csv)) |
 | [DISCORD-TOOLKIT.md](DISCORD-TOOLKIT.md) | You want something from Discord: what the bot can do there today, what Discord does not allow, and which skill or command does which job |
 | [ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md) | You need an environment variable, a channel ID, a role, or a feature flag |
+| [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md) | A member asks what the bot has saved about them, or wants it deleted. Also when a new file of the bot has something about members in it |
 | [coding-standards/debugging.md](coding-standards/debugging.md) | You want to see what the live bot said or did. Read text, not screenshots |
 | [../scripts/README.md](../scripts/README.md) | You are looking for a maintenance script |
 

@@ -14,7 +14,10 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { GUILDS, SHARED, powerSummary, recruitmentBullets, welcomeLine, powerField, guildLines, recruitPointer, applyLine } = require('../lib/guild-requirements');
+const { GUILDS, SHARED, applications, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd } = require('../lib/guild-requirements');
+const { publicWelcome, dmWelcome } = require('../lib/welcome');
+const { buildTextPrompt, buildVisionPrompt } = require('../lib/prompt');
+const { renderKnowledge, PRODUCTION_OPTIONS } = require('../lib/knowledge-render');
 
 let passed = 0;
 function test(name, fn) {
@@ -52,9 +55,9 @@ test('the recruitment bullets state both power minimums', () => {
     assert.ok(out.includes(`${SHARED.donations}x minimum`), 'missing the donation minimum');
     assert.ok(out.includes(SHARED.monsterInvasionAlias), 'missing the MI alias');
 });
-test('the welcome line states both power minimums', () => {
-    const out = welcomeLine();
-    for (const g of Object.values(GUILDS)) assert.ok(out.includes(g.power) && out.includes(g.name));
+test('the short lines in the welcome DM state both power minimums, with guild ids', () => {
+    const out = guildsInShort();
+    for (const g of Object.values(GUILDS)) assert.ok([g.power, g.name, g.short, g.id].every((x) => out.includes(x)), `missing something of ${g.name}`);
 });
 test('the requirements embed field states both, with guild ids', () => {
     const out = powerField();
@@ -82,17 +85,17 @@ test('guildLines() names every guild with its short name and in-game id', () => 
         assert.ok(out.includes(g.name) && out.includes(g.short) && out.includes(g.id), `guildLines is missing ${g.name}`);
     }
 });
-test('recruitPointer() asks the XY-or-PXY question and carries the channel ref it was given', () => {
+test('recruitPointer() carries the channel ref it was given, and promises nobody a place', () => {
     const out = recruitPointer('<#123>');
     assert.ok(out.includes('<#123>'));
-    for (const g of Object.values(GUILDS)) assert.ok(out.includes(g.short));
+    assert.doesNotMatch(out, /get you in/i);
 });
 test('the power exception renders beside the floor on every surface', () => {
     // A floor stated without the exception reads as a hard no. Since
     // 2026-11-03 the exception is PXY-only (XYIAN's floor is firm), and
     // every surface says exactly that, so a below-floor player is redirected
     // to PXY rather than flatly refused.
-    for (const out of [recruitmentBullets(), welcomeLine(), powerField()]) {
+    for (const out of [recruitmentBullets(), guildsInShort(), powerField()]) {
         assert.ok(out.includes(SHARED.powerException), `a surface states the floor without the exception: ${out.slice(0, 60)}…`);
     }
 });
@@ -101,6 +104,61 @@ test('applyLine() sends applicants to BOTH guild ids with the right floor beside
     const out = applyLine();
     for (const g of Object.values(GUILDS)) assert.ok(out.includes(g.id) && out.includes(g.power), `applyLine is missing ${g.name}`);
 });
+
+console.log('applying: the same words everywhere, and no "open" or "full"');
+// Kyle's words, 23 December 2026. Arch AI gets them with the minimums, #general without the last sentence.
+const TEXT = "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here.";
+const TEXT_BRIEF = TEXT.replace(" Then you can't join, but you're welcome here.", '');
+const TEXT_WITH_POWER = TEXT.replace('XYIAN OFFICIAL', `XYIAN OFFICIAL (${GUILDS.xyian.power} power)`).replace('ProjectXY', `ProjectXY (${GUILDS.projectxy.power})`);
+/** Kyle approved these words without the minimums. The private message with them comes at the same moment. */
+const IN_GENERAL = 'the welcome in #general';
+/** Everything that says how to get into a guild, as members read it and as Arch AI is told it. */
+const SURFACES = {
+    'the recruitment ad': recruitmentAd().description,
+    [IN_GENERAL]: publicWelcome({ memberMention: '<@1>', username: 'x', emoji: '🤖' }).description,
+    'the welcome DM': dmWelcome({ username: 'x', emoji: '🤖', guildId: '1', postUrl: 'https://discord.com/channels/1/2/3' }).description,
+    'the prompt for a question': buildTextPrompt(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS)),
+    'the prompt for a screenshot': buildVisionPrompt(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), 'c'),
+};
+test('it says what is true whether or not a guild is full', () => {
+    // An 11M player heard on 21 December 2026 that XYIAN is full. The ad of the next day still said "both recruiting".
+    assert.strictEqual(applications(), TEXT);
+    assert.strictEqual(applications({ withPower: true }), TEXT_WITH_POWER);
+    assert.strictEqual(applications({ brief: true }), TEXT_BRIEF);
+});
+test('the ad, both welcomes and both prompts say it word for word, once', () => {
+    for (const [where, text] of Object.entries(SURFACES)) {
+        const wanted = where === IN_GENERAL ? TEXT_BRIEF : where.startsWith('the prompt') ? TEXT_WITH_POWER : TEXT;
+        assert.strictEqual(text.split(wanted).length, 2, where);
+    }
+});
+test('"right away" is only true from a certain power: everything but the post in #general names the minimums beside it', () => {
+    for (const [where, text] of Object.entries(SURFACES)) if (where !== IN_GENERAL) for (const g of Object.values(GUILDS)) assert.ok(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), '').includes(g.power), `${where}: ${g.name}`);
+    for (const prompt of ['the prompt for a question', 'the prompt for a screenshot']) assert.ok(SURFACES[prompt].includes(`"Right away" is only for players with ${GUILDS.projectxy.power} power`), prompt);
+});
+/** Only XYIAN OFFICIAL has a waitlist. */
+const WRONG_WAITLIST = /\bif one is full\b|\bthe waitlist\b|\bboth (?:guilds )?have a waitlist\b|\b(?:ProjectXY|PXY)(?:'s| has a) waitlist\b/i;
+test('neither they nor the changelog say that ProjectXY has a waitlist too', () => {
+    for (const [where, text] of Object.entries({ ...SURFACES, 'the changelog': read('CHANGELOG.md') })) assert.doesNotMatch(text, WRONG_WAITLIST, where);
+    assert.match('Both guilds take applications. If one is full, you go on the waitlist.', WRONG_WAITLIST, 'the search has to find it');
+});
+/** A claim about how it is right now. "never say that one is full, open or recruiting" and "If XYIAN is full" are none. */
+const STATUS = /\bboth (?:are |now )?(?:recruiting|open|full)\b|\b(?:currently|now|still|again) (?:recruiting|open|full)\b|(?<!\bif )\b(?:XYIAN(?: OFFICIAL)?|ProjectXY|P?XY) is (?:recruiting|open|full)\b|\bnow recruiting\b/i;
+test('none of them claims that a guild is open or full', () => {
+    for (const [where, text] of Object.entries(SURFACES)) assert.doesNotMatch(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), ''), STATUS, where);
+    assert.doesNotMatch(JSON.stringify(KNOWLEDGE.guild), STATUS);
+    for (const old of ['**Our guilds — both recruiting:**', 'XYIAN OFFICIAL is currently full', 'both are open']) assert.match(old, STATUS, 'the search has to find it');
+});
+test('there is no second copy, in the knowledge base or in bot.js', () => {
+    for (const file of ['data/knowledge.json', 'seeds/knowledge.json', 'bot.js']) assert.doesNotMatch(read(file), /waitlist|both recruiting|out of our range/i, file);
+    assert.match(read('bot.js'), /guildReqs\.recruitmentAd\(\)/);
+});
+test('the ad fits in an embed and keeps its numbers', () => {
+    const { title, description } = recruitmentAd();
+    assert.ok(title.length <= 256 && description.length <= 4096);
+    for (const part of [guildLines(), recruitmentBullets(), applyLine()]) assert.ok(description.includes(part));
+});
+
 test('the welcome never again claims a guild is "currently full" or a "home for new members"', () => {
     // Both went stale the day XY reopened, and the second is the little-brother
     // framing Kyle rejects. Copy about the guilds renders from the module now.
