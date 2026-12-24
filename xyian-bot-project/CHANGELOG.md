@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.53.0] - 2026-12-24
+### A warmer, shorter welcome
+- 👋 **New here?** The welcome in #general and the private message are much shorter now: where to talk, how to use the AI, the rules, the guilds. That is all you need on your first day.
+- 💬 **Say hi to new members!** When somebody joins, XY Elder writes a line in #cross-server and asks for their power and their main hero. Please answer them.
+- 🤖 **AI access with one tap.** No access in #arch-ai yet? XY Elder tells you so and puts a 🤖 right under it. Tap it and ask again. You can also type 🤖 in #community-ai-discussion.
+- 🏰 **Joining one of our guilds:** both take applications. If one is full, you go on the waitlist. If the game says you don't meet the server conditions, your server is out of our range. The recruitment post, the welcome and Arch AI all say the same now.
+- ⏰ The daily reset post also shows the time of the next reset on your own clock.
+- 🔒 For 7 days XY Elder remembers when you joined and if you wrote something. Then only the numbers stay: how many joined, wrote something and left. The [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says so too.
+
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote
 - 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.

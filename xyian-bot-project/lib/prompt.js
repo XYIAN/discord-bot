@@ -1,6 +1,7 @@
 'use strict';
 
 const { EVENTS, eventStatus, gameDay, longDayLabel } = require('./event-calendar');
+const guildReqs = require('./guild-requirements');
 
 // ── System prompts ──────────────────────────────────────────────────────────
 // What the bot is TOLD, in one place. Extracted from bot.js verbatim.
@@ -95,6 +96,17 @@ function visionRules(categoryList) {
 }
 
 /**
+ * What happens to somebody who applies to one of our guilds, in the words of the recruitment ad and the welcomes. Here
+ * and not in knowledge.json, because that would be a second copy. It stands after the facts, so that it wins over the
+ * one that says why there are two guilds ("XYIAN OFFICIAL filled up"): that was in August 2026.
+ */
+const JOINING_NOTE = '\n\n--- JOINING OUR GUILDS ---\n' +
+    `${guildReqs.SHARED.applications}\n` +
+    'These lines decide what you say about applying to XYIAN OFFICIAL (XY) or ProjectXY (PXY), about a free place there, and about somebody the game did not let in. ' +
+    'You do not know whether a guild is full at the moment, so never say that one is full, open or recruiting, and never promise a place. ' +
+    'What a guild asks of its members is in the facts above. Do not bring this up when the question has nothing to do with joining.';
+
+/**
  * What day it is and what that means for the events. Without it the model gave the rewards "from 2 January" as today's
  * on 23 December, and with only the date it still did so every second time. It stands AFTER the facts, so the long part
  * of the prompt stays the same from day to day and OpenAI keeps charging the low price for it.
@@ -113,12 +125,12 @@ function todayNote(now, events = EVENTS) {
 
 /** The system prompt for a text question. */
 function buildTextPrompt(knowledgeText, now = Date.now()) {
-    return PERSONA + TEXT_RULES + FACTS_HEADER + (knowledgeText || '') + todayNote(now);
+    return PERSONA + TEXT_RULES + FACTS_HEADER + (knowledgeText || '') + JOINING_NOTE + todayNote(now);
 }
 
 /** The system prompt for a screenshot question. */
 function buildVisionPrompt(knowledgeText, categoryList, now = Date.now()) {
-    return PERSONA + visionRules(categoryList) + FACTS_HEADER + (knowledgeText || '') + todayNote(now);
+    return PERSONA + visionRules(categoryList) + FACTS_HEADER + (knowledgeText || '') + JOINING_NOTE + todayNote(now);
 }
 
-module.exports = { PERSONA, TEXT_RULES, FACTS_HEADER, visionRules, todayNote, buildTextPrompt, buildVisionPrompt };
+module.exports = { PERSONA, TEXT_RULES, FACTS_HEADER, JOINING_NOTE, visionRules, todayNote, buildTextPrompt, buildVisionPrompt };

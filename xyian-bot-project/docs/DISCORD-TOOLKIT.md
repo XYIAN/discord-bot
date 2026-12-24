@@ -17,7 +17,9 @@ are linked below. Read the page again before you build on a limit.
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
-| **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
+| **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
+| **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
+| **Times on everybody's own clock:** `<t:seconds:t>` | The daily reset, when a vote closes | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
 Commands are typed with `!`. There are no slash commands. The full list is in the
