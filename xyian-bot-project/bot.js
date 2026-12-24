@@ -2027,7 +2027,7 @@ async function postWeeklyKnowledgeReport(force = false) {
             `**Total dated facts:** ${dated.length}`,
             `**Contributors this week:** ${topContribs}`,
             '',
-            weeklyBackup.backupNote({ attached, available, problem: ledger.problem }),
+            weeklyBackup.backupNote({ attached, available, problem: ledger.problem, records: ledger.records.length }),
         ].join('\n'))
         .setTimestamp()
         .setFooter({ text: 'Automatic weekly knowledge sync' });

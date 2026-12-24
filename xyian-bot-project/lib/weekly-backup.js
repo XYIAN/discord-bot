@@ -67,9 +67,12 @@ function attempts(available) {
     return tries.filter((t, i) => tries.findIndex((o) => o.join() === t.join()) === i);
 }
 
-/** The last lines of the post: what is attached and, just as loud, what is not. */
-function backupNote({ attached, available, problem }) {
-    const list = (names) => names.map((n) => LABEL[n]).join(' and ');
+/**
+ * The last lines of the post: what is attached and, just as loud, what is not. With the
+ * number of records, so a backup of a ledger that had just been lost is easy to tell.
+ */
+function backupNote({ attached, available, problem, records }) {
+    const list = (names) => names.map((n) => LABEL[n] + (n === 'ledger' ? ` (${records} records)` : '')).join(' and ');
     const missing = available.filter((n) => !attached.includes(n));
     return [
         attached.length ? `Attached as dated backups: ${list(attached)}.` : '',

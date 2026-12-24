@@ -143,9 +143,11 @@ since the last fact sync, so do not delete them. The rules are in
    `!reconcile` would give.
 
 **If the whole volume was lost,** the bot has already rebuilt part of the ledger from
-`seeds/suggestions.json` and `CONTRIBUTORS` when it started. The backup is newer and
-has everything, so put it in place all the same. A ledger that cannot be read at
-start is kept beside the new one as `data/suggestions.damaged-….json`.
+`seeds/suggestions.json` and `CONTRIBUTORS` when it started. The last backup from before
+the loss has more, so put that one in place all the same. It may not be the newest file
+in `#debug-logs`: the bot also backs up the rebuilt ledger. Each post says how many
+records its file has. A ledger that cannot be read at start is kept beside the new one
+as `data/suggestions.damaged-….json`.
 
 **To restore the knowledge base,** put `knowledge-….json` there as `knowledge.json`
 and restart the service at once. The bot holds this file in memory, and its next save

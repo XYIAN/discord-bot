@@ -84,11 +84,11 @@ test('both files first, then one at a time with the ledger first, then text only
     assert.deepStrictEqual(B.attempts(['knowledge']), [['knowledge'], []]);
 });
 test('the post says what it carries, and never claims a file it does not', () => {
-    const note = (attached, problem) => B.backupNote({ attached, available: problem ? ['knowledge'] : BOTH, problem });
-    assert.match(note(BOTH), /Attached as dated backups: the full knowledge base and the suggestions ledger\.\nThe ledger holds member ids/);
+    const note = (attached, problem) => B.backupNote({ attached, available: problem ? ['knowledge'] : BOTH, problem, records: 62 });
+    assert.match(note(BOTH), /Attached as dated backups: the full knowledge base and the suggestions ledger \(62 records\)\.\nThe ledger holds member ids/);
     assert.ok(!/⚠️/.test(note(BOTH)));
-    assert.match(note(['ledger']), /dated backups: the suggestions ledger\.[\s\S]*Not backed up, the upload failed:\*\* the full knowledge base\./);
-    assert.match(note([]), /^⚠️ \*\*Not backed up, the upload failed:\*\* the full knowledge base and the suggestions ledger\./);
+    assert.match(note(['ledger']), /dated backups: the suggestions ledger \(62 records\)\.[\s\S]*Not backed up, the upload failed:\*\* the full knowledge base\./);
+    assert.match(note([]), /^⚠️ \*\*Not backed up, the upload failed:\*\* the full knowledge base and the suggestions ledger \(62 records\)\./);
     assert.match(note(['knowledge'], 'it is empty'), /knowledge base\.\n⚠️ \*\*The suggestions ledger is not backed up:\*\* it is empty\./);
 });
 
