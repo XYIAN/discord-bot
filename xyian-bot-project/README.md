@@ -183,6 +183,8 @@ The bot sends personal DMs to users on key events:
 | Suggestion rejected | The text, reason, encouragement to try again |
 | Tier → Arch Scholar | Personal message acknowledging contributions, new abilities, teases Arch Sage |
 | Tier → Arch Sage | Special message: "There are no more tiers. You've reached the top." |
+| Vote in a picture vote | What they picked, until when they can change it, a link to the vote. The same message changes along with their vote |
+| Picture vote closes | The result, to everybody who voted: who won, the numbers, the winning picture, a link. "No more vote messages" under both switches them off for good |
 
 All DMs fail gracefully if the user has DMs disabled.
 
