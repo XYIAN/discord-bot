@@ -102,7 +102,7 @@ const acts = (w) => w.reports.filter((_, i) => w.acts[i]);
 
 // ── lib/vote-page.js ────────────────────────────────────────────────────────
 
-test('the end of the link: the first words of the question in small letters and digits, then the id', () => {
+test('a link ends with words from the start of the question, in small letters and digits, and with the id', () => {
     for (const [question, name] of [
         ['New server icon?', 'new-server-icon-cake42'], ['Which banner for January?', 'which-banner-for-january-cake42'],
         ['Whose cake was the best at our summer party', 'whose-cake-was-the-best-at-our-cake42'], ['Exactly thirty characters here', 'exactly-thirty-characters-here-cake42'], ['Exactly thirty characters heres', 'exactly-thirty-characters-cake42'],

@@ -22,7 +22,7 @@ const ID_LIKE = /\d{17,}/;
 /** An é comes apart into a plain letter and a mark. These do not. */
 const PLAIN = [[/ß/g, 'ss'], [/æ/g, 'ae'], [/œ/g, 'oe'], [/ø/g, 'o'], [/đ/g, 'd'], [/ł/g, 'l'], [/ı/g, 'i']];
 
-/** The end of the link: the first words of the question and the id of the vote. Made once and kept, also when the question changes, or a link that is out would lead nowhere. */
+/** How the link of a vote ends: some words from the start of its question, and its id. Made once and kept, also when the question changes, or a link that is out would lead nowhere. */
 function linkEnd(question, id) {
     const unmarked = question.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
     const [first, ...others] = PLAIN.reduce((s, [letter, plain]) => s.replace(letter, plain), unmarked).replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
