@@ -60,6 +60,7 @@ const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
 const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
+const { createRequestDesk } = require('./lib/open-requests-desk');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
@@ -1043,7 +1044,10 @@ async function grantRoleAudited({ message, target, roleName, via, reason }) {
         return false;
     }
     try {
-        await target.roles.add(role, `${reason || via} by ${message.author.tag}`);
+        await target.roles.add(role, `${reason || via} by ${message.author.tag}`).catch(async (e) => {
+            // Discord may have given it, and only its answer got lost. Then it counts.
+            if (!(await target.fetch(true).catch(() => null))?.roles.cache.has(role.id)) throw e;
+        });
     } catch (e) {
         console.error(`❌ grantRoleAudited: ${roleName} → ${who} by ${actor}: ${e.message}`);
         await sendToAdmin({ content: `❌ **Grant failed** \`!${via}\` — **${roleName}** → ${who} by ${actor}: ${e.message}` });
@@ -2165,8 +2169,8 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
-client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
+// The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, the rest goes to the picture vote.
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => (String(i.customId).startsWith('gv:') ? requestDesk : pictureVote).interaction(i)));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
@@ -2234,16 +2238,45 @@ function saveWelcomeDm(messageId, info) {
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-/** For this long after a request, another ⚔️ is told that the officials have it. Later it asks them again. */
-const VERIFICATION_ASKED_FOR = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Give somebody the Guild Verified role of `guild` and tell them. The only way to do it, for `!verify`, `!newxy`,
+ * `!newpxy` and the buttons of an open request. `via` is the command, also for the button that does the same.
+ */
+async function giveGuildRole({ message, target, guild, via }) {
+    const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via, reason: `guild verification: ${guild.label}` });
+    // Nobody waits for it: the officials see what they did at once, and a member can refuse private messages.
+    if (ok) target.user.send(guildVerify.verifiedDm(guild, message.guild && message.guild.name)).catch(() => {});
+    return ok;
+}
+
+// Who asked to be verified and has no answer yet: the posts with buttons, the list at 9 AM Pacific and `!waiting`.
+// The rules and texts are in lib/open-requests.js, the Discord half in lib/open-requests-desk.js.
+const requestDesk = createRequestDesk({
+    client,
+    server: () => home.of(client),
+    channelId: () => postTargets().officials,
+    state: stateStore.loadState('open-requests', null),
+    save: (state) => stateStore.saveState('open-requests', state),
+    welcomes: () => [...welcomeDmMessages.values()],
+    give: giveGuildRole,
+    mayAnswer: (member) => isModerator(member),
+    deny: (message, cmd) => denyAndLog(message, cmd, MOD_ROLES_TEXT),
+    roles: MOD_ROLES_TEXT,
+    findMember: resolveMemberArg,
+});
+
+function setupOpenRequests() {
+    setInterval(requestDesk.tick, 60 * 1000);
+    requestDesk.tick();
+}
 
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
- * The request is made once it stands in #leadership-roundtable, which every official
- * reads. Only then is the welcome DM marked as asked and the member told so. Until then
- * the same ⚔️ can be pressed again, and a week later as well: the first request may have been
- * overlooked, or the member lost the role since. #debug-logs gets a copy.
+ * The request stands in #leadership-roundtable, which every official reads, or it is on the
+ * next list there. Only when Discord refuses its post is there none: the member hears so, and
+ * the same ⚔️ can be pressed again. When it asks them again after that is in heldBack() in
+ * lib/open-requests.js. #debug-logs gets a line about it.
  *
  * Returns what to tell the member, or null for nothing.
  */
@@ -2264,24 +2297,18 @@ async function requestVerification(message, user) {
         console.log(`⚔️ ${user.tag || user.id} is not in the server any more, so no verification request sent`);
         return null;
     }
-    const verified = Object.values(guildVerify.GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
+    const verified = guildVerify.guildOf(member);
     if (verified) return guildVerify.alreadyVerifiedDm(verified);
-    if (known?.asked && Date.now() - known.asked < VERIFICATION_ASKED_FOR) return guildVerify.alreadyAskedDm();
+    const heldBack = requestDesk.heldBack(user.id, known?.asked);
+    if (heldBack) return heldBack === 'handled' ? guildVerify.alreadyHandledDm() : guildVerify.alreadyAskedDm();
 
-    const { username } = member.user;                      // the one of today: the commands below look for it
-    const request = `⚔️ **Guild verification request**\n` +
-        `User: <@${user.id}> (\`${username}\`)\n` +
-        `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`). If you can't tell, ask them for their name in the game. ` +
-        `Then run \`!newxy @${username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
-    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a
-    // second post. So one is made at once, or the member would hear that a request failed which is there.
-    const ask = () => sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true });
-    if (!await ask() && !await ask()) {
+    const { username } = member.user;                      // the one of today: the commands look for it
+    if (!await requestDesk.ask(user.id)) {
         console.error(`❌ Guild verification request from ${username} (${user.id}) did not reach the officials. They can press ⚔️ again`);
         return guildVerify.requestFailedDm();
     }
     saveWelcomeDm(message.id, { userId: user.id, username, asked: Date.now() });
-    await sendToAdmin({ content: request });
+    await sendToAdmin({ content: `⚔️ **Guild verification request** from <@${user.id}> (\`${username}\`), waiting in <#${postTargets().officials}>`, allowedMentions: { parse: [] } });
     return guildVerify.requestSentDm();
 }
 
@@ -2560,7 +2587,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
-                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
+                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
                         'Just type your Archero 2 question — no command needed!\n' +
                         '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
@@ -2580,6 +2607,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
+                        '`!waiting` — Who waits to be verified (`!waiting @user` adds somebody)\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
                         '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
@@ -3464,16 +3492,17 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const target = found.member;
                 // Wording lives in lib/guild-verify.js: the guild "XYIAN OFFICIAL" shares its name with
                 // the leadership role, and this reply has been wrong twice.
-                const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via: cmd, reason: `guild verification: ${guild.label}` });
-                if (!ok) return;
-                try {
-                    await target.user.send(guildVerify.verifiedDm(guild, message.guild && message.guild.name));
-                } catch { /* DMs disabled */ }
+                if (!await requestDesk.verify({ message, target, guild, via: cmd })) return;
                 // It echoes a self-set display name, so no mention in it may ping (an "@everyone" nickname).
                 return message.reply({
                     content: guildVerify.verifiedReply({ displayName: target.displayName, username: target.user.username, guild }),
                     allowedMentions: { parse: [], repliedUser: true },
                 });
+            }
+
+            case 'waiting': {
+                if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                return requestDesk.command(message, argText);
             }
 
             case 'grant': {
@@ -3911,6 +3940,7 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    setupOpenRequests();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make
