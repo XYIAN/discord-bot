@@ -543,6 +543,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (already) return P.text.alreadyOpen(already, urlOf(already));
         const found = await attachedTo(message);
         const asked = mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText);
+        if (!asked.ok && asked.reason === 'many' && !argText.trim()) return P.text.tooManyPictures(found.length);
         if (!asked.ok) return P.text.parse[asked.reason](mode);
         const pictures = await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
@@ -557,7 +558,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 throw e;
             }
             // Only now, so that a panel nobody ever saw does not end somebody's working one.
-            const kept = P.newestDrafts(drafts(), inUse);
+            const kept = P.newestDrafts(drafts(), (id) => id === draft.id || inUse(id));
             if (kept.length < drafts().length) commit({ ...state, drafts: kept });
             return null;
         }
@@ -755,11 +756,13 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
         if (!draftOf(id)) return;                                              // thrown away while this press waited, and the panel says so
         const target = await client.channels.fetch(test ? at.channelId : channelId);
-        if (test && isGeneral(target)) return whisper(i, P.text.notInGeneral());
+        if (test && isGeneral(target)) return whisper(i, P.text.notTriedInGeneral());
         const already = state.open.find((v) => v.test === test);
         if (already) return whisper(i, P.text.alreadyOpen(already, urlOf(already)));
+        const pressed = draftOf(id);                                            // again: Throw away does not wait for its turn
+        if (!pressed) return;
         let files;
-        try { files = await copies(at, draftOf(id).images); }
+        try { files = await copies(at, pressed.images); }
         catch (e) { if (isGone(e)) return panelGone(i, id); throw e; }
 
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in

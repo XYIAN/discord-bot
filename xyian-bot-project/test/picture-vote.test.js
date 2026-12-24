@@ -2737,7 +2737,7 @@ test('new refuses what start refuses, in the same words, and saves nothing', asy
     }
     const w = world();
     assert.strictEqual(await w.say('new'), P.text.noPictures('new'));
-    assert.strictEqual(await w.say('new', { files: pics(7) }), P.text.parse.many());
+    assert.strictEqual(await w.say('new', { files: pics(7) }), P.text.tooManyPictures(7));
     assert.strictEqual(w.saves, 0);
 });
 test('a number of days that is not in the menu is in there too, once it was typed', async () => {
@@ -3184,6 +3184,24 @@ test('Throw away: one line, nothing posted, and a Start pressed before or after 
     assert.strictEqual(late.posts().length, 1);
     overWith(late, /open until/);
 });
+test('Throw away while Start looks up the vote channel: nothing is posted, and nobody reads about an error', async () => {
+    const w = await panelled();
+    let drop = null;
+    w.onFetch = () => { drop ??= w.reach('drop'); };
+    const start = await w.use('start'); await drop.done;
+    assert.deepStrictEqual([w.sends, w.state().open, w.state().drafts], [0, [], []]);
+    assert.strictEqual(heard(start), '');
+    overWith(w, /thrown away/i);
+});
+test('a panel is not the one that goes when it is too many: Start was just pressed on the five before it', async () => {
+    const w = world(), panels = [], starts = [];
+    for (let n = 0; n < 5; n++) { await w.say(`new Round ${n}? | A | B`, { files: pics(2) }); panels.push(w.answers.at(-1)); }
+    w.onReply = () => { if (!starts.length) starts.push(...panels.map((m) => w.press(ADMIN, `pv:${idOf(m)}:start`, { on: m }))); };
+    await w.say('new Round 5? | A | B', { files: pics(2) });
+    assert.ok(starts.length === 5 && w.state().drafts.some((d) => d.question === 'Round 5?'));
+    await Promise.all(starts.map((i) => i.done));
+    assert.ok(w.state().drafts.some((d) => d.question === 'Round 5?'));
+});
 test('a change made while Start fetches the pictures is in the vote', async () => {
     const w = await panelled();
     let change = null;
@@ -3220,7 +3238,7 @@ test('Try it here: a test vote in the channel of the panel, which stays; the rea
 });
 test('Try it here is refused in #general, Start is not', async () => {
     const w = await panelled('new', pics(2), { channel: 'general' });
-    assert.strictEqual(heard(await w.use('test')), P.text.notInGeneral());
+    assert.strictEqual(heard(await w.use('test')), P.text.notTriedInGeneral());
     assert.strictEqual(w.sends, 0);
     await w.use('start');
     assert.strictEqual(w.posts().length, 1);
