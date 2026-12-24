@@ -12,6 +12,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 📜 `!picvote history 3` shows the names again, for a vote that had them.
 - 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
 
+## [3.49.4] - 2026-12-23
+
+Arch AI no longer says that something is coming when it is already here.
+
+- 🌱 **Umbral Tempest:** the season with the Plant class began on 16 November, and Season 4 is no longer the current one. Before, the bot could tell you that the new season was still ahead.
+- It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
+- **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
+
 ## [3.49.3] - 2026-12-23
 
 Your 👍 and 👎 count as yours again.
