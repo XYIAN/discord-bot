@@ -28,6 +28,14 @@ and `already posted — skipped`.
 2. **Tests,** from the repo root: `npm test` and
    `node --check xyian-bot-project/bot.js`. Knowledge or prompt changed? The full
    `answer-check.js` run is required too (skill `knowledge-drop`).
+   A new or changed post? **Look at it,** as well as testing it: put it in
+   `#beta-testing` and open it in Claude in Chrome on the Mac. Look with one vote or
+   entry and with many, in the full width and in a column as narrow as a phone. Are the
+   pictures there and whole, do bars and columns line up, does anything wrap badly, is
+   there an internal id a member cannot use? A test cannot see any of that. Before the
+   merge every command still answers with the OLD version, so build the payload from
+   this branch's `lib/` and post it with a one-off script and the bot token. Never start
+   a second copy of the bot for it.
 3. **PR and CI.** Title starts with the version. No `Co-Authored-By` or
    `Generated with` lines in commits. Then
    `gh pr checks <n> --repo XYIAN/discord-bot`: both Node versions green. Railway
@@ -97,6 +105,8 @@ node "$MAIN/xyian-bot-project/scripts/read-channel.js" changelog 1
      one the bot must decline.
    - Anything else: one ordinary question, plus the command or feature you
      changed. For achievements that is `!achievements` and `!rank`.
+   - Something the bot posts changed: open the real post in Chrome too and judge how
+     it looks, not only whether it came.
 
 Typing as Kyle means Claude in Chrome on the Mac. Read the trap channel rules in
 the `official-discord` skill before opening Discord. No Chrome? Ask Kyle to type

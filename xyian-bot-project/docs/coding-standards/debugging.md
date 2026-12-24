@@ -35,7 +35,7 @@ minutes and replaced an activity that was costing many minutes every time.
 
 ## When screen control IS the right tool
 
-Two cases, both because no API exists:
+Three cases, because no API can do them:
 
 1. **iPhone Mirroring, to capture game data.** Archero 2 has no API and no
    wiki worth trusting; the only source is the game itself. See
@@ -46,6 +46,12 @@ Two cases, both because no API exists:
    token: the bot ignores its own messages. Use **Claude in Chrome** (Kyle's
    real logged-in browser), NEVER desktop screen control of the Discord app.
    Desktop control is reserved for iPhone Mirroring alone.
+3. **Judging how a bot post LOOKS.** The API returns what was sent, not what a member
+   sees: in v3.46.0 every test passed while the vote bars came out in different lengths,
+   the winner had no picture and an internal id stood at the bottom. Put a new or changed
+   post in `#beta-testing` and open it in **Claude in Chrome**, at full width and in a
+   column as narrow as a phone. How to post it before the merge: step 1.2 of the
+   `elder-release` skill.
 
 Anything else — reading, checking, measuring — should be text.
 

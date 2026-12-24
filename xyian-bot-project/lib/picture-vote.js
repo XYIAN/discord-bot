@@ -82,9 +82,19 @@ function parseStart(argText) {
 
 const emptyState = () => ({ open: [], past: [] });
 
+/**
+ * Every picture has to be the same size, or the vote is not fair. Discord makes the first of three bigger and cuts four
+ * to a wide strip, but two square ones side by side stay whole. So the pictures go up in pairs, and an odd one gets a tile for Other
+ * beside it. The desk attaches the tile under this name.
+ */
+const OTHER_TILE = 'other.png';
+const needsTile = (images, choices) => images.length === choices.length && images.length % 2 === 1;
+const picture = (name, label) => ({ media: { url: `attachment://${name}` }, description: label });
+const inPairs = (pictures) => pictures.flatMap((_, i) => (i % 2 ? [] : [{ type: TYPE.gallery, items: pictures.slice(i, i + 2) }]));
+
 function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now }) {
     return {
-        id, question, choices, days, images, guildId, channelId, test: Boolean(test), by,
+        id, question, choices, days, images, ...(needsTile(images, choices) ? { tile: OTHER_TILE } : {}), guildId, channelId, test: Boolean(test), by,
         startedAt: now, closesAt: now + days * DAY_MS, messageId: null, ballots: {},
     };
 }
@@ -126,7 +136,9 @@ function tally(vote) {
     const rows = [...vote.choices, 'Other'].map((label, i) => {
         const choice = i < vote.choices.length ? i : 'other';
         const votes = ballots.filter(([, b]) => b.choice === choice).length;
-        return { label, votes, percent: total ? Math.round((votes / total) * 100) : 0 };
+        // 199 of 200 is not 100%, and 1 of 300 is not 0%.
+        const rounded = Math.min(99, Math.max(1, Math.round((votes / total) * 100)));
+        return { label, votes, percent: !votes ? 0 : votes === total ? 100 : rounded };
     });
     const most = Math.max(...rows.map((r) => r.votes));
     return {
@@ -154,8 +166,16 @@ function openForReset(state, now) {
 
 // ── What it looks like ──────────────────────────────────────────────────────
 
-const bar = (percent) => { const full = Math.round(percent / 10); return '▰'.repeat(full) + '▱'.repeat(10 - full); };
-const rowText = (r, won) => `${won && r.leads ? '🏆 ' : ''}**${r.label}**\n${bar(r.percent)} ${count(r.votes)} · ${r.percent}%`;
+/**
+ * Emoji squares, because every device draws them equally wide; letters such as ▰ and ▱ come out different, so a full bar
+ * looked shorter than an empty one. One vote always shows, and only all of them fill the bar.
+ */
+const BAR = 8;                                                             // more would wrap next to a picture on a phone
+function bar({ votes, percent }) {
+    const full = !votes ? 0 : percent === 100 ? BAR : Math.min(BAR - 1, Math.max(1, Math.round((percent / 100) * BAR)));
+    return '🟪'.repeat(full) + '⬛'.repeat(BAR - full);
+}
+const rowText = (r, won) => `${won && r.leads ? '🏆 ' : ''}**${r.label}** · ${count(r.votes)} · ${r.percent}%\n${bar(r)}`;
 
 function ideaLines(ideas) {
     const lines = [];
@@ -175,8 +195,10 @@ function render(vote, { state }) {
     const { total, rows, ideas } = tally(vote);
     const closed = state === 'closed';
     const text = (content) => ({ type: TYPE.text, content });
-    const picture = (name, label) => ({ media: { url: `attachment://${name}` }, description: label });
     const onePerChoice = vote.images.length === vote.choices.length;
+
+    const pictures = vote.images.map((name, i) => picture(name, onePerChoice ? vote.choices[i] : vote.question));
+    if (vote.tile) pictures.push(picture(vote.tile, 'Other: your own idea'));
 
     const choices = rows.slice(0, -1).map((r, i) => (onePerChoice
         ? { type: TYPE.section, components: [text(rowText(r, closed))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
@@ -202,7 +224,7 @@ function render(vote, { state }) {
             accent_color: COLOR,
             components: [
                 text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? '\n-# 🧪 This is a test. The votes do not count for anything.' : ''}`),
-                { type: TYPE.gallery, items: vote.images.map((name, i) => picture(name, onePerChoice ? vote.choices[i] : vote.question)) },
+                ...inPairs(pictures),
                 ...choices,
                 text([rowText(rows.at(-1), closed), ...(closed ? [] : ideaLines(ideas))].join('\n')),
                 { type: TYPE.separator },
@@ -231,36 +253,61 @@ function ideaModal(vote, userId) {
     };
 }
 
-function winnerLine({ total, rows }) {
-    if (!total) return 'Nobody voted.';
+/** The first lines of the result: who won, in a heading, and what the vote was about. */
+function headline({ question, total, rows }) {
     const first = rows.filter((r) => r.leads);
     const choices = rows.slice(0, -1);
-    if (first.length === 1 && first[0] === rows.at(-1)) {                   // many different ideas are not one winner
-        const most = Math.max(...choices.map((r) => r.votes));
-        const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
-        return `✍️ Most votes went to other ideas: ${first[0].votes} of ${count(total)}.${most ? ` Of the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : ''}`;
-    }
-    if (first.length > 1) return `🤝 A tie: ${first.map((r) => `**${r.label}**`).join(' and ')}, ${count(first[0].votes)} each.`;
-    return `🏆 **${first[0].label}** wins with ${first[0].votes} of ${count(total)}.`;
+    const under = (title, more = '') => `## ${title}\n${question}${more}`;
+    if (!total) return under('🖼️ Nobody voted');
+    if (first.length > 1) return under(`🤝 A tie: ${first.map((r) => r.label).join(' and ')}`);
+    if (first[0] !== rows.at(-1)) return under(`🏆 ${first[0].label} wins`);
+    // Many different ideas are not one winner.
+    const most = Math.max(...choices.map((r) => r.votes));
+    const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
+    return under('✍️ Other ideas got the most votes', most ? `\nOf the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : '');
 }
 
-/** From a summary, with its `url`. */
-function resultEmbed(done) {
-    const ideas = ideaLines(done.ideas);
+/** The pictures that belong on the result: the winner's, all of them in a tie, or the only one there is. */
+function winnerPictures(vote) {
+    if (vote.images.length !== vote.choices.length) return vote.images.map((name) => ({ name, label: vote.question }));
+    return tally(vote).rows.slice(0, -1).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label }] : []));
+}
+
+/**
+ * The result, from a summary with its `url` and `pictures` ([{ name, label }], attached to this message).
+ * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf().
+ */
+function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false }) {
+    const text = (content) => ({ type: TYPE.text, content });
+    const ranked = [...rows.slice(0, -1).sort((a, b) => b.votes - a.votes), rows.at(-1)];
+    const typed = ideaLines(ideas);
+    // Many different ideas are not one winner, so they get no trophy either.
+    const ideasLead = rows.at(-1).leads && !rows.slice(0, -1).some((r) => r.leads);
+    // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
+    const shown = pictures.length > 1 && pictures.length % 2
+        ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
+        : inPairs(pictures.map((p) => picture(p.name, p.label)));
     return {
-        title: '🖼️ Picture vote result',
-        description: [
-            `**${done.question}**\n${winnerLine(done)}`,
-            done.rows.map((r) => `${bar(r.percent)} ${r.label}: ${count(r.votes)} · ${r.percent}%`).join('\n'),
-            ...(ideas.length ? [`**Typed under Other**\n${ideas.join('\n')}`] : []),
-            ...(done.url ? [`[See the pictures](${done.url})`] : []),
-        ].join('\n\n'),
-        color: COLOR,
-        footer: { text: `Picture vote ${done.id}` },
+        flags: COMPONENTS_V2,
+        components: [{
+            type: TYPE.container,
+            accent_color: COLOR,
+            components: [
+                text(`${headline({ question, total, rows })}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
+                ...shown,
+                text(ranked.map((r) => rowText(r, !ideasLead || r !== rows.at(-1))).join('\n')),
+                ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
+                ...(url ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 5, label: 'See the vote', url }] }] : []),
+            ],
+        }],
+        allowedMentions: NO_PINGS,
     };
 }
 
-const resultPayload = (vote, url) => ({ embeds: [resultEmbed({ ...summary(vote, vote.closesAt), url })], allowedMentions: NO_PINGS });
+const resultPayload = (vote, url, pictures) => result({ ...summary(vote, vote.closesAt), url, pictures, test: vote.test });
+
+/** Whether a message, as Discord's API returns it, is the result of the vote at `url`. */
+const isResultOf = (message, url) => JSON.stringify(message.components || []).includes(`"url":"${url}"`);
 
 /** The word that makes `close` and `cancel` mean this vote. */
 const word = (vote) => (vote.test ? 'test' : 'real');
@@ -313,5 +360,5 @@ const text = {
 
 module.exports = {
     LIMITS, NO_PINGS, parseStart, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
-    render, ideaModal, resultEmbed, resultPayload, stamp, count, text,
+    render, ideaModal, winnerPictures, result, resultPayload, isResultOf, stamp, count, text,
 };
