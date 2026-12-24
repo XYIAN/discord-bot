@@ -101,6 +101,42 @@ Name the files, never `git add -A`. Then release it the usual way
 ### Step 7: Verify deploy
 Check `#debug-logs` for the deploy notification and `#changelog` for the version post.
 
+## The Weekly Backup, and How to Restore From It
+
+Two files live on the Railway volume and change there every day: the knowledge base
+(`data/knowledge.json`) and the suggestions ledger (`data/suggestions.json`, which
+every contributor rank is counted from). Once a week the bot attaches both to its
+**Weekly Knowledge Sync** post in `#debug-logs`, as `knowledge-YYYY-MM-DD.json` and
+`suggestions-YYYY-MM-DD.json`. Those posts are the only copy of what changed live
+since the last fact sync, so do not delete them. The rules are in
+`lib/weekly-backup.js`.
+
+- **When:** Sundays at 10 AM Pacific, if there is something new, something waiting for
+  review, or a ledger that changed since a post last carried it. A bot that was
+  restarting at that moment posts at its next start. A moderator can type
+  `!syncreport` at any time. Do that before anything that could touch the volume.
+- **What counts as saved:** only a post that really carries the file. If Discord
+  refuses both together, the bot tries the ledger alone, then the knowledge base
+  alone, then text only. The post names whatever is missing, and the next Sunday
+  tries again even if the week was quiet.
+- **The ledger file holds member ids.** Keep it in `#debug-logs`, which only staff can
+  open. It never goes into this repo: the repo is public.
+
+**To restore the ledger** (this needs Kyle's Railway login, and has not been rehearsed):
+
+1. Download the newest `suggestions-….json` from `#debug-logs`. Type `!syncreport`
+   first if the live ledger still opens, and compare: replacing the file loses every
+   record that is live but not in the backup.
+2. Put it on the volume as `/app/xyian-bot-project/data/suggestions.json`, for example
+   from a shell in the service (`railway ssh`). The bot reads this file each time it
+   needs it, so no restart is needed.
+3. Check with `!contributions`, then `!reconcile dry`, which lists the roles that
+   `!reconcile` would give.
+
+**To restore the knowledge base,** put `knowledge-….json` there as `knowledge.json`
+and restart the service at once. The bot holds this file in memory, and its next save
+would write the old content back.
+
 ## How Roles and Promotions Work
 
 The fact sync interacts with the role tier system:

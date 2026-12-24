@@ -199,6 +199,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   fortnight. Module-level variables holding message ids or clocks WILL be lost,
   and have been: reaction-role ids (the 🤖 stopped granting AI access after
   every deploy) and the recruitment counter (the ad effectively never posted).
+- **The weekly report in #debug-logs is the only backup** of the live knowledge base
+  and the live suggestions ledger (`lib/weekly-backup.js`; restoring:
+  `xyian-bot-project/docs/FACT-SYNC.md`). A changed ledger is always due, and only a post that carried
+  the file counts. Type `!syncreport` before a change to how either is merged at boot.
 - **`data/` is a mounted Railway volume.** `seeds/` rehydrates
   `knowledge.json` and `suggestions.json` on first mount. New runtime state
   files need a `.gitignore` entry and no seed — missing means empty.
@@ -208,8 +212,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - `OWNER_ID` gates every owner-only command. It was unset in production for a
   long time, which disabled them for everyone with a message that read like a
   permissions error.
-- The six older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
-  suggestions, activity, sync-report) write straight over their target — a
+- The five older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
+  suggestions, activity) write straight over their target — a
   SIGKILL mid-write truncates the file and the next load silently swallows it
   into defaults. Use `lib/state-store.js` for anything new.
 - **A `--repair` is not live until `seeds/knowledge.json._repairs` names it.**
