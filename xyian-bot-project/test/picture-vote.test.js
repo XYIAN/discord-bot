@@ -4876,8 +4876,9 @@ test('pressed just before the 7 days are up, however long the pictures take: it 
     w.now += 10 * SECOND;
     w.desk.tick(); await settle();
     assert.strictEqual(go.length, 2, 'both pictures are on their way');
-    w.onDownload = null; go.forEach((done) => done()); await i.done; await settle();
+    w.onDownload = null; go.forEach((done) => done()); await i.done; await settle(); await settle();
     assert.strictEqual(runoffs(w).length, 1);
+    for (const m of [w.offerMessage(), w.results()[0]]) assert.ok(said(m.body).includes(w.link(runoffs(w)[0])), said(m.body));
 });
 test('the run-off ties as well: a tie is a tie, the officials read that they decide, and there is no other button', async () => {
     const w = await tied();

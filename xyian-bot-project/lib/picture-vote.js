@@ -672,7 +672,7 @@ const callMissed = (vote, now) => Boolean(getsCall(vote) && !hasCall(vote) && vo
 /** Other words than the daily reset has, which can stand right above it. */
 const callText = (vote, url) => (vote.call.for < vote.closesAt
     ? `⏰ **More time:** “${vote.question}” stays open until ${stamp(vote.closesAt, 'F')}. [Go to the vote](${url})`
-    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press and yours counts: [go to the vote](${url})`);
+    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`);
 const callMessage = (vote, url) => ({ content: callText(vote, url), flags: NO_EMBEDS, allowedMentions: NO_PINGS });
 /** Whether a message, as Discord's API returns it, is that line. The bot's answers to commands can have the same link in them. */
 const isCallOf = ({ content }, url) => /^⏰ \*\*/.test(content) && content.includes(`](${url})`);
