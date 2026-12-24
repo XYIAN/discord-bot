@@ -123,5 +123,8 @@ xyian-bot-project/data/activity.json
 xyian-bot-project/data/access-notices.json
 xyian-bot-project/data/sync-report-state.json
 
+# The live suggestions ledger, and a damaged one the bot set aside: they hold member ids.
+xyian-bot-project/data/suggestions*.json
+
 # Lead session's working state (skill elder-awaken). Local only: the repo is public.
 .claude/HANDOFF.md
