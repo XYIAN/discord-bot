@@ -4,6 +4,16 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.51.0] - 2026-12-23
+### Your picture in a vote
+- 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
+- 👀 The officials look at every picture first and pick up to 6. Not every one gets in, and the bot does not tell you if yours did. You see it when the vote starts.
+- 🔁 One picture each. Changed your mind? Send a new one and it takes the place of the old one. You have 3 tries.
+- 🖼️ PNG, JPG or WebP, up to 4 MB, and 256 to 4096 pixels on each side. Square ones look best. GIFs do not work.
+- 📍 Phones often write into a photo where it was taken. The bot cuts that out before it passes your picture on.
+- 🛡️ **Officials:** `!picvote collect New server icon?` asks for pictures, for 7 days or as long as you say (`| 3 days`). Each one comes to #leadership-roundtable, blurred, with the buttons **Put it in the vote** and **No**.
+- 🛡️ Then type `!picvote new` without a picture. The panel opens with the picked pictures, their names and the question. Once the vote starts, the messages with the pictures go away and the bot forgets who sent what. Only the line in #debug-logs about a refused one stays.
+
 ## [3.49.0] - 2026-12-23
 ### A second round when a picture vote ends in a tie
 - 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.

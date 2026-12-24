@@ -41,6 +41,7 @@ const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
+const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -177,6 +178,9 @@ const CONFIG = {
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
         communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
+        // Where the button "Send in a picture" goes: #community-votes. Discord does not say whether a member who may not write in
+        // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
+        pictureCollect: '1585131714437451866',
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -2115,31 +2119,54 @@ function setupHeroVote() {
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
+// Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js.
+
+const downloadPicture = async (attachment) => {
+    const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
+    return Buffer.from(await response.arrayBuffer());
+};
+/** The same people as `needs` for `!picvote start` and `!picvote collect`. */
+const mayStartVotes = ({ user, member }) => isOwner(user) || isAdmin(member);
+/** The same order as sendToOfficials(). */
+const officialIds = () => [postTargets().officials, postTargets().admin];
+// What an official has to act on goes where every official can see it.
+const reportOnVotes = (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } });
+
+const pictureCollect = createPictureCollect({
+    client,
+    channelId: CONFIG.channels.pictureCollect,
+    officialIds,
+    state: stateStore.loadState('picture-collect', null),
+    save: (state) => stateStore.saveState('picture-collect', state),
+    report: reportOnVotes,
+    download: downloadPicture,
+    mayPick: mayStartVotes,
+    voteFrom: (panelId) => pictureVote.voteFrom(panelId),
+});
 
 const pictureVote = createPictureVote({
     client,
     channelId: CONFIG.channels.communityVotes,
     state: stateStore.loadState('picture-vote', null),
     save: (state) => stateStore.saveState('picture-vote', state),
-    // What an official has to act on goes where every official can see it.
-    report: (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } }),
+    report: reportOnVotes,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
-    mayStart: ({ user, member }) => isOwner(user) || isAdmin(member),          // the same as `needs` for `!picvote start`
+    mayStart: mayStartVotes,
     generalId: () => postTargets().general,
-    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
-    download: async (attachment) => {
-        const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
-        if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
-        return Buffer.from(await response.arrayBuffer());
-    },
+    officialIds,
+    download: downloadPicture,
+    collect: pictureCollect,
 });
 
-// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
+// The bot's only buttons and menus. Ids with `pc:` go on to the pictures from members. A new feature with buttons adds its own listener; each ignores ids that are not its own.
 client.on('interactionCreate', pictureVote.interaction);
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
+    setInterval(pictureCollect.tick, 60 * 1000);
+    pictureCollect.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2483,18 +2510,18 @@ client.on('messageCreate', async (message) => {
                         '`!removeopinion <number>` — Remove an opinion\n\n' +
                         '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
                         '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
-                        '`!edit <#> <text>` — Fix typos / clean OCR errors before approval\n' +
+                        '`!edit <#> <text>` — Fix the text before approval\n' +
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
-                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give a guild member their Guild Verified role (xy → XYIAN Guild Verified, pxy → ProjectXY Guild Verified)\n' +
+                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
                         '`!picvote hide @user` — Take a typed idea off the picture vote and off past results\n' +
-                        '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
+                        '`!usage [days]` — What the AI has cost (default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
                         '`!ban @user [reason]` — Ban a member\n' +
@@ -2507,10 +2534,11 @@ client.on('messageCreate', async (message) => {
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
                         '`!picvote new` + pictures — Set up a picture vote\n' +
                         '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
-                        '`!picvote edit` — New words or more days for the open vote\n\n' +
+                        '`!picvote edit` — New words or more days for the open vote\n' +
+                        '`!picvote collect <question>` — Let members send in the pictures\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
-                        '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
+                        '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
