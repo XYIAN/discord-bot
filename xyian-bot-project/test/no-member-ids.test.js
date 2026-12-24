@@ -9,7 +9,9 @@
 //     environment holds who they are (docs/ENV-AND-CHANNELS.md, CONTRIBUTORS and OWNER_ID).
 //     It does not go on the list, not even with a comment.
 //   - a server, channel, role, emoji or message: add it to its group.
-//   - a sample in a test: build it, for example '7'.repeat(18), and it needs no entry.
+//   - a sample in a test: build it, for example '7'.repeat(18), or give it ten zeros in a
+//     row, which no real id has. Then it needs no entry.
+// Not seen: an id that is split up, or written in base64 or hex.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -37,19 +39,20 @@ const KNOWN = {
     1268897760728449064 1319050172751282297 1268830572743102508 1385569804383158293 1318206509917802517 1507120948669841479
     1546626243204489236 1582914970323001344 1583162535152976015 1582915532284366959 1545622014155554927 1577245697101537281`,
     'samples, invented for tests, and one emoji': `
-    123456789012345678 1600000000000000001 1600000000000000002 555000111222333444 222222222222222222 111111111111111111
-    333333333333333333 444444444444444444 555555555555555555 100000000000000000 900000000000000000 1453000000000000000
-    1499866829911363765 987654321098765432`,
+    123456789012345678 555000111222333444 111111111111111111 222222222222222222 333333333333333333 444444444444444444
+    555555555555555555 1499866829911363765 987654321098765432`,
 };
 const LISTED = new Set(Object.values(KNOWN).join(' ').split(/\s+/).filter(Boolean));
 
 const ROOT = path.join(__dirname, '..', '..');
 
 /** Where a number that is not on the list stands, as "file:line". Never the number: this output is public too. */
-function unlisted(file, text) {
-    const hits = (s) => [...s.matchAll(/(?<!\d)\d{17,20}(?!\d)/g)].some((m) => !LISTED.has(m[0]));
-    const lines = text.split('\n').flatMap((line, i) => (hits(line) ? [`${file}:${i + 1}`] : []));
-    return hits(file) ? [`the name of a file in ${path.dirname(file).replace(/\d{17,20}/g, '…')}`, ...lines] : lines;
+function unlisted(file, data) {
+    const hits = (t) => [...t.matchAll(/(?<!\d)\d{17,20}(?!\d)/g)].some(([n]) => !LISTED.has(n) && !/0{10}/.test(n));
+    // Byte by byte, so no encoding hides a digit; without the zero bytes too, which UTF-16 puts between them.
+    const bytes = Buffer.from(data).toString('latin1');
+    const lines = new Set([bytes, bytes.replaceAll('\0', '')].flatMap((text) => text.split('\n').flatMap((line, i) => (hits(line) ? [i + 1] : []))));
+    return [...(hits(file) ? [`the name of a file in ${path.dirname(file).replace(/\d{17,20}/g, '…')}`] : []), ...[...lines].map((n) => `${file}:${n}`)];
 }
 
 /** Every file git has or would take with `git add`, so a new file is seen before its first commit. */
@@ -63,14 +66,14 @@ const test = (name, fn) => {
     catch (e) { console.error(`  ✗ ${name}\n    ${e.message}`); process.exitCode = 1; }
 };
 
-test('no text file in the repo holds a long number that is not on the list', () => {
+test('no file in the repo holds a long number that is not on the list', () => {
     let read = 0;
     const found = repoFiles().flatMap((file) => {
         let data;
         try { data = fs.readFileSync(path.join(ROOT, file)); }
         catch (e) { if (['ENOENT', 'EISDIR'].includes(e.code)) return []; throw e; }       // deleted, or a linked folder
         read++;
-        return unlisted(file, data.includes(0) ? '' : data.toString('utf8'));
+        return unlisted(file, data);
     });
     assert.ok(read > 100, `only ${read} files were read`);
     assert.deepStrictEqual(found, [], `long numbers that are not on the list, see the top of this test:\n    ${found.join('\n    ')}`);
@@ -79,6 +82,19 @@ test('the live ledger is not tracked, and git ignores it', () => {
     const tracked = execFileSync('git', ['ls-files', 'xyian-bot-project/data'], { cwd: ROOT, encoding: 'utf8' });
     assert.ok(!/suggestions/.test(tracked), 'data/suggestions.json is tracked');
     for (const name of ['suggestions.json', 'suggestions.damaged-1.json']) execFileSync('git', ['check-ignore', '-q', `xyian-bot-project/data/${name}`], { cwd: ROOT });
+});
+test('no file is skipped for its encoding: UTF-16 from a spreadsheet, a stray zero byte, text inside a picture', () => {
+    const id = '7'.repeat(18), csv = `name,id\nsomeone,${id}\n`;
+    const forms = {
+        'UTF-16, little end first': Buffer.from(csv, 'utf16le'), 'UTF-16, big end first': Buffer.from(csv, 'utf16le').swap16(),
+        'a zero byte elsewhere': Buffer.from(`a\0b\n${id}`), 'a zero byte inside the id': Buffer.from(`\n${id.slice(0, 9)}\0${id.slice(9)}`),
+        'zero bytes between ids': Buffer.from(`\n${id}\0${id}`), 'a picture': Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 13, 0xff, 0x0a]), Buffer.from(`tEXtComment\0by ${id}`)]),
+    };
+    for (const [what, data] of Object.entries(forms)) assert.deepStrictEqual(unlisted('a/b.csv', data), ['a/b.csv:2'], what);
+});
+test('an invented number with ten zeros in a row needs no entry', () => {
+    for (const n of ['1000000000000000001', '1451000000000000000', '200000000000000000']) assert.deepStrictEqual(unlisted('a.md', `url/${n}/x`), [], n);
+    assert.deepStrictEqual(unlisted('a.md', `1${'0'.repeat(9)}${'7'.repeat(8)}`), ['a.md:1']);
 });
 test('the search finds an id in every form it has been written in, and does not repeat it', () => {
     const id = '7'.repeat(18);

@@ -130,7 +130,8 @@ since the last fact sync, so do not delete them. The rules are in
   tries again even if the week was quiet.
 - **The ledger file holds member ids.** Keep it in `#debug-logs`, which only staff can
   open. It never goes into this repo: the repo is public. `data/suggestions*.json` is
-  ignored by git, and `test/no-member-ids.test.js` fails on any id in any file.
+  ignored by git, and `test/no-member-ids.test.js` fails on an id in any file of the repo,
+  except one that is split up or encoded, in base64 for example.
 
 **To restore one of the two files** (this needs Kyle's Railway login):
 
