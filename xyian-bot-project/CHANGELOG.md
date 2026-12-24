@@ -4,6 +4,13 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.5] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
+
 ## [3.49.2] - 2026-12-23
 
 XY Elder now works for this server only.
