@@ -40,6 +40,8 @@ const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
+const gameNight = require('./lib/game-night');
+const { createGameNight } = require('./lib/game-night-desk');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
@@ -2175,6 +2177,27 @@ function setupPictureVote() {
     pictureCollect.tick();
 }
 
+// ── Game night poll ─────────────────────────────────────────────────────────
+// The owner's secret command. lib/game-night.js has the texts and says what keeps it a
+// secret, lib/game-night-desk.js runs it. Off until the owner switches it on.
+
+const gameNightDesk = createGameNight({
+    client,
+    channelId: CONFIG.channels.communityVotes,
+    state: stateStore.loadState('game-night', null),
+    save: (state) => stateStore.saveState('game-night', state),
+    tellOfficials: sendToOfficials,
+    officialIds,
+});
+
+/** The answer to `!help` is there for whoever can open the channel, so the secret is only in it where not everybody can. */
+const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author) && (!guild || channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false);
+
+function setupGameNight() {
+    setInterval(gameNightDesk.tick, 60 * 1000);
+    gameNightDesk.tick();
+}
+
 // ── Reaction-role system ────────────────────────────────────────────────────
 
 /**
@@ -2537,6 +2560,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
         const cmd = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
         const argText = spaceIdx === -1 ? '' : rest.slice(spaceIdx + 1).trim();
 
+        // Before the list, so that for everybody else it is a word the bot does not know.
+        if (cmd === gameNight.COMMAND && isOwner(message.author)) return message.reply(await gameNightDesk.command(argText, message));
+
         switch (cmd) {
             case 'ping':
                 return message.reply(`🏓 Pong! v${BOT_VERSION} — ${countFacts()} facts loaded`);
@@ -2610,6 +2636,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote'
                     )
+                    .addFields(helpNamesGameNight(message) ? [gameNight.text.help()] : [])
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -3910,6 +3937,7 @@ client.once('clientReady', async () => {
     setupDailyMessaging();
     setupMonthlyAward();
     setupHeroVote();
+    setupGameNight();
     setupPictureVote();
     setupWeeklyKnowledgeReport();
 

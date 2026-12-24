@@ -32,6 +32,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
 - **Picture votes** — Officials start a vote with pictures (`!picvote`). Members press a button under them, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote
+- **Game night poll** — The owner can ask in #community-votes which of three evenings suits everybody, with one of Discord's own polls. When it ends, the officials get one line with the evening that won
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -152,6 +153,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
+| `!executeorder66` | Owner only | Post the game night poll in #community-votes: the next Friday, Saturday and Sunday evening at least 4 days away, 6 PM Pacific, never on 24, 25 and 31 December or 1 January. Open for 3 days, several answers allowed. While one is open, it answers with the link. For everybody else it is a word the bot does not know, and `!help` shows it only to the owner, in channels that not everybody can read |
+| `!executeorder66 preview` / `cancel real` / `cancel preview` | Owner only | Try it out in the channel where you type it, with a poll of one hour, or remove a poll without a result |
+| `!executeorder66 on` / `off` | Owner only | The switch for the poll. Off at first. An open poll stays open and still gets its result |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 
@@ -273,9 +277,9 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 | #arch-ai-privacy-policy-and-disclosure | What the bot saves and who gets it, in short, with a link to [`legal/`](../legal/README.md) |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
-| #community-votes | The hero vote and picture votes, with their results, and the button to send in a picture for one. Only the bot posts there |
+| #community-votes | The hero vote and picture votes, with their results, the button to send in a picture for one, and the poll for a game night. Only the bot posts there |
 | #general | Among others: the daily reset, and one line 12 hours before a picture vote of 2 days or more closes. That line becomes the result |
-| #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days. And the pictures that members send in, until their vote starts |
+| #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days. One line when a game night poll has ended. And the pictures that members send in, until their vote starts |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel

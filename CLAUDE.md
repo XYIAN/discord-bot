@@ -189,6 +189,13 @@ a message box unless Kyle asked for that post; add new traps to the list.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
+- **Game night poll** (`lib/game-night.js` rules and texts, `lib/game-night-desk.js` the
+  Discord half): `!executeorder66` is a secret of the owner. For everybody else it has to stay
+  a word the bot does not know: it is looked at before the `switch`, so no `denyAndLog()`, no
+  entry in `GENERAL_OK`, and its name in no `console` line (those reach #debug-logs) and never
+  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only where
+  @everyone cannot read. The bot finds a lost poll by its question and a lost result by `OVER`
+  and the link, so do not change those words while a poll is open. Off until `!executeorder66 on`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. The only feature with

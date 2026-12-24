@@ -16,7 +16,7 @@ are linked below. Read the page again before you build on a limit.
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
-| **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
+| **Polls,** Discord's own, without pictures | The monthly hero vote, the poll for a game night | `lib/hero-vote.js`, `lib/game-night-desk.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
@@ -68,6 +68,11 @@ picture is bigger, and four are cut to a wide strip. One, or two square ones sid
 side, stay whole. Letters such as ▰ and ▱ are not equally wide, so bars are made of
 emoji squares.
 
+**Not in Discord's documentation, and not tried yet:** whether somebody who can read a
+channel, but not write there, can vote in a poll. Its list of permissions has one for
+sending polls and none for voting. `#community-votes` is such a channel, so ask a normal
+member to vote in the first poll there.
+
 [poll]: https://docs.discord.com/developers/resources/poll
 [faq]: https://support.discord.com/hc/en-us/articles/22163184112407-Polls-FAQ
 [comp]: https://docs.discord.com/developers/components/reference
@@ -95,6 +100,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
+| find an evening for a game night | `!executeorder66`, only Kyle, and a secret: type it where not everybody can read it. `!executeorder66 preview` first, in `#beta-testing`, then once `!executeorder66 on`. The officials get one line when the poll has ended |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

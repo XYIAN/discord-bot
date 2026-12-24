@@ -75,10 +75,10 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
-| Hero vote and picture votes, with their results; read-only for members. Also the button to send in a picture, a setting of its own (`pictureCollect`) | community-votes | `1585131714437451866` |
+| Hero vote and picture votes with their results, and the game night poll; read-only for members. Also the button to send in a picture, a setting of its own (`pictureCollect`) | community-votes | `1585131714437451866` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in (these four fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in, the result of a game night poll (these five fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)
