@@ -15,7 +15,7 @@ process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
-const { ButtonInteraction, Client, Collection, DMChannel, MessagePayload, Options } = require('discord.js');
+const { ButtonInteraction, Client, Collection, DMChannel, Message, MessageComponentInteraction, MessagePayload, Options } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const P = require('../lib/picture-vote');
 
@@ -123,10 +123,14 @@ async function say(from, text, { channel = LAB, held = [], files = [] } = {}) {
     const replies = sent.filter((p) => p.reply);
     return { reply: replies[0], replies, log: sent.filter((p) => p.to === DEBUG), officials: sent.filter((p) => p.to === ROUNDTABLE), votes: sent.filter((p) => !p.reply && isVote(p)), all: sent.slice() };
 }
+/** The menu somebody used, as discord.js finds it on the message it is under. */
+const menuOn = (on, customId) => Object.getOwnPropertyDescriptor(MessageComponentInteraction.prototype, 'component').get.call({
+    customId, message: new Message(client, { id: on, channel_id: LAB, components: JSON.parse(JSON.stringify(body([...posted, ...answered].find((m) => m.id === on).payload).components)) }),
+});
 /** A button, a menu or a text box arriving. Runs every interactionCreate listener of the real bot. */
 async function press(userId, customId, { kind = 'button', text, values = [], held = [], on = '1', channel = LAB } = {}) {
     const i = {
-        id: String(messageSeq++), customId, values, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])) } }, guildId: 'g', channelId: channel, message: { id: on }, replies: [], modals: [], replied: false, deferred: false,
+        id: String(messageSeq++), customId, values, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])) } }, guildId: 'g', channelId: channel, message: { id: on }, component: kind === 'menu' ? menuOn(on, customId) : null, replies: [], modals: [], replied: false, deferred: false,
         isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isChatInputCommand: () => false, isCommand: () => false, isContextMenuCommand: () => false, isAutocomplete: () => false, isStringSelectMenu: () => kind === 'menu', isAnySelectMenu: () => kind === 'menu', isMessageComponent: () => kind === 'button', isRepliable: () => true, inGuild: () => true,
         fields: { getTextInputValue: (key) => (key === 'idea' ? text : text[key]) },
         reply: async (p) => { i.replied = true; i.replies.push(p); return {}; },
@@ -473,6 +477,18 @@ test('an official sets a vote up in the panel: menus, words, start, through the 
     assert.ok(said(panel()).includes(`/${post[0].id}`));
     assert.deepStrictEqual(state().drafts, []);
     await say('ben', '!picvote cancel real', ADMIN);
+});
+
+test('a panel that 3.47.0 drew: what its menu did not offer is not switched off by using it', async () => {
+    const on = (await say('ben', '!picvote new', { ...ADMIN, files: pictures(2) })).reply.id, id = `pv:${state().drafts[0].id}:options`;
+    const menu = [...nodes(answered.find((m) => m.id === on).payload.components)].find((c) => c.custom_id === id);
+    menu.max_values = 2;
+    assert.strictEqual(menu.options.pop().value, 'dms');
+    await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
+    assert.deepStrictEqual([state().drafts[0].hideNumbers, 'dms' in state().drafts[0]], [true, false]);
+    await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
+    assert.strictEqual(state().drafts[0].dms, false, 'the panel has been drawn again, with all three');
+    await press('ben', id.replace('options', 'drop'), { on, ...ADMIN });
 });
 
 test('private messages, through the real discord.js: the vote, a change, the switch pressed where there is no server and no member, the result', async () => {

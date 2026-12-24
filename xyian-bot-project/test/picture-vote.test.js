@@ -937,6 +937,7 @@ function world({ at = T0 } = {}) {
         };
         const i = {
             id: String(++interactionSeq), customId, values, user: { id: userId, username: `user${userId}` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: on ? on.channelId : 'votes', channel: channel(on ? on.channelId : 'votes'), message: { id: on ? on.id : '1' },
+            component: (on && kind !== 'modal' && all(on.body).find((c) => c.custom_id === customId)) || null,       // as that person sees it, which can be older than what the bot would draw now
             replies: [], modals: [], replied: false, deferred: false,
             isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isStringSelectMenu: () => kind === 'select', isAnySelectMenu: () => kind === 'select', isChatInputCommand: () => false, isAutocomplete: () => false, isMessageComponent: () => kind !== 'modal', isRepliable: () => true, isFromMessage: () => true, inGuild: () => true,
             fields: { getTextInputValue: (key) => { if (key === 'idea') return text; assert.ok(text && Object.hasOwn(text, key), `there is no field ${key}`); return text[key]; } },
@@ -2794,6 +2795,28 @@ test('a value that is not in a menu changes nothing', async () => {
         await w.use(what, { values });
         assert.deepStrictEqual(w.draft(), before, `${what} ${values}`);
     }
+});
+test('a panel that 3.47.0 drew has no "Message the voters" to tick: using its options does not switch the messages off', async () => {
+    const asBefore = async () => {
+        const w = await panelled('new Best cake? | Apple | Berry', pics(2));
+        const menu = menuOf(w.panel.body, 'options');
+        menu.options = menu.options.filter((o) => o.value !== 'dms');
+        menu.max_values = 2;
+        return w.restart();
+    };
+    const w = await asBefore();
+    await w.use('options', { values: ['other', 'hide'] });
+    assert.deepStrictEqual([w.draft().hideNumbers, 'dms' in w.draft()], [true, false]);
+    assert.deepStrictEqual(chosen(w.panel.body, 'options'), ['other', 'hide', 'dms'], 'the panel is drawn again, and now it shows that they are on');
+    await w.use('start');
+    await w.click('1001', 0); await w.advance(10 * SECOND);
+    assert.deepStrictEqual([said(w.posts()[0].body).includes(NOTE), w.letters('1001', 'vote').length], [true, 1]);
+
+    const v = await asBefore();
+    await v.use('options', { values: [] });
+    assert.deepStrictEqual([v.draft().other, 'dms' in v.draft()], [false, false], 'what it did have counts as before');
+    await v.use('options', { values: [] });
+    assert.strictEqual(v.draft().dms, false, 'and from then on it can be unticked');
 });
 test('three pictures, Other off and on again: Discord may have dropped the tile in between, then all pictures go up again', async () => {
     const w = await panelled();

@@ -172,12 +172,17 @@ function newestDrafts(drafts, inUse) {
 /** The days in the menu, with the number that was typed after the command if it is another one. */
 const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sort((a, b) => a - b);
 
-/** What a menu does to a draft. A value that is not in the menu changes nothing. */
-function pick(draft, menu, values) {
+/**
+ * What a menu does to a draft. A value that is not in the menu changes nothing. `offered`: what that menu had in it. A panel from the
+ * version before can still be in use, and what it does not show was not unticked by anybody.
+ */
+function pick(draft, menu, values, offered) {
     if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
     if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
     const { other, hideNumbers, dms, color, ...rest } = draft;
-    return { ...rest, ...optionsOf(menu === 'color' ? { other, hideNumbers, dms, color: values[0] } : { other: values.includes('other'), hideNumbers: values.includes('hide'), dms: values.includes('dms'), color }) };
+    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, color: values[0] }) };
+    const ticked = (value, before) => (offered && !offered.includes(value) ? before : values.includes(value));
+    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), color }) };
 }
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */

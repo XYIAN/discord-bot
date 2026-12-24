@@ -800,7 +800,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             return finish(at, P.text.panelDropped());
         }
         const typed = (key) => i.fields.getTextInputValue(key);
-        const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values) };
+        const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values, i.component?.options?.map((o) => o.value)) };
         if (!commit({ ...state, drafts: drafts().map((d) => (d.id === id ? changed : d)) })) return whisper(i, P.text.notSaved());
         if (why) return whisper(i, P.text.wrongWords(why));
         await seen(i);
