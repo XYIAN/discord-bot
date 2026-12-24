@@ -21,11 +21,17 @@
 // and saved before the first `await`, and never once its time is up.
 //
 // "WHO VOTED?" only reads, so it waits for nothing: no save, no closing, no private message.
+//
+// THE BOARD, all pictures in one, is made once before a new vote or a setup is posted. A
+// closing, a click or an edit never needs one. When it cannot be made, the vote goes on
+// with its single pictures, and only the log knows why.
 
 const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const P = require('./picture-vote');
 const { createErrands } = require('./picture-vote-errands');
+const board = require('./vote-board');
 const { idAt } = require('./hero-vote');
 
 const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', edit: 'admin', collect: 'admin', hide: 'moderator', history: null };
@@ -82,10 +88,11 @@ const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) =
  * @param {() => string|null} [deps.generalId]    where the last call goes
  * @param {() => (string|null)[]} [deps.officialIds]   where the officials are asked after a tie, see lib/picture-vote-errands.js
  * @param {object} [deps.collect]     the pictures that members send in, see lib/picture-collect-desk.js. Nothing in here may wait for it, except the command that asks for it
+ * @param {(pictures: Buffer[], options: { tile?: Buffer, maxBytes: number }) => Promise<Buffer>} [deps.makeBoard]   all pictures in one. Throws with a reason in plain words
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, collect = NO_COLLECT, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, collect = NO_COLLECT, makeBoard = board.makeBoard, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -112,6 +119,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const inUse = (id) => [...starting].some((run) => run.id === id) || state.open.some((v) => v.id === id && !v.messageId);
     const isOver = (draft) => P.draftIsOver(draft, now()) && !inUse(draft.id);
     const draftOf = (id) => drafts().find((d) => d.id === id && !isOver(d)) || null;
+    const withDraft = (draft) => ({ ...state, drafts: drafts().map((d) => (d.id === draft.id ? draft : d)) });
     const withoutDraft = (id) => (drafts().length ? { ...state, drafts: drafts().filter((d) => d.id !== id) } : state);
 
     /** The post is up. One save for both: from now on the panel, or the button of an offer, leads to this vote. */
@@ -198,6 +206,34 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** The pictures of a post, with the tile when it shows one. */
     const withTile = (files, vote) => [...files, ...(vote.tile ? [{ attachment: OTHER_TILE, name: vote.tile }] : [])];
 
+    /**
+     * What goes up for a vote, an offer or a setup: { files, board }, its pictures and the board made of them. `board` is the name of it, false when it
+     * cannot be made, and undefined when there is only one picture. `files` can have the right board already, from the panel.
+     */
+    async function withBoard(about, files) {
+        const name = P.boardName(about), pictures = files.filter((f) => about.images.includes(f.name));
+        if (!name) return { files: pictures };
+        if (about.board === false) return { files: pictures, board: false };
+        if (files.some((f) => f.name === name)) return { files, board: name };
+        try {
+            const tile = name === P.BOARD_WITH_OTHER ? await fs.promises.readFile(OTHER_TILE) : undefined;
+            const made = await makeBoard(pictures.map((f) => f.attachment), { tile, maxBytes: P.roomForBoard(pictures) });
+            return { files: [...pictures, { attachment: made, name }], board: name };
+        } catch (e) {
+            tell(`⚠️ ${nameOf(about)}: ${P.text.noBoard(e.message)}`);         // nobody waits for the log
+            return { files: pictures, board: false };
+        }
+    }
+    /** The same for the setup with this id, as it is now: Other can be switched on or off while its board is being made. Null when the setup is gone. */
+    async function withBoardFor(id, files) {
+        for (;;) {
+            const draft = draftOf(id);
+            const made = draft && await withBoard(draft, files), newest = draftOf(id);
+            if (!made || !newest) return null;
+            if (P.boardName(newest) === P.boardName(draft)) return made;
+        }
+    }
+
     async function open(vote, files) {
         const opened = await put(vote, files);
         if (!vote.test) await tell(`${nameOf(opened)} is open in <#${opened.channelId}> until ${P.stamp(opened.closesAt, 'F')}`);
@@ -226,14 +262,16 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     const twice = (fn) => fn().catch(fn);
 
-    /** New copies of the pictures on one of our own messages. Its links are fresh; the ones from an earlier day have expired. */
-    async function copies({ channelId: where, messageId }, names) {
+    /** New copies of the pictures on one of our own messages. Its links are fresh; the ones from an earlier day have expired. `extra`: one more name, which may be missing. */
+    async function copies({ channelId: where, messageId }, names, extra) {
         const message = await client.rest.get(`/channels/${where}/messages/${messageId}`);
-        return Promise.all(names.map(async (name) => {
+        const copy = async (name) => {
             const media = P.mediaOf(message, name);
             if (!media) throw Object.assign(new Error('a picture is no longer there'), { missing: true });
             return { attachment: await twice(() => download(media)), name };
-        }));
+        };
+        const all = await Promise.all([...names.map(copy), ...(extra ? [copy(extra).catch(() => null)] : [])]);
+        return all.filter(Boolean);
     }
 
     /** The winner's picture for the result: { files, pictures }. A result without a picture is better than no result. */
@@ -574,13 +612,14 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!asked.ok) return P.text.parse[asked.reason](mode);
         const pictures = ready || await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
+        const { files, board: made } = await withBoard({ ...asked, images: pictures.images }, pictures.files);
 
         if (mode === 'new') {
-            const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, by: message.author.id, now: now() });
+            const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, board: made, by: message.author.id, now: now() });
             mustCommit({ ...state, drafts: [...drafts(), draft] });
             if (ready) ready.used(draft.id);
             try {
-                await reply(message, { ...P.panel(draft, now()), files: withTile(pictures.files, P.previewOf(draft, now())) });
+                await reply(message, { ...P.panel(draft, now()), files: withTile(files, P.previewOf(draft, now())) });
             } catch (e) {
                 if (isNo(e)) commit(withoutDraft(draft.id));                   // after any other error the panel may be there
                 throw e;
@@ -593,11 +632,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
         const target = mode === 'start' ? await client.channels.fetch(channelId) : message.channel;
         const vote = P.createVote({
-            ...asked, id: newId(), images: pictures.images, test, by: message.author.id, now: now(),
+            ...asked, id: newId(), images: pictures.images, board: made, test, by: message.author.id, now: now(),
             guildId: target.guildId || message.guildId, channelId: target.id || channelId,
         });
-        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: withTile(pictures.files, vote) };
-        const opened = await open(vote, pictures.files);
+        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: withTile(files, vote) };
+        const opened = await open(vote, files);
         return P.text.started(opened, urlOf(opened));
     }
 
@@ -784,11 +823,20 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const draft = draftOf(id);
             if (draft) await channel.messages.edit(at.messageId, { ...P.panel(draft, now()), ...(files ? { files: withTile(files, P.previewOf(draft, now())) } : {}) });
         };
-        await edit().catch(async (e) => {
+        /** All pictures go up again, with the board that the setup needs now. */
+        const upload = async () => {
+            const made = await withBoardFor(id, await copies(at, images));
+            if (!made) return;
+            mustCommit(withDraft({ ...draftOf(id), board: made.board }));
+            await edit(made.files);
+        };
+        const refused = await edit().then(() => false, (e) => {
             if (isGone(e) || !isNo(e)) throw e;
-            // The tile was off the panel for a while, and Discord may have dropped the file. Then all pictures go up again.
-            await edit(await copies(at, images));
+            return true;                                                        // the tile was off the panel for a while, and Discord may have dropped the file
         });
+        // At once what the menus say, and the new board as soon as it is made. In turn, because Start reads the pictures of the panel, and they are exchanged here.
+        const due = () => { const draft = draftOf(id); return draft && (refused || P.needsBoard(draft)); };
+        if (due()) await inTurn(() => (due() ? upload() : null));
     }
 
     /** Start and Try. Runs in turn. */
@@ -804,20 +852,21 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const pressed = draftOf(id);                                            // again: Throw away does not wait for its turn
         if (!pressed) return;
         let files;
-        try { files = await copies(at, pressed.images); }
+        try { files = await copies(at, pressed.images, pressed.board); }
         catch (e) {
             if (!draftOf(id)) return;                                           // thrown away meanwhile, and its pictures went with it
             if (isGone(e)) return panelGone(i, id);
             throw e;
         }
 
+        const made = await withBoardFor(id, files);
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
-        if (!draft) return;
+        if (!made || !draft) return;
         const outdated = draft.fromMembers && collect.outdated(id);
         if (outdated) return whisper(i, outdated);
         const vote = await open(P.createVote({
-            ...draft, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
-        }), files);
+            ...draft, board: made.board, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
+        }), made.files);
         if (test) return whisper(i, P.text.started(vote, urlOf(vote)));
         await finish(at, P.text.panelStarted(vote, urlOf(vote)));
     }
@@ -854,7 +903,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         const typed = (key) => i.fields.getTextInputValue(key);
         const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values, i.component?.options?.map((o) => o.value)) };
-        if (!commit({ ...state, drafts: drafts().map((d) => (d.id === id ? changed : d)) })) return whisper(i, P.text.notSaved());
+        if (!commit(withDraft(changed))) return whisper(i, P.text.notSaved());
         if (why) return whisper(i, P.text.wrongWords(why));
         await seen(i);
         try { await redraw(at, draft); }
@@ -924,7 +973,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             errands.run();
             return P.text.runoff.noPictures();
         }
-        const vote = await open(P.createRunoff({ ...offer, asked }, { by: i.user.id, now: now() }), files);
+        const made = await withBoard(offer, files);
+        const vote = await open(P.createRunoff({ ...offer, asked, board: made.board }, { by: i.user.id, now: now() }), made.files);
         errands.run();
         return P.text.started(vote, urlOf(vote));
     }
