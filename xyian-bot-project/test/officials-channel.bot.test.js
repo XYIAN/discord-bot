@@ -28,7 +28,8 @@ const files = { [SUGGESTIONS]: '[]' };
 const readFile = fs.readFileSync;
 fs.readFileSync = (file, ...rest) => (file in files ? files[file] : readFile(file, ...rest));
 fs.writeFileSync = (file, data) => { files[file] = String(data); };
-stateStore.saveState = () => true;
+let saves = true;                                                    // whether the volume takes a write
+stateStore.saveState = (name, value) => { if (saves && name === 'suggestions') files[SUGGESTIONS] = JSON.stringify(value); return saves; };
 stateStore.loadState = (name, defaults) => (name === 'welcome-dm-messages' ? [['dm1', { userId: 'newbie', username: 'newbie_name' }]] : defaults);
 
 const FACT = 'The Frostbite set bonus also works in Abyssal Tide';
@@ -154,6 +155,22 @@ test('lines that ask nobody for anything stay in #debug-logs: a denial, a remove
     const removed = await say('chief', '!removerecord R1 wrong floor');
     assert.match(to(removed, DEBUG)[0], /R1 removed[\s\S]*Reason: wrong floor/);
     assert.deepStrictEqual([...to(denied, ROUNDTABLE), ...to(removed, ROUNDTABLE)], []);
+});
+test('a ledger that could not be saved: nobody is told that it was, and nobody gets a DM about it', async () => {
+    await say('dan', '!suggest Volcano bosses drop the fire rune twice');
+    const { id } = queue().at(-1), before = files[SUGGESTIONS];
+    saves = false;
+    try {
+        for (const command of [`!edit ${id} Volcano bosses drop the fire rune once`, `!reject ${id} not true`]) {
+            const posts = await say('off', command);
+            assert.match(answer(posts), /^❌ Could not save that, so nothing was changed/, command);
+            assert.deepStrictEqual(to(posts, 'dm:dan'), [], command);
+        }
+        const posts = await say('eve', 'and what about this one?', { channel: ARCH_AI, image: true });
+        assert.ok(!/queued for admin review/.test(answer(posts)), answer(posts));
+        assert.deepStrictEqual(to(posts, ROUNDTABLE), []);
+    } finally { saves = true; }
+    assert.strictEqual(files[SUGGESTIONS], before);
 });
 test('a guild verification request still reaches both channels', async () => {
     sent.length = 0;

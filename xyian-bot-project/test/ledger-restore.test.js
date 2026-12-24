@@ -7,7 +7,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { parseContributors } = require('../lib/contributors');
-const { mergeLedgers, resolveContributors, restorePlan, restoreReport, creditedNames, unconfirmedKeys, contributorTotals, backfillApprovers } = require('../lib/contributions');
+const { readLedger } = require('../lib/weekly-backup');
+const { saveProblem, mergeLedgers, resolveContributors, restorePlan, restoreReport, creditedNames, unconfirmedKeys, contributorTotals, backfillApprovers } = require('../lib/contributions');
 
 const TIERS = [{ name: 'AI Enabled', threshold: 0 }, { name: 'Arch Scholar', threshold: 5 }, { name: 'Arch Sage', threshold: 15 }];
 const ID = (n) => String(n).repeat(18);
@@ -154,6 +155,19 @@ test('mergeLedgers takes records without a number as they are, by text', () => {
     const { records, restored } = mergeLedgers([{ text: 'a' }, null], [{ text: 'a' }, { text: 'b' }, { text: 'c' }]);
     assert.strictEqual(restored, 2);
     assert.deepStrictEqual(records.slice(2), [{ text: 'b', restoredFromArchive: true }, { text: 'c', restoredFromArchive: true }]);
+});
+
+test('a save that would lose a record, or write over a ledger nobody could read, is refused', () => {
+    const disk = (records) => readLedger(JSON.stringify(records));
+    const error = (code) => readLedger(null, Object.assign(new Error('x'), { code }));
+    const fresh = { id: 1, text: 'the first after a failed read', at: '2026-12-24T10:00:00.123Z' };
+    assert.match(saveProblem(disk(FULL), [fresh]), /^10 record/);
+    assert.match(saveProblem(disk(FULL.slice(0, 1)), [fresh]), /^1 record/, 'the same number is not the same record');
+    assert.match(saveProblem(error('EIO'), FULL), /cannot be read \(EIO\)/);
+    assert.match(saveProblem(readLedger('[{"id":1,"te'), FULL), /damaged/);
+    for (const onDisk of [error('ENOENT'), disk([]), disk(FULL)]) assert.strictEqual(saveProblem(onDisk, FULL), null);
+    const changed = FULL.map((r) => ({ ...r, text: `edited: ${r.text}`, status: 'rejected' }));
+    assert.strictEqual(saveProblem(disk(FULL), [...changed, null, fresh]), null, 'edits, reviews and new records are what a save is for');
 });
 
 // ── the real seed ───────────────────────────────────────────────────────────

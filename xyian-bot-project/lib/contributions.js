@@ -149,6 +149,22 @@ function mergeLedgers(live, archived) {
 }
 
 /**
+ * Why this list must not be written over the ledger that is on disk, or null. Nothing in
+ * the bot takes a record out of the ledger, so a list that lacks one was built on a read
+ * that failed.
+ *
+ * @param {object} onDisk from readLedger() (lib/weekly-backup.js), read just before the save
+ */
+function saveProblem(onDisk, records) {
+    if (onDisk.damaged || onDisk.unreadable) return onDisk.problem;
+    // The date too: a list built on nothing starts again at number 1.
+    const same = (r) => `${r.id} ${r.at}`;
+    const kept = new Set(records.filter(Boolean).map(same));
+    const lost = onDisk.records.filter((r) => !kept.has(same(r))).length;
+    return lost ? `${lost} record(s) in the file are not in the new list` : null;
+}
+
+/**
  * Put the ids and usernames back into the archived ledger, which has keys instead
  * (lib/contributors.js). A record whose key is unknown is held back, never passed on
  * half: once saved without an id, its text would keep the good one out for ever.
@@ -388,6 +404,7 @@ function mergeSeedTopics(liveKb, seedKb) {
 }
 
 module.exports = {
+    saveProblem,
     resolveContributors,
     creditedAccounts,
     creditedNames,

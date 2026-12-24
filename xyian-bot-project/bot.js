@@ -34,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
-const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
 const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
@@ -467,17 +467,39 @@ const suggestCooldown = new Map();
 const SUGGEST_COOLDOWN_MS = 60 * 1000;
 const SUGGEST_DAILY_MAX = 5;
 
+/** The ledger as it is on disk. A file that is not there is an empty ledger; one that cannot be used is not. */
+function readLedgerFile() {
+    try { return weeklyBackup.readLedger(fs.readFileSync(SUGGESTIONS_PATH, 'utf8')); }
+    catch (e) { return weeklyBackup.readLedger(null, e); }
+}
+
 function loadSuggestions() {
-    try { return JSON.parse(fs.readFileSync(SUGGESTIONS_PATH, 'utf8')); } catch { return []; }
+    const ledger = readLedgerFile();
+    if (ledger.damaged || ledger.unreadable) console.error(`❌ The suggestions ledger cannot be used: ${ledger.problem}`);
+    return ledger.records;
 }
 
 function saveSuggestions(suggestions) {
     // Returns whether the write landed. !suggest and !approve used to reply
     // "saved" / "approved" regardless — and this ledger is what ranks are
     // computed from, so a swallowed failure silently cost someone a role.
-    try { fs.writeFileSync(SUGGESTIONS_PATH, JSON.stringify(suggestions, null, 2)); return true; }
-    catch (e) { console.error(`❌ saveSuggestions failed: ${e.message}`); return false; }
+    const problem = saveProblem(readLedgerFile(), suggestions);
+    if (problem) { console.error(`❌ The suggestions ledger was not saved: ${problem}`); return false; }
+    return stateStore.saveState('suggestions', suggestions);
 }
+const NOT_SAVED = '❌ Could not save that, so nothing was changed. Try again in a minute, or tell an admin (it is logged).';
+
+// A damaged ledger is set aside while this file loads, before the login: members can
+// write as soon as the bot is connected, and `ready` needs a while to get to the ledger.
+// Nothing reaches #debug-logs that early, so restoreSuggestionsLedger() says it.
+let ledgerSetAside = null;
+function setDamagedLedgerAside() {
+    if (!readLedgerFile().damaged) return;
+    const name = `suggestions.damaged-${Date.now()}.json`;
+    try { fs.renameSync(SUGGESTIONS_PATH, path.join(DATA_DIR, name)); ledgerSetAside = name; }
+    catch (e) { console.error(`❌ The suggestions ledger is damaged and could not be set aside: ${e.message}`); }
+}
+setDamagedLedgerAside();
 
 // Generate the next suggestion ID. Always max(id) + 1 — never length + 1,
 // because deletes/edits would otherwise cause ID collisions across the
@@ -1238,13 +1260,23 @@ async function reconcileContributorRoles(guild, { dryRun = false, reason = 'sche
 // The seed is public and has keys instead of ids. CONTRIBUTORS says who they are; what
 // it cannot say, or says wrong, is held back and reported here on every boot.
 async function restoreSuggestionsLedger() {
+    setDamagedLedgerAside();                                        // again, in case the first try failed
+    if (ledgerSetAside) {
+        console.error(`❌ The suggestions ledger was damaged. It is kept as data/${ledgerSetAside}; restore the last weekly backup (docs/FACT-SYNC.md).`);
+        ledgerSetAside = null;
+    }
+    const { damaged, unreadable, problem } = readLedgerFile();
+    if (damaged || unreadable) {
+        console.error(`❌ The suggestions ledger: ${problem}. Nothing was restored, and nothing is saved to it until it can be read. Check the data volume, then restart.`);
+        return 0;
+    }
+
     const seedPath = path.join(SEEDS_DIR, 'suggestions.json');
     if (!fs.existsSync(seedPath)) return 0;
     let archived;
     try { archived = JSON.parse(fs.readFileSync(seedPath, 'utf8')); }
     catch (e) { console.error(`❌ Could not read archived ledger: ${e.message}`); return 0; }
 
-    if (!setDamagedLedgerAside()) return 0;
     const contributors = parseContributors(process.env.CONTRIBUTORS);
     const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id));
 
@@ -1267,20 +1299,6 @@ async function accountNames(ids) {
         catch (e) { if (e.code === 10013) names.set(id, null); }          // Unknown User
     }
     return names;
-}
-
-/** A damaged ledger reads as an empty one, and the next save would write over whatever can still be read in it. False when it is still in the way. */
-function setDamagedLedgerAside() {
-    if (!readLedgerForBackup().damaged) return true;
-    const name = `suggestions.damaged-${Date.now()}.json`;
-    try {
-        fs.renameSync(SUGGESTIONS_PATH, path.join(DATA_DIR, name));
-        console.error(`❌ The suggestions ledger was damaged. It is kept as data/${name}; restore the last weekly backup (docs/FACT-SYNC.md).`);
-        return true;
-    } catch (e) {
-        console.error(`❌ The suggestions ledger is damaged and could not be set aside: ${e.message}`);
-        return false;
-    }
 }
 
 // Merge curated facts (patch notes, audited history) from seeds/ into the live
@@ -1328,8 +1346,7 @@ function backfillApproverAttribution() {
     const suggestions = loadSuggestions();
     const ownerId = process.env.OWNER_ID || '';
     const { records, changed } = backfillApprovers(suggestions, { ownerId, ownerName: 'XYIAN' });
-    if (changed > 0) {
-        saveSuggestions(records);
+    if (changed > 0 && saveSuggestions(records)) {
         console.log(`📝 Backfilled approver attribution on ${changed} record(s)`);
     }
     return changed;
@@ -1817,8 +1834,7 @@ function queueVisionCandidates(candidates, screenshotUrls, message) {
         suggestions.push(entry);
         queued.push(entry);
     }
-    saveSuggestions(suggestions);
-    return queued;
+    return saveSuggestions(suggestions) ? queued : [];
 }
 
 // ── Scheduled messages ──────────────────────────────────────────────────────
@@ -1962,13 +1978,6 @@ async function sendGuildRecruitment() {
 
 const SYNC_REPORT_STORE = 'sync-report-state';
 
-/** The ledger as it is on disk. Not loadSuggestions(), which turns a damaged file into an empty list. */
-function readLedgerForBackup() {
-    let raw = null;
-    try { raw = fs.readFileSync(SUGGESTIONS_PATH, 'utf8'); } catch { /* readLedger() names it */ }
-    return weeklyBackup.readLedger(raw);
-}
-
 // Collect every knowledge entry carrying an added_at date, from both the
 // custom_facts/opinions arrays and the structured category objects.
 function collectDatedFacts(kb) {
@@ -1986,7 +1995,7 @@ function collectDatedFacts(kb) {
 async function postWeeklyKnowledgeReport(force = false) {
     const now = new Date();
     const state = stateStore.loadState(SYNC_REPORT_STORE, {});
-    const ledger = readLedgerForBackup();
+    const ledger = readLedgerFile();
     if (!ledger.ok) console.error(`❌ Weekly backup: the suggestions ledger cannot be saved, ${ledger.problem}`);
 
     const weekAgoDate = new Date(now.getTime() - 7 * 86_400_000).toISOString().split('T')[0]; // YYYY-MM-DD
@@ -2061,7 +2070,7 @@ function setupWeeklyKnowledgeReport() {
     // A bot that was down or restarting on Sunday morning would leave a changed
     // ledger unsaved for another week.
     const state = stateStore.loadState(SYNC_REPORT_STORE, {});
-    if (weeklyBackup.isOverdue({ state, ledger: readLedgerForBackup(), now: Date.now() })) {
+    if (weeklyBackup.isOverdue({ state, ledger: readLedgerFile(), now: Date.now() })) {
         console.log('🧠 The suggestions ledger has no recent backup: posting the weekly report now');
         postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));
     }
@@ -3201,7 +3210,7 @@ client.on('messageCreate', async (message) => {
                 editTarget.text = newText;
                 editTarget.edited_by = message.author.username;
                 editTarget.edited_at = new Date().toISOString();
-                saveSuggestions(editSugs);
+                if (!saveSuggestions(editSugs)) return message.reply(NOT_SAVED);
                 return message.reply(
                     `✏️ Suggestion #${editId} updated.\n` +
                     `**Was:** ${editTarget.original_text.substring(0, 180)}\n` +
@@ -3312,7 +3321,7 @@ client.on('messageCreate', async (message) => {
                 rejTarget.reason = reason;
                 rejTarget.reviewed_by = message.author.username;
                 rejTarget.reviewed_at = new Date().toISOString();
-                saveSuggestions(rejSuggestions);
+                if (!saveSuggestions(rejSuggestions)) return message.reply(NOT_SAVED);
 
                 // DM the contributor about the rejection
                 if (rejTarget.userId) {
@@ -3806,9 +3815,9 @@ client.once('clientReady', async () => {
         // restoreCuratedFacts() already ran at the top of boot, before the fact
         // count and deploy notice — see the comment there.
         backfillApproverAttribution();
-        const ledgerSize = loadSuggestions().length;
+        const { records: { length: ledgerSize }, unreadable, damaged } = readLedgerFile();
         console.log(`📒 Contribution ledger: ${ledgerSize} record(s)${restored ? ` (${restored} restored this boot)` : ''}`);
-        if (ledgerSize === 0) {
+        if (ledgerSize === 0 && !unreadable && !damaged) {
             console.error('❌ Contribution ledger is EMPTY — contributor ranks cannot be computed. Check the data volume.');
         }
         const guild = client.guilds.cache.first();

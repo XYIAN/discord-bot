@@ -169,8 +169,13 @@ rehearsed on the real service. Without `--apply` they are safe to try on any day
 `seeds/suggestions.json` and `CONTRIBUTORS` when it started. The last backup from before
 the loss has more, so put that one in place all the same. It may not be the newest file
 in `#debug-logs`: the bot also backs up the rebuilt ledger. Each post says how many
-records its file has. A ledger that cannot be read at start is kept beside the new one
-as `data/suggestions.damaged-….json`.
+records its file has.
+
+**If the ledger is damaged or cannot be read,** the bot never writes over it. A damaged
+file is moved to `data/suggestions.damaged-….json` before the bot connects, and the bot
+starts a new one from the seed. A file that is there but cannot be read at all stays
+where it is: nothing is restored or saved, `!suggest` says that it could not save, and
+`#debug-logs` gets an ❌ line, until a restart finds it readable again.
 
 ## How Roles and Promotions Work
 

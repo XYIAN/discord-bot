@@ -19,12 +19,22 @@ const DAY_MS = 24 * HOUR_MS;
 const LABEL = { knowledge: 'the full knowledge base', ledger: 'the suggestions ledger' };
 
 /**
- * The ledger file as it stands on disk (`null`: it could not be read), or why there
- * is nothing worth saving. An empty list is a problem too: attached as a file, it
- * would look like a good backup of a ledger that has just been lost.
+ * The ledger file as it stands on disk, or why there is nothing worth saving. An empty
+ * list is a problem too: attached as a file, it would look like a good backup of a
+ * ledger that has just been lost.
+ *
+ * `damaged` and `unreadable` are not the same as missing: there is a ledger, and nothing
+ * may be written over it.
+ *
+ * @param {string|null} raw the text of the file, null when it could not be read
+ * @param {Error} [error] what the read failed with
  */
-function readLedger(raw) {
-    if (typeof raw !== 'string') return { ok: false, records: [], problem: 'the file is missing or unreadable' };
+function readLedger(raw, error) {
+    if (typeof raw !== 'string') {
+        return error && error.code !== 'ENOENT'
+            ? { ok: false, unreadable: true, records: [], problem: `the file cannot be read (${error.code || error.message})` }
+            : { ok: false, records: [], problem: 'the file is missing' };
+    }
     let records;
     try { records = JSON.parse(raw); } catch { return { ok: false, damaged: true, records: [], problem: 'the file is damaged' }; }
     if (!Array.isArray(records)) return { ok: false, damaged: true, records: [], problem: 'the file is not a list' };

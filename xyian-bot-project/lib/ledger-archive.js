@@ -19,9 +19,8 @@ const ARCHIVE_PATH = path.join(__dirname, '..', 'seeds', 'suggestions.json');
 
 /** @returns {{records: Array, people: Map, problem: string|null}} problem: why no key can be named */
 function loadArchive() {
-    let raw = null;
-    try { raw = fs.readFileSync(ARCHIVE_PATH, 'utf8'); } catch { /* readLedger() names it */ }
-    const ledger = readLedger(raw);
+    let ledger;
+    try { ledger = readLedger(fs.readFileSync(ARCHIVE_PATH, 'utf8')); } catch (e) { ledger = readLedger(null, e); }
     if (!ledger.ok) throw new Error(`seeds/suggestions.json cannot be used: ${ledger.problem}`);
     return { records: ledger.records, ...parseContributors(process.env.CONTRIBUTORS) };
 }
