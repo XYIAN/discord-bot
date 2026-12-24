@@ -18,6 +18,11 @@ This is the single source of truth. The bot parses the latest entry on startup a
 - Use emoji prefixes for visual scanning
 ```
 
+**A branch that waits for its turn** has its notes on top under `## [Unreleased]`. The bot never posts those, and its
+version stays the one below. At its release: merge `main` into it first, put its notes on top again, then give them the
+next free number and the day of the release. Only the section on top is posted, so two features in one release are one
+section.
+
 **Version bumps:**
 - **Major** (X.0.0) — Breaking changes or full rebuilds
 - **Minor** (3.X.0) — New features, commands, systems

@@ -4,12 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.61.1] - 2026-12-24
+## [Unreleased]
 ### A game night?
 - 🎲 **XY Elder can now ask you which evening suits you for a game night.** We would play Discord's own free games together in a voice channel, such as mini golf or drawing and guessing.
 - Nothing is planned yet. When there is something to pick, you will find a poll in #community-votes.
 
-## [3.61.0] - 2026-12-24
+## [Unreleased]
 ### Giveaways
 - 🎁 **XY Elder can now run giveaways.** When one is open, its post says what you can win, how many winners there are, who can enter and when it ends. Press **Enter**, and you are in.
 - ↩️ Changed your mind? Press **Enter** again, and you can take your entry back.
@@ -18,7 +18,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🏆 The result names the winners and says who to write to for the prize.
 - 🛡️ **Officials:** `!giveaway 500 gems | 2 | 3 days | pxy` shows a preview, and **Start** opens it in that channel. The last part can be `everyone`, `xyian`, `pxy` or `both`. `!giveaway list` shows how to end one, cancel it or draw one more winner, and `!giveaway test` tries it out.
 
-## [3.60.0] - 2026-12-24
+## [Unreleased]
 ### Game events in the server's event list
 - 📅 **XY Elder can now put the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list. It is not switched on yet.
 - 🕛 Once it is, you see every start in your own time, up to 14 days ahead. Press **Interested** on an event and Discord tells you when it starts.
@@ -27,7 +27,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🔕 **No news about new events, please?** Open the notification settings of this server and switch on **Mute New Events**.
 - 🛡️ **Owner:** `!events preview` shows what the bot would make, change and remove, without doing it. `!events on` starts it, `!events off` stops it, and `!events off clear` also takes the bot's own events away. It never touches an event that a person made.
 
-## [3.59.0] - 2026-12-24
+## [Unreleased]
 ### The Archero quiz
 - 🎯 **A quiz about Archero 2 is coming to #community-votes.** 5 questions, a new round every week, open for 3 days. It is not on yet: the officials check the questions first.
 - 🙈 **Only you see your questions.** Press **Play**, then one of 4 answers. The bot tells you right away if it was right, and why.
@@ -37,7 +37,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🔎 `!quiz` shows the open quiz, or the last result.
 - 🛡️ **Officials:** `!quiz test` in a channel for testing shows how it works and changes nothing. `!quiz start` opens a round now, `!quiz close real` ends it now with its result.
 
-## [3.58.0] - 2026-12-24
+## [Unreleased]
 ### A trap for spam bots
 - 🪤 **There is a channel where nobody should write: #do-not-post-here.** Spam bots and hacked accounts write into every channel they can see. Whoever writes in that one is muted at once, and their messages of the last hour are deleted.
 - 🙂 **You don't need to do anything.** Just don't write there, also not to try it out.
@@ -45,11 +45,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🔑 **It was not you?** Then somebody else uses your account. Change your Discord password.
 - 🛡️ **Officials:** each time, #leadership-roundtable gets a post with **Ban** and **Let them write again**. Never write in that channel yourself. You would not be muted, only your message would go.
 
-## [3.55.1] - 2026-12-24
+## [Unreleased]
 ### A reminder before lanes lock
-- ⚔️ **For our guild members:** in the next Guild Expedition season, XY Elder will remind you once a week, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
+- ⚔️ **For our guild members:** XY Elder can now remind you once a week during a Guild Expedition season, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**. It is not switched on yet.
 - 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
-- 📅 The first one is planned for Thursday, 31 December, 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
+- 📅 Once it is, the reminder comes on Thursdays at 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
 - 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
 - 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
 
