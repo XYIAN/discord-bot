@@ -131,6 +131,9 @@ that waits is on the list of the day until the command is typed again.
   longer knows the posts of requests that were answered more than 30 days ago, or before version
   3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
+- **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
+  votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
+  a vote out of it. Members can do that themselves while the poll is open.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.

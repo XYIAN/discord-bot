@@ -13,6 +13,7 @@ const { MessagePayload } = require('discord.js');
 const G = require('../lib/game-night');
 const { createGameNight } = require('../lib/game-night-desk');
 const { idAt } = require('../lib/hero-vote');
+const { STORES, NO_MEMBER_DATA } = require('../lib/forget-member');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -21,9 +22,11 @@ const START = Date.parse('2027-02-02T20:00:00Z');                     // a Tuesd
 const CONSOLE = { error: console.error, log: console.log };
 const failure = (message, more = {}) => Object.assign(new Error(message), more);
 const NO = { status: 403, code: 50013 }, GONE = { status: 404, code: 10008 };
+/** Whoever types the command. */
+const TYPIST = { id: '4'.repeat(18), username: 'typist_name' };
 
 function world({ at = START } = {}) {
-    const w = { now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, nonces: false, onSend: null, onRead: null, errors: [] };
+    const w = { now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, nonces: false, onSend: null, onRead: null, errors: [], files: [], routes: [] };
     let seq = 0;
     const raw = (m) => ({
         id: m.id, author: { id: m.by || 'elder' }, content: m.content,
@@ -49,6 +52,7 @@ function world({ at = START } = {}) {
         channels: { fetch: async (id) => channel(id) },
         rest: { async get(route, opts) {
             const [, , where, , mid] = route.split('/');
+            w.routes.push(route);
             if (w.onRead) w.onRead(mid ? 'one' : 'list', where);
             if (!mid) return w.posts.filter((m) => m.where === where && BigInt(m.id) > BigInt(opts.query.get('after'))).map(raw).slice(0, 100).reverse();
             const m = w.posts.find((x) => x.id === mid && x.where === where);
@@ -59,12 +63,12 @@ function world({ at = START } = {}) {
     w.restart = () => {
         w.desk = createGameNight({
             client, channelId: 'votes', now: () => w.now, state: JSON.parse(w.disk), officialIds: () => ['officials', 'log'],
-            save: (s) => { if (w.saves) w.disk = JSON.stringify(s); return w.saves; },
+            save: (s) => { if (w.saves) w.files.push(w.disk = JSON.stringify(s)); return w.saves; },
             tellOfficials: async (p) => { for (const id of ['officials', 'log']) { try { return await channel(id).send(p); } catch { /* the next one, as sendToOfficials does */ } } return null; },
         });
         return w;
     };
-    w.say = (words = '', where = 'beta') => quietly(() => w.desk.command(words, { guildId: 'g', channel: { id: where } }));
+    w.say = (words = '', where = 'beta') => quietly(() => w.desk.command(words, { guildId: 'g', channel: { id: where }, author: TYPIST, member: { id: TYPIST.id, displayName: TYPIST.username, user: TYPIST } }));
     w.tick = () => quietly(() => w.desk.tick());
     w.run = async (until, every = MINUTE) => { while (w.now < until) { w.now = Math.min(until, w.now + every); await w.tick(); } return w; };
     const quietly = async (fn) => {
@@ -562,6 +566,24 @@ test('no line for the log and no line of the changelog names the command', async
 test('nothing that members read names it either', () => {
     const real = { ...ROUND, preview: false }, all = [G.post(real).content, G.post(real).poll.question.text, G.result(real, [1, 1, 1, 1], 'LINK'), G.result(real, null, 'LINK')];
     assert.ok(all.every((t) => !t.toLowerCase().includes(G.COMMAND)));
+});
+test('!forget has nothing to do here: the file never says who typed or who voted, and the bot asks Discord only how many voted', async () => {
+    const w = await open();
+    w.votes = [2, 1];
+    for (const words of ['preview', 'off', 'on', 'cancel', '']) await w.say(words);
+    await w.run(START + 4 * DAY, HOUR);                               // both have their result
+    down(w);
+    await w.say(); await w.say('cancel real');
+    up(w);
+    await w.run(w.now + HOUR);
+    assert.deepStrictEqual([w.lines().length, w.saved().real, w.saved().preview], [1, null, null]);
+    const files = w.files.map(JSON.parse), rounds = files.flatMap((f) => [f.real, f.preview]).filter(Boolean);
+    const fields = (objects) => [...new Set(objects.flatMap(Object.keys))].sort();
+    assert.deepStrictEqual(fields(files), ['on', 'preview', 'real']);
+    assert.deepStrictEqual(fields(rounds), ['calledOffAt', 'channelId', 'closesAt', 'evenings', 'guildId', 'hours', 'id', 'messageId', 'preview', 'startedAt', 'toldAt', 'triedAt'], 'a new one that says something about a member belongs into PLACES of lib/forget-member.js');
+    for (const text of w.files) assert.ok(!text.includes(TYPIST.id) && !text.includes(TYPIST.username), text);
+    assert.ok(w.routes.length > 3 && w.routes.every((r) => /^\/channels\/[^/]+\/messages(\/\d+)?$/.test(r)), 'not the list of who voted');
+    assert.ok(Object.hasOwn(NO_MEMBER_DATA, 'game-night') && !STORES.includes('game-night'));
 });
 test('the state file is ignored by git, because it only lives on the volume', () => {
     assert.strictEqual(spawnSync('git', ['check-ignore', '-q', 'data/game-night.json'], { cwd: path.join(__dirname, '..') }).status, 0);

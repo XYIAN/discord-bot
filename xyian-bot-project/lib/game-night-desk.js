@@ -9,7 +9,8 @@
 // the next try the bot looks whether the poll is there: Discord's answer can get lost, and
 // Railway can stop the bot between a send and the save. The line with the result, the same.
 //
-// In data/game-night.json: { on, real, preview }. A round is there until its result is out:
+// In data/game-night.json: { on, real, preview }. Nothing about a member, so `!forget` leaves it alone. Keep it
+// that way, or give it a place in lib/forget-member.js. A round is there until its result is out:
 //   { id, preview, guildId, channelId, evenings, hours, startedAt }
 //   triedAt                       the poll may be on Discord
 //   messageId, closesAt           it is

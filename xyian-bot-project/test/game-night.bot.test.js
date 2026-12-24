@@ -17,6 +17,7 @@ const path = require('path');
 const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const { idAt } = require('../lib/hero-vote');
+const { text } = require('../lib/game-night');
 
 const OFFICIALS = '1498069222801277038', DEBUG = '1424329611969433703', VOTES = '1585131714437451866', ARCH_AI = '1424322391160393790', BETA = '1429497007814479903', GENERAL = 'general-id', GUILD = 'guild-id';
 const saved = {};
@@ -66,6 +67,12 @@ const WORDS = ['', ' on', ' off', ' preview', ' cancel real', ' what'];
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('a start of the bot, with nobody typing anything: nothing is posted, nothing is saved, and no line says that it exists', async () => {
+    const lines = [], real = { ...console };
+    for (const k of ['log', 'warn', 'error']) console[k] = (...a) => lines.push(a.join(' '));
+    try { for (later of [0, 60000, 5 * 24 * 3600e3]) await desk.tick(); } finally { Object.assign(console, real); later = 0; }
+    assert.deepStrictEqual([sent, lines.filter((l) => !l.startsWith('🏥')), Object.hasOwn(saved, 'game-night')], [[], [], false]);
+});
 test('for everybody else it is a word the bot does not know, in every channel and also for an Admin', async () => {
     await say('owner', '!executeorder66 on');
     for (const [who, held] of Object.entries(PEOPLE)) for (const channel of [BETA, ARCH_AI, GENERAL, DEBUG]) for (const words of WORDS) {
@@ -89,7 +96,15 @@ test('!help names it to the owner only, and only in #debug-logs and #beta-testin
     channels[BETA].permissionsFor = permissionsFor;
     assert.ok(embed.description.length <= 4096, `${embed.description.length} characters`);
     assert.ok(embed.fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
-    assert.ok(JSON.stringify(embed).length <= 6000);
+    assert.ok([embed.title, embed.description, embed.footer.text, ...embed.fields.flatMap((f) => [f.name, f.value])].join('').length <= 6000);
+});
+test('in !help it is one short line at the end of the owner\'s commands, and all the rest is what everybody sees', async () => {
+    const help = async (who, channel) => ({ ...reply(await say(who, '!help', { channel })).embeds[0].toJSON(), timestamp: null });
+    const line = text.help(), everybody = await help('ana', BETA);
+    assert.ok(typeof line === 'string' && !line.includes('\n') && line.length <= 100 && line.includes('executeorder66') && /secret/.test(line), String(line));
+    for (const channel of [GENERAL, ARCH_AI, GUILD, OFFICIALS]) assert.deepStrictEqual(await help('owner', channel), everybody);
+    everybody.fields.find((f) => f.name === 'Owner only').value += `\n${line}`;
+    for (const channel of [BETA, DEBUG]) assert.deepStrictEqual(await help('owner', channel), everybody);
 });
 test('the owner: off at first, then one poll in #community-votes, and the link the second time', async () => {
     const early = await say('owner', '!executeorder66');

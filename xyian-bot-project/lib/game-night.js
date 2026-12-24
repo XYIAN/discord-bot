@@ -123,7 +123,8 @@ const text = {
         `\`!${COMMAND} cancel real\` / \`cancel preview\` removes one`,
         `\`!${COMMAND} on\` / \`off\` is the switch`,
     ].join('\n'),
-    help: () => ({ name: '🎲 Owner only, and a secret', value: `\`!${COMMAND}\` — Game night poll (also \`preview\`, \`cancel real\`, \`on\` / \`off\`)` }),
+    /** One line for the owner's part of `!help`. Everybody sees that part, so bot.js says when the line is in it. */
+    help: () => `\`!${COMMAND}\` — Game night poll, a secret (also \`preview\`, \`cancel real\`, \`on\` / \`off\`)`,
 };
 
 module.exports = { CONFIG, COMMAND, OVER, NO_PINGS, DAY_MS, evenings, label, post, countVotes, result, text };
