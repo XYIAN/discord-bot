@@ -26,21 +26,26 @@ const LIMITS = { text: 100, answer: 60, why: 160, answers: 4 };
 const NAMES_SHOWN = 90;
 /** With more winners than this, the headline counts them, and their names are in the first line of the ranking. */
 const WINNERS_NAMED = 5;
+/** With fewer players than this, nobody is told how many had a question right: with one or two, that shows who picked what. */
+const COUNTS_FROM = 3;
 const COMPONENTS_V2 = 1 << 15;
 const TYPE = { row: 1, button: 2, text: 10, separator: 14, container: 17 };
 const STYLE = { blue: 1, grey: 2, green: 3, red: 4, link: 5 };
-const COLOR = { quiz: 0xe67e22, right: 0x2ecc71, wrong: 0xe74c3c };
+const COLOR = { quiz: 0xe67e22, right: 0x2ecc71, wrong: 0xe74c3c, badge: 0x5865f2 };
 const NO_PINGS = { parse: [] };
 const MEDALS = ['🥇', '🥈', '🥉'];
 const TEST_NOTE = '🧪 This is a test. It does not count for anything.';
 const THANKS = '💜 Thanks for playing!';
+/** The start of the line to the officials, by which the bot finds it again. */
+const NO_QUIZ = '**Quiz** — no quiz this week.';
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 const listed = (all) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
 const mention = (id) => `<@${id}>`;
 
-const emptyState = () => ({ enabledAt: null, open: [], past: [], used: [], players: {} });
+/** `news`: new badges that still have to be announced. */
+const emptyState = () => ({ enabledAt: null, open: [], past: [], used: [], players: {}, news: [] });
 
 // ── When ────────────────────────────────────────────────────────────────────
 
@@ -70,11 +75,11 @@ const realOpen = (state) => state.open.find((r) => !r.test) || null;
 /**
  * Has this week had its quiz? One that somebody started by hand counts when it began at most as long before the weekly start as a round
  * is open, so two never follow each other within days. One whose post was deleted, for example started by mistake, only counts from the
- * weekly start on. A week that was skipped because of too few checked questions counts as well.
+ * weekly start on. A week that was skipped because of too few checked questions counts as well. Looks at all rounds, not only at the
+ * newest: that one can be the mistake.
  */
 function isCovered(state, at, cfg) {
-    const last = realOpen(state) || state.past.at(-1);
-    return Boolean(last && last.startedAt >= at - (last.removed ? 0 : cfg.openDays * DAY_MS)) || (state.skipped || 0) >= at;
+    return [...state.past, ...state.open.filter((r) => !r.test)].some((r) => r.startedAt >= at - (r.removed ? 0 : cfg.openDays * DAY_MS)) || (state.skipped || 0) >= at;
 }
 
 /** The weekly start that should happen right now, or null. One from before the quiz was turned on does not count. */
@@ -147,12 +152,13 @@ function give(round, { userId, name, n, choice, now }) {
 
 // ── The result ──────────────────────────────────────────────────────────────
 
-/** What is kept of a closed round. Who gave which answer is not in it, only how many each person had right. */
+/** What is kept of a closed round. Who gave which answer is not in it, only how many each person had right. `right` of a question is null when that would show it. */
 function summary(round, { url, resultId = null }) {
     const { id, startedAt, closesAt, questions, players } = round;
+    const howMany = (n, right) => (Object.keys(players).length < COUNTS_FROM ? null : Object.values(players).filter((p) => p.answers[n] === right).length);
     return {
         id, startedAt, closedAt: closesAt, url, resultId,
-        questions: questions.map((q, n) => ({ id: q.id, text: q.text, answer: q.answers[q.right], right: Object.values(players).filter((p) => p.answers[n] === q.right).length })),
+        questions: questions.map((q, n) => ({ id: q.id, text: q.text, answer: q.answers[q.right], right: howMany(n, q.right) })),
         players: Object.entries(players).map(([userId, p]) => ({ id: userId, name: p.name, right: rightOf(round, p.answers), all: p.answers.length === questions.length })),
     };
 }
@@ -179,6 +185,22 @@ function countUp(players, entry, cfg) {
         next[p.id] = { name: p.name, rounds: old.rounds + (p.all ? 1 : 0), perfect: old.perfect + (p.right === entry.questions.length ? 1 : 0), wins: old.wins + (won.includes(p.id) ? 1 : 0) };
     }
     return next;
+}
+
+/** `players` again, from the counts that lib/achievements.js has. For when data/quiz.json is gone. */
+const playersFrom = (counts) => Object.fromEntries(Object.entries(counts).map(([id, c]) => [id, { name: c.username, rounds: c.quizRounds, perfect: c.quizPerfect, wins: c.quizWins }]));
+
+/**
+ * New badges as they wait to be announced: one entry for each member, [{ userId, lines, at }]. What is already waiting is left out,
+ * because the bot can stop between noting a badge here and saving it, and then finds the same one as new again.
+ */
+function newsOf(unlocked, waiting, at) {
+    const news = new Map();
+    for (const { userId, achievement: a } of unlocked) {
+        const line = `${a.emoji} **${a.name}** — ${a.description}`;
+        if (!waiting.some((w) => w.userId === userId && w.lines.includes(line))) news.set(userId, [...(news.get(userId) || []), line]);
+    }
+    return [...news].map(([userId, lines]) => ({ userId, lines, at }));
 }
 
 // ── What it looks like ──────────────────────────────────────────────────────
@@ -230,29 +252,32 @@ function ask(round, n) {
 function score(round, answers) {
     return `**You had ${rightOf(round, answers)} of ${round.questions.length} right.**  ${round.questions.map((q, n) => (answers[n] === q.right ? '✅' : '❌')).join('')}`;
 }
-const comesAt = (round) => `The result comes ${stamp(round.closesAt, 'R')} in <#${round.channelId}>.`;
+const comesAt = (round, now) => (isOpen(round, now) ? `The result comes ${stamp(round.closesAt, 'R')} in <#${round.channelId}>.` : `The result is on its way to <#${round.channelId}>.`);
 
 /** After an answer: whether it was right, and why. After the last one also how it went. */
-function reveal(round, answers, n) {
+function reveal(round, answers, n, now = round.startedAt) {
     const { text, answers: labels, right, why } = round.questions[n], picked = answers[n], ok = picked === right;
     const last = n === round.questions.length - 1;
     const verdict = ok ? `✅ **Right!** ${why}` : `❌ **Not right.** The right answer is **${labels[right]}**. ${why}`;
     const styleOf = (a) => (a === right ? STYLE.green : a === picked ? STYLE.red : STYLE.grey);
-    return own(heading(round, n), `**${text}**\n\n${verdict}${last ? `\n\n${score(round, answers)}\n${comesAt(round)}\n${THANKS}` : ''}`, ok ? COLOR.right : COLOR.wrong, [
+    return own(heading(round, n), `**${text}**\n\n${verdict}${last ? `\n\n${score(round, answers)}\n${comesAt(round, now)}\n${THANKS}` : ''}`, ok ? COLOR.right : COLOR.wrong, [
         ...labels.map((label, a) => row(button(`qz:${round.id}:${n}:${a}`, label, styleOf(a), { disabled: true }))),
         ...(last ? [] : [row(button(`qz:${round.id}:go`, 'Next question', STYLE.blue))]),
     ]);
 }
 
-const done = (round, answers) => own('🎯 You have played this quiz', `${score(round, answers)}\n${comesAt(round)}\n${THANKS}`, COLOR.quiz);
-/** For a button of a round that is over. `answers` only if the round is still known. */
-const over = (round, answers = []) => own('🎯 This quiz is closed', `${answers.length ? `${score(round, answers)}\n` : ''}Type \`!quiz\` to see the result, or when the next one starts.${answers.length ? `\n${THANKS}` : ''}`, COLOR.quiz);
+const done = (round, answers, now) => own('🎯 You have played this quiz', `${score(round, answers)}\n${comesAt(round, now)}\n${THANKS}`, COLOR.quiz);
+/** For a button of a round that is over. No `round` when it is not known any more: its result is out, it was a test, or its post was deleted. */
+function over(round, answers = []) {
+    const next = round && Object.keys(round.players).length ? comesAt(round, round.closesAt) : 'Type `!quiz` to see the last result, or when the next quiz starts.';
+    return own('🎯 This quiz is closed', answers.length ? `${score(round, answers)}\n${next}\n${THANKS}` : next, COLOR.quiz);
+}
 
 /** What a member sees after "Play" (`fresh`), "Start" and "Next question". */
 function view(round, userId, { now, fresh = false }) {
     const answers = answersOf(round, userId);
     if (!isOpen(round, now)) return over(round, answers);
-    if (answers.length >= round.questions.length) return done(round, answers);
+    if (answers.length >= round.questions.length) return done(round, answers, now);
     return fresh && !answers.length ? intro(round) : ask(round, answers.length);
 }
 
@@ -276,21 +301,31 @@ function headline(entry) {
     return `${won.length > WINNERS_NAMED ? `**${won.length} people**` : listed(won.map(mention))} won with **${right} of ${all}** right! 🎉`;
 }
 
-/** The post with the result, from what is kept of a round. The link to the quiz is also how the bot finds this message again after a restart. */
-function result(entry, { test = false, note } = {}) {
-    const played = entry.players.length;
+/**
+ * The post with the result, from what is kept of a round. The link to the quiz is also how the bot finds this message again after a restart.
+ * `minPlayers`: with fewer, the winner is named but the win does not count for the badge, and that has to stand there.
+ */
+function result(entry, { test = false, note, minPlayers = 0 } = {}) {
+    const played = entry.players.length, tooFew = played < minPlayers && winners(entry).length > 0;
     return container([
-        words(`## 🏆 Quiz result\n${headline(entry)}\n-# ${people(played)} played · closed ${stamp(entry.closedAt, 'D')}${test ? `\n-# ${TEST_NOTE}` : ''}`),
+        words(`## 🏆 Quiz result\n${headline(entry)}\n-# ${people(played)} played · closed ${stamp(entry.closedAt, 'D')}${tooFew ? `\n-# A win counts for the badge when at least ${minPlayers} people play.` : ''}${test ? `\n-# ${TEST_NOTE}` : ''}`),
         ...(played ? [{ type: TYPE.separator }, words(ranking(entry).join('\n'))] : []),
         { type: TYPE.separator },
-        words(`**The questions and the right answers**\n${entry.questions.map((q, n) => `**${n + 1}.** ${q.text}\n✅ **${q.answer}** · ${q.right} of ${played} had it right`).join('\n')}${note ? `\n\n${note}` : ''}`),
+        words(`**The questions and the right answers**\n${entry.questions.map((q, n) => `**${n + 1}.** ${q.text}\n✅ **${q.answer}**${q.right === null ? '' : ` · ${q.right} of ${played} had it right`}`).join('\n')}${note ? `\n\n${note}` : ''}`),
         row({ type: TYPE.button, style: STYLE.link, label: 'See the quiz', url: entry.url }),
     ]);
 }
 
+// A new badge looks like every other one: see announceUnlocks() in bot.js.
+const badgePost = ({ userId, lines }, channelId) => ({ embeds: [{ title: '🏆 Achievement unlocked', description: `${mention(userId)}\n${lines.join('\n')}\n-# in <#${channelId}>`, color: COLOR.badge, footer: { text: '!rank · !achievements · !leaderboard' } }], allowedMentions: NO_PINGS });
+const badgeLetter = ({ lines }, feedId) => ({ embeds: [{ title: '🏆 Achievement unlocked!', description: `${lines.join('\n')}\n\nSee your badges and the next ones to aim for with \`!achievements\`, and your overall progress with \`!rank\`. This was also posted in <#${feedId}>.\n\n${THANKS}`, color: COLOR.badge, footer: { text: 'Arch 2 Addicts — Achievements' } }], allowedMentions: NO_PINGS });
+
 const partsOf = (message) => JSON.stringify(message.components || []);
 const isPostOf = (message, id) => partsOf(message).includes(`"qz:${id}:play"`);
 const isResultOf = (message, url) => partsOf(message).includes(`"url":"${url}"`);
+/** Is this the post about these badges, or the private message? In a private chat there is nobody else, so the member is not named there. */
+const isNewsOf = (message, { userId, lines }, step) => (message.embeds || []).some(({ description = '' }) => (step === 'letter' || description.startsWith(mention(userId))) && lines.every((line) => description.includes(line)));
+const isSkipNotice = (message) => String(message.content).includes(NO_QUIZ);
 
 // ── Answers to commands ─────────────────────────────────────────────────────
 
@@ -316,15 +351,16 @@ const text = {
     failed: (e) => `❌ That did not work: ${e.message}. \`!quiz\` shows what is open.`,
     log: {
         open: (round, url) => `🎯 **Quiz** — open in <#${round.channelId}> until ${stamp(round.closesAt, 'F')}: ${url}`,
-        closed: (round, entry) => `🎯 **Quiz** — closed, ${people(entry.players.length)} played${entry.players.length ? `, result posted in <#${round.channelId}>. ${standings(entry).map((s) => `${s.right} right: ${s.ids.length}`).join(' · ')}` : ', so there is no result'}. Right answers per question: ${entry.questions.map((q) => `\`${q.id}\` ${q.right}`).join(', ')}`,
+        closed: (round, entry) => `🎯 **Quiz** — closed, ${people(entry.players.length)} played${entry.players.length ? `, result posted in <#${round.channelId}>. ${standings(entry).map((s) => `${s.right} right: ${s.ids.length}`).join(' · ')}` : ', so there is no result'}${entry.players.length < COUNTS_FROM ? '' : `. Right answers per question: ${entry.questions.map((q) => `\`${q.id}\` ${q.right}`).join(', ')}`}`,
         gone: (round) => `🎯 **Quiz** — the ${round.test ? 'test' : 'post'} in <#${round.channelId}> was deleted, so it ends without a result.`,
-        skipped: (few) => `⚠️ **Quiz** — no quiz this week. ${text.tooFew(few)}`,
+        skipped: (few) => `⚠️ ${NO_QUIZ} ${text.tooFew(few)}`,
+        regained: (n) => `❌ **Quiz** — \`data/quiz.json\` is gone or cannot be read. Nobody loses a count: the ones of ${people(n)} are back, from the file with the badges. Lost are the old results, the list of used questions, and a quiz if one was open. The quiz is **off** until the owner types \`!quiz on\`.`,
         failing: (e) => `❌ **Quiz** — something did not go through and is tried again until it does: ${e.message}`,
     },
 };
 
 module.exports = {
     LEVELS, LIMITS, NAMES_SHOWN, NO_PINGS, emptyState, nearReset, awayFromReset, scheduled, isCovered, dueStart, nextStart, realOpen,
-    missing, pick, mixed, createRound, nowUsed, answersOf, rightOf, isOpen, give, summary, standings, winners, countUp,
-    post, intro, ask, reveal, done, over, view, result, isPostOf, isResultOf, stamp, text,
+    missing, pick, mixed, createRound, nowUsed, answersOf, rightOf, isOpen, give, summary, standings, winners, countUp, playersFrom, newsOf,
+    post, intro, ask, reveal, done, over, view, result, badgePost, badgeLetter, isPostOf, isResultOf, isNewsOf, isSkipNotice, stamp, text,
 };

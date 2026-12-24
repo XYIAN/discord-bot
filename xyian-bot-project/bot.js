@@ -2189,22 +2189,25 @@ const quiz = createQuiz({
     state: stateStore.loadState('quiz', null),
     save: (state) => stateStore.saveState('quiz', state),
     report: reportOnVotes,
+    officialIds,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
-    onCounts: updateQuizBadges,
+    badges: {
+        feedId: CONFIG.channels.achievements,
+        counts: () => achievements.quizCounts(achievementState),
+        sync(counts, note) {
+            const next = structuredClone(achievementState);
+            const { unlocked, changed } = achievements.syncQuiz(next, TRACKS, counts, { ts: Date.now() });
+            if (!changed) return;
+            if (next.rebuiltAt) note(unlocked);              // as in announceUnlocks(): none before the first rebuild
+            if (!stateStore.saveState(ACHIEVEMENTS_STORE, next)) throw new Error('could not save data/achievements.json');
+            achievementState = next;
+        },
+    },
 });
-
-/** Set every member's quiz counts from the quiz's own file, and announce new badges. Safe to run at any time: it sets, it does not add. */
-async function updateQuizBadges() {
-    const { unlocked, changed } = achievements.syncQuiz(achievementState, TRACKS, quiz.counts(), { ts: Date.now() });
-    if (changed) saveAchievements();
-    if (unlocked.length) await announceUnlocks(await client.channels.fetch(CONFIG.channels.quiz), home.of(client), unlocked);
-}
 
 client.on('interactionCreate', home.only((i) => i.guildId, quiz.interaction));
 
 function setupQuiz() {
-    // First of all: a restart between saving a quiz and saving its badges heals here.
-    updateQuizBadges().catch((e) => console.error(`❌ Quiz: the badges could not be updated: ${e.message}`));
     setInterval(quiz.tick, 60 * 1000);
     quiz.tick();
     console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
@@ -2711,7 +2714,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
                     else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
-                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won`);
+                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });

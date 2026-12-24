@@ -272,8 +272,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
   deploy cannot change it. The first answer counts and is saved before the first `await`. The
   bot finds a lost post by its Play button (`qz:<id>:play`) and a lost result by the link in its
   button, so keep both. The result names who played and never what they picked, and the first
-  message after Play promises exactly that. The badge counts are SET from `data/quiz.json`
-  (`syncQuiz`), never counted up.
+  message after Play promises exactly that; so with fewer than 3 players it does not say how
+  many had a question right either. The badge counts are SET from `data/quiz.json` (`syncQuiz`),
+  never counted up, and the other way round when that file is gone (`quizCounts`). The quiz
+  announces its badges itself, not with `announceUnlocks()`: they wait in `news` until they are
+  out, and the bot finds a post it already made by the line with the badge in it.
 - **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
   `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
   `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick

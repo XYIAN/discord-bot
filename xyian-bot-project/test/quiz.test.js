@@ -3,8 +3,9 @@
 // Tests for the quiz. Run:
 //   node xyian-bot-project/test/quiz.test.js
 //
-// `world()` is a small Discord plus a disk. restart() throws the running quiz away and
-// starts a new one from what was really saved, like a Railway redeploy.
+// `world()` is a small Discord plus a disk with two files: the quiz and the badges. restart()
+// throws the running quiz away and starts a new one from what was really saved, like a Railway
+// redeploy.
 const assert = require('assert');
 const { MessagePayload, Options } = require('discord.js');
 const Q = require('../lib/quiz');
@@ -26,7 +27,7 @@ const CHECKED = QUESTIONS.map((q) => ({ ...q, checked: true }));
 function dice(seed = 1) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
 
 function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
-    const w = { now: at, disk: 'null', messages: [], reports: [], synced: 0, saveWorks: true, exists: new Set(['chat', 'lab', 'main']), onStep: null, answersLost: false, questions, seen: {} };
+    const w = { now: at, disk: 'null', badgeDisk: JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' }), messages: [], reports: [], saveWorks: true, exists: new Set(['chat', 'lab', 'main', 'feed', 'officials', 'debug']), onStep: null, answersLost: false, refuses: {}, questions, seen: {} };
     let seq = 0;
     const step = (what) => { if (w.onStep) w.onStep(what); };
     const error = (message, code, status) => Object.assign(new Error(message), { code, status });
@@ -37,6 +38,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
         async send(payload) {
             assert.deepStrictEqual(payload.allowedMentions, { parse: [] });
             step('before send');
+            if (w.refuses[id]) throw error('refused', ...w.refuses[id]);
             const known = w.messages.find((m) => m.nonce === payload.nonce && w.now - m.at < 3 * MINUTE);
             const m = known || { id: String(BigInt(idAt(w.now)) + BigInt(++seq)), channelId: id, at: w.now, nonce: payload.nonce, body: body(payload), edits: 0 };
             assert.ok(payload.enforceNonce && payload.nonce.length <= 25);
@@ -56,24 +58,48 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
     const client = {
         user: { id: 'elder' },
         channels: { fetch: async (id) => { only(id); return channelOf(id); } },
+        users: { createDM: async (id) => { step('open the private chat'); w.exists.add(`dm-${id}`); return channelOf(`dm-${id}`); } },
         rest: { async get(route, { query }) {
             const id = route.split('/')[2];
             only(id);
             step('look');
-            return w.messages.filter((m) => m.channelId === id && BigInt(m.id) > BigInt(query.get('after'))).slice(0, Number(query.get('limit'))).map((m) => ({ id: m.id, author: { id: 'elder' }, components: m.body.components })).reverse();
+            return [...w.messages, ...w.reports].filter((m) => m.channelId === id && BigInt(m.id) > BigInt(query.get('after'))).slice(0, Number(query.get('limit'))).map((m) => ({ id: m.id, author: { id: 'elder' }, content: m.line || '', components: [], embeds: [], ...m.body })).reverse();
         } },
     };
     w.random = dice();
+    const save = (disk) => (s) => { step('before save'); if (w.saveWorks) w[disk] = JSON.stringify(s); step('after save'); return w.saveWorks; };
     w.restart = () => {
+        let badges = JSON.parse(w.badgeDisk);
         w.quiz = createQuiz({
             client, channelId: 'chat', cfg, questions: w.questions, now: () => w.now, random: w.random, state: JSON.parse(w.disk),
-            save: (s) => { step('before save'); if (w.saveWorks) w.disk = JSON.stringify(s); step('after save'); return w.saveWorks; },
-            report: async (line, options = {}) => { w.reports.push({ line, act: Boolean(options.act) }); },
-            isGeneral: ({ id }) => id === 'main', onCounts: async () => { w.synced++; },
+            save: save('disk'),
+            // Like reportOnVotes() in bot.js: never throws, and null when it did not go out or the answer got lost.
+            report: async (line, options = {}) => {
+                const m = { id: String(BigInt(idAt(w.now)) + BigInt(++seq)), line, act: Boolean(options.act), channelId: options.act ? 'officials' : 'debug' };
+                if (options.act) try { step('before notice'); w.reports.push(m); step('after notice'); return m; } catch { return null; }
+                w.reports.push(m);
+                return m;
+            },
+            officialIds: () => ['officials', 'debug'], isGeneral: ({ id }) => id === 'main',
+            // The same as in bot.js.
+            badges: {
+                feedId: 'feed',
+                counts: () => A.quizCounts(badges),
+                sync(counts, note) {
+                    const next = structuredClone(badges), { unlocked, changed } = A.syncQuiz(next, TRACKS, counts, { ts: w.now });
+                    if (!changed) return;
+                    note(unlocked);
+                    if (w.badgesFull || !save('badgeDisk')(next)) throw new Error('could not save');
+                    badges = next;
+                },
+            },
         });
         return w;
     };
     w.state = () => JSON.parse(w.disk);
+    w.badgesOf = (user) => { const { quiz } = JSON.parse(w.badgeDisk).tracks, u = quiz && quiz.users[user]; return u ? { counts: A.QUIZ_STATS.map((s) => u[s]), badges: Object.keys(u.unlocked).sort() } : null; };
+    /** What was announced: in the feed, or in the private chat with somebody. */
+    w.news = (where = 'feed') => w.messages.filter((m) => m.channelId === where).map(words);
     w.say = (text, where = 'lab') => w.quiz.command({ channel: { id: where }, author: { id: 'boss' } }, text);
     w.run = async (until, every = 10 * MINUTE) => { while (w.now < until) { w.now = Math.min(until, w.now + every); await w.quiz.tick(); } return w; };
     /** A click. What the member sees then is in w.seen[user]. */
@@ -92,6 +118,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
     w.round = (isTest = false) => w.state().open.find((r) => r.test === isTest);
     return w.restart();
 }
+const TRACKS = buildTracks(new Proxy({}, { get: (_, key) => `channel-${String(key)}` }));
 const everyPart = (parts) => parts.flatMap((p) => [p, ...everyPart(p.components || [])]);
 const words = ({ body, components, embeds }) => [...everyPart((body || { components }).components || []).filter((p) => p.type === 10).map((p) => p.content), ...((body || { embeds }).embeds || []).map((e) => `${e.title}\n${e.description}`)].join('\n');
 const buttons = (shown) => everyPart((shown.body || shown).components).filter((p) => p.type === 2);
@@ -219,7 +246,7 @@ test('only checked questions are asked. With too few there is no quiz that week,
     await w.run(FRIDAY + 2 * DAY);
     assert.strictEqual(w.messages.length, 0);
     assert.strictEqual(w.reports.length, 1);
-    assert.ok(w.reports[0].act);
+    assert.ok(w.reports[0].act && !w.state().owed);
     assert.match(w.reports[0].line, /no quiz this week.*0 of 1 hard/);
     w.questions = few.map((q) => (q.level === 'hard' ? { ...q, checked: true } : q));
     w.restart();
@@ -228,6 +255,32 @@ test('only checked questions are asked. With too few there is no quiz that week,
     assert.ok(w.round().questions.every((q) => w.questions.find((x) => x.id === q.id).checked));
     for (const wrong of ['yes', 1, undefined]) { const x = world({ questions: CHECKED.map((q) => ({ ...q, checked: wrong })) }); await x.say('on'); assert.match(await x.say('start'), /Not started/, `checked: ${wrong}`); }
 });
+
+test('the officials hear once why there is no quiz, also when Discord is down, its answer gets lost or the bot stops', async () => quietly(async () => {
+    const none = { questions: QUESTIONS.map((q) => ({ ...q, checked: false })) };
+    const notices = (w) => w.reports.filter((r) => r.act).length;
+    let w = world(none);
+    await w.say('on');
+    w.onStep = (what) => { if (what === 'before notice') throw new Error('Service Unavailable'); };
+    await w.run(FRIDAY + 5 * HOUR);
+    assert.strictEqual(notices(w), 0);
+    w.onStep = null;
+    await w.run(FRIDAY + 7 * HOUR);
+    assert.strictEqual(notices(w), 1, 'as soon as it works again');
+    let k = 0;
+    for (let stopped = true; stopped;) for (const restart of [true, false]) {
+        w = world(none);
+        await w.say('on');
+        w.now = FRIDAY;
+        const over = crashAt(w, restart ? ++k : k);
+        await w.quiz.tick();
+        stopped = over();
+        if (restart) w.restart();
+        await w.run(FRIDAY + 2 * DAY, 5 * MINUTE);
+        assert.strictEqual(notices(w), 1, `step ${k}, ${restart ? 'with' : 'without'} a restart`);
+    }
+    assert.ok(k > 5, `only ${k} steps`);
+}));
 
 // ── Around the start ────────────────────────────────────────────────────────
 
@@ -265,6 +318,56 @@ test('one that was started by hand shortly before is the quiz of that week', asy
     await w.run(FRIDAY + 7 * DAY, HOUR);
     assert.strictEqual(w.posts().length, 2);
 });
+test('a quiz played shortly before still counts for the week when another one was started by mistake after it', async () => {
+    const w = world();
+    await w.say('on');
+    await w.say('start');
+    await play(w, 'ana', 3);
+    await w.say('close real');
+    w.now += HOUR;
+    await w.say('start');
+    w.messages.length = 0;
+    await w.say('close real');
+    assert.strictEqual(w.state().past.at(-1).removed, true);
+    assert.match(await w.say('on'), new RegExp(`starts <t:${(FRIDAY + 7 * DAY) / 1000}:F>`));
+    await w.run(FRIDAY + 7 * DAY - MINUTE, HOUR);
+    assert.strictEqual(w.posts().length, 0);
+    await w.run(FRIDAY + 7 * DAY);
+    assert.strictEqual(w.posts().length, 1);
+});
+test('a deleted post is noticed when somebody asks, so nobody gets a dead link and a new one can start at once', async () => {
+    const w = world();
+    await w.say('on');
+    await w.say('start');
+    await w.quiz.tick();
+    w.now += 2 * MINUTE;
+    w.messages.length = 0;
+    assert.match(words(await w.say('')), /The next one starts/);
+    assert.strictEqual(w.round(), undefined);
+    assert.match(await w.say('start'), /The quiz is open until/);
+    w.messages.length = 0;                                       // at once, before anything has looked at it
+    assert.match(await w.say('start'), /The quiz is open until/);
+    assert.deepStrictEqual([w.posts().length, w.state().open.length, w.state().past.filter((p) => p.removed).length], [1, 1, 2]);
+    await w.say('test');
+    w.messages.splice(w.messages.findIndex((m) => m.channelId === 'lab'), 1);
+    assert.match(await w.say('test'), /The test is open until/);
+    assert.match(await w.say('test'), /There is a test open already/);
+});
+test('looking after the post: `!quiz` does it at most once a minute, and without an answer from Discord the quiz stays open', async () => quietly(async () => {
+    const w = await friday(), [post] = w.posts();
+    await w.quiz.tick();
+    const { edits } = post;
+    for (let i = 0; i < 20; i++) await w.say('');
+    assert.strictEqual(post.edits, edits);
+    w.now += MINUTE;
+    for (let i = 0; i < 20; i++) await w.say('');
+    assert.strictEqual(post.edits, edits + 1);
+    w.now += MINUTE;
+    w.onStep = (what) => { if (what === 'before edit') throw Object.assign(new Error('Service Unavailable'), { status: 503 }); };
+    assert.match(words(await w.say('')), /The quiz is open!/);
+    assert.match(await w.say('start'), /There is a quiz open already/);
+    assert.ok(w.round());
+}));
 test('started by mistake: deleting the post ends it without a result, and the weekly one still comes', async () => {
     const w = world();
     await w.say('on');
@@ -376,11 +479,28 @@ test('when the time is up no answer counts, also before the result is there', as
     await play(w, 'ana', 2, { stop: 2 });
     w.now = MONDAY;
     const before = w.disk;
-    assert.match(words(await w.press('ana', `qz:${id}:2:0`)), /This quiz is closed\n\*\*You had 2 of 5 right[^]*Thanks for playing/);
-    assert.match(words(await w.press('ben', `qz:${id}:play`)), /This quiz is closed\nType `!quiz`/);
+    assert.match(words(await w.press('ana', `qz:${id}:2:0`)), /This quiz is closed\n\*\*You had 2 of 5 right[^]*The result is on its way to <#chat>\.\n.*Thanks for playing/);
+    assert.match(words(await w.press('ben', `qz:${id}:play`)), /This quiz is closed\nThe result is on its way to <#chat>\.$/);
     assert.strictEqual(w.disk, before);
     await w.quiz.tick();
-    assert.match(words(await w.press('cat', `qz:${id}:play`)), /This quiz is closed/);
+    assert.match(words(await w.press('cat', `qz:${id}:play`)), /This quiz is closed\nType `!quiz` to see the last result/);
+});
+test('what a message says about the result is true when it is read: after the closing time, without players, and after a test', async () => {
+    const w = await friday(), { id } = w.round();
+    await play(w, 'ana', 5);
+    assert.match(words(w.seen.ana), /The result comes <t:/);
+    w.now = MONDAY + 3 * MINUTE;                                 // and the timer was not there yet
+    assert.match(words(await w.press('ana', `qz:${id}:4:1`)), /5 of 5 right[^]*The result is on its way to <#chat>/);
+    assert.doesNotMatch(words(w.seen.ana), /The result comes/);
+    const empty = await friday();
+    empty.now = MONDAY;
+    assert.doesNotMatch(words(await empty.press('ben', `qz:${empty.round().id}:play`)), /on its way/, 'nobody played, so there will be none');
+    await w.quiz.tick();
+    await w.say('test');
+    const lab = w.round(true).id;
+    await play(w, 'ana', 5, { isTest: true });
+    await w.say('close');
+    assert.match(words(await w.press('ana', `qz:${lab}:play`)), /Type `!quiz` to see the last result, or when the next quiz starts/, '`!quiz` never shows the result of a test');
 });
 test('buttons of other features and broken ids are left alone', async () => {
     const w = await friday();
@@ -432,6 +552,37 @@ test('nobody had one right: no winner. Nobody played: no result at all', async (
     assert.match(words(empty.posts()[0]), /nobody played this time/);
     assert.match(empty.reports.at(-1).line, /there is no result/);
     assert.match(words(await empty.say('')), /The next one starts/, 'not an empty result');
+});
+test('with fewer than 5 players the winner is named, and it stands there that the win does not count for the badge', async () => {
+    const line = `A win counts for the badge when at least ${CONFIG.minPlayersForWin} people play.`;
+    const w = await friday();
+    for (const [user, right] of [['ana', 5], ['ben', 2], ['cat', 1]]) await play(w, user, right);
+    await w.run(MONDAY);
+    assert.match(words(w.results()[0]), /<@ana> won with/);
+    assert.ok(words(w.results()[0]).includes(line));
+    assert.ok(words(await w.say('')).includes(line), 'and in `!quiz`');
+    assert.strictEqual(w.state().players.ana.wins, 0);
+    const full = await friday();
+    for (const user of ['ana', 'ben', 'cat', 'dan', 'eve']) await play(full, user, user === 'ana' ? 5 : 1);
+    await full.run(MONDAY);
+    assert.ok(!words(full.results()[0]).includes(line));
+    assert.strictEqual(full.state().players.ana.wins, 1);
+    const nobody = await friday();
+    await play(nobody, 'ana', 0);
+    await nobody.run(MONDAY);
+    assert.ok(!words(nobody.results()[0]).includes(line), 'nobody won');
+    for (const said of [A.CATALOG['quiz-champion'].description, A.STAT_LABELS.quizWins]) assert.ok(said.includes(`${CONFIG.minPlayersForWin} or more players`), said);
+});
+test('nobody can work out who picked what: with one or two players it does not stand anywhere how many had a question right', async () => {
+    for (const n of [1, 2, 3]) {
+        const w = await friday();
+        for (const user of ['ana', 'ben', 'cat'].slice(0, n)) await play(w, user, 1);
+        await w.run(MONDAY);
+        const [result] = w.results(), { questions } = w.state().past[0];
+        for (const said of [words(result), words(await w.say('')), w.reports.at(-1).line]) assert.strictEqual(/had it right|Right answers per question/.test(said), n >= 3, `${n} players: ${said}`);
+        assert.ok(questions.every((q) => (n >= 3 ? q.right >= 0 : q.right === null)));
+        assert.ok(questions.every((q) => words(result).includes(`**${q.answer}**`)), 'the right answers are always there');
+    }
 });
 test('a result stays inside one message, however many play and however long the names of the answers', () => {
     const long = (n, c) => c.repeat(n), id = (i) => String(i).padStart(4, '0') + '0'.repeat(15);
@@ -508,8 +659,10 @@ test('stopped at any step of the closing: one result, and everything counts once
         assert.deepStrictEqual(players.ana, { name: 'ana_name', rounds: 1, perfect: 1, wins: 1 }, `step ${k}`);
         assert.deepStrictEqual(players.ben, { name: 'ben_name', rounds: 1, perfect: 0, wins: 0 }, `step ${k}`);
         assert.strictEqual(past[0].resultId, w.results()[0].id);
+        assert.deepStrictEqual(w.badgesOf('ana'), { counts: [1, 1, 1], badges: ['flawless'] }, `step ${k}`);
+        assert.deepStrictEqual([w.news().length, w.news('dm-ana').length, w.state().news.length], [1, 1, 0], `step ${k}: the new badge, once in the feed and once in private`);
     }
-    assert.ok(k > 8, `only ${k} steps`);
+    assert.ok(k > 25, `only ${k} steps`);
 }));
 test('the same without a restart: a failed step is tried again later, and still nothing is there twice', async () => quietly(async () => {
     let k = 0;
@@ -523,6 +676,7 @@ test('the same without a restart: a failed step is tried again later, and still 
         await w.run(MONDAY + 3 * HOUR, 5 * MINUTE);
         assert.deepStrictEqual([w.posts().length, w.results().length, w.state().open.length, w.state().past.length], [1, 1, 0, 1], `step ${k}`);
         assert.strictEqual(w.state().players.ana.rounds, 1, `step ${k}`);
+        assert.deepStrictEqual([w.news().length, w.news('dm-ana').length, w.state().news.length], [1, 1, 0], `step ${k}`);
     }
 }));
 test('a failed start by hand leaves nothing behind, and a lost answer is found again', async () => quietly(async () => {
@@ -596,8 +750,8 @@ test('a test: in the channel where it is typed, marked, also with unchecked ques
     for (const user of ['ana', 'ben', 'cat', 'dan', 'eve']) await play(w, user, 5, { isTest: true });
     assert.match(await w.say('close'), /Closed\. The result is in <#lab>/);
     assert.match(words(w.results('lab')[0]), /🧪 This is a test[^]*🥇 \*\*5 of 5:\*\* <@ana>, <@ben>/);
-    assert.deepStrictEqual(w.state(), { enabledAt: null, open: [], past: [], used: [], players: {} });
-    assert.strictEqual(w.synced, 0);
+    assert.deepStrictEqual(w.state(), Q.emptyState());
+    assert.deepStrictEqual([w.badgesOf('ana'), w.news().length, w.news('dm-ana').length], [null, 0, 0]);
     assert.strictEqual(w.posts('chat').length, 0);
     assert.strictEqual(w.quiz.isInUse(), false);
     assert.match(words(await w.say('')), /There is no quiz right now/, 'and `!quiz` does not show it');
@@ -612,6 +766,11 @@ test('a test and a real quiz do not get in each other\'s way, and a forgotten te
     await w.say('test');
     await w.run(FRIDAY + CONFIG.testHours * HOUR);
     assert.strictEqual(w.round(true), undefined);
+    const before = world({ at: FRIDAY - 2 * HOUR });
+    await before.say('test');
+    assert.match(await before.say('on'), new RegExp(`starts <t:${FRIDAY / 1000}:F>`));
+    await before.run(FRIDAY);
+    assert.ok(before.round(true) && before.round(), 'a test that is open does not take the place of the weekly one');
     await w.run(MONDAY);
     assert.deepStrictEqual(w.state().players, { ana: { name: 'ana_name', rounds: 1, perfect: 0, wins: 0 } });
 });
@@ -658,7 +817,6 @@ test('the owner turns it on and off, officials test, start and close, everybody 
 
 // ── Badges ──────────────────────────────────────────────────────────────────
 
-const TRACKS = buildTracks(new Proxy({}, { get: (_, key) => `channel-${String(key)}` }));
 const entry = (rows) => ({ questions: Array(5).fill({}), players: rows.map(([id, right, all = true]) => ({ id, name: id, right, all })) });
 
 test('the counts: finished, everything right, won. A first place needs enough people, and one right answer', () => {
@@ -683,6 +841,88 @@ test('the badges follow the counts: set, not added, never taken away, and a rebu
     assert.strictEqual(rebuilt.tracks.quiz.users.ana.quizRounds, 0);
     assert.strictEqual(Object.keys(rebuilt.tracks.quiz.users.ana.unlocked).length, 3);
 });
+/** Two people each get a badge at the closing. */
+async function twoBadges() {
+    const w = await friday();
+    for (const user of ['ana', 'ben']) await play(w, user, 5);
+    w.now = MONDAY;
+    return w;
+}
+test('new badges: a post in the feed that says where, and a private message with a thank-you, for each member', async () => {
+    const w = await twoBadges();
+    await w.quiz.tick();
+    assert.deepStrictEqual(w.news(), ['ana', 'ben'].map((u) => `🏆 Achievement unlocked\n<@${u}>\n💯 **Flawless** — Had every answer of a quiz right\n-# in <#chat>`));
+    for (const u of ['ana', 'ben']) assert.match(w.news(`dm-${u}`).join('|'), /^🏆 Achievement unlocked!\n💯 \*\*Flawless\*\* — [^|]*This was also posted in <#feed>\.\n\n💜 Thanks for playing!$/);
+    const nonces = w.messages.map((m) => m.nonce);
+    assert.strictEqual(new Set(nonces).size, nonces.length);
+    await w.run(MONDAY + DAY);
+    w.restart();
+    await w.run(MONDAY + 2 * DAY);
+    assert.deepStrictEqual([w.news().length, w.news('dm-ana').length, w.news('dm-ben').length], [2, 1, 1], 'and not again');
+});
+test('a badge is announced late rather than never: when the feed is down, or the bot is stopped before it got to it', async () => quietly(async () => {
+    const w = await twoBadges();
+    w.exists.delete('feed');
+    await w.run(MONDAY + 5 * HOUR);
+    assert.deepStrictEqual([w.results().length, w.state().news.length, w.badgesOf('ana').badges.length], [1, 2, 1], 'the result does not wait for it');
+    w.restart();
+    w.exists.add('feed');
+    await w.run(MONDAY + 6 * HOUR);
+    assert.deepStrictEqual([w.news().length, w.state().news.length], [2, 0]);
+}));
+test('the badges cannot be saved for a while: nothing is announced until they are, and then once, also after a restart', async () => quietly(async () => {
+    for (const restart of [true, false]) {
+        const w = await twoBadges();
+        w.badgesFull = true;
+        await w.run(MONDAY + 3 * HOUR);
+        assert.deepStrictEqual([w.results().length, w.news().length, w.badgesOf('ana')], [1, 0, null]);
+        assert.strictEqual(w.reports.filter((r) => /did not go through/.test(r.line)).length, 1);
+        w.badgesFull = false;
+        if (restart) w.restart();
+        await w.run(MONDAY + 5 * HOUR);
+        assert.deepStrictEqual([w.news().length, w.news('dm-ana').length, w.badgesOf('ana').badges], [2, 1, ['flawless']]);
+    }
+}));
+test('no private message possible: the post is there, and the next member gets theirs. One that fails for other reasons waits behind the others, for a day', async () => quietly(async () => {
+    for (const why of [[50007, 403], [undefined, 503]]) {
+        const w = await twoBadges();
+        w.refuses['dm-ana'] = why;
+        await w.run(MONDAY + 2 * HOUR);
+        assert.deepStrictEqual([w.news().length, w.news('dm-ana').length, w.news('dm-ben').length], [2, 0, 1], `${why}`);
+        assert.strictEqual(w.state().news.length, why[0] ? 0 : 1, `${why}`);
+        await w.run(MONDAY + 26 * HOUR);
+        assert.deepStrictEqual([w.state().news, w.news().length], [[], 2]);
+    }
+}));
+test('data/quiz.json gone or broken: nobody loses a count or a badge, and it stands in the log', async () => quietly(async () => {
+    const w = await twoBadges();
+    await w.quiz.tick();
+    const before = w.badgeDisk;
+    for (const disk of ['null', '{"open":{},"past":[]}']) {
+        w.disk = disk;
+        w.reports.length = 0;
+        w.restart();
+        await w.quiz.tick();
+        assert.strictEqual(w.badgeDisk, before);
+        assert.strictEqual(w.disk, disk, 'a broken file is still there to look at');
+        assert.strictEqual(w.reports.length, 1);
+        assert.match(w.reports[0].line, /❌ \*\*Quiz\*\* — `data\/quiz\.json` is gone[^]*2 people are back[^]*\*\*off\*\* until the owner types `!quiz on`/);
+        assert.ok(w.quiz.isInUse(), 'and they still see them');
+    }
+    await w.say('on');
+    assert.deepStrictEqual(w.state().players.ana, { name: 'ana_name', rounds: 1, perfect: 1, wins: 0 });
+    w.reports.length = 0;
+    w.restart();
+    await w.quiz.tick();
+    assert.strictEqual(w.reports.length, 0, 'once it is saved again, all is well');
+    await w.run(FRIDAY + 7 * DAY, HOUR);
+    await play(w, 'ana', 5);
+    await w.run(MONDAY + 7 * DAY, HOUR);
+    assert.deepStrictEqual(w.badgesOf('ana').counts, [2, 2, 0], 'and it goes on from there');
+    const fresh = world();
+    await fresh.quiz.tick();
+    assert.strictEqual(fresh.reports.length, 0, 'a bot that never had a quiz has not lost one');
+}));
 test('only the quiz track counts the quiz, without a role, and no release has to be followed by a rebuild because of it', () => {
     assert.deepStrictEqual(Object.entries(TRACKS).filter(([, t]) => A.QUIZ_STATS.some((s) => (t.stats || []).includes(s))).map(([id]) => id), ['quiz']);
     const badges = A.resolveTrack('quiz', TRACKS.quiz);

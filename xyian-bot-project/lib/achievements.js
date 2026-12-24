@@ -46,7 +46,7 @@ const STAT_LABELS = Object.freeze({
     recordsHeld: 'different records held',
     quizRounds: 'quizzes finished',
     quizPerfect: 'quizzes with every answer right',
-    quizWins: 'quizzes won',
+    quizWins: 'quizzes won with 5 or more players',
 });
 
 /**
@@ -247,7 +247,7 @@ const CATALOG = Object.freeze({
     // post and a private message each.
     'quiz-regular':     { name: 'Quiz Regular',     emoji: '📚', stat: 'quizRounds',  threshold: 5,    description: 'Finished 5 quizzes' },                             // 5 weeks at the earliest; about half a year for somebody who plays every fifth week
     'flawless':         { name: 'Flawless',         emoji: '💯', stat: 'quizPerfect', threshold: 1,    description: 'Had every answer of a quiz right' },               // pure guessing: 1 in 1,024
-    'quiz-champion':    { name: 'Quiz Champion',    emoji: '🧠', stat: 'quizWins',    threshold: 3,    description: 'Won 3 quizzes, alone or shared' },                 // 3 weeks at the earliest; a win needs at least 5 players (lib/quiz-config.js)
+    'quiz-champion':    { name: 'Quiz Champion',    emoji: '🧠', stat: 'quizWins',    threshold: 3,    description: 'Won 3 quizzes with 5 or more players, alone or shared' },   // 3 weeks at the earliest. The 5 is minPlayersForWin in lib/quiz-config.js; a test compares them
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -603,6 +603,12 @@ function syncQuiz(state, tracks, counts, { ts }) {
     return { unlocked, changed };
 }
 
+/** The quiz counts as they stand here, in the shape syncQuiz() takes. It is all that is left of them when the quiz's own file is gone. */
+function quizCounts(state) {
+    const all = Object.values(state.tracks || {}).flatMap((t) => Object.entries(t.users || {})).filter(([, user]) => QUIZ_STATS.some((stat) => user[stat]));
+    return Object.fromEntries(all.map(([userId, user]) => [userId, { username: user.username, ...Object.fromEntries(QUIZ_STATS.map((stat) => [stat, user[stat] || 0])) }]));
+}
+
 /**
  * A reaction from someone other than the author. A message counts as
  * appreciated ONCE, remembered by id — so toggling a reaction on and off
@@ -905,7 +911,7 @@ module.exports = {
     COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS, QUIZ_STATS,
     emptyState, emptyUser, ensureUser,
     channelKey, prevDayKey, tracksForChannel, quietAboutThanks, eligibleMessage, resolveTrack,
-    applyMessage, applyAiQuestion, applyRoleGrant, syncRecordsHeld, syncQuiz, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
+    applyMessage, applyAiQuestion, applyRoleGrant, syncRecordsHeld, syncQuiz, quizCounts, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,

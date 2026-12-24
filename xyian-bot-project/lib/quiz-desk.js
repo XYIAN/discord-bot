@@ -4,7 +4,8 @@
 // `!quiz`, the buttons, the weekly start and the closing time. The rules and every text
 // are in lib/quiz.js; bot.js routes commands and clicks here.
 //
-// OFF until the owner types `!quiz on`. A lost or unreadable state file also means off.
+// OFF until the owner types `!quiz on`. A lost or unreadable state file also means off, but
+// not that nobody has played: the counts then come back from the file with the badges.
 //
 // An answer is checked and saved before the first `await`, so it counts even when Discord
 // never hears our reply, and pressing twice cannot count twice.
@@ -14,9 +15,11 @@
 // or a lost answer the bot looks in the channel before it sends again. Same approach as
 // lib/hero-vote.js and lib/picture-vote-desk.js.
 //
-// The badges are not counted up here. counts() is the whole truth, and bot.js sets the
-// numbers from it after each quiz and at every boot.
+// The badges are not counted up here. counts() is the whole truth, and the numbers in the
+// file with the badges are set from it after each quiz and at every boot. New badges wait in
+// `news` until they are announced, so a restart or an error in between loses none.
 
+const crypto = require('crypto');
 const CONFIG = require('./quiz-config');
 const { QUESTIONS } = require('./quiz-questions');
 const { idAt } = require('./hero-vote');
@@ -27,6 +30,8 @@ const NEEDS = { on: 'owner', off: 'owner', test: 'admin', start: 'admin', close:
 const MINUTE_MS = 60 * 1000;
 /** Without new players, one edit an hour: it is how the bot notices that somebody deleted the post. */
 const LOOK_EVERY_MS = 60 * MINUTE_MS;
+/** A private message about a badge that does not go through for this long is given up. The post about it is there. */
+const LETTER_GIVE_UP_MS = 24 * LOOK_EVERY_MS;
 /** A test whose result does not go through for this long, for example because the bot may no longer write there, is thrown away. */
 const TEST_GIVE_UP_MS = 24 * LOOK_EVERY_MS;
 
@@ -34,22 +39,33 @@ const TEST_GIVE_UP_MS = 24 * LOOK_EVERY_MS;
 const isGone = (e) => e.code === 10003 || e.code === 10008;
 /** Discord's "Missing Access": the channel is there, but the bot may no longer look into it. */
 const isClosedOff = (e) => e.code === 50001;
+/** Private messages closed, no server in common any more, no such person, or a bot: this person cannot get one. */
+const takesNone = (e) => [50007, 50278, 50001, 50033, 10013].includes(e.code);
+/** Discord compares the nonces of everything a bot sends, not only within one channel, so every private message needs its own. 25 characters at most. */
+const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')).digest('base64url').slice(0, 25);
 
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string} deps.channelId      where the quiz goes
- * @param {object} deps.state          as loaded: { enabledAt, open, past, used, players, skipped }
+ * @param {object} deps.state          as loaded: { enabledAt, open, past, used, players, news, skipped, owed }
  * @param {(state: object) => boolean} deps.save       false when the write failed
- * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
+ * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something. Null when it did not go out
+ * @param {() => string[]} deps.officialIds            the channels where a line with `act` can be
  * @param {(channel: object) => boolean} deps.isGeneral
- * @param {() => Promise<*>} [deps.onCounts]   the counts for the badges have changed
+ * @param {object} deps.badges
+ * @param {string} deps.badges.feedId                  where new badges are announced
+ * @param {() => object} deps.badges.counts            the counts as the file with the badges has them, in the shape of counts() below
+ * @param {(counts: object, note: (unlocked: object[]) => void) => void} deps.badges.sync   sets them there. Calls `note` with the new badges first, and changes nothing when that or its own save fails: then it throws
  * @param {object[]} [deps.questions]
  * @param {() => number} [deps.now]
  * @param {() => number} [deps.random]
  */
-function createQuiz({ client, channelId, state, save, report, isGeneral, onCounts = async () => {}, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
-    state = state && Array.isArray(state.open) && Array.isArray(state.past) ? { ...Q.emptyState(), ...state } : Q.emptyState();
+function createQuiz({ client, channelId, state, save, report, officialIds, isGeneral, badges, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
+    // A missing file is not a quiz that nobody has played. Not saved before there is something to save, so a broken file is still there to look at.
+    const lost = !(state && Array.isArray(state.open) && Array.isArray(state.past));
+    state = { ...Q.emptyState(), ...(lost ? { players: Q.playersFrom(badges.counts()) } : state) };
+    let regained = lost ? Object.keys(state.players).length : 0;
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
     function commit(next) {
@@ -78,9 +94,9 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
     }
 
     /** Our own message matching `match`, sent since `since`. */
-    async function findSent(round, since, match) {
+    async function findSent(where, since, match) {
         const query = new URLSearchParams({ after: idAt(since - MINUTE_MS), limit: '100' });
-        const messages = await client.rest.get(`/channels/${round.channelId}/messages`, { query });
+        const messages = await client.rest.get(`/channels/${where}/messages`, { query });
         return messages.find((m) => m.author.id === client.user.id && match(m)) || null;
     }
     const send = async (round, payload, nonce) => (await client.channels.fetch(round.channelId)).send({ ...payload, nonce, enforceNonce: true });
@@ -98,7 +114,7 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
     /** Saved without a message id: the bot stopped while posting, or Discord's answer got lost. Is the post there? */
     async function settle(id) {
         const round = find(id);
-        const there = await findSent(round, round.startedAt, (m) => Q.isPostOf(m, id))
+        const there = await findSent(round.channelId, round.startedAt, (m) => Q.isPostOf(m, id))
             .catch((e) => { if (isGone(e) || (round.test && isClosedOff(e))) return null; throw e; });
         if (there) return posted(id, there.id);
         mustCommit(without(id));
@@ -126,9 +142,10 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
     /** Per round: { players, at } of the last edit. After a restart every open post gets one. */
     const drawn = new Map();
 
-    async function refresh(round) {
+    /** Without new players only when the last edit is `every` ago. */
+    async function refresh(round, every = LOOK_EVERY_MS) {
         const players = Object.keys(round.players).length, last = drawn.get(round.id);
-        if (last && last.players === players && now() - last.at < LOOK_EVERY_MS) return;
+        if (last && last.players === players && now() - last.at < every) return;
         try {
             await editPost(round);
             drawn.set(round.id, { players, at: now() });
@@ -149,6 +166,8 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
         await tell(Q.text.log.gone(round));
     }
 
+    const resultOf = (entry, more) => Q.result(entry, { minPlayers: cfg.minPlayersForWin, ...more });
+
     /** Post the result, once, and move the round to the past. Returns the closed round, or null when the post was deleted. */
     async function close(id) {
         let round = find(id);
@@ -162,19 +181,18 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
         }
         if (Object.keys(round.players).length && !(round.result && round.result.messageId)) {
             const url = urlOf(round);
-            let message = round.result ? await findSent(round, round.result.triedAt, (m) => Q.isResultOf(m, url)) : null;
+            let message = round.result ? await findSent(round.channelId, round.result.triedAt, (m) => Q.isResultOf(m, url)) : null;
             if (!message) {
                 round = patch(id, { result: { triedAt: now() } });
-                message = await send(round, Q.result(Q.summary(round, { url }), { test: round.test }), `qz-${id}-r`);
+                message = await send(round, resultOf(Q.summary(round, { url }), { test: round.test }), `qz-${id}-r`);
             }
             round = patch(id, { result: { ...round.result, messageId: message.id } });
         }
         const entry = Q.summary(round, { url: urlOf(round), resultId: round.result ? round.result.messageId : null });
         mustCommit({ ...without(id), ...(round.test ? {} : { past: [...state.past, entry].slice(-cfg.pastKept), players: Q.countUp(state.players, entry, cfg) }) });
         if (!round.test) {
+            behind = true;
             await tell(Q.text.log.closed(round, entry));
-            // Not awaited: new badges go out as posts and private messages, one after the other.
-            Promise.resolve().then(onCounts).catch((e) => console.error(`❌ Quiz: the badges could not be updated (the next start of the bot does it): ${e.message}`));
         }
         return round;
     }
@@ -213,22 +231,97 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
         const at = Q.dueStart(state, now(), cfg);
         if (!at) return;
         const pool = checked(), few = Q.missing(pool, cfg);
-        if (!few.length) return void await open({ test: false, where: channelId, pool });
-        mustCommit({ ...state, skipped: at });
-        await tell(Q.text.log.skipped(few), { act: true });
+        if (few.length) mustCommit({ ...state, skipped: at, owed: { triedAt: null } });
+        else await open({ test: false, where: channelId, pool });
+    }
+
+    /** The officials have to hear why there was no quiz. An earlier try can have gone through although we heard nothing, so then we look first. */
+    async function tellSkipped() {
+        if (!state.owed) return;
+        const { triedAt } = state.owed, few = Q.missing(checked(), cfg);
+        const there = async (id) => Boolean(await findSent(id, triedAt, Q.isSkipNotice).catch((e) => { if (isGone(e) || isClosedOff(e)) return null; throw e; }));
+        let told = !few.length;                                                    // checked in the meantime: nothing to ask for any more
+        if (triedAt) for (const id of officialIds()) told = told || await there(id);
+        if (!told) {
+            if (!triedAt) mustCommit({ ...state, owed: { triedAt: now() } });
+            if (!await report(Q.text.log.skipped(few), { act: true })) throw new Error('the officials could not be told why there is no quiz');
+        }
+        mustCommit({ ...state, owed: null });
     }
 
     /** Call every minute: it costs nothing unless something is due. Never throws. */
-    const tick = () => inTurn(async () => {
-        for (const round of state.open) await attempt(round.id, () => lookAfter(round));
-        await attempt('weekly', weekly);
-    }).catch((e) => console.error(`❌ Quiz: the timer failed: ${e.message}`));
+    async function tick() {
+        if (regained) await tell(Q.text.log.regained(regained));
+        regained = 0;
+        await inTurn(async () => {
+            for (const round of state.open) await attempt(round.id, () => lookAfter(round));
+            await attempt('weekly', weekly);
+            await attempt('notice', tellSkipped);
+        }).catch((e) => console.error(`❌ Quiz: the timer failed: ${e.message}`));
+        await announce();
+    }
+
+    // ── New badges ──────────────────────────────────────────────────────────
+
+    /** Every member's counts, as lib/achievements.js calls them. */
+    const counts = () => Object.fromEntries(Object.entries(state.players).map(([userId, p]) => [userId, { username: p.name, quizRounds: p.rounds, quizPerfect: p.perfect, quizWins: p.wins }]));
+
+    /** The counts there may be older than ours. True at every start, because the bot can have stopped between saving a quiz and saving its badges. */
+    let behind = true;
+    /** Safe at any time: the counts are set, not added. New badges are noted here before they are saved there: stopped in between, they are found as new again. */
+    async function syncBadges() {
+        if (!behind) return;
+        badges.sync(counts(), (unlocked) => { if (unlocked.length) mustCommit({ ...state, news: [...state.news, ...Q.newsOf(unlocked, state.news, now())] }); });
+        behind = false;
+    }
+
+    const noteOnFirst = (more) => mustCommit({ ...state, news: [{ ...state.news[0], ...more }, ...state.news.slice(1)] });
+
+    /** Send something about the first of the news, once. `step`: 'post' or 'letter', and in the news the time of its first try. */
+    async function deliver(step, where, message) {
+        const [item] = state.news;
+        if (item[step] && await findSent(where.id, item[step], (m) => Q.isNewsOf(m, item, step))) return;
+        if (!item[step]) noteOnFirst({ [step]: now() });
+        await where.send({ ...message, nonce: nonceOf(item.userId, item.at, step), enforceNonce: true });
+    }
+
+    async function spreadNews() {
+        while (state.news.length) {
+            const [item] = state.news;
+            if (!item.posted) {
+                await deliver('post', await client.channels.fetch(badges.feedId), Q.badgePost(item, channelId));
+                noteOnFirst({ posted: true });
+            }
+            try {
+                await deliver('letter', await client.users.createDM(item.userId), Q.badgeLetter(item, badges.feedId));
+            } catch (e) {
+                if (!takesNone(e) && now() - item.at < LETTER_GIVE_UP_MS) {
+                    mustCommit({ ...state, news: [...state.news.slice(1), state.news[0]] });     // the others first, next time
+                    throw e;
+                }
+            }
+            mustCommit({ ...state, news: state.news.slice(1) });
+        }
+    }
+
+    /**
+     * Beside everything else and one member after the other, so no click, command or result waits for it. Nothing is announced before
+     * the badges are saved there: a badge that is not would be found as new again, and announced a second time.
+     */
+    let spreading = null;
+    const announce = () => (spreading ??= attempt('badges', syncBadges).then(() => behind || attempt('news', spreadNews)).finally(() => { spreading = null; }));
 
     // ── Commands ────────────────────────────────────────────────────────────
 
     /** Whatever is unfinished with this round is found out first, so a command does not answer from an old state. */
     async function settled(round) {
         return round && !round.messageId ? settle(round.id) : round;
+    }
+    /** The open round, or null when somebody has deleted its post: the timer can take an hour to see that. No answer from Discord: then it is still there for us. */
+    async function stillThere(round, every = 0) {
+        const { id } = await settled(round) || {};
+        if (find(id) && now() < find(id).closesAt) await refresh(find(id), every).catch(() => {});
+        return find(id);
     }
 
     const actions = {
@@ -242,14 +335,14 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
         },
         async test(message) {
             if (isGeneral(message.channel)) return Q.text.notInGeneral();
-            const already = await settled(testOpen());
+            const already = await stillThere(testOpen());
             if (already) return Q.text.already(already, urlOf(already));
             const round = await open({ test: true, where: message.channel.id, pool: questions });
             return Q.text.started(round, urlOf(round));
         },
         async start() {
             if (!state.enabledAt) return Q.text.isOff();
-            const already = await settled(Q.realOpen(state));
+            const already = await stillThere(Q.realOpen(state));
             if (already) return Q.text.already(already, urlOf(already));
             const pool = checked(), few = Q.missing(pool, cfg);
             if (few.length) return Q.text.cannotStart(few);
@@ -261,17 +354,21 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
             const round = await settled(real ? Q.realOpen(state) : testOpen());
             if (!round) return real ? Q.text.noReal() : Q.text.noTest(Boolean(Q.realOpen(state)));
             const closed = await close(round.id);
+            announce();
             return closed ? Q.text.closed(closed) : Q.text.gone();
         },
     };
 
-    function status() {
+    async function status() {
+        // Everybody can type this, so it looks after the post at most once a minute.
+        const open = Q.realOpen(state);
+        if (open && open.messageId) await inTurn(() => stillThere(Q.realOpen(state), MINUTE_MS));
         const round = Q.realOpen(state);
         if (round && !round.messageId) return Q.text.beingPosted(round);
         if (round) return now() < round.closesAt ? Q.text.open(round, urlOf(round)) : Q.text.closing(round);
         const next = state.enabledAt ? Q.nextStart(state, now(), cfg) : null;
         const last = state.past.findLast((p) => p.players.length);
-        return last ? Q.result(last, { note: next ? Q.text.next(next) : '' }) : Q.text.none(next);
+        return last ? resultOf(last, { note: next ? Q.text.next(next) : '' }) : Q.text.none(next);
     }
 
     function split(argText) {
@@ -284,7 +381,7 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
     async function command(message, argText) {
         const { action, rest } = split(argText);
         try {
-            return action ? await inTurn(() => actions[action](message, rest)) : status();
+            return action ? await inTurn(() => actions[action](message, rest)) : await status();
         } catch (e) {
             console.error(`❌ !quiz ${action || ''} failed: ${e.message}`);
             return Q.text.failed(e);
@@ -299,10 +396,10 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
     /** What a click on an answer does, and what the member sees then. No `await` in here. A string means that nothing was saved. */
     function take(i, round, n, choice) {
         const userId = i.user.id, before = Q.answersOf(round, userId);
-        if (n < before.length) return Q.reveal(round, before, n);                    // pressed twice, or an old message: the first answer counts
+        if (n < before.length) return Q.reveal(round, before, n, now());             // pressed twice, or an old message: the first answer counts
         const next = Q.give(round, { userId, name: i.user.username, n, choice, now: now() });
         if (!next) return Q.view(round, userId, { now: now() });
-        return commit(withRound(next)) ? Q.reveal(next, Q.answersOf(next, userId), n) : Q.text.notSaved();
+        return commit(withRound(next)) ? Q.reveal(next, Q.answersOf(next, userId), n, now()) : Q.text.notSaved();
     }
 
     /** For every `interactionCreate`. Ignores what is not ours. Never throws. */
@@ -319,17 +416,12 @@ function createQuiz({ client, channelId, state, save, report, isGeneral, onCount
         }
     }
 
-    // ── For the badges ──────────────────────────────────────────────────────
-
-    /** Every member's counts, for syncQuiz() in lib/achievements.js. */
-    const counts = () => Object.fromEntries(Object.entries(state.players).map(([userId, p]) => [userId, { username: p.name, quizRounds: p.rounds, quizPerfect: p.perfect, quizWins: p.wins }]));
-
     return {
-        tick, command, interaction, counts,
+        tick, command, interaction,
         needs: (argText) => NEEDS[split(argText).action] || null,
         isOn: () => Boolean(state.enabledAt),
         /** Until there is a quiz to play, nobody sees badges for it. */
-        isInUse: () => Boolean(state.enabledAt || Q.realOpen(state) || state.past.length),
+        isInUse: () => Boolean(state.enabledAt || Q.realOpen(state) || state.past.length || Object.keys(state.players).length),
     };
 }
 

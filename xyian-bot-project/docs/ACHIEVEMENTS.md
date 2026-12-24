@@ -198,11 +198,18 @@ so the badges it gave go with it.
 The weekly quiz (`lib/quiz.js`, `lib/quiz-desk.js`) keeps three counts per member in its own
 file, `data/quiz.json`: quizzes **finished** (all 5 answered), with **every answer right**, and
 **won** (first place, shared or alone, with at least one right answer and at least 5 players;
-`minPlayersForWin` in `lib/quiz-config.js`). Tests count for nothing.
+`minPlayersForWin` in `lib/quiz-config.js`). The winner of a smaller round is still named, and the
+result says that such a win does not count for the badge. Tests count for nothing.
 
 - **Set, not added,** like the server records: `syncQuiz` in `lib/achievements.js` copies the
   counts from that file after every quiz and at every boot. So a rebuild keeps them, a restart
   between the two saves neither doubles nor loses one, and no release needs a rebuild for it.
+- **Two files, and one can replace the other.** When `data/quiz.json` is gone or broken, the counts
+  come back from the achievements file, with a ❌ line in #debug-logs. The old results do not. Both
+  files are on the same volume, and the weekly backup has neither.
+- **Announced once, for certain.** New badges wait in `data/quiz.json` (`news`) until the post in
+  #achievements and the private message are out. After an error the bot looks whether they are there
+  already before it sends them again.
 - **Hidden until there is a quiz.** `hiddenStats()` in bot.js leaves the three badges out of
   `!achievements` and `!rank` until the quiz is on for the first time. Nobody should see badges
   that cannot be earned.
@@ -219,7 +226,7 @@ file, `data/quiz.json`: quizzes **finished** (all 5 answered), with **every answ
 **To measure after the first 4 rounds,** before any new rung or role. The line in #debug-logs
 at each closing has how many played; how many had 5 of 5 (more than a third means that the
 questions are too easy, and Flawless is worth nothing); how many share first place (if it is
-most of them, wins say little); and how many had each question right (an easy one that most
+most of them, wins say little); and, from 3 players on, how many had each question right (an easy one that most
 miss, or a hard one that all know, has the wrong level). How many come back is not in it: compare
 the names in the results.
 

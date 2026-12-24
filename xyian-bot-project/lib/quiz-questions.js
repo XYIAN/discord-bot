@@ -54,8 +54,8 @@ const QUESTIONS = [
         id: 'morty-cannons', subject: 'Heroes', level: 'easy', checked: false,
         text: 'What does Morty summon with his skill Aw Geez Adventure?',
         right: 'Drone Cannons', wrong: ['Robot Dogs', 'Fire Towers', 'Snow Golems'],
-        why: 'The Drone Cannons attack for about 10 seconds.',
-        path: 'characters.morty.skill_levels.1', says: ['Summons 10 Drone Cannons to attack.', '[Aw Geez Adventure] lasts 10s'], from: FROM.heroSep,
+        why: 'He summons 10 Drone Cannons, and they attack for him.',
+        path: 'characters.morty.skill_levels.1', says: ['[Aw Geez Adventure] is activated: Summons 10 Drone Cannons to attack.'], from: FROM.heroSep,
     },
     {
         id: 'gilgamesh-blades', subject: 'Heroes', level: 'easy', checked: false,
@@ -80,10 +80,10 @@ const QUESTIONS = [
     },
     {
         id: 'hero-max-stars', subject: 'Heroes', level: 'easy', checked: false,
-        text: 'How many stars can a hero have at most?',
+        text: 'How many stars can a Legendary hero have at most?',
         right: '8 stars', wrong: ['5 stars', '6 stars', '10 stars'],
-        why: 'The screen of a hero shows a row of 8 stars under the name.',
-        path: 'star_system.max_stars', says: ['A hero (character) goes up to 8 stars.', 'a row of 8 star slots under the hero\'s name'], from: FROM.heroSep,
+        why: 'The screen of the hero shows a row of 8 stars under the name.',
+        path: 'star_system.max_stars', says: ['A hero (character) goes up to 8 stars.', '(all Legendary), captured 30 September 2026, each show a row of 8 star slots under the hero\'s name'], from: FROM.heroSep,
     },
     {
         id: 'artemis-skill', subject: 'Heroes', level: 'medium', checked: false,
@@ -219,7 +219,7 @@ const QUESTIONS = [
         id: 'rune-lucky-shadow', subject: 'Runes', level: 'medium', checked: false,
         text: 'The Blessing Rune Lucky Shadow raises Luck and what else?',
         right: 'Dodge', wrong: ['Attack speed', 'Critical damage', 'Healing'],
-        why: 'From Epic on, it raises both. Dodge makes attacks miss you.',
+        why: 'From Epic on, this rune raises both.',
         path: 'runes.blessing_quality_lucky_shadow', says: ['Epic: Luck +5% and Dodge +2%', 'Lucky Shadow is a Blessing Rune.'], from: FROM.runes,
     },
     {
@@ -241,14 +241,14 @@ const QUESTIONS = [
     {
         id: 'mystling-calf', subject: 'Mystlings and artifacts', level: 'easy', checked: false,
         text: 'Which Mystling makes the earth shake when he runs?',
-        right: 'Starhorn Calf', wrong: ['Dragon Gate Koi', 'Mr. Meeseeks', 'Death Mage'],
+        right: 'Starhorn Calf', wrong: ['Dragon Gate Koi', 'Moss Turtle', 'Death Mage'],
         why: 'He is a Legendary Mystling and came with version 1.2.0.',
         path: 'mystlings.starhorn_calf', says: ['Starhorn Calf is a Legendary Mystling, new in Version 1.2.0', 'When he runs, the earth shakes with him!'], from: FROM.v120,
     },
     {
         id: 'mystling-koi', subject: 'Mystlings and artifacts', level: 'easy', checked: false,
         text: 'Which Mystling came to the game with a fishing event?',
-        right: 'Dragon Gate Koi', wrong: ['Starhorn Calf', 'Mr. Meeseeks', 'Death Mage'],
+        right: 'Dragon Gate Koi', wrong: ['Starhorn Calf', 'Moss Turtle', 'Death Mage'],
         why: 'It is an Epic Mystling from Angler\'s Bounty in September 2026.',
         path: 'mystlings.dragon_gate_koi', says: ['Dragon Gate Koi is an Epic Mystling that arrived with Angler\'s Bounty Special Edition', 'event period 19 September 2026'], from: FROM.v119,
     },
@@ -326,10 +326,10 @@ const QUESTIONS = [
     },
     {
         id: 'nian-beast', subject: 'Arena', level: 'hard', checked: false,
-        text: 'In which mode can you meet the boss Nian Beast?',
+        text: 'Version 1.1.9 fixed the flame trail of the boss Nian Beast. In which mode?',
         right: 'All-Star Cup', wrong: ['Umbral Tempest', 'Airship Trade', 'Magic Plant Defense'],
         why: 'He is a boss in the All-Star Cup and in the Mega All-Star Cup.',
-        path: 'game_modes.arena.nian_beast_boss', says: ['Nian Beast is a boss that appears in All-Star Cup and Mega All-Star Cup.'], from: FROM.v119,
+        path: 'game_modes.arena.nian_beast_boss', says: ['Nian Beast is a boss that appears in All-Star Cup and Mega All-Star Cup.', 'fixed an issue where the Nian Beast boss\'s flame trail was not cleared'], from: FROM.v119,
     },
 
     // ── Other modes ─────────────────────────────────────────────────────────
@@ -372,7 +372,7 @@ const QUESTIONS = [
         id: 'airship-cargo', subject: 'Other modes', level: 'medium', checked: false,
         text: 'What brings better rewards for your Personal Airship?',
         right: 'Cargo of a higher quality', wrong: ['A flight at night', 'A bigger crew', 'A faster ship'],
-        why: 'You can refresh the cargo before you send the airship out.',
+        why: 'You can refresh the quality of the cargo.',
         path: 'game_modes.airship_trade.personal_trade', says: ['Send out your Personal Airship and refresh cargo quality freely. Higher quality means better transport rewards!'], from: FROM.airship,
     },
     {

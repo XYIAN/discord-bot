@@ -86,10 +86,25 @@ test('nothing that is advice, an opinion, unsure or only said by a player', () =
         assert.match(q.from, /^(Notice in the game|Official (patch|update) notes|The hero's screen in the game|(Rune|Mystling) screens? in the game), /, q.id);
     }
 });
+const canComeFirst = (o, q) => LEVELS.indexOf(o.level) < LEVELS.indexOf(q.level) || (o !== q && o.level === q.level && CONFIG.levels[q.level] > 1);
+test('a question that asks what something is: no other one that can come first names it, not even as a wrong answer', () => {
+    const leaks = QUESTIONS.flatMap((q) => {
+        const [, name] = /^What (?:is|was) (?:the )?(.+?)(?: in Archero 2| for)?\?$/.exec(q.text) || [];
+        return name ? QUESTIONS.filter((o) => canComeFirst(o, q) && lower([o.text, o.why, o.right, ...o.wrong].join(' ')).includes(lower(name))).map((o) => `${o.id} names ${name}, which ${q.id} asks about`) : [];
+    });
+    assert.deepStrictEqual(leaks, []);
+});
+test('questions that once said more than their source do not say it again', () => {
+    // `says` proves that some words are in the source, not that the question and the sentence after it follow from them. Only reading does.
+    const why = (id) => QUESTIONS.find((q) => q.id === id).why;
+    assert.doesNotMatch(why('morty-cannons'), /second/, 'the length stands on a line that is cut off in the screenshot');
+    assert.doesNotMatch(why('rune-lucky-shadow'), /miss/, 'the game does not explain Dodge there');
+    assert.doesNotMatch(why('airship-cargo'), /before/, 'the notice does not say when');
+    assert.match(QUESTIONS.find((q) => q.id === 'hero-max-stars').text, /Legendary/, 'the screens are only of Legendary heroes');
+});
 test('no question gives away the answer of one that can come after it in the same round', () => {
     // Only answers that are unmistakable: two words or more, without "A", "The" and "You".
     const name = (q) => (/^(?!A |An |The |You |They |It |By |Use |Those |While |To |Stop )[A-Z]\S* \S+/.test(q.right) && !/^\d/.test(q.right) ? lower(q.right) : null);
-    const canComeFirst = (o, q) => LEVELS.indexOf(o.level) < LEVELS.indexOf(q.level) || (o !== q && o.level === q.level && CONFIG.levels[q.level] > 1);
     const leaks = QUESTIONS.flatMap((q) => QUESTIONS.filter((o) => canComeFirst(o, q) && name(q) && lower(`${o.text} ${o.why} ${o.right}`).includes(name(q))).map((o) => `${o.id} gives away ${q.id}`));
     assert.deepStrictEqual(leaks, []);
 });
