@@ -4,11 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.55.1] - 2026-12-24
+## [Unreleased]
 ### A reminder before lanes lock
-- ⚔️ **For our guild members:** in the next Guild Expedition season, XY Elder will remind you once a week, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
+- ⚔️ **For our guild members:** XY Elder can now remind you once a week during a Guild Expedition season, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**. It is not switched on yet.
 - 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
-- 📅 The first one is planned for Thursday, 31 December, 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
+- 📅 Once it is, the reminder comes on Thursdays at 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
 - 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
 - 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
 
