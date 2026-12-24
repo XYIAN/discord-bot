@@ -81,8 +81,11 @@ await test('it names the UTC day and the reset time in Pacific, winter and summe
     assert.match(build('2027-07-01T00:00:00Z').description, /5:00 PM PDT/);
 });
 
-await test('on the day the clocks change, a timer that fires early names the same reset time', () => {
-    for (const [reset, time] of [['2027-03-14T00:00:00Z', '5:00 PM PDT'], ['2027-11-07T00:00:00Z', '4:00 PM PST']]) {
+await test('on the day the clocks change and the day before, a timer that fires early names the same reset time', () => {
+    for (const [reset, time] of [
+        ['2027-03-13T00:00:00Z', '4:00 PM PST'], ['2027-03-14T00:00:00Z', '5:00 PM PDT'],
+        ['2027-11-06T00:00:00Z', '5:00 PM PDT'], ['2027-11-07T00:00:00Z', '4:00 PM PST'],
+    ]) {
         for (const early of [59_000, 3000, 1, 0, -3000]) {
             const post = buildDailyReset({ now: at(reset) - early, knowledge });
             assert.ok(post.description.includes(`next reset at **${time}**`), `${reset}, ${early} ms early: ${post.description.split('\n')[1]}`);
