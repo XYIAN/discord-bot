@@ -16,7 +16,7 @@ function test(name, fn) {
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 test('the settings are the ones gpt-6-luna accepts', () => {
-    assert.deepStrictEqual(chatSettings(600), { model: CHAT_MODEL, max_completion_tokens: 600, temperature: 0.4, reasoning_effort: 'none' });
+    assert.deepStrictEqual(chatSettings(600), { model: CHAT_MODEL, max_completion_tokens: 600, temperature: 0.4, reasoning_effort: 'none', store: false });
     assert.ok(!('max_tokens' in chatSettings(600)), 'max_tokens is rejected by this model');
 });
 test('a missing token limit fails loudly instead of sending an unlimited call', () => {
