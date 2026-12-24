@@ -110,7 +110,7 @@ const EVENTS = Object.freeze([
         why: 'a new season, with better reward distribution.',
         source: V120, knowledge: 'guild.guild_expedition.season_6_december_2026',
     },
-    // A season is 12 rounds of one week each.
+    // A season is 12 rounds of one week each. lib/lane-reminder.js reads from these when lanes lock: the Friday after each start.
     ...weekly(12, {
         name: 'Guild Expedition sign-up', start: '2026-12-28', end: '2026-12-29',
         why: 'every member signs up for themselves. You get rewards even if you are not picked to fight.',

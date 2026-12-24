@@ -8,12 +8,13 @@ are linked below. Read the page again before you build on a limit.
 
 | What | Where members see it | Code |
 |---|---|---|
-| **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
+| **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, lane reminder, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `render` in `lib/open-requests.js` |
 | **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
 | **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js` and `lib/open-requests-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
+| **A web page with a preview,** for people outside Discord. The bot sends the facts and the pictures to a program of its own, which is not in this repo | The link "Web page to share" of a picture vote | `lib/vote-page.js`, `lib/vote-page-desk.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way | `whisper` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
@@ -21,7 +22,7 @@ are linked below. Read the page again before you build on a limit.
 | **Events of the server,** the kind that is in no voice channel | "Events" at the top of the channel list, once Kyle has typed `!events on`: the dated entries of the game calendar | `lib/event-list.js`, `lib/event-list-desk.js` |
 | **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
 | **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
-| **Times on everybody's own clock:** `<t:seconds:t>` | The daily reset, when a vote closes | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` |
+| **Times on everybody's own clock:** `<t:seconds:t>`, with the date `:F`, and "in 18 hours" `:R`. Works in text and in the description of an embed, not in its title or footer | The daily reset, when a vote closes, when lanes lock | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` and `lib/lane-reminder.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
 Commands are typed with `!`. There are no slash commands. The full list is in the
@@ -103,7 +104,7 @@ events was read through a web search, not opened.
 ## I want to …
 
 Commands with `!` are typed as Kyle, in Chrome on the Mac (skill `official-discord` first,
-for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`,
+for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`, `!lanes on`,
 `!reset`, `!recruit`, `!approve`, `!reject`, a role, `!ai off`, and `post-message.js` without
 `--dry`. If Kyle asked for exactly that, it is the yes.
 
@@ -114,13 +115,14 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
-| share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
+| share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of a real vote, unless the setup says no, the pictures of `!picvote start` are from somebody else's message, or it is the run-off of a vote without a page. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
 | show the game's events in the server's event list | `!events preview` first, then `!events on` (**members notice it at once**). The dates are changed in `lib/event-calendar.js`, never in Discord: the next comparison puts them back |
+| remind both guilds on Thursdays that lanes lock | It runs by itself in a Guild Expedition season, once Kyle has typed `!lanes on`. `!lanes` shows the next date, `!lanes preview` the text. The weeks come from the sign-up entries in `lib/event-calendar.js`: a new season has to be added there, or #debug-logs says every Thursday that there is no round |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

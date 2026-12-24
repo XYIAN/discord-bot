@@ -725,9 +725,10 @@ const killed = () => new Error('SIGKILL');
 /** Discord's no to a private message, by its number. */
 const no = (code, status = 403) => Object.assign(new Error(`no, ${code}`), { code, status });
 
-function world({ at = T0 } = {}) {
+/** `pages`: what makes the web pages of votes. Without it there are none, as in the bot without its two variables. See vote-page.test.js. */
+function world({ at = T0, pages = null } = {}) {
     const w = {
-        now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
+        now: at, pages, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
         dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         private: [], privateEdits: [], privateCalls: [], onPrivate: null, closedTo: new Map(),
         generalId: 'general', saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general', 'office']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
@@ -756,7 +757,7 @@ function world({ at = T0 } = {}) {
             if (w.onSend) w.onSend('before', payload, id);
             const b = body(payload);                                    // an invalid payload fails here, as it would at Discord
             const files = (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment }));
-            let m = b.nonce != null && b.enforce_nonce ? w.messages.find((x) => x.channelId === id && x.nonce === b.nonce && w.now - x.at < 3 * MINUTE) : null;
+            let m = b.nonce != null && b.enforce_nonce ? w.messages.find((x) => x.channelId === id && x.nonce === b.nonce && x.at <= w.now && w.now - x.at < 3 * MINUTE) : null;
             if (!m) {
                 m = { id: snowflake(w.now, ++seq), channelId: id, at: w.now, authorId: 'elder', nonce: b.nonce, payload, body: b, files };
                 for (const name of namesIn(b)) assert.ok(m.files.some((f) => f.name === name), `Discord refuses a post that shows ${name} without that file`);
@@ -852,7 +853,7 @@ function world({ at = T0 } = {}) {
             only(channelId);
             breaks('before');
             if (w.onGet) w.onGet(route);
-            const here = [...w.messages, ...w.answers].filter((m) => m.channelId === channelId).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+            const here = [...w.messages, ...w.answers].filter((m) => m.channelId === channelId && m.at <= w.now).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
             if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw unknownMessage(); return raw(m); }
             const q = options.query instanceof URLSearchParams ? options.query : new URLSearchParams(options.query || {});
             const limit = Math.min(100, Number(q.get('limit') || 50));
@@ -866,7 +867,7 @@ function world({ at = T0 } = {}) {
         w.dead = false;
         w.desk = createPictureVote({
             client, channelId: 'votes', generalId: () => w.generalId, state: JSON.parse(w.disk),
-            officialIds: () => ['office', 'admin'],
+            officialIds: () => ['office', 'admin'], pages: w.pages,
             save: (s) => {
                 if (w.dead) return false;
                 w.saves++;
@@ -910,14 +911,14 @@ function world({ at = T0 } = {}) {
     w.run = async (until, every = MINUTE) => { while (w.now < until) { await w.advance(Math.min(until, w.now + every) - w.now); await w.desk.tick(); await settle(); } return w; };
 
     /** `!picvote <argText>` typed by someone. Returns the text of the answer; the payload is w.lastReply. */
-    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, mentions = [] } = {}) => {
+    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, referenceBy = '1001', mentions = [] } = {}) => {
         const before = w.replies.length;
         const message = {
             id: snowflake(w.now, ++seq), content: `!picvote ${argText}`, author: { id: from, username: `user${from}`, bot: false }, member: { id: from, user: { id: from } },
             guildId: 'g', guild: { id: 'g' }, channelId: where, channel: channel(where),
             attachments: new Collection(files.map((f) => [f.id, f])),
             reference: reference ? { messageId: 'ref' } : null,
-            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', attachments: new Collection(reference.map((f) => [f.id, f])) }; },
+            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', author: { id: referenceBy }, attachments: new Collection(reference.map((f) => [f.id, f])) }; },
             mentions: { users: new Collection(mentions.map((id) => [id, { id }])), members: new Collection(mentions.map((id) => [id, { id }])), repliedUser: null },
             reply: async (payload) => {
                 alive();
@@ -999,7 +1000,7 @@ function world({ at = T0 } = {}) {
         await i.done; await settle();
         return i;
     };
-    w.in = (channelId) => w.messages.filter((m) => m.channelId === channelId);
+    w.in = (channelId) => w.messages.filter((m) => m.channelId === channelId && m.at <= w.now);
     w.posts = (channelId = 'votes') => w.in(channelId).filter((m) => m.body.flags & V2 && !linkOf(m.body));
     w.results = (channelId = 'votes') => w.in(channelId).filter((m) => linkOf(m.body));
     w.link = (m) => `https://discord.com/channels/g/${m.channelId}/${m.id}`;
@@ -3022,8 +3023,8 @@ for (const arrived of [true, false]) {
         const first = await quietly(() => w.use('start'));
         assert.match(heard(first), FAILED);
         assert.strictEqual(w.vote().messageId, null, 'nobody knows yet');
-        assert.match(heard(await w.use('color', { values: ['red'] })), /on its way/, 'too late for a change');
-        assert.match(heard(await w.use('drop')), /on its way/);
+        honest(heard(await w.use('color', { values: ['red'] })), 'too late for a change');
+        honest(heard(await w.use('drop')));
         w.now += 10 * MINUTE;                                                    // long after Discord forgot the nonce
         const second = await quietly(() => w.use('start'));
         assert.match(heard(second), FAILED);
@@ -3102,6 +3103,8 @@ test('a panel in the vote channel itself is not mistaken for the vote', async ()
     w.onSend = null;
     w.now += MINUTE / 2;
     await quietly(() => w.boot());
+    assert.strictEqual(w.vote().messageId, null, 'the panel is not taken for its post');
+    await quietly(() => w.run(T0 + 11 * MINUTE));
     assert.deepStrictEqual([w.state().open, w.sends], [[], 1], 'nothing was posted, so there is no vote');
     assert.ok(w.draft(), 'and the panel can be used again');
     await w.use('start');
@@ -3368,6 +3371,7 @@ test('nor is it pushed out by newer panels in that time; the oldest of the other
     for (let n = 1; n <= 6; n++) await w.say(`new Round ${n}? | A | B`, { files: pics(2) });
     assert.deepStrictEqual(w.state().drafts.map((d) => d.question), ['Mine?', 'Round 3?', 'Round 4?', 'Round 5?', 'Round 6?']);
     w.onSend = w.onGet = null;
+    w.now += 10 * MINUTE;                                                       // only then does "not there" mean that it never comes
     await w.use('start');
     assert.deepStrictEqual([w.posts().length, w.vote().question], [1, 'Mine?']);
     overWith(w, /open until/);
@@ -6837,11 +6841,505 @@ test('a panel from before the board gets one with the next change, and with Star
     assert.deepStrictEqual([twice.vote().id, twice.vote(true).choices, twice.boards.length, noBoardLines(twice).length], [draft.id, draft.choices, 1, 1], 'Try it here and then Start: one line in the log');
 });
 
+// ── The post of a new vote comes late ───────────────────────────────────────
+// Discord answers it with an error, and it appears a while later, or never.
+
+const gateway = () => Object.assign(new Error('504 Gateway Timeout'), { status: 504 });
+/** The next post of a vote gets a 504, and is there `ms` later. Null: never. Any other message goes through. */
+function late(w, ms, fail = gateway) {
+    w.onSend = (phase, payload, channelId) => {
+        const b = body(payload);
+        if (phase !== 'before' || !ids(b).some((x) => /^pv:[a-z0-9]+:0$/.test(x))) return;
+        w.onSend = null;
+        if (ms !== null) w.messages.push({ id: snowflake(w.now + ms, 900), channelId, at: w.now + ms, authorId: 'elder', nonce: b.nonce, payload, body: b, files: (payload.files || []).map((f) => ({ name: f.name, bytes: f.attachment })) });
+        throw fail();
+    };
+    return w;
+}
+const UNSURE = /did not say if the (test )?vote got through[^]*10 minutes/;
+/** Nobody is told that it worked, that it failed, or to start it again right now. */
+const honest = (text, what) => { assert.match(text, UNSURE, what); assert.doesNotMatch(text, /✅|❌|is open until|could not be posted|already an open/, what); return text; };
+const openLines = (w) => w.reports.filter((x) => /is open in <#votes> until/.test(x)).length;
+const droppedLines = (w) => w.reports.filter((x) => /could not be posted and is dropped/.test(x)).length;
+/** A vote that was started like any other, and works like one. */
+async function works(w, what) {
+    const post = w.posts()[0];
+    assert.deepStrictEqual([w.posts().length, w.vote().messageId, 'lostAt' in w.vote()], [1, post.id, false], what);
+    await w.click('1001', 1); await w.click('1002', 1);
+    await w.advance(20 * SECOND);
+    assert.match(said(post.body), /\*\*Berry\*\* · 2 votes · 100%/, what);
+    assert.strictEqual(w.letters('1001', 'vote').length, 1, what);
+    await quietly(() => w.say('close real'));
+    assert.deepStrictEqual([w.results().length, w.state().open, w.state().past.at(-1).total, w.state().past.at(-1).url], [1, [], 2, w.link(post)], what);
+}
+
+for (const [name, ms] of [['5 seconds', 5 * SECOND], ['2 minutes', 2 * MINUTE], ['9 minutes', 9 * MINUTE]]) {
+    test(`the post of a vote gets an error and appears ${name} later: the official hears the truth, and it becomes the vote`, async () => {
+        const w = late(world(), ms);
+        honest(await quietly(() => w.say(START, { files: pics(3) })), 'the answer to start');
+        assert.deepStrictEqual([w.state().open.length, w.vote().messageId, droppedLines(w), openLines(w)], [1, null, 0, 0], 'it is kept, and nobody claims anything');
+        await w.run(w.now + 10 * MINUTE);
+        assert.deepStrictEqual([droppedLines(w), openLines(w), w.sends], [0, 1, 1]);
+        await works(w, name);
+    });
+}
+test('the post appears 5 seconds later: it is found within seconds, not at the next full minute', async () => {
+    const w = late(world(), 4 * SECOND);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.advance(6 * SECOND);
+    assert.strictEqual(w.vote().messageId, w.posts()[0].id);
+});
+test('the post never appears: it is looked for at growing distances for 10 minutes, then dropped with one line for the officials, and a new vote can start', async () => {
+    const w = late(world(), null), looks = [];
+    w.onGet = () => looks.push((w.now - T0) / SECOND);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + 10 * MINUTE - SECOND);
+    assert.deepStrictEqual([w.state().open.length, w.reports], [1, []], 'one second before the end');
+    await w.run(T0 + 11 * MINUTE);
+    assert.deepStrictEqual([w.state().open, droppedLines(w), w.acts, w.sends], [[], 1, [true], 1]);
+    assert.ok(looks.length >= 6 && looks.length <= 12, looks.join());
+    const waits = looks.slice(1).map((x, i) => x - looks[i]);
+    assert.ok(waits.slice(1, -1).every((x, i) => x >= waits[i]), `each wait is at least as long as the one before: ${waits.join()}`);
+    assert.ok(waits[0] <= 5 && looks.at(-1) >= 600, looks.join());
+    const gets = w.gets;
+    await w.run(w.now + HOUR);
+    assert.deepStrictEqual([w.gets, w.reports.length], [gets, 1], 'and then it is over');
+    assert.match(await w.say(START, { files: [pic()] }), /is open until/);
+    assert.strictEqual(w.posts().length, 1);
+});
+test('looks that fall together with the minute timer do not become more and more', async () => {
+    const w = late(world(), null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    const gets = w.gets;
+    await w.run(T0 + 11 * MINUTE, 5 * SECOND);
+    assert.ok(w.gets - gets <= 9, `${w.gets - gets} looks`);
+
+    const both = late(world(), null);
+    await quietly(() => both.say(START, { files: [pic()] }));
+    both.now += 5 * SECOND;
+    await both.desk.tick();                                                     // a moment before the timer of that look
+    const looked = both.gets;
+    await both.advance(SECOND);
+    assert.strictEqual(both.gets, looked, 'that look is done');
+});
+test('the post is found, and then the numbers cannot be put on it: the line for the log does not say that nobody knows', async () => {
+    const w = late(world(), 5 * SECOND);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.boot();                                                             // after a restart every open post gets one edit
+    w.onEdit = () => { throw unavailable(); };
+    await quietly(() => w.run(T0 + 2 * MINUTE));
+    assert.strictEqual(w.vote().messageId, w.posts()[0].id);
+    assert.ok(w.reports.some((x) => /did not go through and is retried/.test(x)) && !w.reports.some((x) => /may be up or not/.test(x)), w.reports.join('\n'));
+});
+test('the network breaks instead of an error from Discord: nobody knows either', async () => {
+    const w = late(world(), 20 * SECOND, () => new Error('This operation was aborted'));
+    honest(await quietly(() => w.say(START, { files: [pic()] })));
+    await w.run(w.now + MINUTE);
+    await works(w);
+});
+for (const [name, ms] of [['5 seconds', 5 * SECOND], ['2 minutes', 2 * MINUTE], ['never', null]]) {
+    test(`a restart while nobody knows, every 40 seconds, and the post appears ${ms ? `after ${name}` : name}: the bot goes on looking, and never sends a second one`, async () => {
+        const w = late(world(), ms);
+        await quietly(() => w.say(START, { files: [pic()] }));
+        for (let k = 0; k < 14; k++) { await w.advance(40 * SECOND); await w.boot(); }
+        assert.strictEqual(droppedLines(w), 0, 'not before the 10 minutes are over, however often it starts anew');
+        await w.run(T0 + 12 * MINUTE);
+        assert.deepStrictEqual([w.sends, w.state().open.length, droppedLines(w), openLines(w)], ms ? [1, 1, 0, 1] : [1, 0, 1, 0]);
+        if (ms) await works(w, name);
+    });
+}
+test('the bot is stopped while the post is on its way, and it appears after the restart: found, not dropped', async () => {
+    const w = world();
+    late(w, MINUTE, () => { w.dead = true; return killed(); });
+    await quietly(() => w.say(START, { files: [pic()] }).catch(() => {}));
+    w.now += 20 * SECOND;
+    await w.boot();
+    assert.deepStrictEqual([w.vote().messageId, w.reports], [null, []], 'not there yet, and nothing is claimed');
+    await w.run(w.now + 3 * MINUTE);
+    await works(w);
+});
+test('the bot was off for longer than that: one look decides', async () => {
+    for (const ms of [2 * MINUTE, null]) {
+        const w = late(world(), ms);
+        await quietly(() => w.say(START, { files: [pic()] }));
+        w.now += HOUR;
+        await w.boot();
+        assert.deepStrictEqual([w.state().open.length, droppedLines(w)], ms ? [1, 0] : [0, 1]);
+    }
+});
+test('the channel cannot be read when the time is up: the vote is not dropped blind', async () => {
+    const w = late(world(), 3 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    w.onGet = () => { throw unavailable(); };
+    await quietly(() => w.run(T0 + 40 * MINUTE));
+    assert.deepStrictEqual([w.state().open.length, droppedLines(w)], [1, 0]);
+    for (const line of w.reports) assert.doesNotMatch(line, /did not go through|retried/, 'nothing is sent again, so nobody may read that');
+    honest(await quietly(() => w.say(START, { files: [pic()] })), 'start again, and still nobody knows');
+    w.onGet = null;
+    await quietly(() => w.run(w.now + HOUR));
+    assert.strictEqual(w.sends, 1);
+    await works(w);
+});
+test('a press on the late post, before the bot has looked again: it counts, and from then on the bot knows the post', async () => {
+    const w = late(world(), 5.5 * MINUTE);                                      // the next look comes at 10 minutes
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + 5.5 * MINUTE + SECOND, 10 * SECOND);
+    assert.strictEqual(w.vote().messageId, null, 'not found yet');
+    const post = w.posts()[0], i = w.press('1001', `pv:${w.vote().id}:0`, { on: post });
+    await i.done; await settle();
+    assert.match(heard(i), /Your vote: \*\*Apple\*\*/);
+    assert.deepStrictEqual([w.vote().messageId, w.counts(), openLines(w), 'lostAt' in w.vote()], [post.id, [1, 0, 0, 0], 1, false]);
+    await w.advance(3 * SECOND);
+    assert.match(said(post.body), /\*\*Apple\*\* · 1 vote · 100%/, 'the numbers are on it at once');
+    await w.run(T0 + 20 * MINUTE);
+    assert.deepStrictEqual([w.state().open.length, droppedLines(w), openLines(w), w.sends], [1, 0, 1, 1]);
+});
+test('found by a press, and the numbers cannot be put on it at first: the minute timer tries again, and does not wait for the look that was due', async () => {
+    const w = late(world(), 5.5 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + 5.5 * MINUTE + SECOND, 10 * SECOND);
+    w.onEdit = () => { throw unavailable(); };
+    await w.click('1001', 0);
+    await quietly(() => w.advance(5 * SECOND));
+    w.onEdit = null;
+    await w.run(w.now + MINUTE);
+    assert.match(said(w.posts()[0].body), /\*\*Apple\*\* · 1 vote · 100%/);
+});
+test('discord.js waits and tries for 12 minutes before it reports the error: the 10 minutes start then', async () => {
+    const w = world();
+    late(w, 13 * MINUTE, () => { w.now += 12 * MINUTE; return gateway(); });
+    honest(await quietly(() => w.say(START, { files: [pic()] })));
+    await w.run(T0 + 12.5 * MINUTE);
+    assert.strictEqual(w.state().open.length, 1);
+    await w.run(T0 + 22 * MINUTE);
+    await works(w);
+});
+test('the 10 minutes end while a look is under way, and the post comes after what that look saw: one more look finds it', async () => {
+    const w = late(world(), null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    w.now = T0 + 9.9 * MINUTE;
+    const real = w.client.rest.get;
+    w.client.rest.get = async (...args) => {
+        const found = await real(...args);
+        w.client.rest.get = real;
+        w.now += 20 * SECOND;
+        w.messages.push({ id: snowflake(w.now - SECOND, 901), channelId: 'votes', at: w.now - SECOND, authorId: 'elder', payload: {}, body: body(P.render(w.vote(), { state: 'open' })), files: [{ name: '1.png', bytes: 'x' }] });
+        return found;
+    };
+    await w.boot();
+    assert.strictEqual(w.state().open.length, 1);
+    await w.run(w.now + MINUTE);
+    assert.deepStrictEqual([w.vote().messageId, droppedLines(w)], [w.posts()[0].id, 0]);
+});
+test('a press that comes from another channel is no proof that the post is there', async () => {
+    const w = late(world(), null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.press('1001', `pv:${w.vote().id}:0`, { on: { id: '5', channelId: 'lab', body: { components: [] } } }).done;
+    assert.strictEqual(w.vote().messageId, null);
+});
+test('the same with Other: the box opens, and the idea counts', async () => {
+    const w = late(world(), 5.5 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + 5.5 * MINUTE + SECOND, 10 * SECOND);
+    await w.idea('1001', 'Lemon');
+    await w.advance(3 * SECOND);
+    assert.deepStrictEqual([w.vote().messageId, w.tally().ideas], [w.posts()[0].id, [{ userId: '1001', text: 'Lemon' }]]);
+    assert.match(said(w.posts()[0].body), /Lemon/);
+});
+test('a press while the last look is under way, which finds nothing: the vote is not dropped', async () => {
+    const w = late(world(), null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + 9 * MINUTE);
+    const real = w.client.rest.get, { id } = w.vote();
+    let i = null;
+    w.client.rest.get = async (...args) => {
+        const found = await real(...args);
+        const m = { id: snowflake(w.now, 901), channelId: 'votes', at: w.now, authorId: 'elder', payload: {}, body: body(P.render(w.vote(), { state: 'open' })), files: [{ name: '1.png', bytes: 'x' }] };
+        w.messages.push(m);
+        i = w.press('1001', `pv:${id}:1`, { on: m });
+        await i.done;
+        return found;
+    };
+    w.now = T0 + 10 * MINUTE + SECOND;
+    await w.desk.tick(); await settle();
+    w.client.rest.get = real;
+    assert.match(heard(i), /Your vote: \*\*Berry\*\*/);
+    assert.deepStrictEqual([w.state().open.length, w.vote().messageId, w.counts(), droppedLines(w)], [1, w.posts()[0].id, [0, 1, 0, 0], 0]);
+});
+test('a press on the post is faster than Discord\'s answer, or the answer is an error: one vote, said to be open once', async () => {
+    for (const fails of [false, true]) {
+        const w = world();
+        let i = null;
+        w.onSend = (phase, _, id, m) => { if (phase === 'after' && id === 'votes') { w.onSend = null; i = w.press('1001', `pv:${w.vote().id}:0`, { on: m }); if (fails) throw gateway(); } };
+        assert.match(await quietly(() => w.say(START, { files: [pic()] })), /✅ The vote is open until/);
+        await i.done;
+        assert.deepStrictEqual([w.counts(), w.vote().messageId, openLines(w), w.sends], [[1, 0, 0, 0], w.posts()[0].id, 1, 1]);
+    }
+});
+test('Discord says no: nothing was posted, so it is over at once, also when the channel cannot be read', async () => {
+    for (const fail of [refused, noAccess]) {
+        const w = late(world(), null, fail);
+        if (fail === noAccess) w.onGet = () => { throw noAccess(); };
+        assert.match(await quietly(() => w.say(START, { files: [pic()] })), /❌ That did not work/);
+        assert.deepStrictEqual(w.state().open, []);
+        w.onGet = null;
+        assert.match(await w.say(START, { files: [pic()] }), /is open until/);
+    }
+});
+
+test('while nobody knows, a second `!picvote start` sends nothing and says why; after that it depends on the post', async () => {
+    for (const ms of [3 * MINUTE, null]) {
+        const w = late(world(), ms);
+        await quietly(() => w.say(START, { files: [pic()] }));
+        for (const at of [SECOND, MINUTE, 2.5 * MINUTE]) { w.now = T0 + at; honest(await w.say('start Another? | A | B', { from: '9003', files: [pic()] }), `after ${at / SECOND} seconds`); }
+        assert.strictEqual(w.sends, 1);
+        w.now = T0 + 11 * MINUTE;                                               // before the timer noticed
+        const answer = await w.say('start Another? | A | B', { files: [pic()] });
+        if (ms) assert.ok(/already an open vote/.test(answer) && answer.includes(w.link(w.posts()[0])), answer);
+        else assert.match(answer, /✅ The vote is open until/);
+        assert.deepStrictEqual([w.posts().length, w.sends, w.state().open.length], [1, ms ? 1 : 2, 1]);
+        assert.strictEqual(droppedLines(w), ms ? 0 : 1, 'whoever started the first one can read what became of it');
+    }
+});
+test('`!picvote` says that a vote is on its way, not that there is none', async () => {
+    const w = late(world(), 5.5 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.run(T0 + MINUTE);
+    const answer = await w.say('', { from: '1001', channel: 'general' });
+    assert.ok(answer.includes('Best cake?') && answer.includes('<#votes>') && /not known yet/.test(answer), answer);
+    assert.doesNotMatch(answer, /no picture vote|start it again|cancel/);
+    assert.strictEqual(w.desk.openVote(), null, 'the daily reset does not send anybody there yet');
+    await w.run(T0 + 11 * MINUTE);
+    assert.match(await w.say(''), /0 votes so far, closes/);
+});
+test('close and edit while nobody knows: nothing changes, and the answer says why', async () => {
+    const w = late(world(), 3 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    w.now += MINUTE;
+    const disk = w.disk;
+    for (const typed of ['close real', 'edit real', 'edit']) honest(await w.say(typed), typed);
+    assert.deepStrictEqual([w.disk, w.sends], [disk, 1]);
+    w.now = T0 + 3 * MINUTE + SECOND;
+    assert.match(await w.say('close real'), /is closed and the result is posted/);
+    assert.deepStrictEqual([w.results().length, w.state().past.length], [1, 1]);
+});
+for (const [name, harm] of [['the post appears a minute later', () => {}], ['the bot is stopped right after it', (w) => w.boot()], ['the channel cannot be read for an hour', (w) => { w.onGet = () => { if (w.now < T0 + HOUR) throw unavailable(); }; }]]) {
+    test(`cancel while nobody knows, and ${name}: the vote is gone at once, and its post goes as soon as it is there`, async () => {
+        const w = late(world(), 2 * MINUTE);
+        await quietly(() => w.say(START, { files: [pic()] }));
+        w.now += MINUTE;
+        const { id } = w.vote(), answer = await w.say('cancel real');
+        assert.ok(/🗑️ The vote “Best cake\?” is removed/.test(answer) && /shows up[^]*deletes it/.test(answer), answer);
+        assert.deepStrictEqual(w.state().open, []);
+        await quietly(async () => harm(w));
+        assert.match(await w.say('start Best pie? | A | B', { files: [pic()] }), /is open until/, 'the next vote does not have to wait');
+        const next = w.vote();
+        await quietly(() => w.advance(T0 + 2 * MINUTE + SECOND - w.now));
+        const lost = w.posts().find((m) => m.id !== next.messageId), i = w.press('1001', `pv:${id}:0`, { on: lost });
+        await i.done;
+        assert.match(heard(i), CLOSED, 'a press on it changes nothing');
+        await quietly(() => w.run(T0 + 3 * HOUR));
+        assert.deepStrictEqual([w.deleted, w.posts().map((m) => m.id), w.state().fixes, w.counts()], [[lost.id], [next.messageId], [], [0, 0, 0]]);
+        assert.ok(!w.reports.some((x) => /could not be changed/.test(x)), w.reports.join('\n'));
+    });
+}
+test('cancel while nobody knows, and the post never appears: the bot stops looking for it, without a line', async () => {
+    const w = late(world(), null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    await w.say('cancel real');
+    const reports = w.reports.length;
+    await w.run(T0 + 30 * MINUTE);
+    const gets = w.gets;
+    await w.run(T0 + 3 * HOUR);
+    assert.deepStrictEqual([w.state().fixes, w.gets, w.reports.length, w.deleted], [[], gets, reports, []]);
+});
+test('cancel when the post is there after all: it is deleted right away, as always', async () => {
+    const w = late(world(), 30 * SECOND);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    w.now += MINUTE;
+    const answer = await w.say('cancel real');
+    assert.ok(/is removed, without a result\.$/.test(answer), answer);
+    assert.deepStrictEqual([w.posts(), w.deleted.length, w.state().open, w.state().fixes || []], [[], 1, [], []]);
+});
+
+test('Start on a setup, and nobody knows: the panel stays, a second Start sends nothing, nothing can be changed or thrown away, and it does not run out', async () => {
+    const w = late(await panelled('new Best cake? | Apple | Berry | Cocoa'), 5.5 * MINUTE);
+    const first = await quietly(() => w.use('start'));
+    honest(heard(first), 'the first press');
+    assert.deepStrictEqual([first.replies.length, first.replies[0].flags, isPanel(w.panel), Boolean(w.draft())], [1, ONLY_YOU, true, true]);
+    const before = JSON.stringify(w.draft());
+    for (const [what, more] of [['start'], ['test'], ['drop'], ['color', { values: ['red'] }], ['options', { values: [] }], ['words', words('Pie?', 'A', 'B', 'C')]]) honest(heard(await w.use(what, more)), what);
+    let i = null;
+    w.onGet = () => { w.onGet = null; i = w.reach('color', { values: ['red'] }); };
+    await w.use('start'); await i.done;
+    honest(heard(i), 'also while a second Start is looking');
+    assert.deepStrictEqual([w.sends, JSON.stringify(w.draft())], [1, before]);
+    await w.run(T0 + 11 * MINUTE);
+    assert.deepStrictEqual([w.vote().id, w.vote().messageId, w.state().drafts], [w.draftId, w.posts()[0].id, []]);
+    await w.use('start');
+    overWith(w, /open until/);
+    assert.strictEqual(w.sends, 1);
+    await works(w);
+});
+test('the bot is stopped during Start: after that the setup says that nobody knows, and not that it takes a moment', async () => {
+    const w = await panelled();
+    late(w, null, () => { w.dead = true; return killed(); });
+    await quietly(() => w.use('start'));
+    await w.boot();
+    for (const what of ['drop', 'color', 'start']) honest(heard(await w.use(what, { values: ['red'] })), what);
+    await w.run(T0 + 11 * MINUTE);
+    assert.deepStrictEqual([w.state().open, w.sends, droppedLines(w), isPanel(w.panel)], [[], 1, 1, true]);
+    await w.use('drop');
+    overWith(w, /thrown away/i);
+});
+test('Start on a setup at the end of its 24 hours, and nobody knows: when the post never comes, the next Start on it works until the timer clears it away', async () => {
+    const w = late(await panelled(), null);
+    w.now = T0 + DAY - HOUR;
+    const pressed = w.now;
+    await quietly(() => w.use('start'));
+    await w.run(pressed + 9 * MINUTE);
+    honest(heard(await w.use('start')));
+    w.now = pressed + 11 * MINUTE;
+    await w.use('start');
+    assert.deepStrictEqual([w.posts().length, w.sends, w.state().drafts], [1, 2, []]);
+    overWith(w, /open until/);
+});
+test('Start on a setup, nobody knows, and it is cancelled: the setup is over, so its post can never be mixed up with another one', async () => {
+    const w = late(await panelled(), 2 * MINUTE);
+    await quietly(() => w.use('start'));
+    await w.say('cancel real');
+    assert.deepStrictEqual([w.state().open, w.state().drafts], [[], []]);
+    await w.use('start');
+    overWith(w, /setup is over/);
+    await w.run(T0 + 30 * MINUTE);
+    assert.deepStrictEqual([w.posts(), w.deleted.length, w.sends], [[], 1, 1]);
+});
+test('a Start that waits behind the cancel: it posts nothing, and the setup says that it is over instead of keeping its buttons', async () => {
+    const w = late(await panelled(), 2 * MINUTE);
+    await quietly(() => w.use('start'));
+    const cancel = w.say('cancel real'), start = w.reach('start');
+    await cancel; await start.done; await settle();
+    overWith(w, /setup is over/);
+    assert.deepStrictEqual([w.sends, w.state().open, w.state().drafts], [1, [], []]);
+});
+test('a Start that waits while the setup is thrown away: the panel goes on saying that, and not that the setup ran out', async () => {
+    const w = await panelled();
+    w.now += SECOND;
+    const before = w.say('test Q? | A | B', { channel: 'lab', files: [pic()] }), start = w.reach('start'), drop = w.reach('drop');
+    await Promise.all([before, start.done, drop.done]); await settle();
+    overWith(w, /thrown away/i);
+    assert.strictEqual(w.vote(), undefined);
+});
+test('a vote is cancelled while nobody knows, and another one starts in the same millisecond: it gets another id, or its post would be deleted', async () => {
+    const w = late(world(), 2 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    const { id } = w.vote();
+    await w.say('cancel real');
+    await w.say(START, { files: [pic()] });
+    assert.notStrictEqual(w.vote().id, id);
+    const { messageId } = w.vote();
+    await w.run(T0 + 30 * MINUTE);
+    assert.deepStrictEqual([w.posts().map((m) => m.id), w.vote().messageId, w.deleted.length], [[messageId], messageId, 1]);
+});
+test('Discord fails before anything was sent: that is a plain no, and nobody has to wait for a post that cannot come', async () => {
+    const w = await tied(), { fetch } = w.client.channels, sends = w.sends;
+    w.client.channels.fetch = async (id) => { if (id === 'votes') throw gateway(); return fetch(id); };
+    assert.match(heard(await quietly(() => w.again())), /^❌ That did not work/);
+    assert.deepStrictEqual([w.sends - sends, w.state().open, w.state().offers.length], [0, [], 1]);
+    w.client.channels.fetch = fetch;
+    assert.match(heard(await w.again()), /✅ The vote is open until/);
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('Try it here, and nobody knows: the same for a test vote, and the real one can start meanwhile', async () => {
+    for (const ms of [2 * MINUTE, null]) {
+        const w = late(await panelled('new', pics(3), { channel: 'lab' }), ms);
+        assert.match(honest(heard(await quietly(() => w.use('test')))), /<#lab>[^]*`!picvote cancel test`/);
+        honest(heard(await w.use('test')), 'once more');
+        honest(await w.say('test Q? | A | B', { channel: 'lab', files: [pic()] }), 'by a command');
+        assert.strictEqual(w.sends, 1);
+        await w.use('start');
+        assert.strictEqual(w.posts().length, 1);
+        await w.run(T0 + 11 * MINUTE);
+        assert.ok(!w.reports.some((x) => /<#lab>/.test(x)), 'that a test vote is open is no news for the log');
+        assert.deepStrictEqual([w.posts('lab').length, Boolean(w.vote(true)), droppedLines(w), w.acts.filter(Boolean).length, openLines(w)], ms ? [1, true, 0, 0, 1] : [0, false, 1, 0, 1]);
+    }
+});
+
+test('the run-off, and nobody knows: its offer stays, a second press sends nothing, and when the post is there everything leads to it', async () => {
+    const w = await tied(), from = w.now, sends = w.sends;
+    late(w, 2 * MINUTE);
+    honest(heard(await quietly(() => w.again())), 'the first press');
+    honest(heard(await w.again('9003')), 'another official');
+    honest(await w.say(START, { files: [pic()] }), 'another vote has to wait');
+    assert.deepStrictEqual([w.sends - sends, w.state().offers.length, buttons(w.offerMessage().body).length], [1, 1, 1]);
+    await w.run(from + 11 * MINUTE);
+    const post = runoffs(w)[0];
+    assert.deepStrictEqual([runoffs(w).length, w.vote().messageId, w.state().offers, buttons(w.offerMessage().body).length], [1, post.id, [], 0]);
+    assert.ok(w.offerMessage().body.content.includes(w.link(post)) && said(w.results()[0].body).includes(w.link(post)));
+    assert.match(heard(await w.again()), /started already/);
+    assert.strictEqual(w.sends - sends, 1);
+});
+test('the run-off, and its post appears right after the look of a second press: that press does not call it another vote', async () => {
+    const w = await tied();
+    late(w, MINUTE);
+    await quietly(() => w.again());
+    const real = w.client.rest.get;
+    w.client.rest.get = async (...args) => { const found = await real(...args); w.now += MINUTE; return found; };
+    honest(heard(await w.again()));
+    w.client.rest.get = real;
+    assert.match(heard(await w.again()), /started already/);
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('a run-off while nobody knows if another vote is up: the answer says that, and has no link to a post that may not be there', async () => {
+    const w = await tied(), from = w.now;
+    late(w, null);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    honest(heard(await w.again()));
+    assert.deepStrictEqual([runoffs(w).length, w.state().offers.length], [0, 1]);
+    await w.run(from + 11 * MINUTE);
+    assert.match(heard(await w.again()), /✅ The vote is open until/);
+});
+test('the run-off, and its post never comes: the button works again', async () => {
+    const w = await tied(), from = w.now;
+    late(w, null);
+    await quietly(() => w.again());
+    await w.run(from + 11 * MINUTE);
+    assert.deepStrictEqual([w.state().open, w.state().offers.length, droppedLines(w)], [[], 1, 1]);
+    assert.match(heard(await w.again()), /✅ The vote is open until/);
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('the run-off, nobody knows, and it is cancelled: the message to the officials says so, and the late post goes', async () => {
+    const w = await tied(), from = w.now;
+    late(w, 2 * MINUTE);
+    await quietly(() => w.again());
+    await w.say('cancel real'); await settle();
+    assert.deepStrictEqual([w.state().open, w.state().offers], [[], []]);
+    assert.ok(/The run-off was removed/.test(w.offerMessage().body.content) && !buttons(w.offerMessage().body).length, w.offerMessage().body.content);
+    assert.match(heard(await w.again()), /does not work anymore/);
+    await w.run(from + 30 * MINUTE);
+    assert.deepStrictEqual([runoffs(w).length, w.deleted.length, w.results().length, w.state().fixes], [0, 1, 1, []]);
+});
+
+test('a vote that is open while another one is lost is not touched by any of it: not its record, not its post, not its closing', async () => {
+    const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 1 day');
+    await w.click('1001', 0); await w.run(T0 + 5 * MINUTE);
+    const before = JSON.stringify(w.vote()), edits = w.edits.length;
+    late(w, null);
+    await quietly(() => w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] }));
+    await w.run(w.now + 4 * MINUTE); await w.boot(); await w.run(w.now + 12 * MINUTE);
+    assert.deepStrictEqual([JSON.stringify(w.vote()), w.vote(true), w.edits.length - edits], [before, undefined, 1], 'one edit after the restart, as always');
+    late(w, null);
+    w.now = T0 + DAY - 3 * MINUTE;
+    await quietly(() => w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] }));
+    await w.run(T0 + DAY + MINUTE);
+    assert.deepStrictEqual([w.results().length, w.state().past.length], [1, 1], 'closed on time');
+});
+
 // ── Every text ──────────────────────────────────────────────────────────────
 
 test('the new texts are short, plain, and without em dashes, internal ids or a word that asks for a ping', () => {
     const v = { ...vote({ id: 'mjsecret' }), messageId: '1' };
-    const texts = [P.text.noneYet(), P.text.noSuchPast(1), P.text.noSuchPast(9), P.text.noPastYet(), P.text.hidesMore([v, { ...v, closedAt: T0 }]), P.text.noPictures('new'), P.text.parse.usage('new'), ...Object.values(P.text.box).flatMap((f) => [f({ images: EACH }), f({ images: EACH, other: false })]), P.text.notYours(), P.text.noLongerAllowed(), P.text.wrongWords('x'), P.text.onItsWay(), P.text.panelStarted(v, LINK), P.text.panelDropped(), P.text.panelOver(), P.text.panelGone(), P.text.notRedrawn(), P.text.hiddenLater('1', [v], [v], ['2']), P.text.nothingToHide('1'), P.text.usage('start'), P.text.delivered(mailing(votes(v, [['1', 0], ['2', 1]]))),
+    const texts = [P.text.noneYet(), P.text.noSuchPast(1), P.text.noSuchPast(9), P.text.noPastYet(), P.text.hidesMore([v, { ...v, closedAt: T0 }]), P.text.noPictures('new'), P.text.parse.usage('new'), ...Object.values(P.text.box).flatMap((f) => [f({ images: EACH }), f({ images: EACH, other: false })]), P.text.notYours(), P.text.noLongerAllowed(), P.text.wrongWords('x'), P.text.onItsWay(), ...[true, false].flatMap((isTest) => [P.text.unsure({ ...v, test: isTest }), P.text.cancelled({ ...v, test: isTest }, true)]), P.text.onTheWay(v), P.text.panelStarted(v, LINK), P.text.panelDropped(), P.text.panelOver(), P.text.panelGone(), P.text.notRedrawn(), P.text.hiddenLater('1', [v], [v], ['2']), P.text.nothingToHide('1'), P.text.usage('start'), P.text.delivered(mailing(votes(v, [['1', 0], ['2', 1]]))),
         ...[true, false].map((off) => said(P.voteLetter(votes(v, [['1', 0]]), '1', { url: LINK, off }))), said(P.resultLetter(mailing(votes(v, [['1', 0]])), {})), said(P.render(v, { state: 'open' })), ...menuOf(P.panel(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), T0), 'options').options.map((o) => `${o.label} ${o.description}`),
         said(P.panel(P.createDraft({ id: 'mjsecret', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), T0)), said(P.historyList([{ ...P.summary(v, T0), url: LINK }])), ...['question', 'choices'].map((_, n) => { const f = P.wordsModal(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: EACH, by: ADMIN, now: T0 })).components[n]; return `${f.label} ${f.description || ''}`; })];
     const offer = { ...offerFor(tiedVote()), test: true }, tied = tiedVote(), names = ['A', 'B', 'x'.repeat(60)].join('\n');
@@ -6854,7 +7352,10 @@ test('the new texts are short, plain, and without em dashes, internal ids or a w
     for (const t of texts) { assert.doesNotMatch(t, /—|mjsecret|draft|undefined|null|NaN|@everyone|colour/i, t); assert.ok(t.length <= 600, t); }
 });
 
-(async () => {
+// vote-page.test.js plays in the same world.
+module.exports = { world, opened, panelled, editing, tied, tiedVote, offerFor, handedOver, late, vote, votes, worst, fits, fitsPlain, pic, pics, body, all, buttons, media, linkOf, said, heard, quietly, settle, chosen, menuOf, idOf, words, unavailable, refused, unknownMessage, snowflake, START, T0, WORST_QUESTION, WORST_CHOICES, SIX, EACH, OLD };
+
+if (require.main === module) (async () => {
     process.exitCode = 1;                                // a test that waits forever ends the process without a word, and that must not look like a pass
     let failed = 0;
     for (const [name, fn] of tests) {

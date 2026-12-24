@@ -124,6 +124,7 @@ Copy this for each release:
 - [ ] Verified deploy in #debug-logs
 - [ ] Verified changelog posted (or correctly skipped) in #changelog
 - [ ] `!achievements rebuild dry`, then `!achievements rebuild` (if a badge, track or threshold was added or changed; a raised tier threshold also needs `!achievements recalibrate`)
+- [ ] Turned on what is new and off by default (`!lanes on`, `!herovote on`), as the owner. Its notes are public from the first start, so do it right away, and write them so that they are true while it is still off
 - [ ] Asked a plain question in #arch-ai and read the answer
 ```
 
