@@ -9,6 +9,7 @@ const ANA = ID(1), BEN = ID(2), CAL = ID(3);
 const user = (username, more = {}) => ({ username, msgs: 0, days: 0, unlocked: {}, ...more });
 const vote = (id, more) => ({ id, question: `Vote ${id}?`, choices: ['Thor', 'Wukong'], images: ['1.png', '2.png'], startedAt: 1000, closesAt: 9e15, channelId: '5', messageId: `m${id}`, test: false, ballots: {}, ...more });
 const HOUR = 3600e3, DAY = 24 * HOUR;
+const question = (id) => ({ id, level: 'easy', text: `Question ${id}?`, answers: ['a', 'b', 'c', 'd'], right: 1, why: 'Because.' });
 /** A full made-up set. Everything of BEN and CAL has to come out as it went in. `now`: for what the bot throws away by itself when it is old. */
 const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
     achievements: {
@@ -93,6 +94,20 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         since: now - 20 * DAY,
         people: { [ANA]: { at: now - HOUR, todo: ['hello', 'dm'], post: '90', wrote: true }, [BEN]: { at: now - 2 * HOUR, wrote: true }, [CAL]: { at: now - 3 * HOUR } },
         weeks: { [new Date(now - 14 * DAY).toISOString().slice(0, 10)]: { joined: 4, wrote: 2, left: 1 } },
+    },
+    // She plays right now, also in a test, won once, shared a place once, and has a badge that nobody has been told about.
+    quiz: {
+        enabledAt: null, used: ['q1', 'q2'], skipped: 5, owed: null,
+        open: [
+            { id: 'z3', test: false, guildId: 'g', channelId: '5', messageId: '93', startedAt: 1000, closesAt: 9e12, questions: [question('q1'), question('q2')], players: { [ANA]: { name: 'ana_name', answers: [1] }, [BEN]: { name: 'ben_name', answers: [1, 0] } } },
+            { id: 'z4', test: true, guildId: 'g', channelId: '5', messageId: '94', startedAt: 1000, closesAt: 9e12, questions: [question('q1')], players: { [ANA]: { name: 'ana_name', answers: [2] } } },
+        ],
+        past: [
+            { id: 'z1', startedAt: 1, closedAt: 2, url: 'u1', resultId: '91', questions: [{ id: 'q1', text: 'Question q1?', answer: 'b', right: 2 }, { id: 'q2', text: 'Question q2?', answer: 'b', right: 1 }], players: [{ id: ANA, name: 'ana_old', right: 2, all: true }, { id: BEN, name: 'ben_name', right: 1, all: true }, { id: CAL, name: 'cal_name', right: 0, all: false }] },
+            { id: 'z2', startedAt: 3, closedAt: 4, url: 'u2', resultId: '92', questions: [{ id: 'q1', text: 'Question q1?', answer: 'b', right: null }], players: [{ id: BEN, name: 'ben_name', right: 1, all: true }, { id: ANA, name: 'ana_name', right: 1, all: true }] },
+        ],
+        players: { [ANA]: { name: 'ana_name', rounds: 5, perfect: 1, wins: 2 }, [BEN]: { name: 'ben_name', rounds: 2, perfect: 1, wins: 1 } },
+        news: [{ userId: ANA, lines: ['📚 **Quiz Regular** — Finished 5 quizzes'], at: 4 }, { userId: BEN, lines: ['💯 **Flawless** — Had every answer of a quiz right'], at: 4, post: 5, posted: true }],
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },

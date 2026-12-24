@@ -213,6 +213,8 @@ result says that such a win does not count for the badge. Tests count for nothin
 - **Hidden until there is a quiz.** `hiddenStats()` in bot.js leaves the three badges out of
   `!achievements` and `!rank` until the quiz is on for the first time. Nobody should see badges
   that cannot be earned.
+- **Nobody who was forgotten** (`!forget`). Their counts go from both files, because every start sets
+  one from the other. If they play again they are in the result, but get no counts and no badges.
 - **Three badges, one for each count, and no roles.** There is no traffic to measure yet, so
   every higher rung would be a guess (rule 1), and a role is hard to take back.
   - *Quiz Regular*, 5 finished: five weeks at the earliest, half a year for somebody who plays

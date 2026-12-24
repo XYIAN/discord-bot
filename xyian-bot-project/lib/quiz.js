@@ -143,11 +143,15 @@ const answersOf = (round, userId) => (Object.hasOwn(round.players, userId) ? rou
 const rightOf = (round, answers) => answers.filter((a, n) => a === round.questions[n].right).length;
 const isOpen = (round, now) => now < round.closesAt;
 
-/** The first answer counts, and the questions are answered in their order. Returns the changed round, or null when this answer does not count. */
-function give(round, { userId, name, n, choice, now }) {
+/**
+ * The first answer counts, and the questions are answered in their order. Returns the changed round, or null when this answer does not count.
+ * `uncounted`: somebody `!forget` has deleted plays again. That stays with this round, also when they are counted again before it closes.
+ */
+function give(round, { userId, name, n, choice, now, uncounted = false }) {
     const answers = answersOf(round, userId);
     if (!isOpen(round, now) || n !== answers.length || n >= round.questions.length || choice >= round.questions[n].answers.length) return null;
-    return { ...round, players: { ...round.players, [userId]: { name, answers: [...answers, choice] } } };
+    const marked = uncounted || (answers.length > 0 && round.players[userId].uncounted);
+    return { ...round, players: { ...round.players, [userId]: { name, answers: [...answers, choice], ...(marked ? { uncounted: true } : {}) } } };
 }
 
 // ── The result ──────────────────────────────────────────────────────────────
@@ -163,24 +167,30 @@ function summary(round, { url, resultId = null }) {
     };
 }
 
-/** Most right answers first. Equal ones share a place, and the next place is skipped (1, 1, 3): [{ place, right, ids }]. */
+/**
+ * Most right answers first. Equal ones share a place, and the next place is skipped (1, 1, 3): [{ place, right, n, ids }].
+ * `n` is how many are there, `ids` who: somebody who was forgotten is in a closed quiz without an id.
+ */
 function standings({ players }) {
-    return [...new Set(players.map((p) => p.right))].sort((a, b) => b - a)
-        .map((right) => ({ right, place: 1 + players.filter((p) => p.right > right).length, ids: players.filter((p) => p.right === right).map((p) => p.id) }));
+    return [...new Set(players.map((p) => p.right))].sort((a, b) => b - a).map((right) => {
+        const here = players.filter((p) => p.right === right);
+        return { right, place: 1 + players.filter((p) => p.right > right).length, n: here.length, ids: here.filter((p) => p.id).map((p) => p.id) };
+    });
 }
 
-/** Who won. Nobody, when nobody had a question right. */
-const winners = (entry) => { const [first] = standings(entry); return first && first.right ? first.ids : []; };
+/** The first place, as in standings(). Null when nobody had a question right. */
+const winners = (entry) => { const [first] = standings(entry); return first && first.right ? first : null; };
 
 /**
  * The counts for the badges after this round: { [userId]: { name, rounds, perfect, wins } }.
  *   rounds    all questions answered. Who stops after one has not played the round
  *   perfect   every question right
  *   wins      first place, alone or shared, when enough people played for it to mean something
+ * Somebody who is not counted keeps what they have, and still is one of those who played.
  */
-function countUp(players, entry, cfg) {
-    const next = { ...players }, won = entry.players.length >= cfg.minPlayersForWin ? winners(entry) : [];
-    for (const p of entry.players) {
+function countUp(players, entry, cfg, isCounted = () => true) {
+    const next = { ...players }, first = entry.players.length >= cfg.minPlayersForWin && winners(entry), won = first ? first.ids : [];
+    for (const p of entry.players.filter(({ id }) => isCounted(id))) {
         const old = Object.hasOwn(players, p.id) ? players[p.id] : { rounds: 0, perfect: 0, wins: 0 };
         next[p.id] = { name: p.name, rounds: old.rounds + (p.all ? 1 : 0), perfect: old.perfect + (p.right === entry.questions.length ? 1 : 0), wins: old.wins + (won.includes(p.id) ? 1 : 0) };
     }
@@ -201,6 +211,23 @@ function newsOf(unlocked, waiting, at) {
         if (!waiting.some((w) => w.userId === userId && w.lines.includes(line))) news.set(userId, [...(news.get(userId) || []), line]);
     }
     return [...news].map(([userId, lines]) => ({ userId, lines, at }));
+}
+
+/**
+ * For `!forget`: the state without this member, or the very same one when nothing of theirs is in it. Of a closed quiz it stays how many
+ * they had right, without who it was: or the number of players, the places and the winners of the others would not be true any more.
+ */
+function withoutMember(state, id) {
+    const { open, past, players = {}, news = [] } = state;
+    const has = (all) => Object.hasOwn(all, id), omit = ({ [id]: _, ...others }) => others;
+    if (!has(players) && !open.some((r) => has(r.players)) && !past.some((e) => e.players.some((p) => p.id === id)) && !news.some((x) => x.userId === id)) return state;
+    return {
+        ...state,
+        open: open.map((r) => (has(r.players) ? { ...r, players: omit(r.players) } : r)),
+        past: past.map((e) => ({ ...e, players: e.players.map((p) => (p.id === id ? { right: p.right, all: p.all } : p)) })),
+        players: omit(players),
+        news: news.filter((x) => x.userId !== id),
+    };
 }
 
 // ── What it looks like ──────────────────────────────────────────────────────
@@ -284,10 +311,10 @@ function view(round, userId, { now, fresh = false }) {
 /** The lines of the ranking, with at most NAMES_SHOWN names in all of them together. */
 function ranking(entry) {
     let room = NAMES_SHOWN;
-    return standings(entry).map(({ place, right, ids }) => {
-        const shown = ids.slice(0, room), more = ids.length - shown.length;
+    return standings(entry).map(({ place, right, n, ids }) => {
+        const shown = ids.slice(0, room), more = n - shown.length;
         room -= shown.length;
-        const names = !shown.length ? people(ids.length) : `${shown.map(mention).join(', ')}${more ? ` and ${more} more` : ''}`;
+        const names = !shown.length ? people(n) : `${shown.map(mention).join(', ')}${more ? ` and ${more} more` : ''}`;
         // The place is bold because Discord turns lines starting with "4. " into a list and counts on by itself. No medal for nothing right.
         return `${(right && MEDALS[place - 1]) || `**${place}.**`} **${right} of ${entry.questions.length}:** ${names}`;
     });
@@ -296,9 +323,9 @@ function ranking(entry) {
 function headline(entry) {
     const won = winners(entry);
     if (!entry.players.length) return 'Nobody played this time.';
-    if (!won.length) return 'Nobody had a question right this time. The next one is yours!';
-    const [{ right }] = standings(entry), all = entry.questions.length;
-    return `${won.length > WINNERS_NAMED ? `**${won.length} people**` : listed(won.map(mention))} won with **${right} of ${all}** right! 🎉`;
+    if (!won) return 'Nobody had a question right this time. The next one is yours!';
+    const { right, n, ids } = won, more = n - ids.length;
+    return `${n > WINNERS_NAMED || !ids.length ? `**${people(n)}**` : listed([...ids.map(mention), ...(more ? [`${more} more`] : [])])} won with **${right} of ${entry.questions.length}** right! 🎉`;
 }
 
 /**
@@ -306,7 +333,7 @@ function headline(entry) {
  * `minPlayers`: with fewer, the winner is named but the win does not count for the badge, and that has to stand there.
  */
 function result(entry, { test = false, note, minPlayers = 0 } = {}) {
-    const played = entry.players.length, tooFew = played < minPlayers && winners(entry).length > 0;
+    const played = entry.players.length, tooFew = played < minPlayers && winners(entry) !== null;
     return container([
         words(`## 🏆 Quiz result\n${headline(entry)}\n-# ${people(played)} played · closed ${stamp(entry.closedAt, 'D')}${tooFew ? `\n-# A win counts for the badge when at least ${minPlayers} people play.` : ''}${test ? `\n-# ${TEST_NOTE}` : ''}`),
         ...(played ? [{ type: TYPE.separator }, words(ranking(entry).join('\n'))] : []),
@@ -361,6 +388,6 @@ const text = {
 
 module.exports = {
     LEVELS, LIMITS, NAMES_SHOWN, NO_PINGS, emptyState, nearReset, awayFromReset, scheduled, isCovered, dueStart, nextStart, realOpen,
-    missing, pick, mixed, createRound, nowUsed, answersOf, rightOf, isOpen, give, summary, standings, winners, countUp, playersFrom, newsOf,
+    missing, pick, mixed, createRound, nowUsed, answersOf, rightOf, isOpen, give, summary, standings, countUp, playersFrom, newsOf, withoutMember,
     post, intro, ask, reveal, done, over, view, result, badgePost, badgeLetter, isPostOf, isResultOf, isNewsOf, isSkipNotice, stamp, text,
 };

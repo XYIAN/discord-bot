@@ -42,6 +42,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
+| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. `!quiz` then says "and 1 more" or "1 person" in place of the name |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -64,7 +65,7 @@ every post once. For an official who answered many requests in the last 30 days 
 only then are the files cleaned. Typing it again in the meantime does no harm.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
-own ⚔️, a step of their welcome, and what they are doing as an official with somebody else's request. Anything else an
+own ⚔️, a step of their welcome, the result of a quiz, the post about a new quiz badge, and what they are doing as an official with somebody else's request. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
@@ -96,6 +97,14 @@ deletion itself (in UTC) loses their name at the next start.
   restart. A welcome that was not done stops, so they can lack the ArchAddict role: the first answer
   says what is missing. Give it with `!role`.
 
+**The quiz,** for somebody on the list:
+
+- **They play again:** their answers are saved and the result shows them, like anybody. The first
+  message they see says so again. They get no counts and no badges for it, also not when you type
+  `back` before that quiz closes. To delete this too, type `real` once more.
+- **They had played the quiz that is open:** they can play it a second time, because the bot does not
+  know any more that they did.
+
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the
 marks. So restart the bot after every restore, also after one of the ledger. Only names the
@@ -116,7 +125,8 @@ The answer then starts with ⚠️ and says what is left. Type the same command 
 done stays done. Until it is finished, the names stand in `data/forgotten.json` as well,
 because the second try needs them, and `back` is refused. If the bot was stopped in the
 middle, the next start says so in the log. It sends them nothing more of a welcome, but a request
-that waits is on the list of the day until the command is typed again.
+that waits is on the list of the day until the command is typed again, and the result of a quiz
+they are playing names them if it closes before that.
 
 - **An idea is still there:** its post could not be changed. Try again later.
 - **A file could not be read:** it is damaged. The command only writes over it when the bot
@@ -129,7 +139,8 @@ that waits is on the list of the day until the command is typed again.
 - **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
   changes only the ones with a typed idea and the ones about requests for a guild role. It no
   longer knows the posts of requests that were answered more than 30 days ago, or before version
-  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
+  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the results
+  of closed quizzes with their name, the posts about their badges, and the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer

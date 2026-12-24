@@ -103,7 +103,7 @@ async function say(from, text, { channel = GENERAL, held = [] } = {}) {
 async function press(from, customId, guildId = 'g') {
     const answers = [];
     const answer = (kind) => async (p) => { answers.push({ kind, payload: p }); };
-    const i = { isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false, isRepliable: () => true, inGuild: () => true, customId, guildId, guild, channelId: VOTES, user: userNamed(from), member: memberNamed(from), reply: answer('reply'), update: answer('update') };
+    const i = { isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false, isRepliable: () => true, inGuild: () => true, customId, guildId, guild, channelId: VOTES, user: userNamed(from), member: memberNamed(from), reply: answer('reply'), update: answer('update'), followUp: answer('followUp'), deferUpdate: async () => {}, message: { id: 'm' }, channel: channels[VOTES] };
     for (const fn of client.listeners('interactionCreate')) await fn(i);
     assert.ok(answers.length <= 1, 'answered twice');
     return answers[0];
@@ -138,8 +138,9 @@ test('the start of the bot posts no quiz, and catches up on badges that were not
     assert.deepStrictEqual([again.feed.length, letters.length], [0, 0]);
 });
 test('while there was never a quiz, `!quiz` answers everybody, and nobody sees badges for it', async () => {
-    const { log } = await boot({ achievements: badgeFile() });
+    const { log, feed, posts } = await boot({ achievements: badgeFile() });
     assert.ok(!log.some((line) => /quiz\.json/.test(line)));
+    assert.deepStrictEqual([feed, posts, letters, saved.quiz], [[], 0, [], undefined], 'the start itself says and saves nothing about it');
     const reply = await say('ana', '!quiz');
     assert.match(said(reply), /There is no quiz right now/);
     assert.deepStrictEqual(reply.allowedMentions, { parse: [], repliedUser: true });
@@ -209,6 +210,24 @@ test('then `!quiz` shows the result to everybody, also in #general, and `!rank` 
     assert.match(said(await say('bea', '!quiz')), /<@ana> won with \*\*5 of 5\*\* right[^]*The next quiz starts/);
     assert.match(JSON.stringify(body(await say('ana', '!rank', { channel: LAB }))), /🎯 Quiz: 1 quiz finished · 1 won with 5 or more players · 1\/3 badges/);
     assert.match(JSON.stringify(body(await say('ana', '!achievements', { channel: LAB }))), /Quiz Champion/);
+});
+test('one listener for all buttons: a press goes to the feature its id starts with, and to no other', async () => {
+    assert.strictEqual(client.listenerCount('interactionCreate'), 1);
+    for (const [id, answer] of [['qz:gone:play', /This quiz is closed/], ['pv:gone:0', /^This vote is closed\.$/], ['pv:gone:qz:play', /^This vote is closed\.$/], ['gv:gone:handled:k1', /These buttons are for/]]) assert.match(said((await press('ana', id)).payload), answer, id);
+});
+test('somebody who was forgotten: no count, no badge and no message from the quiz, also at the start, and an answer of theirs is marked', async () => {
+    const news = (userId) => ({ userId, lines: ['📚 **Quiz Regular** — Finished 5 quizzes'], at: Date.now() });
+    const files = { achievements: badgeFile(), forgotten: { old: { at: '2026-12-23T00:00:00.000Z', marks: [] } }, quiz: { ...quizFile(), players: { ...quizFile().players, new: { name: 'new_name', rounds: 5, perfect: 0, wins: 0 } }, news: [news('old')] } };
+    const { feed } = await boot(files);
+    assert.deepStrictEqual([feed.length, letters.map((l) => l.to), Object.keys(saved.achievements.tracks.quiz.users)], [1, ['new'], ['new']]);
+    assert.match(feed[0], /<@new>/);
+    await say('owner', '!quiz on');
+    await say('ben', '!quiz start', ADMIN);
+    const [{ id: round }] = saved.quiz.open;
+    for (const from of ['old', 'new']) assert.strictEqual((await press(from, `qz:${round}:0:1`)).kind, 'update');
+    assert.deepStrictEqual(saved.quiz.open[0].players, { old: { name: 'old_name', answers: [1], uncounted: true }, new: { name: 'new_name', answers: [1] } });
+    await boot({ ...files, forgotten: { old: { at: '2026-12-23T00:00:00.000Z', marks: [], back: '2026-12-23T12:00:00.000Z' } } });
+    assert.deepStrictEqual(Object.keys(saved.achievements.tracks.quiz.users).sort(), ['new', 'old'], 'counted again');
 });
 test('the quiz only ever writes its own file and the badges, never the knowledge base', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), []);

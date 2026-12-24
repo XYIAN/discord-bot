@@ -21,6 +21,7 @@ const { withoutMember } = require('./picture-collect');
 const { draftIsOver } = require('./picture-vote');
 const requests = require('./open-requests');
 const newcomers = require('./newcomers');
+const quizzes = require('./quiz');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -357,6 +358,23 @@ const newcomersPlace = {
     clean: (data, { id }) => newcomers.withoutMember(data, id),
 };
 
+// The quiz. removeMember() in lib/quiz-desk.js comes first: a result or a new badge that is being posted ends before the file is
+// cleaned. The counts are also in the file with the badges, and every start sets them there from this one, so both have to go.
+const quizPlace = {
+    title: 'Quiz',
+    look({ open, past, players = {}, news = [] }, { id }) {
+        const answers = open.filter((r) => Object.hasOwn(r.players, id)).length, results = past.filter((e) => e.players.some((p) => p.id === id)).length;
+        const own = Object.hasOwn(players, id) ? players[id] : null, badges = news.filter((x) => x.userId === id).flatMap((x) => x.lines).length;
+        return [
+            { key: 'answers', n: answers, text: `their answers in ${count(answers, 'open quiz', 'open quizzes')}` },
+            { key: 'results', n: results, text: `how many questions they had right in ${count(results, 'closed quiz', 'closed quizzes')} (${results === 1 ? 'the number stays' : 'the numbers stay'}, without who it was)` },
+            { key: 'counts', n: own ? 1 : 0, text: own && `their counts (${count(own.rounds, 'quiz', 'quizzes')} finished, ${own.perfect} with every answer right, ${own.wins} won)` },
+            { key: 'news', n: badges, text: `${count(badges, 'new badge')} that ${badges === 1 ? 'has' : 'have'} not been announced yet` },
+        ];
+    },
+    clean: (data, { id }) => quizzes.withoutMember(data, id),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -367,6 +385,7 @@ const PLACES = {
     'picture-collect': collectPlace,
     'open-requests': requestsPlace,
     newcomers: newcomersPlace,
+    quiz: quizPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -440,6 +459,9 @@ function namesInFiles(files) {
     for (const e of list((files['server-records'] || {}).entries)) { add(e.userId, e.username); add(e.reviewedBy, e.reviewedByName); add(e.removedBy, e.removedByName); }
     for (const [, info] of list(files['welcome-dm-messages'])) if (info) add(info.userId, info.username);
     for (const [id, u] of Object.entries(files.activity || {})) if (u) add(id, u.username);
+    const { open, past, players } = files.quiz || {};
+    for (const [id, p] of [...list(open).map((r) => r.players), players].flatMap((all) => Object.entries(all || {}))) if (p) add(id, p.name);
+    for (const p of list(past).flatMap((e) => list(e.players))) add(p.id, p.name);
     return pairs;
 }
 

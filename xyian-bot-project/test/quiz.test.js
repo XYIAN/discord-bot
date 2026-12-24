@@ -27,7 +27,7 @@ const CHECKED = QUESTIONS.map((q) => ({ ...q, checked: true }));
 function dice(seed = 1) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
 
 function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
-    const w = { now: at, disk: 'null', badgeDisk: JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' }), messages: [], reports: [], saveWorks: true, exists: new Set(['chat', 'lab', 'main', 'feed', 'officials', 'debug']), onStep: null, answersLost: false, refuses: {}, questions, seen: {} };
+    const w = { now: at, disk: 'null', badgeDisk: JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' }), messages: [], reports: [], saveWorks: true, exists: new Set(['chat', 'lab', 'main', 'feed', 'officials', 'debug']), onStep: null, answersLost: false, refuses: {}, questions, seen: {}, notCounted: new Set() };
     let seq = 0;
     const step = (what) => { if (w.onStep) w.onStep(what); };
     const error = (message, code, status) => Object.assign(new Error(message), { code, status });
@@ -58,7 +58,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
     const client = {
         user: { id: 'elder' },
         channels: { fetch: async (id) => { only(id); return channelOf(id); } },
-        users: { createDM: async (id) => { step('open the private chat'); w.exists.add(`dm-${id}`); return channelOf(`dm-${id}`); } },
+        users: { createDM: async (id) => { step('open the private chat'); await w.chatOpens; w.exists.add(`dm-${id}`); return channelOf(`dm-${id}`); } },
         rest: { async get(route, { query }) {
             const id = route.split('/')[2];
             only(id);
@@ -80,7 +80,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
                 w.reports.push(m);
                 return m;
             },
-            officialIds: () => ['officials', 'debug'], isGeneral: ({ id }) => id === 'main',
+            officialIds: () => ['officials', 'debug'], isGeneral: ({ id }) => id === 'main', isCounted: (user) => !w.notCounted.has(user),
             // The same as in bot.js.
             badges: {
                 feedId: 'feed',
@@ -540,6 +540,7 @@ test('the result: everybody who played, ranked, ties share a place, the winners 
     assert.match(words(w.posts()[0]), /Closed <t:\d+:D> · 6 people played/);
     assert.strictEqual(buttons(w.posts()[0]).length, 0, 'nothing to press any more');
     assert.ok(!JSON.stringify(w.state().past).includes('"answers"'), 'who picked what is not kept');
+    assert.ok(w.reports.length === 2 && !w.reports.some(({ line }) => line.includes('<@')), 'no tag in a line for the officials: their app shows some of those as "@unknown-user"');
 });
 test('nobody had one right: no winner. Nobody played: no result at all', async () => {
     const w = await friday();
@@ -828,6 +829,9 @@ test('the counts: finished, everything right, won. A first place needs enough pe
     players = Q.countUp(players, entry([['ana', 5], ['ben', 1]]), CONFIG);
     assert.deepStrictEqual(players.ana, { name: 'ana', rounds: 2, perfect: 2, wins: 1 }, 'two players are too few for a win');
     assert.strictEqual(Q.countUp({}, entry(['a', 'b', 'c', 'd', 'e'].map((id) => [id, 0])), CONFIG).a.wins, 0);
+    const old = { ana: { name: 'ana', rounds: 3, perfect: 0, wins: 0 } };
+    assert.deepStrictEqual(Object.keys(Q.countUp({}, five, CONFIG, (id) => id !== 'ana')), ['ben', 'cat', 'dan', 'eve'], 'who is forgotten is not counted');
+    assert.deepStrictEqual(Q.countUp(old, five, CONFIG, (id) => id !== 'ana').ana, old.ana, 'and nothing is made of what is still there');
 });
 test('the badges follow the counts: set, not added, never taken away, and a rebuild keeps them', () => {
     const state = A.emptyState(), counts = { ana: { username: 'ana_name', quizRounds: 5, quizPerfect: 1, quizWins: 3 }, ben: { username: 'ben_name', quizRounds: 4, quizPerfect: 0, quizWins: 2 } };
@@ -923,6 +927,190 @@ test('data/quiz.json gone or broken: nobody loses a count or a badge, and it sta
     await fresh.quiz.tick();
     assert.strictEqual(fresh.reports.length, 0, 'a bot that never had a quiz has not lost one');
 }));
+// ── `!forget` ───────────────────────────────────────────────────────────────
+
+/** The three steps of the command that are about the quiz: on the list, the desk of the quiz, and the file. */
+async function forget(w, user) {
+    w.notCounted.add(user);
+    await w.quiz.removeMember(user);
+    const next = Q.withoutMember(w.quiz.state(), user);
+    return next === w.quiz.state() || w.quiz.replace(next);
+}
+const five = async (w) => { for (const [user, right] of [['ana', 5], ['ben', 5], ['cat', 4], ['dan', 4], ['eve', 1]]) await play(w, user, right); };
+
+test('forgotten after a quiz: how many played, the places and the winners stay true, without a name', async () => {
+    const w = await friday();
+    await five(w);
+    await w.run(MONDAY);
+    assert.ok(await forget(w, 'ana'));
+    const said = async () => words(await w.say(''));
+    assert.ok(!/ana|undefined|null/.test(w.disk), w.disk);
+    assert.match(await said(), /<@ben> and 1 more won with \*\*5 of 5\*\* right! 🎉\n-# 5 people played/);
+    assert.ok((await said()).includes('🥇 **5 of 5:** <@ben> and 1 more\n🥉 **4 of 5:** <@cat>, <@dan>\n**5.** **1 of 5:** <@eve>'), await said());
+    await forget(w, 'ben');
+    assert.match(await said(), /\*\*2 people\*\* won with[^]*🥇 \*\*5 of 5:\*\* 2 people\n🥉/);
+    await forget(w, 'eve');
+    assert.match(await said(), /\n\*\*5\.\*\* \*\*1 of 5:\*\* 1 person\n/);
+    assert.deepStrictEqual(Object.keys(w.state().players), ['cat', 'dan']);
+    const alone = await friday();
+    await play(alone, 'ana', 5);
+    await alone.run(MONDAY);
+    await forget(alone, 'ana');
+    assert.match(words(await alone.say('')), /\*\*1 person\*\* won with \*\*5 of 5\*\*[^]*1 person played[^]*A win counts for the badge when/);
+});
+test('the ranking with somebody who is not named: never more names than fit, and nobody is lost from the count', () => {
+    const many = Q.standings({ players: [...Array.from({ length: 100 }, (_, i) => ({ id: `u${i}`, name: 'x', right: 3, all: true })), { right: 3, all: true }, { right: 0, all: false }] });
+    assert.deepStrictEqual(many.map((s) => [s.place, s.n, s.ids.length]), [[1, 101, 100], [102, 1, 0]]);
+    const said = words({ components: Q.result({ url: 'u', closedAt: 1, questions: [], players: [...Array.from({ length: 100 }, (_, i) => ({ id: `u${i}`, right: 3 })), { right: 3 }] }).components });
+    assert.match(said, new RegExp(`<@u${Q.NAMES_SHOWN - 1}> and ${101 - Q.NAMES_SHOWN} more$`, 'm'));
+    assert.match(said, /\*\*101 people\*\* won with/);
+});
+test('forgotten in the middle of a quiz: the answers go, the post counts one less, and playing it again is up to them, but gives no badge', async () => {
+    for (const back of [false, true]) {
+        const w = await friday();
+        await five(w);
+        await w.quiz.tick();
+        assert.ok(await forget(w, 'ana'));
+        assert.ok(!w.disk.includes('ana'));
+        await w.run(w.now + 2 * MINUTE, MINUTE);
+        assert.match(words(w.posts()[0]), /4 people played so far/);
+        w.seen.ana = null;
+        assert.match(words(await w.press('ana', `qz:${w.round().id}:play`)), /Read this first/, 'as if for the first time');
+        await play(w, 'ana', 5, { stop: 2 });
+        if (back) w.notCounted.delete('ana');                                    // `!forget … back` in the middle of it
+        await play(w, 'ana', 5);
+        assert.ok(words(w.seen.ana).includes('You had 5 of 5 right'));
+        w.restart();
+        await w.run(MONDAY + HOUR);
+        assert.match(words(w.results()[0]), /<@ben> and <@ana> won with[^]*5 people played/, 'what they do afterwards is shown like anybody\'s');
+        assert.deepStrictEqual([Object.keys(w.state().players).sort(), w.badgesOf('ana'), w.news('dm-ana')], [['ben', 'cat', 'dan', 'eve'], null, []], `back: ${back}`);
+        assert.strictEqual(w.state().players.ben.wins, 1, 'and the others win as before');
+        w.now = FRIDAY + 7 * DAY;
+        await w.quiz.tick();
+        await play(w, 'ana', 5);
+        await w.run(MONDAY + 7 * DAY);
+        assert.deepStrictEqual(w.state().players.ana, back ? { name: 'ana_name', rounds: 1, perfect: 1, wins: 0 } : undefined, 'counted again from zero, or not at all');
+        assert.deepStrictEqual(w.badgesOf('ana'), back ? { counts: [1, 1, 0], badges: ['flawless'] } : null);
+    }
+});
+test('on the list, and the file was not cleaned: they still get no count and no badge, and nobody is told about them', async () => {
+    const w = await friday();
+    await five(w);
+    w.notCounted.add('ana');
+    await w.run(MONDAY + HOUR);
+    assert.deepStrictEqual([w.state().players.ana, w.badgesOf('ana'), w.news('dm-ana'), w.news().length], [undefined, null, [], 1]);
+    const old = await friday();                                                  // the counts are from before
+    await five(old);
+    old.exists.delete('feed');
+    await quietly(() => old.run(MONDAY));
+    old.exists.add('feed');
+    old.notCounted.add('ana');
+    old.badgeDisk = JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' });
+    old.restart();
+    await old.run(MONDAY + 2 * HOUR);
+    assert.deepStrictEqual([old.badgesOf('ana'), old.news('dm-ana'), old.news('dm-ben').length, old.news().length, old.state().news], [null, [], 1, 1, []]);
+});
+test('forgotten at any step of the closing: nothing of theirs is saved afterwards, and nobody else loses anything', async () => quietly(async () => {
+    let k = 0;
+    for (let during = true; during;) {
+        const w = await friday();
+        await five(w);
+        w.now = MONDAY;
+        let left = ++k, forgetting = null;
+        w.onStep = () => { if (--left === 0) forgetting = forget(w, 'ana'); };
+        await w.quiz.tick();
+        during = Boolean(forgetting);
+        w.onStep = null;
+        if (forgetting) {
+            assert.ok(await forgetting, `step ${k}`);
+            assert.ok(!w.disk.includes('ana'), `step ${k}: ${w.disk}`);
+        }
+        await w.run(MONDAY + 3 * HOUR, 5 * MINUTE);
+        w.restart();
+        await w.run(MONDAY + 6 * HOUR, 5 * MINUTE);
+        if (during) assert.ok(!w.disk.includes('ana'), `step ${k}, later: ${w.disk}`);
+        const { open, past, players, news } = w.state();
+        assert.deepStrictEqual([open.length, past.length, w.results().length, news], [0, 1, 1, []], `step ${k}`);
+        assert.deepStrictEqual([players.ben.rounds, players.cat.rounds, players.eve.rounds], [1, 1, 1], `step ${k}`);
+        assert.deepStrictEqual([w.badgesOf('ben').badges, w.news('dm-ben').length, w.news().filter((m) => m.includes('<@ben>')).length], [['flawless'], 1, 1], `step ${k}`);
+        assert.ok(w.news('dm-ana').length <= 1 && w.news().filter((m) => m.includes('<@ana>')).length <= 1, `step ${k}`);
+    }
+    assert.ok(k > 25, `only ${k} steps`);
+}));
+test('what is being said about them at that moment ends first, and nothing after it is said. The command does not wait for the badges of others', async () => {
+    const w = await friday();
+    await five(w);
+    w.now = MONDAY;
+    let forgetting = null, open;
+    w.chatOpens = new Promise((resolve) => { open = resolve; });                 // the first private chat is Ben's, and it hangs
+    w.onStep = (what) => { if (what === 'after send' && !forgetting && w.news().some((m) => m.includes('<@ana>'))) forgetting = forget(w, 'ana'); };
+    const ticking = w.quiz.tick();
+    while (!forgetting) await new Promise(setImmediate);
+    assert.ok(await forgetting);
+    assert.deepStrictEqual([w.news('dm-ana'), w.news('dm-ben'), w.disk.includes('ana')], [[], [], false]);
+    open();
+    await ticking;
+    assert.deepStrictEqual([w.news('dm-ana'), w.news('dm-ben').length, w.news().length, w.state().news], [[], 1, 2, []], 'no private message for her, and Ben gets his');
+});
+test('…and the command waits for it: it is not done while her private message can still go out', async () => {
+    const w = await friday();
+    await five(w);
+    w.now = MONDAY;
+    let forgetting = null, open, done = false;
+    w.chatOpens = new Promise((resolve) => { open = resolve; });                 // this time the first private chat is hers
+    w.onStep = (what) => { if (what === 'open the private chat' && !forgetting) forgetting = forget(w, 'ana').then(() => { done = true; }); };
+    const ticking = w.quiz.tick();
+    for (let i = 0; i < 50; i++) await new Promise(setImmediate);
+    assert.deepStrictEqual([w.news().length, Boolean(forgetting), done], [1, true, false]);
+    open();
+    await forgetting;
+    await ticking;
+    assert.deepStrictEqual([w.news('dm-ana'), w.news('dm-ben').length, w.disk.includes('ana')], [[], 1, false]);
+});
+test('forgotten while the bot looks whether an earlier try went through: it does not try again', async () => quietly(async () => {
+    for (const refused of ['feed', 'dm-ana']) {
+        const w = await friday();
+        await five(w);
+        w.refuses[refused] = [undefined, 503];
+        await w.run(MONDAY);
+        w.refuses = {};
+        assert.ok(w.state().news.some((x) => x.userId === 'ana'), refused);
+        let forgetting = null;
+        w.onStep = (what) => { if (what === 'look' && !forgetting) forgetting = forget(w, 'ana'); };
+        await w.run(MONDAY + HOUR);
+        await forgetting;
+        assert.ok(forgetting, refused);
+        assert.deepStrictEqual([w.news('dm-ana'), w.news('dm-ben').length, w.news().filter((m) => m.includes('<@ana>')).length], [[], 1, refused === 'feed' ? 0 : 1], refused);
+    }
+}));
+test('the result is on its way when the only player is forgotten: no result with nobody in it', async () => {
+    const w = await friday();
+    await play(w, 'ana', 3);
+    w.now = MONDAY;
+    let forgetting = null;
+    w.onStep = (what) => { if (what === 'before edit' && !forgetting) forgetting = forget(w, 'ana'); };
+    await w.quiz.tick();
+    await forgetting;
+    assert.deepStrictEqual([w.results().length, w.state().past.at(-1).players, w.state().open], [0, [], []]);
+});
+test('a file that cannot be saved: the command hears it, and the next try finishes it', async () => {
+    const w = await friday();
+    await five(w);
+    w.saveWorks = false;
+    assert.strictEqual(await forget(w, 'ana'), false);
+    assert.ok(w.disk.includes('ana') && JSON.stringify(w.quiz.state()).includes('ana'), 'memory follows the disk');
+    w.saveWorks = true;
+    assert.ok(await forget(w, 'ana'));
+    assert.ok(!w.disk.includes('ana') && !JSON.stringify(w.quiz.state()).includes('ana'));
+});
+test('somebody the quiz does not know: nothing is written, also when there never was a quiz', async () => {
+    const w = world();
+    let saves = 0;
+    w.onStep = (what) => { if (what === 'before save') saves++; };
+    assert.ok(await forget(w, 'zoe'));
+    assert.deepStrictEqual([saves, w.disk], [0, 'null']);
+});
+
 test('only the quiz track counts the quiz, without a role, and no release has to be followed by a rebuild because of it', () => {
     assert.deepStrictEqual(Object.entries(TRACKS).filter(([, t]) => A.QUIZ_STATS.some((s) => (t.stats || []).includes(s))).map(([id]) => id), ['quiz']);
     const badges = A.resolveTrack('quiz', TRACKS.quiz);
@@ -936,10 +1124,12 @@ test('only the quiz track counts the quiz, without a role, and no release has to
 });
 
 (async () => {
+    process.exitCode = 1;                               // until all are through: when one waits for ever, node just ends
     let passed = 0;
     for (const [name, fn] of tests) {
         try { await fn(); passed++; console.log(`  ✓ ${name}`); }
-        catch (e) { console.error(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 14).join('\n    ')}`); process.exitCode = 1; }
+        catch (e) { console.error(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 14).join('\n    ')}`); }
     }
+    if (passed === tests.length) process.exitCode = 0;
     console.log(`\n${passed}/${tests.length} passed`);
 })();

@@ -18,6 +18,10 @@
 // The badges are not counted up here. counts() is the whole truth, and the numbers in the
 // file with the badges are set from it after each quiz and at every boot. New badges wait in
 // `news` until they are announced, so a restart or an error in between loses none.
+//
+// FORGOTTEN (`!forget`): removeMember() takes out everything about them. Playing again after
+// that is up to them: their answers and the result are saved like anybody's, but it gives them
+// no counts and no badges, also not when they are counted again before that quiz closes.
 
 const crypto = require('crypto');
 const CONFIG = require('./quiz-config');
@@ -53,6 +57,7 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something. Null when it did not go out
  * @param {() => string[]} deps.officialIds            the channels where a line with `act` can be
  * @param {(channel: object) => boolean} deps.isGeneral
+ * @param {(userId: string) => boolean} [deps.isCounted]   false for who was forgotten
  * @param {object} deps.badges
  * @param {string} deps.badges.feedId                  where new badges are announced
  * @param {() => object} deps.badges.counts            the counts as the file with the badges has them, in the shape of counts() below
@@ -61,7 +66,7 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {() => number} [deps.now]
  * @param {() => number} [deps.random]
  */
-function createQuiz({ client, channelId, state, save, report, officialIds, isGeneral, badges, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
+function createQuiz({ client, channelId, state, save, report, officialIds, isGeneral, isCounted = () => true, badges, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
     // A missing file is not a quiz that nobody has played. Not saved before there is something to save, so a broken file is still there to look at.
     const lost = !(state && Array.isArray(state.open) && Array.isArray(state.past));
     state = { ...Q.emptyState(), ...(lost ? { players: Q.playersFrom(badges.counts()) } : state) };
@@ -179,6 +184,7 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
             // Once the result is on its way, somebody deleting the post no longer stops it.
             if (!round.result) { await endGone(id); return null; }
         }
+        round = find(id);                                                           // somebody may have been forgotten in the meantime
         if (Object.keys(round.players).length && !(round.result && round.result.messageId)) {
             const url = urlOf(round);
             let message = round.result ? await findSent(round.channelId, round.result.triedAt, (m) => Q.isResultOf(m, url)) : null;
@@ -189,7 +195,8 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
             round = patch(id, { result: { ...round.result, messageId: message.id } });
         }
         const entry = Q.summary(round, { url: urlOf(round), resultId: round.result ? round.result.messageId : null });
-        mustCommit({ ...without(id), ...(round.test ? {} : { past: [...state.past, entry].slice(-cfg.pastKept), players: Q.countUp(state.players, entry, cfg) }) });
+        const counted = (userId) => isCounted(userId) && !round.players[userId].uncounted;
+        mustCommit({ ...without(id), ...(round.test ? {} : { past: [...state.past, entry].slice(-cfg.pastKept), players: Q.countUp(state.players, entry, cfg, counted) }) });
         if (!round.test) {
             behind = true;
             await tell(Q.text.log.closed(round, entry));
@@ -264,7 +271,7 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
     // ── New badges ──────────────────────────────────────────────────────────
 
     /** Every member's counts, as lib/achievements.js calls them. */
-    const counts = () => Object.fromEntries(Object.entries(state.players).map(([userId, p]) => [userId, { username: p.name, quizRounds: p.rounds, quizPerfect: p.perfect, quizWins: p.wins }]));
+    const counts = () => Object.fromEntries(Object.entries(state.players).filter(([userId]) => isCounted(userId)).map(([userId, p]) => [userId, { username: p.name, quizRounds: p.rounds, quizPerfect: p.perfect, quizWins: p.wins }]));
 
     /** The counts there may be older than ours. True at every start, because the bot can have stopped between saving a quiz and saving its badges. */
     let behind = true;
@@ -275,33 +282,41 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
         behind = false;
     }
 
-    const noteOnFirst = (more) => mustCommit({ ...state, news: [{ ...state.news[0], ...more }, ...state.news.slice(1)] });
+    const isSame = (a, b) => a.userId === b.userId && a.at === b.at;
+    /** This one of the news as it is now. None when there is nothing to announce any more: `!forget` can run while we wait for Discord. */
+    const stillNews = (item) => (isCounted(item.userId) && state.news.find((x) => isSame(x, item))) || null;
+    const note = (item, more) => mustCommit({ ...state, news: state.news.map((x) => (isSame(x, item) ? { ...x, ...more } : x)) });
+    const others = (item) => state.news.filter((x) => !isSame(x, item));
 
-    /** Send something about the first of the news, once. `step`: 'post' or 'letter', and in the news the time of its first try. */
-    async function deliver(step, where, message) {
-        const [item] = state.news;
-        if (item[step] && await findSent(where.id, item[step], (m) => Q.isNewsOf(m, item, step))) return;
-        if (!item[step]) noteOnFirst({ [step]: now() });
+    /** Send something about one of the news, once. `step`: 'post' or 'letter', and in the news the time of its first try. */
+    async function deliver(step, where, first, message) {
+        const item = stillNews(first);
+        if (!item || (item[step] && await findSent(where.id, item[step], (m) => Q.isNewsOf(m, item, step))) || !stillNews(item)) return;
+        if (!item[step]) note(item, { [step]: now() });
         await where.send({ ...message, nonce: nonceOf(item.userId, item.at, step), enforceNonce: true });
     }
 
-    async function spreadNews() {
-        while (state.news.length) {
-            const [item] = state.news;
-            if (!item.posted) {
-                await deliver('post', await client.channels.fetch(badges.feedId), Q.badgePost(item, channelId));
-                noteOnFirst({ posted: true });
-            }
-            try {
-                await deliver('letter', await client.users.createDM(item.userId), Q.badgeLetter(item, badges.feedId));
-            } catch (e) {
-                if (!takesNone(e) && now() - item.at < LETTER_GIVE_UP_MS) {
-                    mustCommit({ ...state, news: [...state.news.slice(1), state.news[0]] });     // the others first, next time
-                    throw e;
-                }
-            }
-            mustCommit({ ...state, news: state.news.slice(1) });
+    /** The post, the private message, and then it is out of the news. */
+    async function tellOne(item) {
+        if (stillNews(item) && !item.posted) {
+            await deliver('post', await client.channels.fetch(badges.feedId), item, Q.badgePost(item, channelId));
+            if (stillNews(item)) note(item, { posted: true });
         }
+        try {
+            if (stillNews(item)) await deliver('letter', await client.users.createDM(item.userId), item, Q.badgeLetter(item, badges.feedId));
+        } catch (e) {
+            if (!takesNone(e) && now() - item.at < LETTER_GIVE_UP_MS && stillNews(item)) {
+                mustCommit({ ...state, news: [...others(item), stillNews(item)] });              // the others first, next time
+                throw e;
+            }
+        }
+        if (others(item).length < state.news.length) mustCommit({ ...state, news: others(item) });
+    }
+
+    /** What is being announced right now, for removeMember(). */
+    let telling = null;
+    async function spreadNews() {
+        while (state.news.length) await (telling = tellOne(state.news[0]));
     }
 
     /**
@@ -397,7 +412,7 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
     function take(i, round, n, choice) {
         const userId = i.user.id, before = Q.answersOf(round, userId);
         if (n < before.length) return Q.reveal(round, before, n, now());             // pressed twice, or an old message: the first answer counts
-        const next = Q.give(round, { userId, name: i.user.username, n, choice, now: now() });
+        const next = Q.give(round, { userId, name: i.user.username, n, choice, now: now(), uncounted: !isCounted(userId) });
         if (!next) return Q.view(round, userId, { now: now() });
         return commit(withRound(next)) ? Q.reveal(next, Q.answersOf(next, userId), n, now()) : Q.text.notSaved();
     }
@@ -416,8 +431,24 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
         }
     }
 
+    // ── `!forget` ───────────────────────────────────────────────────────────
+
+    /**
+     * Takes them out at once, so that nothing new goes out about them, and once more when what was on its way has ended: a badge that is
+     * being announced, and a result that is being posted. A save that fails is no error here: who asked looks into the file afterwards.
+     */
+    async function removeMember(userId) {
+        const takeOut = () => { const next = Q.withoutMember(state, userId); if (next !== state) commit(next); };
+        takeOut();
+        await Promise.resolve(telling).catch(() => {});
+        await inTurn(takeOut);
+    }
+
     return {
-        tick, command, interaction,
+        tick, command, interaction, removeMember,
+        state: () => state,
+        /** For `!forget` too: a clean state in the place of this one. False when it could not be saved. */
+        replace: commit,
         needs: (argText) => NEEDS[split(argText).action] || null,
         isOn: () => Boolean(state.enabledAt),
         /** Until there is a quiz to play, nobody sees badges for it. */

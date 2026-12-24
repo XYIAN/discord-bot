@@ -2241,6 +2241,7 @@ const quiz = createQuiz({
     report: reportOnVotes,
     officialIds,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+    isCounted: (userId) => !isForgotten(userId),
     badges: {
         feedId: CONFIG.channels.achievements,
         counts: () => achievements.quizCounts(achievementState),
@@ -2634,7 +2635,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, quiz: quiz.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2647,6 +2648,7 @@ const forgetDesk = createForgetDesk({
         'picture-collect': pictureCollect.replace,
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
+        quiz: quiz.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2660,6 +2662,7 @@ const forgetDesk = createForgetDesk({
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
+    dropQuiz: quiz.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
