@@ -88,6 +88,16 @@ run('DM-only essentials: rules, recruit URL, verification hook', () => {
     assert.ok(d.includes('⚔️'), 'DM missing guild-verification hook');
 });
 
+run('a join DM is recognized by its author and title, also years later', () => {
+    // The ⚔️ under it has to work on the ones members got since March 2026, whose ids were
+    // not saved. So the title is pinned here word for word.
+    const dm = { author: { id: 'elder' }, embeds: [{ title: 'Welcome to Arch 2 Addicts!' }] };
+    assert.strictEqual(welcome.dmWelcome(SAMPLE).title, dm.embeds[0].title);
+    assert.ok(welcome.isDmWelcome(dm, 'elder'));
+    assert.ok(!welcome.isDmWelcome({ ...dm, author: { id: 'somebody' } }, 'elder'));
+    assert.ok(!welcome.isDmWelcome({ ...dm, embeds: [] }, 'elder'));
+});
+
 run('AI-access instructions carry the configured emoji and role', () => {
     for (const w of [welcome.publicWelcome(SAMPLE), welcome.dmWelcome(SAMPLE)]) {
         assert.ok(w.description.includes(SAMPLE.emoji), 'missing reaction emoji');

@@ -181,7 +181,7 @@ The bot sends personal DMs to users on key events:
 |-------|-----------|
 | New member joins | Full community rundown, channels, AI access, tiers, commands, ⚔️ guild verification, and thank-you |
 | React 🤖 for role | Welcome + how to use #arch-ai |
-| React ⚔️ on welcome DM | Guild verification request sent to admin, confirmation DM to user |
+| React ⚔️ on welcome DM | Whether the guild verification request reached the officials in #leadership-roundtable, and what to do if not. Or that they have it already, or that the member is verified already |
 | `!grant` by admin | Onboarding + commands + tier path |
 | Suggestion approved | Which text was approved, progress to next tier |
 | Suggestion rejected | The text, reason, encouragement to try again |
@@ -262,7 +262,7 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 2. **#general** → Welcome embed with channel links (#cross-server, #community-ai-discussion, #clips-and-highlights) + 🤖 react
 3. **DM** → Personal welcome with community intro, channels, AI access, role tiers, commands, ⚔️ guild verification, and thank-you
 4. **React 🤖** → AI Enabled role + confirmation DM
-5. **React ⚔️** (on welcome DM) → Guild verification request sent to admin + confirmation DM
+5. **React ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent
 
 ## Server Channels (Bot-Managed Content)
 

@@ -109,6 +109,37 @@ function verifiedDm(guild, serverName) {
         + 'Welcome to the family — see you in the guild!';
 }
 
+// The answers to a ⚔️ under the welcome DM. Like every private message to a member
+// they end with a thank-you: the owner's rule.
+
+/** The request stands in #leadership-roundtable. */
+function requestSentDm() {
+    return '⚔️ **Your guild verification request was sent!**\n\n'
+        + 'An official will check it and give you your role. They may ask for your name in the game.\n\n'
+        + '💜 Thank you for joining us! It\'s good to have you here.';
+}
+
+/** It does not, so nobody will look at it. */
+function requestFailedDm() {
+    return '⚔️ **Sorry, your guild verification request did not go through.** That is our mistake, not yours.\n\n'
+        + 'Please ask an official in the server to verify you. Or try again later: take your ⚔️ off the welcome message and add it again.\n\n'
+        + '💜 Thank you for your patience, and for being here!';
+}
+
+/** They pressed it before, and that request reached the officials. */
+function alreadyAskedDm() {
+    return '⚔️ **The officials already have your guild verification request.** You don\'t have to send it again.\n\n'
+        + 'Have you been waiting for a while? Ask an official in the server.\n\n'
+        + '💜 Thank you for your patience, and for being here!';
+}
+
+/** They have the role of `guild`, so there is nothing to ask the officials for. */
+function alreadyVerifiedDm(guild) {
+    return `⚔️ **You're already verified!** You have the **${guild.roleName}** role, so there is nothing left to do.\n\n`
+        + 'Are you in a different guild now? Ask an official in the server.\n\n'
+        + '💜 Thank you for being here!';
+}
+
 /**
  * `!newpxy @user xy`: the command fixes one guild and the text names the other.
  * "named", not "wrote": the leader typed an alias (xy, pxy, 213797 …), not the label.
@@ -119,5 +150,5 @@ function mismatchReply({ cmd, fixed, named }) {
 }
 
 module.exports = {
-    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, mismatchReply,
+    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply,
 };

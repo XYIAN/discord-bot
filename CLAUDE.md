@@ -323,6 +323,17 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `home.of(client)`, never `guilds.cache.first()`. `test/home-server.bot.test.js` fails on a listener
   without it. A test that loads all of bot.js sets `require('../lib/home-server').id` first. The bot
   is also private in the developer portal; keep it so.
+- **No reaction or message from a private chat arrives by itself** (button presses do). It needs an
+  intent of its own (`DirectMessageReactions`, `DirectMessages`), and after a restart discord.js
+  14.28.1 still drops a reaction there, because it does not know the chat: `lib/private-chats.js`
+  builds it. No log says so when one of the two is missing: that is why the ⚔️ under the welcome DM
+  never worked before v3.50.1. Do not add `Partials.Channel` for it; that file says what it breaks.
+  The bot asks for reactions only, so Discord does not send it what members write there. It reads
+  there in two cases, and the privacy page names both: the picture vote looks for its own message,
+  and a ⚔️ on a message that is not in the store makes it read that one message. A test that calls a handler directly sees none
+  of this; `test/welcome-verification.bot.test.js` sends the packet through the real client.
+- **The title of the welcome DM is how an old one is recognized** (`isDmWelcome()` in
+  `lib/welcome.js`), when its id is not in the store. Change it only together with that function.
 - `OWNER_ID` gates every owner-only command. It was unset in production for a
   long time, which disabled them for everyone with a message that read like a
   permissions error.
