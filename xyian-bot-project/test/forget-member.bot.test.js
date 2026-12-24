@@ -49,6 +49,9 @@ samples.quiz.players[ANA].rounds = 4; samples.quiz.players[ANA].perfect = sample
 delete samples.achievements;                                         // comes from the history below, with a rebuild
 for (const [name, value] of Object.entries(samples)) write(name, value);
 for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'lane-reminder': { enabledAt: null, posts: { '1424147322811580518': { lock: Date.parse('2027-01-01T12:00:00Z'), triedAt: 1, messageId: '702', old: [] } } }, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
+/** An open poll, that nobody's deletion and no start may touch. */
+const GAME_NIGHT = { on: true, real: { id: 'g1', preview: false, guildId: 'g', channelId: '5', evenings: [1, 2, 3], hours: 72, startedAt: 1, triedAt: 1, messageId: '66', closesAt: 9e15 }, preview: null };
+write('game-night', GAME_NIGHT);
 fs.writeFileSync(at('data', 'suggestions.before-restore-1.json'), JSON.stringify([{ id: 1, by: 'ana_name', text: 'x' }]));
 fs.mkdirSync(at('data', 'knowledge-fragments'));
 // What the public code has: one contribution and one fact of hers that the volume lacks, so the next start brings them.
@@ -1067,6 +1070,7 @@ test('every file in data/ is one that lib/forget-member.js knows', () => {
     const names = Object.keys(everything()).filter((n) => !/before-restore/.test(n)).map((n) => n.replace(/\.json$/, ''));
     for (const name of names) assert.ok(F.STORES.includes(name) || name in F.NO_MEMBER_DATA || name === F.LIST_STORE, name);
     assert.ok(names.length > 14, String(names));
+    assert.deepStrictEqual(file('game-night'), GAME_NIGHT);
 });
 
 (async () => {

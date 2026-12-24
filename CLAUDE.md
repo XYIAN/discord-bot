@@ -224,6 +224,17 @@ for a test and not as Kyle, except with an account made for testing.
   `rotating-posts.json`, because it saves before it sends: after a restart it finds its own
   post by the time stamp of the lock in the embed, so keep that stamp in the text. The file has
   nothing about members, not even who turned it on, so it is in `NO_MEMBER_DATA` for `!forget`.
+- **Game night poll** (`lib/game-night.js` rules and texts, `lib/game-night-desk.js` the
+  Discord half): `!executeorder66` is a secret of the owner. For everybody else it has to stay
+  a word the bot does not know: it is looked at before the `switch`, so no `denyAndLog()`, no
+  entry in `GENERAL_OK`, and its name in no `console` line (those reach #debug-logs) and never
+  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only in
+  #debug-logs and #beta-testing: the channels of the guild are hidden from @everyone too, and
+  the whole guild reads them. It is one line at the end of the field "Owner only". Everybody sees that
+  field, so never put the line there without `helpNamesGameNight()`. The bot finds a lost poll by its
+  question and a lost result by `OVER` and the link, so do not change those words while a poll is open.
+  Its file says nothing about a member: not who typed the command, and the bot never asks Discord who
+  voted. That is why `!forget` has nothing to do there. Off until `!executeorder66 on`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. Its buttons, menus and text
