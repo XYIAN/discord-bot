@@ -11,6 +11,8 @@
 // earned roles were silently never granted. reconcilePlan() closes that gap by
 // recomputing the truth from the ledger so it can be re-applied at any time.
 
+const { wrongKeys, byKey } = require('./contributors');
+
 /** Count a user's approved contributions from the ledger. */
 function approvedCountFor(suggestions, userId) {
     if (!Array.isArray(suggestions) || !userId) return 0;
@@ -76,7 +78,7 @@ function backfillApprovers(suggestions, { ownerId, ownerName }) {
     const records = (suggestions || []).map((s) => {
         if (!s || s.status !== 'approved' || s.approvedBy) return s;
         const via = s.approvedVia;
-        const isScript = via === 'fact_sync' || via === 'arch_ai_audit';
+        const isScript = ['fact_sync', 'arch_ai_audit', 'history_audit'].includes(via);
         changed++;
         return {
             ...s,
@@ -87,8 +89,24 @@ function backfillApprovers(suggestions, { ownerId, ownerName }) {
     return { records, changed };
 }
 
-function normalizeText(t) {
-    return String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 60);
+function normalizeText(t, length = 60) {
+    return String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase().slice(0, length);
+}
+
+/** The same words, or the same up to where one of them was cut: the fact sync stores 200 characters. */
+function sameText(a, b) {
+    const [x, y] = [a, b].map((t) => normalizeText(t, Infinity));
+    const n = Math.min(x.length, y.length);
+    return x === y ? n > 0 : n >= 150 && x.slice(0, n) === y.slice(0, n);
+}
+
+/**
+ * Is this live record the archived one, whatever its text says now? Same number and
+ * same date, or the number it had in the archive (see mergeLedgers).
+ */
+function sameRecord(live, rec) {
+    if (rec.id === undefined) return false;
+    return live.archiveId === rec.id || (live.id === rec.id && Boolean(live.at) && live.at === rec.at);
 }
 
 /**
@@ -100,25 +118,135 @@ function normalizeText(t) {
  * is missing while NEVER overwriting or reordering live data (live always
  * wins), so it's safe to run on every boot.
  *
- * @returns {{records:Array, restored:number}}
+ * A number is not a contribution: members go on suggesting while records are
+ * missing, and the new suggestions take their numbers. Such a record gets a free
+ * number and remembers its old one, so a later boot still knows it.
+ *
+ * @returns {{records:Array, restored:number, from:Array}} from: the archived records that were added
  */
 function mergeLedgers(live, archived) {
     const liveArr = Array.isArray(live) ? live : [];
     const archArr = Array.isArray(archived) ? archived : [];
-    const seenIds = new Set(liveArr.map((s) => s && s.id).filter((v) => v !== undefined));
-    const seenText = new Set(liveArr.map((s) => normalizeText(s && s.text)).filter(Boolean));
+    const known = liveArr.filter(Boolean);
+    const seenIds = new Set(known.map((s) => s.id).filter((v) => v !== undefined));
+    const seenText = new Set(known.flatMap((s) => [normalizeText(s.text), normalizeText(s.original_text)]).filter(Boolean));
+    let free = Math.max(0, ...[...known, ...archArr].map((s) => (s && Number(s.id)) || 0)) + 1;
 
     const additions = [];
+    const from = [];
     for (const rec of archArr) {
         if (!rec) continue;
         const t = normalizeText(rec.text);
-        if (rec.id !== undefined && seenIds.has(rec.id)) continue;
         if (t && seenText.has(t)) continue;
-        additions.push({ ...rec, restoredFromArchive: true });
+        if (known.some((s) => sameRecord(s, rec))) continue;
+        const taken = rec.id !== undefined && seenIds.has(rec.id);
+        additions.push({ ...rec, ...(taken ? { id: free++, archiveId: rec.id } : {}), restoredFromArchive: true });
+        from.push(rec);
         if (rec.id !== undefined) seenIds.add(rec.id);
         if (t) seenText.add(t);
     }
-    return { records: liveArr.concat(additions), restored: additions.length };
+    return { records: liveArr.concat(additions), restored: additions.length, from };
+}
+
+/**
+ * Put the ids and usernames back into the archived ledger, which has keys instead
+ * (lib/contributors.js). A record whose key is unknown is held back, never passed on
+ * half: once saved without an id, its text would keep the good one out for ever.
+ *
+ * @returns {{known: Array<{key, record}>, heldBack: Array<{key, record}>}}
+ */
+function resolveContributors(archived, people) {
+    const known = [];
+    const heldBack = [];
+    for (const rec of Array.isArray(archived) ? archived : []) {
+        if (!rec) continue;
+        const { contributor: key, id, text, ...rest } = rec;
+        const person = people.get(key);
+        if (person) known.push({ key, record: { id, text, by: person.by, userId: person.id, ...rest } });
+        else heldBack.push({ key: key || 'no key', record: rec });
+    }
+    return { known, heldBack };
+}
+
+/** For each archived record, every account an approved record of the same contribution is credited to. */
+function creditedAccounts(archived, live) {
+    const approved = (live || []).filter((s) => s && s.status === 'approved' && s.userId);
+    return keyed(archived, (rec) => approved.filter((s) => sameRecord(s, rec) || sameText(s.text, rec.text)).map((s) => String(s.userId)));
+}
+
+/** For each archived record, every username the knowledge base credits in public for the same text. */
+function creditedNames(archived, knowledge) {
+    const facts = [];
+    const walk = (o) => {
+        if (!o || typeof o !== 'object') return;
+        if (typeof o.text === 'string' && typeof o.added_by === 'string') facts.push(o);
+        Object.values(o).forEach(walk);
+    };
+    walk(knowledge);
+    return keyed(archived, (rec) => facts.filter((f) => sameText(f.text, rec.text)).map((f) => f.added_by.replace(/ \(via [^)]*\)$/, '')));
+}
+
+function keyed(archived, find) {
+    return (archived || []).filter((r) => r && r.contributor).map((r) => ({ key: r.contributor, any: find(r) })).filter((e) => e.any.length);
+}
+
+/** Keys whose account nothing in the live ledger confirms. Worth a look at what Discord calls them. */
+function unconfirmedKeys(archived, live, people) {
+    const accounts = creditedAccounts(archived, live);
+    return [...people.keys()].filter((key) => !accounts.some((e) => e.key === key && e.any.includes(people.get(key).id)));
+}
+
+/**
+ * The whole boot restore, decided but not written: which archived records the live
+ * ledger lacks, whose they are, and what has to be held back.
+ *
+ * @param {Array} args.live  @param {Array} args.archived the keyed seed
+ * @param {{people: Map, problem: string|null}} args.contributors from parseContributors
+ * @param {object} [args.knowledge] for its public credits
+ * @param {Map<string, string|null>} [args.accounts] id → username Discord shows now, null for no such account
+ * @returns {{records: Array, restored: number, renumbered: number, perKey: object, heldBack: object, wrong: Map, renamed: string[], problem: string|null, raised: Array}}
+ *          perKey and heldBack: key → number of records the live ledger lacks
+ */
+function restorePlan({ live, archived, contributors, knowledge, accounts, tiers = [] }) {
+    const wrong = wrongKeys(contributors.people, { ids: creditedAccounts(archived, live), names: creditedNames(archived, knowledge), accounts });
+    const usable = new Map([...contributors.people].filter(([key]) => !wrong.has(key)));
+    const { known, heldBack } = resolveContributors(archived, usable);
+    const count = (list) => {
+        const merged = mergeLedgers(live, list.map((k) => k.record));
+        const tally = {};
+        for (const { key } of list.filter((k) => merged.from.includes(k.record))) tally[key] = (tally[key] || 0) + 1;
+        return { merged, tally };
+    };
+    const { merged, tally: perKey } = count(known);
+    const raised = Object.keys(perKey).flatMap((key) => {
+        const [before, after] = [live, merged.records].map((l) => approvedCountFor(l, usable.get(key).id));
+        const gained = earnedTierNames(tiers, after).filter((n) => !earnedTierNames(tiers, before).includes(n));
+        return gained.length ? [{ key, before, after, gained }] : [];
+    });
+    return {
+        records: merged.records, restored: merged.restored,
+        renumbered: merged.records.slice((live || []).length).filter((r) => r.archiveId !== undefined).length,
+        perKey, heldBack: count(heldBack).tally, wrong, problem: contributors.problem, raised,
+        renamed: [...usable].filter(([, p]) => accounts && accounts.has(p.id) && accounts.get(p.id) !== p.by).map(([key]) => key),
+    };
+}
+
+/** What a boot has to say about it, in keys and numbers only. Empty on a healthy boot. */
+function restoreReport(plan, had) {
+    const list = (tally) => Object.keys(tally).sort(byKey).map((key) => `${key}: ${tally[key]}`).join(', ');
+    const sum = (tally) => Object.values(tally).reduce((a, b) => a + b, 0);
+    const lines = [];
+    if (plan.restored) {
+        lines.push(`🛟 Restored ${plan.restored} contribution record(s) the live ledger did not have (${list(plan.perKey)}). It had ${had}, now ${plan.records.length}.`
+            + (plan.renumbered ? ` ${plan.renumbered} got a new number, because another suggestion had taken theirs.` : ''));
+    }
+    for (const r of plan.raised) lines.push(`🎓 That takes ${r.key} from ${r.before} to ${r.after} approved, which earns ${r.gained.join(' and ')}. The role is given without a post or a DM.`);
+    for (const [key, why] of plan.wrong) lines.push(`❌ CONTRIBUTORS is not used for ${key}: ${why}. Nothing live was changed; correct the variable.`);
+    if (plan.renamed.length) lines.push(`⚠️ Discord shows another username than CONTRIBUTORS for ${plan.renamed.join(', ')}, and the live ledger has nothing to confirm the id. Fine if they renamed; otherwise the id is wrong.`);
+    const missing = sum(plan.heldBack);
+    if (plan.problem) lines.push(`${missing ? '❌' : '⚠️'} ${plan.problem}. ${missing ? '' : 'Nothing is missing today, but a lost volume could not be rebuilt without it.'}`.trim());
+    if (missing) lines.push(`❌ ${missing} archived contribution(s) are missing from the live ledger and held back (${list(plan.heldBack)}), because CONTRIBUTORS does not say whose they are. Ranks may be too low. The next boot with a correct CONTRIBUTORS restores them.`);
+    return lines;
 }
 
 /**
@@ -260,6 +388,12 @@ function mergeSeedTopics(liveKb, seedKb) {
 }
 
 module.exports = {
+    resolveContributors,
+    creditedAccounts,
+    creditedNames,
+    unconfirmedKeys,
+    restorePlan,
+    restoreReport,
     applyCustomFactRepairs,
     mergeSeedTopics,
     approvedCountFor,
