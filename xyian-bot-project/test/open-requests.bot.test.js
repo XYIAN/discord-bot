@@ -71,6 +71,8 @@ const no = (code, message, status) => Object.assign(new Error(message), { code, 
 let lastId = 0n;
 const messageId = () => { const id = BigInt(Date.now() - 1420070400000) << 22n; lastId = id > lastId ? id : lastId + 1n; return String(lastId); };
 const nonces = new Map();
+/** Presses Discord has an answer to, by their token. */
+const answered = new Set();
 
 const ROLES = [[SERVER, '@everyone', 0], [XYIAN, 'XYIAN Guild Verified', 5], [PROJECT, 'ProjectXY Guild Verified', 4], [MOD, 'Moderator', 50], [TOP, 'elder', 80]];
 let roles = ROLES;
@@ -101,6 +103,11 @@ function answerTo(method, call, body, query) {
         if (method === 'PUT') { people[id] = [...new Set([...people[id], role])]; return undefined; }
         return memberData(id);
     }
+    if ((m = /^POST \/interactions\/\d+\/([^/]+)\/callback$/.exec(call))) {
+        if (answered.has(m[1])) throw no(40060, 'Interaction has already been acknowledged.', 400);
+        answered.add(m[1]);
+    }
+    if ((m = /^POST \/webhooks\/\d+\/([^/?]+)/.exec(call)) && !answered.has(m[1])) throw no(10015, 'Unknown Webhook', 404);
     if (/^POST \/(interactions|webhooks)\//.test(call)) return { id: messageId(), channel_id: ROUNDTABLE, author: { id: ELDER, username: 'elder' }, ...body };
     if ((m = /^\w+ \/channels\/(\d+)\/messages(?:\/(\d+))?/.exec(call))) {
         const [, channelId, id] = m, here = (channels[channelId] ??= {});
@@ -181,6 +188,10 @@ const pressId = (from, message, customId, more = { guild_id: SERVER, member: { .
     id: String(8000 + seq), application_id: ELDER, type: 3, token: `t${from}-${seq++}`, version: 1, channel_id: message.channel_id, channel: textChannel(message.channel_id, 'x'), locale: 'en-US', entitlements: [],
     authorizing_integration_owners: {}, context: 0, message: copy(message), data: { custom_id: customId, component_type: 2 }, ...more,
 });
+
+const leaves = async (id) => { delete people[id]; send('GUILD_MEMBER_REMOVE', { guild_id: SERVER, user: { id, username: `m${id}` } }); await quiet(); };
+const joins = async (id) => { people[id] = []; send('GUILD_MEMBER_ADD', { guild_id: SERVER, ...memberData(id) }); await quiet(); };
+const getsRoles = async (id, now) => { people[id] = now; send('GUILD_MEMBER_UPDATE', { guild_id: SERVER, ...memberData(id) }); await quiet(); };
 
 // ── What people see ─────────────────────────────────────────────────────────
 
@@ -357,6 +368,37 @@ test('somebody who asked less than 12 hours before is not on it, because their o
     await minute();
     assert.deepStrictEqual(waitingOn(theList()), ['31', '32']);
 });
+test('midnight comes while the bot looks the members up: no list at night, and one at 9', async () => {
+    await morning();
+    const { id } = theList();
+    moveTo('2026-12-25T07:59:30Z');                        // the bot was away the whole of the 24th
+    asked.length = 0;
+    // The first look is the one of every minute, the second one is for the list.
+    before = (call) => { if (call.endsWith('/members/31') && calls('/members/31').length === 2) moveTo('2026-12-25T08:00:10Z'); };
+    await restart();
+    before = () => {};
+    assert.match(new Date(Date.now()).toISOString(), /T08:00/);
+    assert.strictEqual(theList().id, id);
+    assert.strictEqual(saved['open-requests'].day, '2026-12-23');
+    moveTo('2026-12-25T17:00:00Z');
+    await minute();
+    assert.notStrictEqual(theList().id, id);
+});
+test('!waiting shortly before 9, with nobody who has waited for long: the list stays, because they are still waiting', async () => {
+    await fresh({ 31: [], 32: [] }, { at: '2026-12-23T07:00:00Z' });
+    await sword('31');
+    moveTo('2026-12-23T16:55:00Z');
+    await say(AMY, '!waiting');
+    const { id } = theList();
+    moveTo('2026-12-23T17:00:00Z');
+    await minute();
+    assert.strictEqual(theList().id, id);
+    press(AMY, theList(), '31', 'Handled');
+    await quiet();
+    moveTo('2026-12-24T17:00:00Z');
+    await minute();
+    assert.deepStrictEqual(lists(), [], 'and it goes the next day, when nobody is waiting');
+});
 test('the days when the clock changes: at 9 on the wall, once', async () => {
     for (const [day, nine] of [['2027-03-14', '16'], ['2027-11-07', '17']]) {
         await fresh({ 31: [] }, { at: `${day}T00:00:00Z` });
@@ -480,6 +522,25 @@ test('Discord refuses the role, or does not answer: only the official hears it, 
     assert.deepStrictEqual(people['31'], [XYIAN]);
     assert.deepStrictEqual(buttonsFor(theList(), '31'), []);
 });
+test('Discord got the press, but its answer was lost: the official still hears what went wrong', async () => {
+    await morning();
+    before = (call) => { if (call.startsWith('PUT /guilds/')) throw no(50013, 'Missing Permissions', 403); };
+    after = (call) => { if (call.startsWith('POST /interactions/')) throw new Error('other side closed'); };
+    press(AMY, theList(), '31', 'XYIAN');
+    await quiet();
+    assert.match(whispers(AMY).join(), /Discord refused the role change: Missing Permissions/);
+    stillOpen('31');
+});
+test('Discord gave the role, but its answer was lost: it counts, the member hears it, and the post says who did it', async () => {
+    await morning();
+    after = (call) => { if (call.startsWith('PUT /guilds/')) throw new Error('other side closed'); };
+    press(AMY, theList(), '31', 'XYIAN');
+    await quiet();
+    assert.deepStrictEqual(whispers(AMY), []);
+    assert.strictEqual(toMember('31').at(-1), guildVerify.verifiedDm(guildVerify.GUILDS.xyian, 'ours'));
+    for (const post of [theList(), postAbout('31')]) assert.match(lineOn(post, '31'), /by <@71>/);
+    assert.strictEqual(grantsOf(AMY), 1);
+});
 test('the role does not exist, or stands above the bot: only the official hears it', async () => {
     await morning();
     for (const [changed, said] of [[ROLES.filter(([id]) => id !== XYIAN), /doesn't exist in this server/], [ROLES.map((r) => (r[0] === XYIAN ? [r[0], r[1], 85] : r)), /sits above my role/]]) {
@@ -590,21 +651,56 @@ test('stopped after the post of a request went out: its buttons work, the member
     await quiet();
     assert.match(lineOn(postAbout('31'), '31'), /by <@71>/);
 });
-test('the post of a request got lost twice but is there, and the member presses again: one post, and its buttons work', async () => {
+test('the post of a request is there, but both answers got lost: one post, it is found again, and it follows the answer', async () => {
+    for (const again of [false, true]) {
+        await fresh({ 31: [] });
+        if (again) { await sword('31'); later(8 * DAY); }
+        nonces.clear();
+        after = (call) => { if (call === `POST /channels/${ROUNDTABLE}/messages`) throw new Error('other side closed'); };
+        await sword('31');
+        after = () => {};
+        assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm(), 'it is saved, so it is on the next list in any case');
+        const count = again ? 2 : 1;
+        assert.strictEqual(requestPosts().length, count);
+        for (let i = 0; i < 6; i++) await minute();
+        await sword('31');
+        assert.strictEqual(toMember('31').at(-1), guildVerify.alreadyAskedDm());
+        assert.strictEqual(requestPosts().length, count, 'no second one');
+        press(AMY, postAbout('31'), '31', 'XYIAN');
+        await quiet();
+        for (const post of requestPosts()) { assert.match(lineOn(post, '31'), /by <@71>/); assert.deepStrictEqual(buttons(post), []); }
+    }
+});
+test('nobody knows whether the post of a request is there, and it is not: the member is on the next list', async () => {
+    await fresh({ 31: [] }, { at: '2026-12-23T16:30:00Z' });
+    before = (call) => { if (call === `POST /channels/${ROUNDTABLE}/messages`) throw no(0, 'Service Unavailable', 503); };
+    await sword('31');
+    before = () => {};
+    assert.deepStrictEqual(requestPosts(), []);
+    assert.deepStrictEqual(toMember('31'), [guildVerify.requestSentDm()]);
+    moveTo('2026-12-23T17:00:00Z');
+    await minute();
+    assert.deepStrictEqual(waitingOn(theList()), ['31']);
+});
+test('Discord refuses the post of a request: the member hears it, and nothing is left of it', async () => {
     await fresh({ 31: [] });
-    after = (call) => { if (call === `POST /channels/${ROUNDTABLE}/messages`) throw new Error('other side closed'); };
+    before = (call) => { if (call === `POST /channels/${ROUNDTABLE}/messages`) throw no(50013, 'Missing Permissions', 403); };
     await sword('31');
     assert.deepStrictEqual(toMember('31'), [guildVerify.requestFailedDm()]);
-    assert.deepStrictEqual(saved['open-requests'].requests, [], 'as if nobody had asked');
-    after = () => {};
-    const old = postAbout('31');
-    later(2000);
+    assert.deepStrictEqual([saved['open-requests'].requests, saved['open-requests'].posts], [[], []], 'as if nobody had asked');
+});
+test('the answer to the post of a request got lost, and the second try is refused: the first one is there, so the request counts', async () => {
+    await fresh({ 31: [] });
+    let tries = 0;
+    const toRoundtable = (call) => call === `POST /channels/${ROUNDTABLE}/messages`;
+    before = (call) => { if (toRoundtable(call) && ++tries === 2) throw no(50013, 'Missing Permissions', 403); };
+    after = (call) => { if (toRoundtable(call)) throw new Error('other side closed'); };
     await sword('31');
-    assert.strictEqual(requestPosts().length, 1, 'the nonce');
-    pressId(AMY, old, buttons(old)[0].custom_id);
+    before = after = () => {};
+    await minute();
+    press(AMY, postAbout('31'), '31', 'XYIAN');
     await quiet();
-    assert.deepStrictEqual(people['31'], [XYIAN]);
-    assert.deepStrictEqual(buttons(postAbout('31')), []);
+    assert.match(lineOn(postAbout('31'), '31'), /by <@71>/);
 });
 test('a button of a request the bot knows nothing about: the official hears which commands still work', async () => {
     await morning();
@@ -658,22 +754,64 @@ test('Discord in trouble does not close a request', async () => {
     assert.ok(calls('GET /guilds/').length);
     for (const id of ['31', '32', '33']) stillOpen(id);
 });
-test('whoever lost the role asks again and gets a new post at once. Whoever was only handled, after a week', async () => {
+test('whoever lost the role asks again and gets a new post at once', async () => {
     await morning();
-    press(AMY, theList(), '31', 'XYIAN'); press(AMY, theList(), '32', 'Handled');
+    press(AMY, theList(), '31', 'XYIAN');
     await quiet();
-    people['31'] = [];
-    send('GUILD_MEMBER_UPDATE', { guild_id: SERVER, ...memberData('31') });
-    const before = requestPosts().length;
-    await sword('31'); await sword('32');
-    assert.strictEqual(requestPosts().length, before + 1);
+    await getsRoles('31', []);
+    const count = requestPosts().length;
+    await sword('31');
+    assert.strictEqual(requestPosts().length, count + 1);
     assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
-    assert.strictEqual(toMember('32').at(-1), guildVerify.alreadyAskedDm());
     assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3);
     assert.strictEqual(saved['open-requests'].requests.filter((r) => r.userId === '31').length, 2);
-    later(7 * DAY);
-    await sword('32');
-    assert.strictEqual(toMember('32').at(-1), guildVerify.requestSentDm());
+});
+test('"Handled", and they press again: for a week they hear that an official has looked at it, not that somebody still has it', async () => {
+    await fresh({ 31: [] });
+    await sword('31');
+    press(AMY, postAbout('31'), '31', 'Handled');
+    await quiet();
+    for (const day of [2, 6]) {
+        later(day === 2 ? 2 * DAY : 4 * DAY);
+        await sword('31');
+        assert.strictEqual(toMember('31').at(-1), guildVerify.alreadyHandledDm(), `after ${day} days`);
+        assert.strictEqual(requestPosts().length, 1);
+    }
+    later(DAY);
+    await sword('31');
+    assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
+    assert.strictEqual(requestPosts().length, 2);
+});
+test('"Handled", and then they had the role and lost it, or left and came back: what they ask now is new', async () => {
+    for (const how of ['role', 'left']) {
+        await fresh({ 31: [] });
+        await sword('31');
+        press(AMY, postAbout('31'), '31', 'Handled');
+        await quiet();
+        if (how === 'role') { await say(AMY, '!newxy <@31>'); await getsRoles('31', people['31']); } else await leaves('31');
+        await minute();
+        if (how === 'role') await getsRoles('31', []); else await joins('31');
+        later(HOUR);
+        await restart();
+        await sword('31', saved['welcome-dm-messages'].filter(([, { userId }]) => userId === '31').at(-1)[0]);
+        assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm(), how);
+        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3, how);
+        assert.match(JSON.stringify(saved['open-requests'].requests[0].closed), /"how":"handled".*"by":"71"/, 'who answered the first one is still known');
+    }
+});
+test('an official put them on the list and somebody pressed "Handled": the first ⚔️ of their own reaches the officials', async () => {
+    await fresh({ 31: [] });
+    await say(AMY, '!waiting <@31>');
+    press(BOB, theList(), '31', 'Handled');
+    await quiet();
+    later(DAY);
+    await sword('31');
+    assert.deepStrictEqual(toMember('31'), [guildVerify.requestSentDm()]);
+    assert.strictEqual(requestPosts().length, 1);
+    press(BOB, postAbout('31'), '31', 'Handled');
+    await quiet();
+    await sword('31');
+    assert.strictEqual(toMember('31').at(-1), guildVerify.alreadyHandledDm(), 'the second one is held back like any other');
 });
 test('the role was taken away again a moment later: whoever asks then gets a post of their own, not the old one', async () => {
     await fresh({ 31: [] });
@@ -804,10 +942,55 @@ test('!waiting @user, and the list cannot be posted: they are on it all the same
     await fresh({ 31: [] });
     before = (call, body) => { if (call.startsWith('POST /channels/') && body.flags === R.COMPONENTS_V2) throw no(0, 'Service Unavailable', 503); };
     await say(AMY, '!waiting <@31>');
-    assert.match(replies()[0], /On the list now: <@31>\n⚠️ The list could not be posted now/);
+    assert.match(replies()[0], /On the list now: <@31>\n⚠️ .*may be missing/);
     before = () => {};
     await say(AMY, '!waiting');
     assert.deepStrictEqual(waitingOn(theList()), ['31']);
+});
+test('!waiting, and only the reply fails: nobody reads that the list is missing, because it is there', async () => {
+    for (const lost of [false, true]) {
+        await fresh({ 31: [] });
+        const fail = (call) => { if (call === `POST /channels/${CROSS}/messages`) { before = after = () => {}; throw no(0, 'Service Unavailable', 503); } };
+        if (lost) after = fail; else before = fail;
+        await say(AMY, '!waiting <@31>', CROSS);
+        assert.deepStrictEqual(waitingOn(theList()), ['31']);
+        assert.ok(!replies(CROSS).some((r) => r.includes(R.text.listFailed())), replies(CROSS).join('\n'));
+        assert.ok(logged.some((l) => /!waiting: could not reply/.test(l)), logged.join('\n'));
+    }
+});
+test('!waiting, and the answer to the list gets lost: the official does not read that there is none', async () => {
+    await fresh({ 31: [] });
+    after = (call, body) => { if (call === `POST /channels/${ROUNDTABLE}/messages` && body.flags === R.COMPONENTS_V2) throw new Error('other side closed'); };
+    await say(AMY, '!waiting <@31>');
+    assert.match(replies()[0], /^✅ On the list now: <@31>\n⚠️ .*may be missing/);
+    after = () => {};
+    await minute();
+    assert.deepStrictEqual(waitingOn(theList()), ['31']);
+});
+test('!waiting @user, and something is wrong with some of them: every name is in the answer', async () => {
+    await fresh({ 31: [], 32: [], 34: [] });
+    delete people['32'];
+    before = (call) => { if (call.endsWith('/members/34')) throw no(0, 'Service Unavailable', 503); };
+    send('MESSAGE_CREATE', { id: String(7000 + seq++), channel_id: ROUNDTABLE, guild_id: SERVER, type: 0, content: '!waiting <@31> <@32> <@34> @m35 `Joe', author: { id: AMY, username: 'm71' }, member: { roles: people[AMY] },
+        timestamp: new Date().toISOString(), attachments: [], embeds: [], mentions: ['31', '32', '34'].map((id) => memberData(id).user), mention_roles: [] });
+    await quiet();
+    const [answer] = replies();
+    assert.match(answer, /^✅ On the list now: <@31>$/m);
+    assert.match(answer, /^❌ <@32> is not in this server\.$/m);
+    assert.match(answer, /^❌ <@34>: .*try again/m, 'nobody knows whether they are here');
+    assert.match(answer, /^❌ Left out: `@m35 'Joe`\. .*turns blue/m);
+    assert.deepStrictEqual(waitingOn(theList()), ['31']);
+});
+test('put on the list by an official: the list says by whom, and their own first ⚔️ is not called another one', async () => {
+    await fresh({ 31: [] });
+    await say(AMY, '!waiting <@31>');
+    const { at } = requestOf('31');
+    assert.strictEqual(lineOn(theList(), '31'), `<@31> (\`m31\`) · added by <@71> <t:${Math.floor(at / 1000)}:R>`);
+    await say(BOB, '!waiting <@31>');
+    assert.match(replies().at(-1), /^ℹ️ On the list already: <@31> \(added by <@71> <t:\d+:R>\)$/);
+    later(8 * DAY);
+    await sword('31');
+    assert.match(words(postAbout('31')), /pressed ⚔️ to be verified\. <@71> put them on the list <t:\d+:R>\./);
 });
 test('!waiting is for officials', async () => {
     await morning();

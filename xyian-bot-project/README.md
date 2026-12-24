@@ -26,7 +26,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
 - **Guild recruitment** — Every other day in the recruit channel
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
-- **Nobody waits for a guild role unseen** — Each ⚔️ request in #leadership-roundtable has buttons that give the role of either guild or mark it as handled. At 9 AM Pacific one post lists everybody still waiting, with the same buttons; `!waiting` shows it at any time
+- **Nobody waits for a guild role unseen** — Each ⚔️ request in #leadership-roundtable has buttons that give the role of either guild or mark it as handled. At 9 AM Pacific one post lists everybody who has waited for more than 12 hours, with the same buttons; `!waiting` lists everybody at any time
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role

@@ -1040,7 +1040,10 @@ async function grantRoleAudited({ message, target, roleName, via, reason }) {
         return false;
     }
     try {
-        await target.roles.add(role, `${reason || via} by ${message.author.tag}`);
+        await target.roles.add(role, `${reason || via} by ${message.author.tag}`).catch(async (e) => {
+            // Discord may have given it, and only its answer got lost. Then it counts.
+            if (!(await target.fetch(true).catch(() => null))?.roles.cache.has(role.id)) throw e;
+        });
     } catch (e) {
         console.error(`❌ grantRoleAudited: ${roleName} → ${who} by ${actor}: ${e.message}`);
         await sendToAdmin({ content: `❌ **Grant failed** \`!${via}\` — **${roleName}** → ${who} by ${actor}: ${e.message}` });
@@ -2243,9 +2246,9 @@ function setupOpenRequests() {
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
- * The request is made once it stands in #leadership-roundtable, which every official
- * reads. Only then is the welcome DM marked as asked and the member told so. Until then
- * the same ⚔️ can be pressed again. When it asks them again after that is in mayAsk() in
+ * The request stands in #leadership-roundtable, which every official reads, or it is on the
+ * next list there. Only when Discord refuses its post is there none: the member hears so, and
+ * the same ⚔️ can be pressed again. When it asks them again after that is in heldBack() in
  * lib/open-requests.js. #debug-logs gets a line about it.
  *
  * Returns what to tell the member, or null for nothing.
@@ -2269,7 +2272,8 @@ async function requestVerification(message, user) {
     }
     const verified = guildVerify.guildOf(member);
     if (verified) return guildVerify.alreadyVerifiedDm(verified);
-    if (!requestDesk.mayAsk(user.id, known?.asked)) return guildVerify.alreadyAskedDm();
+    const heldBack = requestDesk.heldBack(user.id, known?.asked);
+    if (heldBack) return heldBack === 'handled' ? guildVerify.alreadyHandledDm() : guildVerify.alreadyAskedDm();
 
     const { username } = member.user;                      // the one of today: the commands look for it
     if (!await requestDesk.ask(user.id)) {

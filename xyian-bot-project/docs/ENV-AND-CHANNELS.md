@@ -240,8 +240,9 @@ failure: permission denied (who tried what), role missing, already held, role
 above the bot, or Discord refusing the change. A button under a verification
 request leaves the same lines as `!newxy` / `!newpxy`, because it does the same.
 The request (⚔️ on the welcome DM) is posted in #leadership-roundtable with these
-buttons, and #debug-logs gets one line about it. Whoever is still waiting is on the
-list there at 9 AM Pacific, or with `!waiting` (`lib/open-requests.js`).
+buttons, and #debug-logs gets one line about it. Whoever has waited for more than 12
+hours is on the list there at 9 AM Pacific, and everybody is on the one that `!waiting`
+makes (`lib/open-requests.js`).
 
 `!achievements rebuild [dry]` (owner) replays channel history through the same
 reducer: stats are recomputed, unlocks are merged (never removed), roles granted,

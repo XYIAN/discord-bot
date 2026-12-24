@@ -12,8 +12,9 @@
 //   requests  { id, userId, at, via, by?, again?, closed? }
 //             via     'reaction' (the ⚔️) or 'official' (`!waiting @user`, and `by` is who typed it)
 //             again   when they last pressed ⚔️, if that was more than once
-//             closed  { how, at, guild?, by? }. how: 'given' (an official gave the role), 'handled',
+//             closed  { how, at, guild?, by?, over? }. how: 'given' (an official gave the role), 'handled',
 //                     'verified' (they have the role, however they got it) or 'left' (the server)
+//                     over: after 'handled' they had the role, or were gone from the server
 //   posts     { key, ids, channelId, messageId, done, at, list?, day?, drop? }, in the order they were made
 //             ids     the requests it shows. `list`: it is the list, and `day` the day it is for
 //             done    how many of them were closed when the post was last written
@@ -35,7 +36,7 @@ const ZONE = 'America/Los_Angeles';
 const LIST_HOUR = 9;
 /** A request with a post of its own that is younger than this is not on the list of the day. */
 const FRESH_MS = 12 * HOUR_MS;
-/** For this long after a ⚔️, another one is told that the officials have it. */
+/** For this long after a ⚔️, another one of the same member does not go to the officials. */
 const AGAIN_MS = 7 * DAY_MS;
 /** How long a closed request is kept. The privacy page says so too. */
 const KEEP_MS = 30 * DAY_MS;
@@ -80,14 +81,21 @@ function newId(state, now) {
 const add = (state, { userId, at, now = at, ...more }) => ({ ...state, requests: [...state.requests, { id: newId(state, now), userId, at, ...more }] });
 
 /**
- * Does a ⚔️ go to the officials, or do they have it already? Only asked about somebody without a Guild Verified role.
- * So whoever had it, or was gone from the server, asks for something new. `asked`: what the welcome message says about it.
+ * Why a ⚔️ does not go to the officials: 'waiting' (they have it already), 'handled' (one of them pressed "Handled"
+ * for it), or null when it does go there. Only asked about somebody without a Guild Verified role. So whoever had it,
+ * or was gone from the server, asks for something new. `asked`: what the welcome message says about it.
  */
-function mayAsk(state, userId, { asked, now }) {
-    const last = newestOf(state, userId);
-    if (last && last.closed && last.closed.how !== 'handled') return true;
-    return now - Math.max(Number(asked) || 0, last ? last.again || last.at : 0) >= AGAIN_MS;
+function heldBack(state, userId, { asked, now }) {
+    const last = newestOf(state, userId), closed = last?.closed;
+    if (closed && (closed.how !== 'handled' || closed.over)) return null;
+    // Whom an official put on the list has not pressed yet. Once that is closed, their first ⚔️ is not another one.
+    const at = !last || (closed && last.via === 'official' && !last.again) ? 0 : last.again || last.at;
+    return now - Math.max(Number(asked) || 0, at) >= AGAIN_MS ? null : closed ? 'handled' : 'waiting';
 }
+/** The handled ones that still hold a ⚔️ back. The desk looks whether these members get the role or leave. */
+const handledLately = (state, now) => state.requests.filter((r) => r.closed?.how === 'handled' && !r.closed.over && now - (r.again || r.at) < AGAIN_MS);
+/** They did, so the next ⚔️ asks for something new. Who handled this one stays. */
+const setOver = (state, id) => ({ ...state, requests: state.requests.map((r) => (r.id === id ? { ...r, closed: { ...r.closed, over: true } } : r)) });
 
 /** Somebody pressed ⚔️. Whoever is still waiting keeps the place in the list. */
 function ask(state, userId, now) {
@@ -96,7 +104,7 @@ function ask(state, userId, now) {
     return { ...state, requests: state.requests.map((r) => (r === open ? { ...r, again: now } : r)) };
 }
 
-/** The post for it never got through: everything as before. Unless somebody answered it in the meantime. */
+/** Discord refused the post for it: everything as before. Unless somebody answered it in the meantime. */
 function takeBack(state, id, key, before) {
     const requests = state.requests.flatMap((r) => (r.id !== id || r.closed ? [r] : before ? [before] : []));
     return { ...withoutPost(state, key), requests };
@@ -161,11 +169,11 @@ function posted(state, key, messageId) {
     };
 }
 
-/** Nobody is waiting on this day: no list, and the one from before goes too. */
-const nobodyToday = (state, day) => ({ ...state, day, posts: withoutLists(state.posts) });
-
 /** How many requests on this post are closed. One that is no longer kept was closed too. */
 const doneOn = (state, post) => post.ids.filter((id) => { const r = find(state, id); return !r || r.closed; }).length;
+/** Nobody has waited long enough for the list of this day: there is none. One from before goes too, unless `!waiting` made it for somebody who is still waiting. */
+const nobodyToday = (state, day) => ({ ...state, day, posts: state.posts.flatMap((p) => (doneOn(state, p) < p.ids.length ? p : withoutLists([p]))) });
+
 /** Does it say something that is no longer right? */
 const isStale = (state, post) => Boolean(post.messageId) && (Boolean(post.drop) || doneOn(state, post) > post.done);
 
@@ -189,6 +197,8 @@ const tag = (userId) => `<@${userId}>`;
 /** The username too: a tag of somebody who is not in the server any more shows only a number. */
 const who = (userId, name) => (name ? `${tag(userId)} (\`${String(name).replace(/`/g, "'")}\`)` : tag(userId));
 const roleOf = (key) => `**${GUILDS[key].roleName}**`;
+/** Since when somebody is on the list. An official who put them there knows more about it. */
+const since = ({ via, by, at }) => (via === 'official' ? `added by ${tag(by)} ${ago(at)}` : `asked ${ago(at)}`);
 const HANDLED_NOTE = '**Handled** only takes the name off the list.';
 
 /** One line about a request that is closed. */
@@ -205,9 +215,10 @@ function askMessage(state, post, nameOf) {
     const request = find(state, post.ids[0]), title = '⚔️ **Guild verification request**';
     if (!request || request.closed) return { content: request ? `${title}\n${doneLine(request, nameOf)}` : title, components: [], allowedMentions: NO_PINGS };
     const name = nameOf(request.userId);
+    const before = !request.again ? '' : request.via === 'official' ? `. ${tag(request.by)} put them on the list ${ago(request.at)}` : ` again. They first asked ${ago(request.at)}`;
     const like = name ? `, like \`!newxy @${name}\` and \`!newpxy @${name}\`` : '';
     return {
-        content: `${title}\n${who(request.userId, name)} pressed ⚔️ to be verified${request.again ? ` again. They first asked ${ago(request.at)}` : ''}.\n`
+        content: `${title}\n${who(request.userId, name)} pressed ⚔️ to be verified${before}.\n`
             + 'Which guild are they in? If you can\'t tell, ask them for their name in the game.\n'
             + `-# **XYIAN** and **ProjectXY** give the Guild Verified role${like}. It opens Arch AI too. ${HANDLED_NOTE}`,
         components: [buttons(request, post)],
@@ -230,7 +241,7 @@ function listMessage(state, post, nameOf) {
     for (const request of shown) {
         if (closed.includes(request)) lines.push(doneLine(request, nameOf));
         if (!rows.includes(request)) continue;
-        lines.push(`${who(request.userId, nameOf(request.userId))} · asked ${ago(request.at)}`);
+        lines.push(`${who(request.userId, nameOf(request.userId))} · ${since(request)}`);
         flush();
         parts.push(buttons(request, post));
     }
@@ -258,22 +269,26 @@ const text = {
     },
     nobody: () => '✅ Nobody is waiting to be verified. `!waiting @user` puts somebody on the list.',
     listIsIn: (url) => `📋 [Here is the list](${url}).`,
-    listFailed: () => '⚠️ The list could not be posted now. Nobody is lost: it comes at 9 AM Pacific, or try `!waiting` again.',
+    /** Also when only Discord's answer got lost, and the list is there. */
+    listFailed: () => '⚠️ Discord had trouble with the list, so it may be missing. Nobody is lost: it comes at 9 AM Pacific, or try `!waiting` again.',
     usage: () => 'Usage: `!waiting` shows who is waiting to be verified. `!waiting @user` puts somebody on the list, also several at once. Pick each name from the @ popup, so that it turns blue.',
     tooMany: (most) => `❌ ${most} members at once at most.`,
-    isBot: (userId) => `❌ ${tag(userId)} is a bot.`,
+    isBot: (userId) => `${tag(userId)} is a bot.`,
+    notHere: (userId) => `${tag(userId)} is not in this server.`,
+    noAnswer: (userId) => `${tag(userId)}: Discord did not answer. Please try again in a minute.`,
+    leftOut: (words) => `Left out: \`${words.join(' ').replace(/`/g, "'").slice(0, 100)}\`. Pick each name from the @ popup, so that it turns blue.`,
     putOn({ added, there, verified, problems }) {
         return [
             added.length ? `✅ On the list now: ${added.map(tag).join(', ')}` : '',
-            there.length ? `ℹ️ On the list already: ${there.map((r) => `${tag(r.userId)} (asked ${ago(r.at)})`).join(', ')}` : '',
+            there.length ? `ℹ️ On the list already: ${there.map((r) => `${tag(r.userId)} (${since(r)})`).join(', ')}` : '',
             verified.length ? `ℹ️ Verified already: ${verified.map(({ userId, guild }) => `${tag(userId)} (**${guild.roleName}**)`).join(', ')}` : '',
-            ...problems,
+            ...problems.map((problem) => `❌ ${problem}`),
         ].filter(Boolean).join('\n');
     },
 };
 
 module.exports = {
     LIST_HOUR, FRESH_MS, AGAIN_MS, KEEP_MS, MAX_PARTS, MAX_TEXT, ROWS, DONE_LINES, COMPONENTS_V2, ACTIONS, NO_PINGS,
-    emptyState, find, waiting, openOf, newestOf, newId, add, mayAsk, ask, takeBack, close, takeOver, cleanUp,
+    emptyState, find, waiting, openOf, newestOf, newId, add, heldBack, handledLately, setOver, ask, takeBack, close, takeOver, cleanUp,
     dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, render, text,
 };

@@ -53,7 +53,7 @@ const VERIFIED_ROLE = '20';
 /** Messages in a private chat, by id. */
 const inChat = {};
 /** Discord says no to every request that contains one of these. */
-const refuse = (...parts) => (call) => { if (parts.some((p) => call.includes(p))) throw new Error('Missing Permissions'); };
+const refuse = (...parts) => (call) => { if (parts.some((p) => call.includes(p))) throw Object.assign(new Error('Missing Permissions'), { status: 403 }); };
 client.rest.request = async ({ method, fullRoute, body }) => {
     const call = `${method} ${decodeURIComponent(fullRoute)}`;
     asked.push({ call, body });

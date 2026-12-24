@@ -30,6 +30,8 @@ const isGone = (e) => e.code === 10003 || e.code === 10008;
 const isClosedOff = (e) => e.code === 50001;
 /** Discord's "Unknown Member" and "Unknown User". */
 const isNobody = (e) => e.code === 10007 || e.code === 10013;
+/** Discord's "Interaction has already been acknowledged". */
+const isAnswered = (e) => e.code === 40060;
 /** Discord understood and refused, so nothing was posted. After any other error that is not known. */
 const isNo = (e) => e.status >= 400 && e.status < 500;
 
@@ -145,21 +147,23 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     // ── The ⚔️ ──────────────────────────────────────────────────────────────
 
-    /** `asked`: what is saved about the welcome message they pressed it on. */
-    const mayAsk = (userId, asked) => R.mayAsk(state, userId, { asked, now: now() });
+    /** Why this ⚔️ does not go to the officials, or null. `asked`: what is saved about the welcome message they pressed it on. */
+    const heldBack = (userId, asked) => R.heldBack(state, userId, { asked, now: now() });
 
     /**
-     * Put a request in front of the officials. True once its post is there, and only then is there a request.
+     * Put a request in front of the officials. False when Discord refused its post, and then there is no request.
+     * When nobody knows whether the post is there, the request counts: settle() finds the post, or the next list has it.
      * The nonce: when the post is made but its answer is lost, a second try within minutes does not make a second
-     * post. So one is made at once, or the member would hear that a request failed which is there. It has the request
-     * before this one in it, because whoever asks again after an answer needs a post of their own. 25 characters at most.
+     * post. So one is made at once. It has the request before this one in it, because whoever asks again after an
+     * answer needs a post of their own. 25 characters at most.
      */
     async function ask(userId) {
         const before = R.openOf(state, userId);
         const nonce = `gv-${userId.slice(-12)}-${R.newestOf(state, userId)?.id || 0}`;
         commit(R.ask(state, userId, now()));
         const { id } = R.openOf(state, userId), post = newPost([{ id }]);
-        const attempt = () => send(post, nonce);
+        let refused = true;
+        const attempt = () => send(post, nonce).catch((e) => { refused = refused && isNo(e); throw e; });
         sending.add(post.key);
         try {
             const { id: messageId } = await attempt().catch(attempt);
@@ -167,9 +171,9 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
             fixPosts();                                                         // a button can be faster than Discord's answer
             return true;
         } catch (e) {
-            console.warn(`⚠️  Open requests: a request could not be posted: ${e.message}`);
-            commit(R.takeBack(state, id, post.key, before));
-            return false;
+            console.warn(`⚠️  Open requests: a request ${refused ? 'could not be posted' : 'may not have been posted (will look for it)'}: ${e.message}`);
+            if (refused) commit(R.takeBack(state, id, post.key, before));
+            return !refused;
         } finally {
             sending.delete(post.key);
         }
@@ -177,16 +181,20 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     // ── Who is done without anybody pressing anything ───────────────────────
 
-    /** Whoever has a Guild Verified role by now, however they got it, or left the server. discord.js knows both for everybody it has seen, so asking every minute costs nothing. */
+    /**
+     * Whoever has a Guild Verified role by now, however they got it, or left the server. discord.js knows both for everybody it has seen,
+     * so asking every minute costs nothing. For a handled one it only means that their next ⚔️ is about something new.
+     */
     async function check({ fresh = false } = {}) {
         let failed = 0;
-        for (const { id, userId } of R.waiting(state)) {
+        for (const { id, userId, closed } of [...R.waiting(state), ...R.handledLately(state, now())]) {
             if (turns.has(userId)) continue;                                    // an official is at it, and the line should say who
             try {
-                const member = await memberOf(userId, fresh), guild = member && guildOf(member);
-                if (turns.has(userId)) continue;
-                if (!member) finish(id, { how: 'left' });
-                else if (guild) finish(id, { how: 'verified', guild: guild.key });
+                const member = await memberOf(userId, fresh && !closed), guild = member && guildOf(member);
+                if (turns.has(userId) || (member && !guild)) continue;
+                if (closed) commit(R.setOver(state, id));
+                else if (!member) finish(id, { how: 'left' });
+                else finish(id, { how: 'verified', guild: guild.key });
             } catch (e) {
                 console.warn(`⚠️  Open requests: could not look a member up: ${e.message}`);
                 if (++failed === 3) return;                                     // Discord has trouble. Until it is over they stay on the list
@@ -218,6 +226,7 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         if (!R.dueDay(state, now())) return;                                    // it was there, only the answer had got lost
         await check({ fresh: true });
         const day = R.dueDay(state, now()), requests = R.forToday(state, now());
+        if (!day) return;                                                       // midnight came meanwhile, so the next one is at 9
         if (requests.length) await putList(requests, { day });
         else { commit(R.nobodyToday(state, day)); fixPosts(); }
     }
@@ -258,8 +267,14 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
     /** An answer only that person sees. */
     async function whisper(i, answer) {
         const payload = typeof answer === 'string' ? { content: answer } : answer;
-        try { await i[i.deferred || i.replied ? 'followUp' : 'reply']({ ...payload, flags: 64, allowedMentions: R.NO_PINGS }); }
-        catch (e) { console.warn(`⚠️  Open requests: could not answer a press: ${e.message}`); }
+        const tell = () => i[i.deferred || i.replied ? 'followUp' : 'reply']({ ...payload, flags: 64, allowedMentions: R.NO_PINGS });
+        try {
+            await tell().catch((e) => {
+                if (!isAnswered(e)) throw e;
+                i.deferred = true;                                              // discord.js does not know, because it never heard back from deferUpdate()
+                return tell();
+            });
+        } catch (e) { console.warn(`⚠️  Open requests: could not answer a press: ${e.message}`); }
     }
     /** A press in the form of the command that does the same. */
     const asMessage = (i) => ({ author: i.user, guild: server(), channel: i.channel || { id: i.channelId }, reply: (answer) => whisper(i, answer) });
@@ -320,25 +335,32 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         return message.channel.id === post.channelId ? null : R.text.listIsIn(urlOf(post));
     }
 
+    /** As findMember does it. That one cannot tell somebody who is not here from a Discord that does not answer. */
+    const byTag = (userId) => memberOf(userId).then((member) => (member ? { member } : { error: R.text.notHere(userId) }), () => ({ error: R.text.noAnswer(userId) }));
+
     /** `!waiting @user …`: for somebody who asked in another way. */
     async function putOn(message, argText) {
-        const tags = [...new Set(argText.match(/<@!?\d+>/g) || [])];
-        const names = tags.length ? tags : [...new Set(argText.split(/[\s,]+/).filter(Boolean))];
+        const tag = /<@!?(\d+)>/g;
+        const tags = [...new Set([...argText.matchAll(tag)].map(([, userId]) => userId))];
+        const words = [...new Set(argText.replace(tag, ' ').split(/[\s,]+/).filter(Boolean))];
+        const names = tags.length ? tags : words;
         if (names.length > AT_ONCE) return R.text.tooMany(AT_ONCE);
         const done = { added: [], there: [], verified: [], problems: [] };
         for (const name of names) {
-            const { member, error } = await findMember(message, name);
-            if (!member) { if (error) done.problems.push(`❌ ${error}`); continue; }
+            const { member, error } = await (tags.length ? byTag(name) : findMember(message, name));
+            if (!member) { if (error) done.problems.push(error); continue; }
             const { id: userId, user } = member, guild = guildOf(member), open = R.openOf(state, userId);
             if (user.bot) done.problems.push(R.text.isBot(userId));
             else if (guild) done.verified.push({ userId, guild });
             else if (open) { if (!done.added.includes(userId)) done.there.push(open); }
             else { commit(R.add(state, { userId, at: now(), via: 'official', by: message.author.id })); done.added.push(userId); }
         }
+        // Beside tags, a word can be a name that did not turn blue. It is not looked up, because it can also be an "and".
+        if (tags.length && words.length) done.problems.push(R.text.leftOut(words));
         const answer = R.text.putOn(done);
         if (!done.added.length) return answer || R.text.usage();
         const list = await show(message).catch((e) => {
-            console.error(`❌ !waiting: the list could not be posted: ${e.message}`);
+            console.error(`❌ !waiting: no answer to the list: ${e.message}`);
             return R.text.listFailed();
         });
         return [answer, list].filter(Boolean).join('\n');
@@ -346,17 +368,16 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     /** Check first who may. Never throws. */
     async function command(message, argText) {
-        const reply = (content) => message.reply({ content: content.slice(0, 2000), allowedMentions: { ...R.NO_PINGS, repliedUser: true } });
-        try {
-            const answer = await inTurn('list', () => (argText.trim() ? putOn(message, argText) : show(message)));
-            if (answer) await reply(answer);
-        } catch (e) {
+        const answer = await inTurn('list', () => (argText.trim() ? putOn(message, argText) : show(message))).catch((e) => {
             console.error(`❌ !waiting failed: ${e.message}`);
-            await reply(R.text.listFailed()).catch((x) => console.error(`⚠️  !waiting: could not reply: ${x.message}`));
-        }
+            return R.text.listFailed();
+        });
+        if (!answer) return;
+        await message.reply({ content: answer.slice(0, 2000), allowedMentions: { ...R.NO_PINGS, repliedUser: true } })
+            .catch((e) => console.error(`⚠️  !waiting: could not reply: ${e.message}`));
     }
 
-    return { tick, interaction, command, verify, mayAsk, ask, open: () => R.waiting(state).length };
+    return { tick, interaction, command, verify, heldBack, ask, open: () => R.waiting(state).length };
 }
 
 module.exports = { createRequestDesk };

@@ -190,12 +190,16 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Guild Verified role, `giveGuildRole()` in bot.js, in turn for each member: commands go there
   through `requestDesk.verify()`. A role that comes in another way (`!role`, by hand) closes the
   request too, within a minute, but nobody is named for it.
-  A request is open, then closed, and never open again; asking again makes a new one. The posts
+  A request is open, then closed, and never open again; asking again makes a new one. For a week
+  after a ⚔️ the next one is held back (`heldBack()`), and the member hears why: the officials
+  have it, or one of them pressed "Handled". Never say they have it when it is closed. The posts
   follow the state: change that, call `fixPosts()`, and every post that shows the request is
   written again, also after a restart. A post is saved before it is sent, and each of its
   buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got
-  lost is found again. The one `interactionCreate` listener passes a press on by how its id
-  starts. Member ids are in `data/open-requests.json` as `userId`, `by` and `closed.by`.
+  lost is found again. Only a 4xx means that Discord refused something. After any other error
+  nobody knows, so keep the request and its post, and let `settle()` look for it. The one
+  `interactionCreate` listener passes a press on by how its id starts. Member ids are in
+  `data/open-requests.json` as `userId`, `by` and `closed.by`.
 - **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
   posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
   when they close. Off until the owner types `!herovote on`. The daily reset links

@@ -18,7 +18,7 @@ const test = (name, fn) => {
 
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const NOW = Date.parse('2026-12-23T18:00:00Z');            // 10 AM in Los Angeles
-const GIVEN = { how: 'given', guild: 'xyian', by: '71' };
+const GIVEN = { how: 'given', guild: 'xyian', by: '71' }, HANDLED = { how: 'handled', by: '71' };
 
 /** A state with one open request for each of these: { userId: hours ago }. */
 const asked = (hoursAgo, state = R.emptyState()) => Object.entries(hoursAgo).reduce((s, [userId, h]) => R.add(s, { userId, at: NOW - h * HOUR, now: NOW, via: 'reaction' }), state);
@@ -39,31 +39,46 @@ const buttonsOf = (message) => partsOf(message.components).filter((c) => c.type 
 // ── Asking ──────────────────────────────────────────────────────────────────
 
 test('a ⚔️ goes to the officials the first time, and again only after a week', () => {
-    const may = (state, asked, now = NOW) => R.mayAsk(state, '1', { asked, now });
-    assert.strictEqual(may(R.emptyState()), true);
+    const why = (state, asked, now = NOW) => R.heldBack(state, '1', { asked, now });
+    assert.strictEqual(why(R.emptyState()), null);
     const s = asked({ 1: 0 });
-    assert.strictEqual(may(s, NOW, NOW + 7 * DAY - 1), false);
-    assert.strictEqual(may(s, NOW, NOW + 7 * DAY), true);
-    assert.strictEqual(may(closed(s, '1', { how: 'handled', by: '71' }), NOW, NOW + DAY), false, 'an official has answered it, so one more post a day later helps nobody');
-    assert.strictEqual(may(closed(s, '1', { how: 'handled', by: '71' }), NOW, NOW + 8 * DAY), true);
-    assert.strictEqual(may(R.emptyState(), NOW - DAY), false, 'what is saved about the welcome message still counts');
-    assert.strictEqual(R.mayAsk(s, '2', { now: NOW }), true, 'somebody else');
+    assert.strictEqual(why(s, NOW, NOW + 7 * DAY - 1), 'waiting');
+    assert.strictEqual(why(s, NOW, NOW + 7 * DAY), null);
+    assert.strictEqual(why(closed(s, '1', HANDLED), NOW, NOW + 7 * DAY - 1), 'handled', 'an official has answered it, and the member must not hear that it is still with them');
+    assert.strictEqual(why(closed(s, '1', HANDLED), NOW, NOW + 7 * DAY), null);
+    assert.strictEqual(why(R.emptyState(), NOW - DAY), 'waiting', 'what is saved about the welcome message still counts');
+    assert.strictEqual(R.heldBack(s, '2', { now: NOW }), null, 'somebody else');
+});
+test('whom an official put on the list: while that is open the officials know about them. After "Handled" their first ⚔️ counts', () => {
+    const s = R.add(R.emptyState(), { userId: '1', at: NOW, via: 'official', by: '71' }), later = { now: NOW + DAY };
+    assert.strictEqual(R.heldBack(s, '1', later), 'waiting');
+    assert.strictEqual(R.heldBack(closed(s, '1', HANDLED), '1', later), null);
+    assert.strictEqual(R.heldBack(closed(s, '1', HANDLED), '1', { ...later, asked: NOW - DAY }), 'handled', 'not when they had pressed before that');
+    assert.strictEqual(R.heldBack(closed(R.ask(s, '1', NOW), '1', HANDLED), '1', later), 'handled', 'nor when they pressed while it was open');
+});
+test('a handled request holds a ⚔️ back only until they had the role or were gone', () => {
+    const s = closed(asked({ 1: 1, 2: 8 * 24, 3: 1 }), '1', HANDLED), all = closed(s, '2', HANDLED);
+    assert.deepStrictEqual(R.handledLately(all, NOW).map((r) => r.userId), ['1'], 'the one from last week holds nothing back any more, and the open one is no such');
+    const over = R.setOver(all, idOf(all, '1'));
+    assert.deepStrictEqual(R.handledLately(over, NOW), []);
+    assert.strictEqual(R.heldBack(over, '1', { asked: NOW - HOUR, now: NOW }), null);
+    assert.deepStrictEqual(R.newestOf(over, '1').closed, { how: 'handled', at: NOW, by: '71', over: true });
 });
 test('whoever lost the role, or left and came back, can ask at once: the officials have nothing from them', () => {
     const s = asked({ 1: 1 });
-    for (const how of [GIVEN, { how: 'verified', guild: 'projectxy' }, { how: 'left' }]) assert.strictEqual(R.mayAsk(closed(s, '1', how), '1', { asked: NOW - HOUR, now: NOW }), true, how.how);
+    for (const how of [GIVEN, { how: 'verified', guild: 'projectxy' }, { how: 'left' }]) assert.strictEqual(R.heldBack(closed(s, '1', how), '1', { asked: NOW - HOUR, now: NOW }), null, how.how);
 });
 test('asking again keeps the place in the list while the first request is open, and makes a new one after that', () => {
     const s = asked({ 1: 9 * 24 }), again = R.ask(s, '1', NOW);
     assert.strictEqual(again.requests.length, 1);
     assert.deepStrictEqual([again.requests[0].at, again.requests[0].again], [NOW - 9 * DAY, NOW]);
-    assert.strictEqual(R.mayAsk(again, '1', { now: NOW + DAY }), false, 'the week counts from the last time');
+    assert.strictEqual(R.heldBack(again, '1', { now: NOW + DAY }), 'waiting', 'the week counts from the last time');
     const anew = R.ask(closed(s, '1'), '1', NOW);
     assert.strictEqual(anew.requests.length, 2);
     assert.strictEqual(R.openOf(anew, '1').at, NOW);
     assert.notStrictEqual(anew.requests[0].id, anew.requests[1].id);
 });
-test('a post that never got through: everything is as before, unless it was answered meanwhile', () => {
+test('a post that Discord refused: everything is as before, unless it was answered meanwhile', () => {
     const first = R.ask(R.emptyState(), '1', NOW), { id } = first.requests[0];
     const { state, post } = withPost(first);
     assert.deepStrictEqual(R.takeBack(state, id, post.key, null), R.emptyState());
@@ -138,11 +153,13 @@ test('a new list takes the place of the old ones once it is there, and its day i
     assert.deepStrictEqual(late.posts.filter((p) => p.drop).map((p) => p.key), ['lost', 'old'], 'an older one that is found later does not push the newest out');
     assert.strictEqual(late.day, '2026-12-23');
 });
-test('a day on which nobody is waiting is done too, and the old list goes', () => {
-    const { state } = withPost(asked({ 1: 20 }), { list: true });
+test('a day without a list is done too, and the old one goes, unless somebody on it is still waiting', () => {
+    const { state } = withPost(asked({ 1: 2, 2: 2 }), { list: true });
     const after = R.nobodyToday(state, '2026-12-23');
     assert.strictEqual(after.day, '2026-12-23');
-    assert.ok(after.posts[0].drop);
+    assert.ok(!after.posts[0].drop, 'made by !waiting a moment ago, for somebody who asked only just now');
+    assert.ok(!R.nobodyToday(closed(state, '1'), '2026-12-23').posts[0].drop);
+    assert.ok(R.nobodyToday(closed(closed(state, '1'), '2'), '2026-12-23').posts[0].drop);
 });
 test('a post is out of date once one of its requests is closed that it still shows as open', () => {
     const { state, post } = withPost(asked({ 1: 20, 2: 20 }));
@@ -172,6 +189,8 @@ test('the post about one request: who, what to do, three buttons in one row, and
     assert.deepStrictEqual(message.allowedMentions, { parse: [] });
     assert.match(R.render(R.ask(state, '31', NOW), post, names).content, /pressed ⚔️ to be verified again\. They first asked <t:\d+:R>\./);
     assert.ok(!R.render(state, post).content.includes('null'), 'the username can be unknown');
+    const added = R.add(R.emptyState(), { userId: '31', at: NOW - 8 * DAY, now: NOW, via: 'official', by: '71' }), own = withPost(R.ask(added, '31', NOW));
+    assert.match(R.render(own.state, own.post, names).content, /pressed ⚔️ to be verified\. <@71> put them on the list <t:\d+:R>\.\n/, 'their first ⚔️ is not another one');
 });
 test('once it is answered, it says what was done and by whom, and has no buttons', () => {
     const { state, post } = withPost(asked({ 31: 5 }));
@@ -258,7 +277,11 @@ test('the state file is ignored by git: it holds member ids, and this repo is pu
 test('the privacy page says what is saved about a request, and the number of days is the real one', () => {
     const page = fs.readFileSync(path.join(__dirname, '..', '..', 'legal', 'xy-elder-privacy.md'), 'utf-8');
     const row = page.split('\n').find((l) => l.startsWith('| Your request to be verified'));
-    assert.match(row || '', new RegExp(`\\bid\\b[^]*who answered[^]*${R.KEEP_MS / DAY} days`));
+    assert.match(row || '', new RegExp(`\\bid\\b[^]*who put you on the list[^]*who answered[^]*${R.KEEP_MS / DAY} days`));
+});
+test('what officials read about the list says that a new request is not on it yet, and the number of hours is the real one', () => {
+    const lineIn = (file, about) => fs.readFileSync(path.join(__dirname, '..', file), 'utf-8').split('\n').find((l) => l.includes(about)) || '';
+    for (const line of [lineIn('README.md', '**Nobody waits for a guild role unseen**'), lineIn('docs/DISCORD-TOOLKIT.md', '| see who waits to be verified')]) assert.match(line, new RegExp(`9 AM Pacific[^]*${R.FRESH_MS / HOUR} hours`), line);
 });
 
 console.log(`\n${passed} passed${process.exitCode ? ', with FAILURES' : ''}`);

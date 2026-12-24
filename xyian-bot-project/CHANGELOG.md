@@ -8,8 +8,8 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 ### Nobody waits for a guild role without an answer
 - ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. Your request now stays on a list until an official has answered it.
 - 📬 If you lost the role, or left the server and came back, you can ask again right away.
-- 🛡️ **Officials:** a request in #leadership-roundtable now has three buttons. **XYIAN** and **ProjectXY** give the role, just like `!newxy` and `!newpxy`. **Handled** only takes the name off the list, for somebody who is in no guild or already got an answer.
-- 🛡️ **The list:** every day at 9 AM Pacific, everybody who is still waiting is in one post in #leadership-roundtable, with the same buttons. Nobody waiting, no post.
+- 🛡️ **Officials:** a request in #leadership-roundtable now has three buttons. **XYIAN** and **ProjectXY** give the role, just like `!newxy` and `!newpxy`. **Handled** only takes the name off the list, for somebody who is in no guild or already got an answer. If they press ⚔️ again within a week, the bot tells them to ask one of you.
+- 🛡️ **The list:** every day at 9 AM Pacific, everybody who has waited for more than 12 hours is in one post in #leadership-roundtable, with the same buttons. A newer request still has its own post there. No list means that nobody has waited that long.
 - 🛡️ `!waiting` shows the list right away. `!waiting @user` puts somebody on it who asked in another way, also several at once. Did somebody press ⚔️ before it worked? This is how they get on the list.
 
 ## [3.50.1] - 2026-12-23

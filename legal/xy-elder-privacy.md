@@ -8,7 +8,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 |---|---|---|
 | Id, username, badges, first and last activity, counts (messages, active days, replies, pictures, reactions, thanks, AI questions and more), some per channel group. Not the texts | Badges, ranks, Member of the Month | No end date |
 | Your last 3 messages to the AI, with answers | For follow-up questions | Used for 10 minutes. In memory only, gone after a restart |
-| Your request to be verified (⚔️, or an official puts you on the list): your id, when you asked, who answered it, how and when | So that nobody waits without an answer | Until it is answered, and then 30 days |
+| Your request to be verified (⚔️, or an official puts you on the list): your id, when you asked, who put you on the list, who answered it, how and when | So that nobody waits without an answer | Until it is answered, and then 30 days |
 | Rated answers (👍 or 👎): id and username of who rated, the question and the start of the answer. Not who asked | To improve answers, and to see who helps with that | The newest 500 |
 | Suggestions, facts and opinions from you or your screenshot, with username, often id and a screenshot link | Facts for the bot's answers, credit for you | No end date, also if turned down |
 | Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |

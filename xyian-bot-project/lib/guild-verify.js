@@ -137,6 +137,13 @@ function alreadyAskedDm() {
         + '💜 Thank you for your patience, and for being here!';
 }
 
+/** They pressed it before, and an official pressed "Handled" for that request: it is on no list any more. */
+function alreadyHandledDm() {
+    return '⚔️ **An official has already looked at your guild verification request.**\n\n'
+        + 'Has something changed since then? Or did nobody write to you? Please ask an official in the server.\n\n'
+        + '💜 Thank you for your patience, and for being here!';
+}
+
 /** They have the role of `guild`, so there is nothing to ask the officials for. */
 function alreadyVerifiedDm(guild) {
     return `⚔️ **You're already verified!** You have the **${guild.roleName}** role, so there is nothing left to do.\n\n`
@@ -154,5 +161,5 @@ function mismatchReply({ cmd, fixed, named }) {
 }
 
 module.exports = {
-    GUILDS, resolveGuildArg, guildOf, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply,
+    GUILDS, resolveGuildArg, guildOf, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyHandledDm, alreadyVerifiedDm, mismatchReply,
 };

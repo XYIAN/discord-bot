@@ -96,7 +96,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | add a badge, a rank or a track | skill `achievements` |
 | check a server record | `!records pending`, then `!approve R<#>` or `!reject R<#>` |
 | give a member a role | `!verify`, `!grant` or `!role @user add <role>` |
-| see who waits to be verified, or put somebody on that list | `!waiting`, `!waiting @user`. The list also comes by itself at 9 AM Pacific, when somebody is waiting |
+| see who waits to be verified, or put somebody on that list | `!waiting`, `!waiting @user`. The list also comes by itself at 9 AM Pacific, with everybody who has waited for more than 12 hours |
 | send the daily reset or the recruitment ad now | `!reset`, `!recruit` |
 | teach the bot something about the game | skill `knowledge-drop` |
 | look at the official Archero 2 server | skill `official-discord` |
