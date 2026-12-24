@@ -14,9 +14,14 @@
 //           then, and only after that change `says`.
 // right     the right answer. `wrong` are three that are certainly wrong and still sound
 //           possible. At most 60 characters. Discord cuts a button on a phone after about
-//           38, so ours stay under that. Read it once as somebody who never played: a word
-//           of the question in the right answer and in no other, or one name that fits, and
-//           they know it too. Then make the others alike, or ask for something else.
+//           38, so ours stay under that. No word of the question is in the right answer and in
+//           no other. Read a medium or a hard one once as somebody who never played: when one
+//           name fits, they know it too. Then take others from the same world (four things that
+//           Rick could have built), not the same words in another order.
+// level     easy is for everybody who plays, and it may be guessed: better something that people
+//           have seen in a battle than a line from the notes. Medium is for who plays often, hard
+//           for who knows that hero or that mode well. At most a third of all may ask what a
+//           version added or changed.
 // id        never changes and is never used again: the bot remembers by it which questions
 //           were asked. A question that is wrong goes away with its id.
 //
@@ -24,6 +29,7 @@
 // harder one. The same test looks for that, as far as a computer can.
 
 const FROM = {
+    notes117: 'Official update notes, July 2026 (version 1.1.7)',
     collab: 'Notice in the game, August 2026 (Rick and Morty)',
     patch: 'Official patch notes, 28 August 2026',
     v119: 'Notice in the game, September 2026 (version 1.1.9)',
@@ -74,13 +80,6 @@ const QUESTIONS = [
         path: 'characters.enkidu.skill_levels.1', says: ['Every 6s, casts [Boulder Toss], hurling 1 boulder'], from: FROM.heroDec,
     },
     {
-        id: 'rick-morty-rarity', subject: 'Heroes', level: 'easy', checked: false,
-        text: 'Which rarity is the hero Rick?',
-        right: 'Legendary', wrong: ['Rare', 'Epic', 'Mythic'],
-        why: 'The notice about Rick and Morty in the game calls him Legendary.',
-        path: 'characters.rick.note', says: ['Rarity: Legendary per the in-game \'Collaboration Event Preview\' Notice'], from: FROM.collab,
-    },
-    {
         id: 'hero-max-stars', subject: 'Heroes', level: 'easy', checked: false,
         text: 'How many stars can a Legendary hero have at most?',
         right: '8 stars', wrong: ['5 stars', '6 stars', '10 stars'],
@@ -88,7 +87,14 @@ const QUESTIONS = [
         path: 'star_system.max_stars', says: ['A hero (character) goes up to 8 stars.', '(all Legendary), captured 30 September 2026, each show a row of 8 star slots under the hero\'s name'], from: FROM.heroSep,
     },
     {
-        id: 'atreus-stronger', subject: 'Heroes', level: 'easy', checked: false,
+        id: 'rick-phoenix', subject: 'Heroes', level: 'easy', checked: false,
+        text: 'What does Rick get from his Phoenix Protocol?',
+        right: 'One extra revival', wrong: ['A shield for 10 seconds', 'Three free skills', 'Double attack speed'],
+        why: 'It is part of his skill level 4 and lets him come back one more time.',
+        path: 'characters.rick.skill_levels.4', says: ['At 50 [Wired] stacks, activates [Phoenix Protocol], granting 1 extra revival.'], from: FROM.heroSep,
+    },
+    {
+        id: 'atreus-stronger', subject: 'Heroes', level: 'medium', checked: false,
         text: 'Which hero did version 1.2.0 make much stronger?',
         right: 'Demon King Atreus', wrong: ['Thor', 'Cleo', 'Loki'],
         why: 'His skills got better at every level, so he survives longer and hits harder.',
@@ -109,13 +115,6 @@ const QUESTIONS = [
         path: 'characters.rick.skill_levels.1', says: ['1 of the following 3 inventions', '[Freeze Ray]', '[Mini Black Hole]', '[Neutrino Bomb]'], from: FROM.heroSep,
     },
     {
-        id: 'morty-waves', subject: 'Heroes', level: 'medium', checked: false,
-        text: 'What do the Morty Waves do for allies near Morty?',
-        right: 'They remove a debuff', wrong: ['They give a shield', 'They refill Energy', 'They bring more gold'],
-        why: 'Every few seconds, a wave takes one debuff off each ally close to him.',
-        path: 'characters.morty.skill_levels.1', says: ['[Morty Waves]: Every 3s, cleanses 1 debuff from each ally within 2 meters'], from: FROM.heroSep,
-    },
-    {
         id: 'gilgamesh-circles', subject: 'Heroes', level: 'medium', checked: false,
         text: 'What do the Dominion Blades of Gilgamesh count as?',
         right: 'Circles', wrong: ['Sprites', 'Meteors', 'Sword Strikes'],
@@ -123,18 +122,25 @@ const QUESTIONS = [
         path: 'characters.gilgamesh.skill_levels.1', says: ['to orbit character, dealing Circle DMG', '[Dominion Blades] count as Circles.'], from: FROM.heroDec,
     },
     {
-        id: 'enkidu-courage', subject: 'Heroes', level: 'medium', checked: false,
-        text: 'What gets stronger with each Courage stack of Enkidu?',
-        right: 'Damage to bosses', wrong: ['Healing from hearts', 'Attack speed', 'Dodge'],
-        why: 'Each stack adds damage to bosses. Boulder Toss can give a new one.',
-        path: 'characters.enkidu.skill_levels.1', says: ['Each [Courage] stack increases character DMG to Bosses', '[Boulder Toss]', 'chance to gain 1 [Courage] stacks'], from: FROM.heroDec,
-    },
-    {
         id: 'skill-level-3', subject: 'Heroes', level: 'medium', checked: false,
         text: 'How many stars does a hero need for skill level 3?',
         right: '5 stars', wrong: ['3 stars', '4 stars', '6 stars'],
         why: 'Skill level 2 comes at 2 stars, level 3 at 5 stars and level 4 at 8 stars.',
         path: 'star_system.skill_level_unlocks', says: ['Skill Lv2 at 2 stars, Skill Lv3 at 5 stars, Skill Lv4 at 8 stars.'], from: FROM.heroSep,
+    },
+    {
+        id: 'morty-waves', subject: 'Heroes', level: 'hard', checked: false,
+        text: 'What do the Morty Waves do for allies near Morty?',
+        right: 'They remove a debuff', wrong: ['They give a shield', 'They refill Energy', 'They bring more gold'],
+        why: 'Every few seconds, a wave takes one debuff off each ally close to him.',
+        path: 'characters.morty.skill_levels.1', says: ['[Morty Waves]: Every 3s, cleanses 1 debuff from each ally within 2 meters'], from: FROM.heroSep,
+    },
+    {
+        id: 'enkidu-courage', subject: 'Heroes', level: 'hard', checked: false,
+        text: 'What gets stronger with each Courage stack of Enkidu?',
+        right: 'Damage to bosses', wrong: ['Healing from hearts', 'Attack speed', 'Dodge'],
+        why: 'Each stack adds damage to bosses. Boulder Toss can give a new one.',
+        path: 'characters.enkidu.skill_levels.1', says: ['Each [Courage] stack increases character DMG to Bosses', '[Boulder Toss]', 'chance to gain 1 [Courage] stacks'], from: FROM.heroDec,
     },
     {
         id: 'artemis-mark', subject: 'Heroes', level: 'hard', checked: false,
@@ -172,6 +178,20 @@ const QUESTIONS = [
         right: 'Nyanja', wrong: ['Mymu', 'Nezha', 'Loki'],
         why: 'The skin came with version 1.2.0 in December 2026.',
         path: 'skins.nyanja_galepaw_wanderer', says: ['Galepaw Wanderer is a new character skin for Nyanja', 'Version 1.2.0 in-game Notice (captured 7 December 2026)'], from: FROM.v120,
+    },
+    {
+        id: 'skin-silkveil', subject: 'Skins and gear', level: 'easy', checked: false,
+        text: 'Which hero has the skin Silkveil Harvest?',
+        right: 'Demeter', wrong: ['Hela', 'Otta', 'Seraph'],
+        why: 'It is a Legendary skin from the Mid-Autumn event of 2026.',
+        path: 'skins.demeter_silkveil_harvest', says: ['Silkveil Harvest is Demeter\'s new festival-limited Legendary skin', 'during the Starmoon Vow series'], from: FROM.v119,
+    },
+    {
+        id: 'reforge-pumpkin', subject: 'Skins and gear', level: 'easy', checked: false,
+        text: 'Which weapon is the Halloween reforge Pumpkin Bolt for?',
+        right: 'Dragoon Crossbow', wrong: ['Griffin Claw', 'Oracle Staff', 'Beam Staff'],
+        why: 'The game calls it a Halloween Weapon Reforge.',
+        path: 'gear_sets.weapon_skins.pumpkin_bolt.type', says: ['Dragoon Crossbow - Pumpkin Bolt', 'Halloween Weapon Reforge'], from: FROM.halloween,
     },
     {
         id: 'skin-emerald', subject: 'Skins and gear', level: 'medium', checked: false,
@@ -218,21 +238,28 @@ const QUESTIONS = [
 
     // ── Runes ───────────────────────────────────────────────────────────────
     {
-        id: 'rune-blessing', subject: 'Runes', level: 'easy', checked: false,
+        id: 'rune-echo-scythe', subject: 'Runes', level: 'easy', checked: false,
+        text: 'What do Echo Scythes do when they hit a wall?',
+        right: 'They bounce off', wrong: ['They explode', 'They stick in it', 'They disappear'],
+        why: 'From Legendary on, every bounce makes them bigger and stronger.',
+        path: 'runes.etched_main_weapon', says: ['pierces enemies, bounces off walls 9 times', 'Legendary: Each [Echo Scythe] bounce deals 115% of previous bounce\'s DMG. Projectile size increases to 115%'], from: FROM.runes,
+    },
+    {
+        id: 'rune-blessing', subject: 'Runes', level: 'medium', checked: false,
         text: 'Which of these is a Blessing Rune?',
         right: 'Guardian', wrong: ['Echo Scythe', 'Twin Meteors', 'Sprite\'s Awe'],
         why: 'Guardian lowers the damage you take, from Epic on.',
         path: 'runes.blessing_quality_guardian', says: ['Epic: DMG taken -5%', 'Guardian is a Blessing Rune'], from: FROM.runes,
     },
     {
-        id: 'rune-healing-kind', subject: 'Runes', level: 'easy', checked: false,
+        id: 'rune-healing-kind', subject: 'Runes', level: 'medium', checked: false,
         text: 'What kind of rune is Healing Sprite?',
         right: 'An Ability Rune', wrong: ['An Etched Rune', 'A Blessing Rune', 'An Enhancement Rune'],
         why: 'From Epic on, you start every battle with a Healing Sprite that heals you.',
         path: 'runes.healing_sprite', says: ['Healing Sprite (Ability rune', 'At Epic, you start with a Healing Sprite that heals you'], from: FROM.runes,
     },
     {
-        id: 'strike-stronger', subject: 'Runes', level: 'easy', checked: false,
+        id: 'strike-stronger', subject: 'Runes', level: 'medium', checked: false,
         text: 'Which rune build did version 1.2.0 make stronger?',
         right: 'Sword Strike', wrong: ['Meteor', 'Sprite', 'Circle'],
         why: 'Its Etched, Enhancement and Ability Runes all got stronger.',
@@ -252,27 +279,20 @@ const QUESTIONS = [
         why: 'Your three Etched Runes are in a row at the bottom of that screen.',
         path: 'runes.equip_slots.icon_shapes_and_screen_positions', says: ['Etched Runes: 3 diamond-shaped icons in a row at the BOTTOM CENTRE.'], from: FROM.runes,
     },
-    {
-        id: 'rune-scythe-bounces', subject: 'Runes', level: 'hard', checked: false,
-        text: 'How many times do Echo Scythes bounce off walls?',
-        right: '9 times', wrong: ['3 times', '5 times', '12 times'],
-        why: 'From Legendary on, every bounce makes them bigger and stronger.',
-        path: 'runes.etched_main_weapon', says: ['pierces enemies, bounces off walls 9 times', 'Legendary: Each [Echo Scythe] bounce deals 115% of previous bounce\'s DMG. Projectile size increases to 115%'], from: FROM.runes,
-    },
 
     // ── Mystlings ───────────────────────────────────────────────────────────
     {
-        id: 'mystling-120', subject: 'Mystlings', level: 'easy', checked: false,
-        text: 'Which Mystling came with version 1.2.0?',
+        id: 'mystling-calf', subject: 'Mystlings', level: 'easy', checked: false,
+        text: 'Which Mystling makes the earth shake when he runs?',
         right: 'Starhorn Calf', wrong: ['Dragon Gate Koi', 'Death Mage', 'Nian Beast'],
-        why: 'He is a Legendary Mystling. When he runs, the earth shakes with him.',
+        why: 'He is a Legendary Mystling and came with version 1.2.0.',
         path: 'mystlings.starhorn_calf', says: ['Starhorn Calf is a Legendary Mystling, new in Version 1.2.0', 'When he runs, the earth shakes with him!'], from: FROM.v120,
     },
     {
-        id: 'koi-rarity', subject: 'Mystlings', level: 'easy', checked: false,
-        text: 'Which rarity is the Mystling Dragon Gate Koi?',
-        right: 'Epic', wrong: ['Rare', 'Legendary', 'Mythic'],
-        why: 'It came with the fishing event Angler\'s Bounty in September 2026.',
+        id: 'mystling-koi', subject: 'Mystlings', level: 'easy', checked: false,
+        text: 'Which Mystling came to the game with a fishing event?',
+        right: 'Dragon Gate Koi', wrong: ['Starhorn Calf', 'Death Mage', 'Nian Beast'],
+        why: 'It is an Epic Mystling from Angler\'s Bounty in September 2026.',
         path: 'mystlings.dragon_gate_koi', says: ['Dragon Gate Koi is an Epic Mystling that arrived with Angler\'s Bounty Special Edition', 'event period 19 September 2026'], from: FROM.v119,
     },
     {
@@ -306,18 +326,25 @@ const QUESTIONS = [
 
     // ── Arena ───────────────────────────────────────────────────────────────
     {
-        id: 'arena-after-bronze', subject: 'Arena', level: 'easy', checked: false,
-        text: 'Which tier comes after Bronze in the standard Arena?',
-        right: 'Gold', wrong: ['Silver', 'Iron', 'Diamond'],
-        why: 'There is no Silver in this Arena. After Gold comes Diamond.',
-        path: 'game_modes.arena.main_arena_tiers', says: ['8 tiers, low to high: Bronze, Gold, Diamond, Master'], from: FROM.v119,
-    },
-    {
         id: 'rumble-squad', subject: 'Arena', level: 'easy', checked: false,
         text: 'Which mode did version 1.2.0 add to the Rumble Ladder?',
         right: 'Rumble Squad', wrong: ['Football Rumble', 'Free-for-All', 'Hero Arena'],
         why: 'It came with the new season on 21 December 2026.',
         path: 'game_modes.arena.rumble_squad', says: ['Version 1.2.0 in-game Notice', 'The Rumble Ladder gets a new mode: Rumble Squad, launching with the new season on December 21!'], from: FROM.v120,
+    },
+    {
+        id: 'cup-timer', subject: 'Arena', level: 'easy', checked: false,
+        text: 'When does the timer stop in a stage of the All-Star Cup?',
+        right: 'While you choose a boss', wrong: ['While you stand still', 'While you have a shield', 'While you pick up a heart'],
+        why: 'So you can choose without a rush.',
+        path: 'game_modes.arena.all_star_cup_battle_changes', says: ['In All-Star Cup and Mega All-Star Cup', 'the stage timer pauses while you are selecting a Boss'], from: FROM.patch,
+    },
+    {
+        id: 'arena-after-bronze', subject: 'Arena', level: 'medium', checked: false,
+        text: 'Which tier comes after Bronze in the standard Arena?',
+        right: 'Gold', wrong: ['Silver', 'Iron', 'Diamond'],
+        why: 'There is no Silver in this Arena. After Gold comes Diamond.',
+        path: 'game_modes.arena.main_arena_tiers', says: ['8 tiers, low to high: Bronze, Gold, Diamond, Master'], from: FROM.v119,
     },
     {
         id: 'arena-top', subject: 'Arena', level: 'medium', checked: false,
@@ -343,39 +370,25 @@ const QUESTIONS = [
     {
         id: 'arena-twice', subject: 'Arena', level: 'hard', checked: false,
         text: 'You beat the same player twice in a day in the standard Arena. What then?',
-        right: 'They are not in your next list', wrong: ['You get double points', 'They get a free attack on you', 'You must wait for an hour'],
+        right: 'They are no longer suggested to you', wrong: ['You get double points', 'They get a free attack on you', 'You must wait for an hour'],
         why: 'When you refresh the list of opponents, that player is not recommended again.',
         path: 'game_modes.arena.main_arena_repeat_opponent_filter', says: ['after you beat the same opponent twice in one day in the standard Arena (Main Arena), that player is no longer recommended when you refresh the challenge list'], from: FROM.v119,
     },
 
     // ── Other modes ─────────────────────────────────────────────────────────
     {
-        id: 'trade-raids', subject: 'Other modes', level: 'easy', checked: false,
-        text: 'Whose airships do you attack in the Trade Raids?',
-        right: 'Those of other players', wrong: ['Those of sea monsters', 'Those of pirates', 'Those of merchants'],
-        why: 'Trade Raids are PvP battles. Beat the guards and take the cargo.',
-        path: 'game_modes.airship_trade.trade_raids', says: ['Find other players\' Guild or Personal Airships on the trade map and start PVP battles. Defeat the guards to loot their cargo!'], from: FROM.airship,
-    },
-    {
-        id: 'again-cost', subject: 'Other modes', level: 'easy', checked: false,
-        text: 'What does a new try with the Again button cost?',
-        right: 'Energy or a Ticket', wrong: ['Gems', 'Gold', 'Nothing at all'],
-        why: 'The button is on the pause screen, for example in the Campaign.',
-        path: 'game_modes.in_run.again_button', says: ['The pause screen has an \'Again\' button', 'in Campaign, All-Star Cup and Mega All-Star Cup official matches: it lets you retry by spending Energy or a Ticket'], from: FROM.v119,
-    },
-    {
         id: 'battle-speed', subject: 'Other modes', level: 'easy', checked: false,
-        text: 'What is the fastest battle speed you can choose?',
+        text: 'What is the fastest battle speed the game offers?',
         right: '3x', wrong: ['2x', '5x', '10x'],
         why: 'Where you can speed up a battle, you can choose 1.5x, 2x or 3x.',
         path: 'game_modes.in_run.battle_speed_tiers', says: ['the modes that offer a speed-up run at exactly 1.5x, 2x and 3x'], from: FROM.patch,
     },
     {
-        id: 'training-bosses', subject: 'Other modes', level: 'easy', checked: false,
-        text: 'What did version 1.2.0 add to the Training Ground?',
-        right: 'Bosses and elite monsters', wrong: ['Fights against other players', 'A prize for the most damage', 'A friend who fights with you'],
-        why: 'It is the place where you test your damage.',
-        path: 'game_modes.training_ground', says: ['a place for damage testing', 'Training Ground adds bosses and elite monsters for sustained damage testing.', 'Version 1.2.0'], from: FROM.v120,
+        id: 'airship-bounty', subject: 'Other modes', level: 'easy', checked: false,
+        text: 'Someone raided your Personal Airship. What can you do?',
+        right: 'Put a bounty on them', wrong: ['Send their airship home', 'Block them for a week', 'Ask the merchants for help'],
+        why: 'A bounty on the opponent is your way to strike back.',
+        path: 'game_modes.airship_trade.escort_and_wanted', says: ['If your Personal Airship is raided, place a bounty on the opponent and strike back!'], from: FROM.airship,
     },
     {
         id: 'airship-cabins', subject: 'Other modes', level: 'medium', checked: false,
@@ -383,20 +396,6 @@ const QUESTIONS = [
         right: 'Cabin slots', wrong: ['Landing spots', 'Engine parts', 'Trade licenses'],
         why: 'Guild Trade is the part of Airship Trade that you play with your guild.',
         path: 'game_modes.airship_trade.guild_trade', says: ['Guild Trade is part 1 of Airship Trade', 'Work with Guild members, compete for cabin slots'], from: FROM.airship,
-    },
-    {
-        id: 'airship-bounty', subject: 'Other modes', level: 'medium', checked: false,
-        text: 'Someone raided your Personal Airship. What can you do?',
-        right: 'Put a bounty on them', wrong: ['Send their airship home', 'Block them for a week', 'Ask the merchants for help'],
-        why: 'A bounty on the opponent is your way to strike back.',
-        path: 'game_modes.airship_trade.escort_and_wanted', says: ['If your Personal Airship is raided, place a bounty on the opponent and strike back!'], from: FROM.airship,
-    },
-    {
-        id: 'trading-post', subject: 'Other modes', level: 'hard', checked: false,
-        text: 'Where do you bring the cargo in Guild Trade?',
-        right: 'To the Central Trading Post', wrong: ['To the Grand Trading Harbor', 'To the Royal Trading House', 'To the Cloud Trading Port'],
-        why: 'Your guild protects the cargo on the way there.',
-        path: 'game_modes.airship_trade.guild_trade', says: ['Work with Guild members, compete for cabin slots, and escort cargo to the Central Trading Post'], from: FROM.airship,
     },
     {
         id: 'shield-order', subject: 'Other modes', level: 'hard', checked: false,
@@ -417,7 +416,7 @@ const QUESTIONS = [
     {
         id: 'halloween-event', subject: 'Events', level: 'easy', checked: false,
         text: 'What was the Halloween event of 2026 called?',
-        right: 'Pumpkin Rhapsody', wrong: ['Pumpkin Nightmare', 'Pumpkin Masquerade', 'Pumpkin Harvest'],
+        right: 'Pumpkin Rhapsody', wrong: ['Pumpkin Nightmare', 'Midnight Masquerade', 'Haunted Harvest'],
         why: 'It ran from 31 October to 13 November 2026.',
         path: 'game_modes.events.pumpkin_rhapsody', says: ['Pumpkin Rhapsody is the Halloween special event in Archero 2, which ran from 31 October 2026 to 13 November 2026'], from: FROM.halloween,
     },
@@ -429,34 +428,41 @@ const QUESTIONS = [
         path: 'game_modes.events.pumpkin_pinball', says: ['Pumpkin Pinball was open for a limited time during the Halloween event', 'with Tidal Starcore, Razor Starcores and Rare Mythic Artifacts up for grabs'], from: FROM.halloween,
     },
     {
-        id: 'gilgamesh-event', subject: 'Events', level: 'medium', checked: false,
-        text: 'With which event did Gilgamesh come to the game?',
-        right: 'Celestial Dominion', wrong: ['Treasure Rush', 'Timed Hunt', 'Calamity Rift'],
-        why: 'The Celestial Dominion Summon Event was part of the 2nd anniversary.',
-        path: 'game_modes.events.celestial_dominion_summon_event', says: ['The Celestial Dominion Summon Event is where Gilgamesh comes from.', '2nd Anniversary Celebration', '19 December 2026'], from: FROM.v120,
+        id: 'ghost-trial', subject: 'Events', level: 'easy', checked: false,
+        text: 'What do you have to do to shoot in the event Ghost Trial?',
+        right: 'Stop moving', wrong: ['Jump', 'Shake your phone', 'Catch a ghost first'],
+        why: 'Your arrows then turn into a squad of ghosts.',
+        path: 'game_modes.events.ghost_trial', says: ['stop moving to shoot, and turn arrows into a ghost squad'], from: FROM.halloween,
     },
     {
-        id: 'hero-arena', subject: 'Events', level: 'medium', checked: false,
+        id: 'hero-arena', subject: 'Events', level: 'easy', checked: false,
         text: 'How do the heroes fight in the event Hero Arena?',
-        right: 'By themselves, in turns', wrong: ['All at once, by themselves', 'In turns, and you steer them', 'All at once, and you steer them'],
+        right: 'By themselves, in turns', wrong: ['All at once, and you steer them', 'Only with their bare hands', 'In a race against the clock'],
         why: 'You choose the team and its formation. The battle runs by itself.',
         path: 'game_modes.events.hero_arena', says: ['assemble a team of characters, set up the lineup and its formation paths, and let them take turns in automatic battles'], from: FROM.halloween,
     },
 
     // ── Guild ───────────────────────────────────────────────────────────────
     {
-        id: 'raid-difficulty', subject: 'Guild', level: 'easy', checked: false,
-        text: 'What does the Guild Raid use to recommend a difficulty?',
-        right: 'The guild\'s total Battle Power', wrong: ['The number of members', 'The level of the Guild Leader', 'The result of the last raid'],
-        why: 'The Guild Raid has done that since version 1.1.9.',
-        path: 'guild.guild_raid.difficulty_recommendation', says: ['Since Version 1.1.9', 'Guild Raid recommends a difficulty based on the guild\'s total Battle Power'], from: FROM.v119,
+        id: 'gala-mvp', subject: 'Guild', level: 'easy', checked: false,
+        text: 'Who is named every week at the Starlight Gala of a guild?',
+        right: 'The guild MVP', wrong: ['A new guild leader', 'The next guild boss', 'The newest member'],
+        why: 'It depends on what each member did for the guild in the past week.',
+        path: 'guild.starlight_gala.overview', says: ['Starlight Gala is a weekly guild feature', 'Winners are picked from each member\'s activity and contribution over the past week', 'one member is named guild MVP'], from: FROM.patch,
+    },
+    {
+        id: 'frenzy-challenge', subject: 'Guild', level: 'easy', checked: false,
+        text: 'What is the Frenzy Challenge?',
+        right: 'The hardest level of the Guild Raid', wrong: ['A fishing contest', 'A skill of Thor', 'A tier in the Arena'],
+        why: 'It is the highest difficulty of the Guild Raid, with more rewards.',
+        path: 'guild.guild_raid.difficulty_tiers', says: ['Frenzy Challenge, added in 1.1.7, is Guild Raid\'s highest difficulty tier', 'for more rewards'], from: FROM.notes117,
     },
     {
         id: 'guild-gifts', subject: 'Guild', level: 'medium', checked: false,
-        text: 'What can you do with Normal gifts, but not with Premium gifts?',
+        text: 'What can you do with Normal gifts in the Gift List, but not with Premium?',
         right: 'Claim them all at once', wrong: ['Sell them for gold', 'Send them to another guild', 'Open them a second time'],
         why: 'You can also send all Normal gifts at once. Premium gifts go one at a time.',
-        path: 'guild.gift_list_and_my_gifts', says: ['Normal gifts support Claim All and Send All; Premium gifts are still handled one at a time.'], from: FROM.v120,
+        path: 'guild.gift_list_and_my_gifts', says: ['[Gift List] and [My Gifts] have two categories, Normal and Premium', 'Normal gifts support Claim All and Send All; Premium gifts are still handled one at a time.'], from: FROM.v120,
     },
     {
         id: 'raid-practice', subject: 'Guild', level: 'medium', checked: false,

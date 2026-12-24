@@ -70,8 +70,8 @@ test('the right answer is not always the longest one', () => {
     assert.ok(longest <= 30, `${longest} of 60`);
 });
 test('the right answer is in the words of the source, or is on this list of answers in other words', () => {
-    const inOtherWords = ['airship-bounty', 'arena-twice', 'artemis-mark', 'bleed-stats', 'calf-stomp', 'enkidu-courage', 'gilgamesh-target', 'guild-gifts', 'hero-arena', 'morty-waves', 'mystling-autocast',
-        'raid-auto-start', 'rumble-charm', 'shield-order', 'trade-raids'];
+    const inOtherWords = ['airship-bounty', 'arena-twice', 'artemis-mark', 'bleed-stats', 'calf-stomp', 'cup-timer', 'enkidu-courage', 'frenzy-challenge', 'gilgamesh-target', 'guild-gifts', 'hero-arena', 'morty-waves',
+        'mystling-autocast', 'raid-auto-start', 'rick-phoenix', 'rumble-charm', 'rune-echo-scythe', 'shield-order'];
     const literally = (q) => q.says.some((words) => words.toLowerCase().includes(q.right.replace(/^(A|An|The) /, '').toLowerCase()));
     assert.deepStrictEqual(QUESTIONS.filter((q) => !literally(q)).map((q) => q.id).sort(), inOtherWords);
 });
@@ -101,6 +101,7 @@ test('questions that once said more than their source do not say it again', () =
     assert.doesNotMatch(why('rune-lucky-shadow'), /miss/, 'the game does not explain Dodge there');
     assert.doesNotMatch(QUESTIONS.find((q) => q.id === 'football-own-goals').text, /\d/, 'version 1.2.0 made the Cred Score stricter and does not say whether 3 own goals are still the limit');
     assert.match(QUESTIONS.find((q) => q.id === 'hero-max-stars').text, /Legendary/, 'the screens are only of Legendary heroes');
+    assert.ok(!QUESTIONS.some((q) => q.wrong.includes('Moss Turtle')), 'a name we made up, and there may be a Mystling called that');
 });
 test('no question gives away the answer of one that can come after it in the same round', () => {
     // Only answers that are unmistakable: two words or more, without "A", "The" and "You".
@@ -116,10 +117,16 @@ test('the question does not say its own answer: no word of it is only in the rig
     assert.deepStrictEqual(saysIt({ text: 'Where do you bring the cargo in Guild Trade?', right: 'To the Central Trading Post', wrong: ['To the Sky Tower'] }), ['trad']);
     assert.deepStrictEqual(QUESTIONS.filter((q) => saysIt(q).length).map((q) => q.id), []);
 });
+test('at most a third asks what a version added or changed: that is homework, not a game', () => {
+    const news = (text) => /\bversion \d|\bupdate\b|\bsince\b/i.test(text);
+    assert.ok(news('What did version 1.2.0 add to the Training Ground?') && !news('What flies around Gilgamesh in battle?'));
+    const found = QUESTIONS.filter((q) => news(q.text)).map((q) => q.id);
+    assert.ok(found.length <= QUESTIONS.length / 3, found.join(', '));
+});
 test('the id of a question that went away is not used again', () => {
-    // Taken out on 24 December 2026, before the first quiz: three people had answered all 60 without the solution.
-    const retired = ['again-button', 'airship-cargo', 'anniversary-years', 'arena-lowest', 'artemis-skill', 'artifact-mythic', 'cup-timer', 'frenzy-challenge', 'gala-mvp', 'ghost-trial', 'guild-mail', 'mystling-calf',
-        'mystling-koi', 'nian-beast', 'reforge-pumpkin', 'rick-phoenix', 'rift-lord', 'rune-echo-scythe', 'rune-guardian', 'rune-healing-sprite', 'skin-silkveil', 'tempest-class', 'training-ground'];
+    // 83 were written and answered by people without the solution. These are the 23 that did not get in, on 24 December 2026, before the first quiz.
+    const retired = ['again-button', 'again-cost', 'airship-cargo', 'anniversary-years', 'arena-lowest', 'artemis-skill', 'artifact-mythic', 'gilgamesh-event', 'guild-mail', 'koi-rarity', 'mystling-120', 'nian-beast',
+        'raid-difficulty', 'rick-morty-rarity', 'rift-lord', 'rune-guardian', 'rune-healing-sprite', 'rune-scythe-bounces', 'tempest-class', 'trade-raids', 'trading-post', 'training-bosses', 'training-ground'];
     assert.deepStrictEqual(QUESTIONS.filter((q) => retired.includes(q.id)).map((q) => q.id), []);
 });
 
