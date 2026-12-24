@@ -42,8 +42,8 @@ test('vision rules are pinned', () => {
     assert.strictEqual(sha(v), '8180e3dbf95ef530b7c0c9bce96ca18cbed1e6ebc600b28dfc12a497edd81d81');
 });
 test('the note about today is pinned', () => {
-    assert.strictEqual(todayNote(0, []).length, 337);
-    assert.strictEqual(sha(todayNote(0, [])), '675a74afb0766b75f3e7aa3940bfe1dcc3d6a79edd5ef0eea69d6897a6318a6f');
+    assert.strictEqual(todayNote(0, []).length, 485);
+    assert.strictEqual(sha(todayNote(0, [])), '81c685a00c69271e613c4b115ea4ee259460fd851a350806148a022697f74711');
 });
 
 console.log('composition');
@@ -76,6 +76,18 @@ test('the model is told the game day, which turns over at midnight UTC', () => {
     assert.strictEqual(says('2026-12-23T12:00:00Z'), 'Wednesday, 23 December 2026');
     assert.strictEqual(says('2027-01-01T15:58:00-08:00'), 'Friday, 1 January 2027');
     assert.strictEqual(says('2027-01-01T16:00:00-08:00'), 'Saturday, 2 January 2027');
+});
+test('what has started and what has not is in both prompts', () => {
+    const now = Date.parse('2026-12-23T12:00:00Z');
+    for (const out of [buildTextPrompt('f', now), buildVisionPrompt('f', 'c', now)]) {
+        assert.match(out, /\nHas started: 2nd Anniversary Celebration \(/);
+        assert.match(out, /\nHas NOT started yet: Treasure Rush \(from 26 December 2026/);
+    }
+});
+test('the bot leaves the date to the prompt, for text and for screenshots', () => {
+    const src = read('bot.js');
+    assert.ok(src.includes('prompts.buildTextPrompt(knowledgeAsText());'));
+    assert.ok(src.includes('prompts.buildVisionPrompt(knowledgeAsText(), knowledgeCategoryList());'));
 });
 test('without a date both prompts use the present moment', () => {
     for (const out of [buildTextPrompt('f'), buildVisionPrompt('f', 'c')]) assert.ok(out.endsWith(todayNote(Date.now())));

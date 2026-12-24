@@ -26,6 +26,7 @@ const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
 const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
+const { parseDay } = require(path.join(ROOT, 'lib', 'event-calendar'));
 
 const argv = process.argv.slice(2);
 let repeat = 1;
@@ -34,8 +35,8 @@ if (at !== -1) { repeat = Math.max(1, Number(argv[at + 1]) || 1); argv.splice(at
 const on = argv.indexOf('--date');
 let now = Date.now();
 if (on !== -1) {
-    now = Date.parse(`${argv[on + 1]}T12:00:00Z`);
-    if (Number.isNaN(now)) { console.error('--date needs a day like 2027-01-03'); process.exit(2); }
+    now = parseDay(argv[on + 1]) * 24 * 60 * 60 * 1000;
+    if (parseDay(argv[on + 1]) === null) { console.error('--date needs a day like 2027-01-03'); process.exit(2); }
     argv.splice(on, 2);
 }
 const questions = argv.flatMap((q) => Array.from({ length: repeat }, () => q));

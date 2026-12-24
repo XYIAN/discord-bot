@@ -105,8 +105,9 @@ function todayNote(now, events = EVENTS) {
     return '\n\n--- TODAY ---\n' +
         `Today is ${longDayLabel(day)} ${new Date(day * 86400000).getUTCFullYear()} in game time (UTC).\n` +
         (status.length ? `${status.join('\n')}\n` : '') +
-        'These lines decide what is true today. What has not started yet is not in the game yet: give what applies today first, ' +
-        'then say what is coming and when. Something whose end date has passed is over. ' +
+        'These lines decide what is true today. What has not started yet is not running yet, even if it has run before: ' +
+        'give what applies today first, then say what is coming and when. For anything not listed here go by the dates in the facts: ' +
+        'a start date before today is in the past, so it started and does not start, and after its end date it is over. ' +
         'Do not bring up the date when the question has nothing to do with it.';
 }
 

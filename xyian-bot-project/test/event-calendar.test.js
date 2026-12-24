@@ -78,6 +78,21 @@ test('of a weekly event the AI is told one round only: the present one, else the
     assert.strictEqual(says('2026-12-30'), 'Has NOT started yet: Guild Expedition sign-up (from 4 January 2027 until 5 January 2027).');
 });
 
+test('the anniversary activities go with the celebration, a change for good stays', () => {
+    const names = (iso) => eventStatus(at(`${iso}T00:00:00Z`)).join(' ');
+    const party = EVENTS.find((e) => e.name.includes('Anniversary Celebration'));
+    const inside = EVENTS.filter((e) => e.told === party.end);
+    assert.strictEqual(inside.length, 11);
+    for (const e of inside) {
+        assert.ok(names('2027-01-08').includes(`${e.name} (since`), `${e.name} is still on`);
+        assert.ok(!names('2027-01-09').includes(e.name), `${e.name} is not told any more`);
+    }
+    assert.match(names('2027-01-09'), /^Has started: Rumble Squad .*Guild Expedition Season 6 .*New Island Treasure Hunt rewards \(since 2 January 2027\)\. Has NOT/);
+    assert.ok(names('2027-03-21').includes('Season 6') && !names('2027-03-22').includes('Season 6'), '84 days');
+    assert.strictEqual(names('2028-06-01'), 'Has started: New Island Treasure Hunt rewards (since 2 January 2027).');
+    for (const e of EVENTS.filter((x) => x.told && x.told !== 'always')) assert.ok(e.end === null && parseDay(e.told) >= parseDay(e.start), e.name);
+});
+
 console.log('event-calendar: what a day says');
 
 test('a weekly sign-up is announced ahead only the first time, then on its two days', () => {

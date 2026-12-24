@@ -20,6 +20,8 @@
  *              Members read the date here and can also ask the bot for it, so
  *              test/event-calendar.test.js fails when the two disagree.
  * The same thing every week: wrap the first one in weekly(rounds, entry).
+ *   told       optional, only with `end: null`: the last day on which the AI is told "has started". Without it that is
+ *              four weeks, because after that nobody can say whether it still runs. 'always' for a change that stays.
  * Old entries drop out of the post by themselves and can be deleted any time.
  */
 
@@ -36,6 +38,9 @@ const weekly = (rounds, entry) => Array.from({ length: rounds }, (_, i) => {
     return { ...entry, start: later(entry.start), end: later(entry.end), round: i + 1 };
 });
 
+/** The activities of the anniversary have no printed end of their own, but none of them outlives the celebration. */
+const CELEBRATION_END = '2027-01-08';
+
 const EVENTS = Object.freeze([
     {
         name: '2nd Anniversary Celebration', start: '2026-12-12', end: '2027-01-08',
@@ -46,22 +51,22 @@ const EVENTS = Object.freeze([
 
     // Week 1
     {
-        name: 'Celestial Dominion Summon (Gilgamesh)', start: '2026-12-19', end: null,
+        name: 'Celestial Dominion Summon (Gilgamesh)', start: '2026-12-19', end: null, told: CELEBRATION_END,
         why: 'the event for Gilgamesh, the new Legendary hero.',
         source: V120, knowledge: 'game_modes.events.celestial_dominion_summon_event',
     },
     {
-        name: 'Hero Arena', start: '2026-12-19', end: null,
+        name: 'Hero Arena', start: '2026-12-19', end: null, told: CELEBRATION_END,
         why: 'it is back, with its own points ranking.',
         source: V120, knowledge: 'game_modes.events.hero_arena',
     },
     {
-        name: 'Guild Raid', start: '2026-12-19', end: null,
+        name: 'Guild Raid', start: '2026-12-19', end: null, told: CELEBRATION_END,
         why: 'work toward a shared goal with your guild.',
         source: V120, knowledge: 'guild.guild_raid.overview',
     },
     {
-        name: 'Carnival Tasks phase 1', start: '2026-12-19', end: null,
+        name: 'Carnival Tasks phase 1', start: '2026-12-19', end: null, told: CELEBRATION_END,
         why: 'the three phases give 50 Demon King Atreus shards in total.',
         source: V120, knowledge: 'game_modes.events.carnival_tasks',
     },
@@ -73,30 +78,30 @@ const EVENTS = Object.freeze([
 
     // Week 2
     {
-        name: 'Treasure Rush', start: '2026-12-26', end: null,
+        name: 'Treasure Rush', start: '2026-12-26', end: null, told: CELEBRATION_END,
         why: 'one of the three events that give skin cores. The new Anniversary Artifacts debut with it.',
         source: V120, knowledge: 'game_modes.events.treasure_rush',
     },
     {
-        name: 'Calamity Rift', start: '2026-12-26', end: null,
+        name: 'Calamity Rift', start: '2026-12-26', end: null, told: CELEBRATION_END,
         why: 'rifts can appear in Campaign, Hard Mode and Quick Hunt. Team up to beat the Rift Lord.',
         source: V120, knowledge: 'game_modes.events.calamity_rift',
     },
     {
-        name: 'Guild Bounty', start: '2026-12-26', end: null,
+        name: 'Guild Bounty', start: '2026-12-26', end: null, told: CELEBRATION_END,
         why: 'do bounties with your guild for personal and guild rewards.',
         source: V120, knowledge: 'guild.guild_bounty',
     },
     {
-        name: 'Carnival Tasks phase 2', start: '2026-12-26', end: null,
+        name: 'Carnival Tasks phase 2', start: '2026-12-26', end: null, told: CELEBRATION_END,
         why: 'the three phases give 50 Demon King Atreus shards in total.',
         source: V120, knowledge: 'game_modes.events.carnival_tasks',
     },
 
-    // The notice gives the season's first day. The sign-up window is the weekly
+    // The notice gives the season's first day. The knowledge base says that a season lasts 84 days. The sign-up window is the weekly
     // schedule every round follows: Monday 00:00 to Tuesday 23:59 UTC.
     {
-        name: 'Guild Expedition Season 6', start: '2026-12-28', end: null,
+        name: 'Guild Expedition Season 6', start: '2026-12-28', end: null, told: '2027-03-21',
         why: 'a new season, with better reward distribution.',
         source: V120, knowledge: 'guild.guild_expedition.season_6_december_2026',
     },
@@ -110,22 +115,22 @@ const EVENTS = Object.freeze([
     // Week 3
     {
         // A change to the rewards, not an opening: no source says the event itself is on that day.
-        name: 'New Island Treasure Hunt rewards', start: '2027-01-02', end: null,
+        name: 'New Island Treasure Hunt rewards', start: '2027-01-02', end: null, told: 'always',
         why: 'the next time you play it, popular hero shards and Artifacts need fewer points.',
         source: ADVICE, knowledge: 'game_modes.events.island_treasure_hunt',
     },
     {
-        name: 'Contract Mystling', start: '2027-01-02', end: null,
+        name: 'Contract Mystling', start: '2027-01-02', end: null, told: CELEBRATION_END,
         why: 'Starhorn Calf, the new Legendary Mystling, is on the list.',
         source: V120, knowledge: 'game_modes.events.contract_mystling',
     },
     {
-        name: 'Ghost Trail', start: '2027-01-02', end: null,
+        name: 'Ghost Trail', start: '2027-01-02', end: null, told: CELEBRATION_END,
         why: 'a relaxed number gate game for the anniversary.',
         source: V120, knowledge: 'game_modes.events.ghost_trial',
     },
     {
-        name: 'Carnival Tasks phase 3', start: '2027-01-02', end: null,
+        name: 'Carnival Tasks phase 3', start: '2027-01-02', end: null, told: CELEBRATION_END,
         why: 'the last phase, with a 7-day Privilege Trial Card to claim.',
         source: V120, knowledge: 'game_modes.events.carnival_tasks',
     },
@@ -226,11 +231,15 @@ function calendarLines(now, events = EVENTS) {
 function eventStatus(now, events = EVENTS) {
     const day = gameDay(now);
     const withYear = (iso) => `${dayLabel(parseDay(iso))} ${iso.slice(0, 4)}`;
-    const over = (e) => (e.end === null ? parseDay(e.start) + STARTED_DAYS : parseDay(e.end)) < day;
+    const lastDay = (e) => {
+        if (e.end !== null) return parseDay(e.end);
+        return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
+    };
+    const over = (e) => lastDay(e) < day;
     const next = new Set();
     const shown = events.filter((e) => !over(e) && (!e.round || (!next.has(e.name) && next.add(e.name))));
     const started = shown.filter((e) => parseDay(e.start) <= day);
-    const list = (some, word) => some.map((e) => `${e.name} (${word} ${withYear(e.start)}${e.end ? ` until ${withYear(e.end)}` : ', end not announced'})`).join(', ');
+    const list = (some, word) => some.map((e) => `${e.name} (${word} ${withYear(e.start)}${e.end ? ` until ${withYear(e.end)}` : e.told === 'always' ? '' : ', end not announced'})`).join(', ');
     const coming = shown.filter((e) => !started.includes(e));
     return [
         ...(started.length ? [`Has started: ${list(started, 'since')}.`] : []),

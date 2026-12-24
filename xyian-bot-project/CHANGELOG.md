@@ -8,8 +8,8 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 Arch AI now knows what day it is.
 
-- Ask it about an event and it tells you whether that is on, over or still to come. Before, it gave you the January rewards of the dice event as if they were already there.
-- The daily reset reminds you of the Guild Expedition sign-up every Monday and Tuesday for the whole season, not only in the first week.
+- Ask it about an anniversary event and it tells you whether it has started yet. Before, it gave you the January rewards of the dice event as if they were already there.
+- The daily reset reminds you of the Guild Expedition sign-up on both sign-up days, every week of the season, not only the first.
 - The price of Wukong's Awakened Stone Monkey skin now comes with its unit: 12 skin cores.
 
 ## [3.48.0] - 2026-12-23
