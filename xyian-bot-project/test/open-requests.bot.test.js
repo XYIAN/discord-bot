@@ -944,6 +944,60 @@ test('forgotten while an official gives them the role: that ends first, and noth
     assert.deepStrictEqual([people['31'], inFile('31'), readsOf('31')], [[XYIAN], false, []]);
     assert.deepStrictEqual(whispers(BOB), [R.text.unknown()], 'who comes after that hears that the request is gone');
 });
+test('an official is forgotten in the middle of what they do for somebody else: that ends first, it counts, and their name is nowhere', async () => {
+    const given = `✅ <@31> (\`m31\`): **XYIAN Guild Verified**, by an official`;
+    const cases = {
+        'a button, and the role takes a while': [/^PUT \/guilds\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
+        'a button, and Discord takes a while to hear of it': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
+        '"Handled"': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'Handled'), '☑️ <@31> (`m31`): handled by an official'],
+        'the command': [/^PUT \/guilds\//, () => say(AMY, '!newxy <@31>'), given],
+        '!waiting @user': [/^GET \/guilds\/10\/members\/35$/, () => say(AMY, '!waiting <@35>'), null],
+    };
+    for (const [what, [slow, act, line]] of Object.entries(cases)) {
+        await morning();
+        people['35'] = [];
+        const { open, until } = gate();
+        let held = 0;
+        before = (call) => (slow.test(call) && !held++ ? until : undefined);
+        act();
+        for (let i = 0; i < 50 && !held; i++) await new Promise((r) => setTimeout(r, 5));
+        assert.strictEqual(held, 1, what);
+        let done = false;
+        const forgetting = desk.removeMember(AMY).then((left) => { done = true; return left; });
+        await new Promise((r) => setTimeout(r, 30));
+        assert.strictEqual(done, false, `${what}: it would save who it was after the deletion`);
+        open();
+        assert.strictEqual(await forgetting, 0, what);
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], what);
+        await quiet(); await minute();
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], `${what}, a minute later`);
+        if (line) assert.deepStrictEqual([waitingOn(theList()), lineOn(postAbout('31'), '31'), people['31']], [['32', '33'], line, what === '"Handled"' ? [] : [XYIAN]], what);
+        else { assert.deepStrictEqual(waitingOn(theList()), ['31', '32', '33', '35'], what); assert.match(lineOn(theList(), '35'), /added by an official <t:/); }
+    }
+});
+test('…also what they start while the posts are being written again, whether it ends before that or after. What somebody else is doing is not waited for', async () => {
+    for (const label of ['Handled', 'ProjectXY']) {
+        await morning();
+        press(AMY, theList(), '31', 'Handled');
+        await quiet();
+        const edit = gate(), role = gate(), other = gate();
+        before = (call, body) => (call.startsWith('PATCH') && /by an official/.test(JSON.stringify(body)) ? edit.until : call.startsWith(`PUT /guilds/${SERVER}/members/32/`) ? role.until : call.startsWith('PUT /guilds/') ? other.until : undefined);
+        press(BOB, theList(), '33', 'XYIAN');
+        const forgetting = desk.removeMember(AMY);
+        await new Promise((r) => setTimeout(r, 30));
+        press(AMY, theList(), '32', label);
+        await new Promise((r) => setTimeout(r, 30));
+        edit.open();
+        await new Promise((r) => setTimeout(r, 30));
+        role.open();
+        assert.strictEqual(await forgetting, 0);
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY), Boolean(requestOf('32').closed), requestOf('33').closed], [false, [], true, undefined], label);
+        other.open();
+        await quiet();
+        assert.match(lineOn(theList(), '33'), /by <@72>/, 'the other official keeps the name');
+        assert.deepStrictEqual([inFile(AMY), readsOf(AMY)], [false, []], label);
+    }
+});
 test('forgotten while a post with their name is on its way: it is written again when it is there', async () => {
     // Their own post, an edit of it, and the list.
     const cases = {

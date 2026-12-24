@@ -69,6 +69,18 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         return run;
     }
 
+    /**
+     * What somebody is doing right now with a button or a command: { userId, work }. The last thing it does can be to save
+     * who it was, and it runs in the turn of the member it is about. So `!forget` has to wait for these as well.
+     */
+    const doing = new Set();
+    function doneBy(userId, work) {
+        const entry = { userId, work: work.catch(() => {}).then(() => { doing.delete(entry); }) };
+        doing.add(entry);
+        return work;
+    }
+    const doingsOf = (userId) => [...doing].filter((d) => d.userId === userId).map((d) => d.work);
+
     /** The member as Discord has them, or null when they are not in the server. With `fresh`, not from memory. */
     const memberOf = async (userId, fresh) => server().members.fetch({ user: userId, force: fresh }).catch((e) => { if (isNobody(e)) return null; throw e; });
     /** [username, name in the server], the second one only when it says something else. */
@@ -402,17 +414,30 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
     }
 
     /**
-     * Their requests, and their name as an official. An answer to them that is on its way ends first. Returns how many posts
-     * Discord did not let the bot write again. They stay in the state, so tick() goes on trying, also after a restart.
+     * Their requests, and their name as an official. An answer to them that is on its way ends first, and so does what they
+     * are doing as an official. Returns how many posts that show somebody who was forgotten Discord did not let the bot
+     * write again. They stay in the state, so tick() goes on trying, also after a restart.
      */
-    const removeMember = (userId) => inTurn(userId, async () => {
-        commit(R.withoutMember(state, userId));
-        for (const post of state.posts) if (R.mayShowForgotten(post)) waits.delete(post.key);
-        await fixPosts();
+    async function removeMember(userId) {
+        const clean = () => {
+            commit(R.withoutMember(state, userId));
+            for (const post of state.posts) if (R.mayShowForgotten(post)) waits.delete(post.key);
+        };
+        await inTurn(userId, clean);
+        do {                                                                    // once more for what they began in the meantime
+            await Promise.all(doingsOf(userId));
+            clean();
+            await fixPosts();
+        } while (doingsOf(userId).length || R.withoutMember(state, userId) !== state);
         return state.posts.filter((p) => p.messageId && R.mayShowForgotten(p)).length;
-    });
+    }
 
-    return { tick, interaction, command, verify, heldBack, ask, open: () => R.waiting(state).length, state: () => state, replace, removeMember };
+    return {
+        tick, heldBack, ask, open: () => R.waiting(state).length, state: () => state, replace, removeMember,
+        interaction: (i) => doneBy(i.user.id, interaction(i)),
+        command: (message, argText) => doneBy(message.author.id, command(message, argText)),
+        verify: (what) => doneBy(what.message.author.id, verify(what)),
+    };
 }
 
 module.exports = { createRequestDesk };

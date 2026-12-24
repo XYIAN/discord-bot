@@ -560,7 +560,7 @@ function gone(before, after) {
 }
 
 const text = {
-    usage: () => 'Usage: `!forget @user` shows what is saved about somebody and changes nothing. `!forget @user real` deletes it. `!forget @user back` counts them again, from zero. For somebody who left, use the number of their account instead of @user.',
+    usage: () => 'Usage: `!forget @user` shows what is saved about somebody and changes nothing. `!forget @user real` deletes it. `!forget @user back` counts them again, from zero. For somebody who left, use the number of their account instead of @user, and also for somebody who can read this channel: a tag pings them.',
     wrongChannel: (channelId) => `❌ \`!forget\` only works in <#${channelId}>, because of what it shows.`,
     owner: () => '❌ That is the owner of the bot. The owner cannot be forgotten: the bot needs to know who that is.',
     bot: () => '❌ That is a bot. Nothing is saved about bots.',
@@ -599,8 +599,8 @@ const text = {
 
     /** They have an open request for a guild role. */
     waits: (found) => (found.some((p) => p.store === 'open-requests' && p.items.some((i) => i.key === 'open')) ? ['⚠️ They are waiting for a guild role right now. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`.'] : []),
-    /** `n`: from removeMember() in lib/open-requests-desk.js. */
-    posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show them. The bot tries that again by itself.`] : []),
+    /** `n`: from removeMember() in lib/open-requests-desk.js. Not "them": it can be a post about somebody who was forgotten before. */
+    posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
 
     strays: (stores) => (stores.length ? [`❌ The number of their account is in ${stores.map(fileName).join(', ')}, in a place this command does not know. It needs a look at the code.`] : []),
 
@@ -640,6 +640,7 @@ const text = {
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
+            ...(only(deleted, (i) => i.official).length ? ['What they did as an official is still there, without the name.'] : []),
             ...text.posts(posts), ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),

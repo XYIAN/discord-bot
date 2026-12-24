@@ -187,10 +187,11 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
         save(state);                                 // `since` has to survive the next restart
         if (!server()) return;
         await tick();
+        const all = await everybody(), t = now();   // one time for all of them: nobody may get too late while others are welcomed
         const isMissed = ({ id, joinedTimestamp: at }) => !wasForgotten(id, at) && (state.people[id]
             ? at > (state.people[id].back ?? state.people[id].at)      // left and came back
-            : at >= state.since && !N.isTooLate({ at }, now()));
-        const missed = (await everybody()).filter(isMissed).sort((a, b) => a.joinedTimestamp - b.joinedTimestamp);
+            : at >= state.since && !N.isTooLate({ at }, t));
+        const missed = all.filter(isMissed).sort((a, b) => a.joinedTimestamp - b.joinedTimestamp);
         for (const member of missed) if (isMissed(member)) await arrived(member, true);       // each one takes a while
     }
 

@@ -243,7 +243,7 @@ test('one file that cannot be saved and a post that cannot be changed: the answe
     assert.match(text, /Could not be saved: `monthly-award\.json`/);
     assert.match(text, /\*\*Still there:\*\*\n• \*\*Member of the Month:\*\*[^\n]*\n• \*\*Picture votes:\*\* 1 typed idea\n/);
     assert.match(text, /on a post that could not be changed/);
-    assert.match(text, /⚠️ 4 posts about requests for a guild role could not be changed yet, so they may still show them\. The bot tries that again by itself\./);
+    assert.match(text, /⚠️ 4 posts about requests for a guild role could not be changed yet, so they may still show somebody who was forgotten\. The bot tries that again by itself\./);
     assert.match(text, /\*\*Deleted:\*\*\n• \*\*Badges and counts[\s\S]*• \*\*Picture votes:\*\* 2 typed ideas \(not all of it, see above\), what/);
     assert.match(text, /Until this is finished, the list it keeps for that has their username too/);
     assert.match(await forget(`<@${ANA}>`), /was not finished\. Type it again/);

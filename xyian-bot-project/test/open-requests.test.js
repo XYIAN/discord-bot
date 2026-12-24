@@ -141,6 +141,15 @@ test('an official is forgotten: the requests of the others are as useful as befo
     assert.ok(!JSON.stringify(after).includes('"71"'));
     assert.strictEqual(R.withoutMember(s, '72').requests[3].by, '71', 'the other official stays');
 });
+test('Discord refuses the post for a second ⚔️, and the official who put them on the list was forgotten in between: the request is as before, and the name stays away', () => {
+    for (const more of [{}, { again: NOW - 8 * DAY }]) {
+        const put = R.add(R.emptyState(), { userId: '1', at: NOW - 9 * DAY, now: NOW, via: 'official', by: '71', ...more }), before = put.requests[0];
+        const { state, post } = withPost(R.ask(put, '1', NOW)), refused = (s) => R.takeBack(s, before.id, post.key, before);
+        assert.deepStrictEqual(refused(state).requests, [before]);
+        assert.deepStrictEqual(refused(R.withoutMember(state, '71')).requests, [nameless(before)]);
+        assert.deepStrictEqual(refused(R.withoutMember(state, '1')).requests, [], 'the member was forgotten: there is no request to go back to');
+    }
+});
 test('what officials read then: no name, no tag, and no sentence with a hole in it', () => {
     const s = busyDay(), list = s.posts[2], text = (state, key) => textOf(R.render(state, state.posts.find((p) => p.key === key), names));
     const gone = R.withoutMember(s, '1');

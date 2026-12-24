@@ -109,9 +109,13 @@ function ask(state, userId, now) {
     return { ...state, requests: state.requests.map((r) => (r === open ? { ...r, again: now } : r)) };
 }
 
-/** Discord refused the post for it: everything as before. Unless somebody answered it in the meantime. */
+/**
+ * Discord refused the post for it: everything as before. Unless somebody answered it in the meantime. Only the time of this
+ * ⚔️ is taken back and `before` is not put in its place, because that one can name an official who was forgotten since then.
+ */
 function takeBack(state, id, key, before) {
-    const requests = state.requests.flatMap((r) => (r.id !== id || r.closed ? [r] : before ? [before] : []));
+    const asBefore = ({ again, ...r }) => (before.again ? { ...r, again: before.again } : r);
+    const requests = state.requests.flatMap((r) => (r.id !== id || r.closed ? [r] : before ? [asBefore(r)] : []));
     return { ...withoutPost(state, key), requests };
 }
 

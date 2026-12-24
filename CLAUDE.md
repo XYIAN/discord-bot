@@ -369,7 +369,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
   (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
-  end first, and `state` and `replace`, or its next save brings the member back. The ledger is cleaned whenever it
+  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start
   (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the
   deletion used, hashed. Never by the username in `CONTRIBUTORS`: somebody else may have it by

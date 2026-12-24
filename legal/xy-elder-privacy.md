@@ -34,7 +34,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 - **What stays:** accepted facts, opinions, suggestions and ratings, without your name. If your name is inside the words of one, it is taken out by hand. A pick in an open vote, until the vote closes. If you switched off vote messages, that too. If you joined less than 7 days before, the numbers of new members count you, without your id.
 - **After that the bot does not count you any more.** For this it keeps a list with your id, the date, and a code made from your username, so that it knows your name again if an old backup brings it back. When you thank somebody, a code made from your id is kept for about two days, so that they get one point a day for it. If you want to be counted again, tell an official. You then start at zero.
-- **What you do later is saved like anybody's,** for example if you send a suggestion or ask for a guild role. If you join again, the bot welcomes you once more. For that it keeps your id and the time for 7 days, but not whether you write something.
+- **What you do later is saved like anybody's,** for example if you send a suggestion or ask for a guild role. If you join again, the bot welcomes you once more. For that it keeps your id and the time for 7 days, but not whether you write something. Like everybody, you are then also on the list of who got the last 500 welcome messages, with id and username.
 
 Some things you can do yourself or get done faster:
 

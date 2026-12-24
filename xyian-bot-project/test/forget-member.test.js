@@ -448,6 +448,13 @@ test('a picture of theirs in a setup that somebody else has open: both answers s
         assert.ok(!/open setup/.test(answer({ setups: 0 })));
     }
 });
+test('an official: the last answer says as well that what they did is still there, and only when they did something', () => {
+    const stays = /\*\*Deleted:\*\*\n(?:•[^\n]*\n)+(?:Facts[^\n]*\n)?What they did as an official is still there, without the name\.\n/;
+    assert.match(doneWith(), stays);
+    assert.match(doneWith({ before: F.look({ 'open-requests': files['open-requests'] }, ana) }), stays);
+    const member = F.look({ newcomers: files.newcomers }, ana), all = F.look(files, ana);
+    for (const more of [{ before: member }, { before: [] }, { before: all, after: all }]) assert.ok(!/did as an official/.test(doneWith(more)));
+});
 test('they wait for a guild role: the first answer says what happens to that, and only then', () => {
     const waits = /⚠️ They are waiting for a guild role right now\. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`\./;
     assert.match(shown(), waits);
@@ -456,8 +463,8 @@ test('they wait for a guild role: the first answer says what happens to that, an
     assert.ok(!/as an official stays/.test(shown({ found: F.look({ newcomers: files.newcomers }, ana) })));
 });
 test('posts for the officials that Discord did not let the bot write again: said, with how many, and it is finished all the same', () => {
-    assert.match(doneWith({ posts: 1 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 1 post about requests for a guild role could not be changed yet, so it may still show them\. The bot tries that again by itself\./);
-    assert.match(doneWith({ posts: 3 }), /⚠️ 3 posts about requests for a guild role could not be changed yet, so they may still show them\./);
+    assert.match(doneWith({ posts: 1 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 1 post about requests for a guild role could not be changed yet, so it may still show somebody who was forgotten\. The bot tries that again by itself\./);
+    assert.match(doneWith({ posts: 3 }), /⚠️ 3 posts about requests for a guild role could not be changed yet, so they may still show somebody who was forgotten\./, 'they can be about somebody else: the bot does not know any more who was on them');
     assert.ok(!/could not be changed yet/.test(doneWith({ posts: 0 })));
 });
 test('a name too short to look for in texts: both answers say that nobody looked', () => {
@@ -471,6 +478,9 @@ test('what the answer says about the list is what is on it', () => {
     assert.match(half, /Until this is finished, the list it keeps for that has their username too/);
     assert.ok(!/a code made from/.test(half));
     assert.ok(!/has their username/.test(doneWith({ failed: ['x'], who: { id: ANA, names: [] } })));
+});
+test('the usage says when to type the number: for somebody who left, and for somebody whom a tag would tell', () => {
+    assert.match(F.text.usage(), /use the number of their account instead of @user, and also for somebody who can read this channel: a tag pings them\.$/);
 });
 test('no answer has an id or a tag in it, and every page fits into a message', () => {
     const many = { ...files, suggestions: Array.from({ length: 900 }, (_, i) => ({ id: i, text: 'ana_name', by: 'ana_name', userId: ANA, at: 'x', status: 'approved' })) };

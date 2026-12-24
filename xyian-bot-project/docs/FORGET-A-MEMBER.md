@@ -11,8 +11,9 @@ Nobody gets a private message about it.
 | `!forget @user real` | Deletes it. The answer comes from reading the files again |
 | `!forget @user back` | Counts them again. They start at zero |
 
-For somebody who left, use the number of their account instead of `@user`. A number that
-Discord does not know and that is in no file is taken for a typing mistake: nothing changes.
+For somebody who left, use the number of their account instead of `@user`. The same for an official
+or anybody else who can read `#debug-logs`: the bot's answers ping nobody, but a tag in your own message
+does. A number that Discord does not know and that is in no file is taken for a typing mistake: nothing changes.
 
 ## Before you type `real`
 
@@ -39,7 +40,7 @@ Discord does not know and that is in no file is taken for a typing mistake: noth
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
-| `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
+| `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
@@ -57,9 +58,14 @@ file. Names with three letters or fewer are not looked for. To take one out:
   restart at once, because the bot holds some files in memory.
 
 **Posts about requests for a guild role** follow the file. When Discord does not take a change, the
-answer says how many posts may still show them. The bot tries again by itself, also after a
-restart, until the post is changed or gone. An answer to their request, their own ⚔️, or a step of
-their welcome that is on its way at that moment ends first, and what it saves goes too.
+answer says how many posts may still show somebody who was forgotten, also an earlier one. The bot tries
+again by itself, also after a restart, until the post is changed or gone. The command answers after it has tried
+every post once. For an official who answered many requests in the last 30 days that can take minutes, and
+only then are the files cleaned. Typing it again in the meantime does no harm.
+
+**What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
+own ⚔️, a step of their welcome, and what they are doing as an official with somebody else's request. Anything else an
+official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
 too, except the notes about private messages of an open vote: those go when it closes. The
@@ -84,7 +90,8 @@ deletion itself (in UTC) loses their name at the next start.
   saved like anybody's until 30 days after the answer. The officials cannot help them otherwise.
 - **They leave and join again:** the whole welcome, like anybody. Their number and the time are kept
   for 7 days, so that it comes only once. Whether they write something is not saved, and
-  they are in no number of new members.
+  they are in no number of new members. Where the new private message is stays saved like for anybody, with
+  their number and username: `welcome-dm-messages` keeps the last 500.
 - **They joined shortly before they were forgotten:** nobody welcomes them again, also not after a
   restart. A welcome that was not done stops, so they can lack the ArchAddict role: the first answer
   says what is missing. Give it with `!role`.
@@ -122,7 +129,8 @@ that waits is on the list of the day until the command is typed again.
 - **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
   changes only the ones with a typed idea and the ones about requests for a guild role. It no
   longer knows the posts of requests that were answered more than 30 days ago, or before version
-  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too.
+  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
+  to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.

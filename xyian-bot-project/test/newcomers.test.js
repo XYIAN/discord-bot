@@ -288,6 +288,16 @@ test('a start welcomes nobody who was there before, and nobody from more than a 
     assert.strictEqual(w.in(GENERAL).length, 0);
     assert.strictEqual(w.saved.since, START);
 });
+test('they joined in time and wait for their turn at a start: the 24 hours end when the bot looks who it has missed, not while it welcomes the others', async () => {
+    const w = world();
+    await w.run().start();
+    for (const id of ['ana', 'ben']) w.members.set(id, { joined: w.now += MINUTE });
+    w.now += DAY - 3 * MINUTE;                              // two more minutes for ana, three for ben
+    w.refuse = () => { w.now += 20_000; return null; };     // whatever the bot does takes 20 seconds
+    await w.run().start();
+    assert.ok(w.now - w.members.get('ben').joined > DAY + MINUTE, 'his 24 hours were over long before his turn was');
+    for (const id of ['ana', 'ben']) assertWelcomed(w, id, id);
+});
 test('in a server with more members than Discord lists at once, a missed one is still found', async () => {
     const w = world();
     await w.run().start();
