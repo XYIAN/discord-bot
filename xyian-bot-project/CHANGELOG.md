@@ -4,6 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.56.0] - 2026-12-24
+### A picture vote that comes late still counts
+- 🖼️ Sometimes the post of a new picture vote shows up a little late, because Discord was slow. Its buttons work now, and your vote counts.
+- 🛡️ **Officials:** if Discord does not say whether a new vote got through, the bot tells you so and keeps looking for it for 10 minutes. No other vote can start in that time, so you don't end up with two posts. `!picvote cancel real` removes it right away.
+
 ## [3.54.0] - 2026-12-24
 ### A warmer, shorter welcome
 - 👋 **New here?** The welcome in #general and the private message are much shorter now: where to talk, how to use the AI, the rules, the guilds. That is all you need on your first day.

@@ -231,7 +231,14 @@ a message box unless Kyle asked for that post; add new traps to the list.
   or cancelling a real vote needs the word `real`, because neither can be undone. Try changes
   out with `!picvote test` in #beta-testing. The pictures go up as one, see the next bullet.
   A post whose answer got lost is found again
-  by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
+  by its first button (`pv:<id>:0`), so keep that id on the post. After an error that is not a
+  4xx **nobody knows whether the post is up, and it can appear minutes later** (v3.56.0): the vote
+  stays in `open` without a `messageId` and with `lostAt`, the bot looks again for 10 minutes, also
+  after a restart, and only then drops it. Until then no vote of that kind can start, and no text may
+  say that it is open, that it failed, or that somebody should start it again now. A press on one of
+  its buttons proves that the post is there (`arrived()`). Whoever cancels it meanwhile also ends its
+  setup or its offer, because `fixes` then has an order to delete the post with that id: **no second
+  post may ever get the id of a cancelled vote.** The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
   `await`, like a click, and refused once the time is up. Ballots hold the POSITION of a

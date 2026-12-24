@@ -56,6 +56,11 @@ const RUNOFF = { ms: 7 * DAY_MS, days: 2 };
 const CALL = { before: DAY_MS / 2, notAfter: DAY_MS / 24, minOpen: 2 * DAY_MS };
 /** Whatever else goes wrong around a vote is tried for this long, and then left as it is. */
 const ERRANDS = { ms: DAY_MS };
+/**
+ * When Discord answers a new post with an error, the post can still appear, mostly within seconds. It is looked for this long after the
+ * error, first after `first`, and then each time after as long again as it has taken so far. Only then does "not there" mean that it never comes.
+ */
+const LATE = { ms: 10 * 60 * 1000, first: 5000 };
 /** What "Add days" offers for a vote that is open. */
 const MORE_DAYS = [1, 2, 3, 7];
 const HISTORY_SHOWN = 10;
@@ -208,7 +213,10 @@ const boardName = ({ images, choices, other }) => (images.length !== choices.len
 /** Without a description: Discord would print "ALT" over the pictures, and the rows below name each of them. */
 const boardOf = ({ board }) => ({ type: TYPE.gallery, items: [{ media: { url: `attachment://${board}` } }] });
 
-/** `board`: the name of the one that was made for it, or nothing. */
+/**
+ * `board`: the name of the one that was made for it, or nothing. `messageId` stays null until the bot knows that its post is there, and
+ * `lostAt` is only in there while nobody knows: when Discord answered the post with an error.
+ */
 function createVote({ id, question, choices, days, images, board, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
     const options = optionsOf(more);
     return {
@@ -216,6 +224,9 @@ function createVote({ id, question, choices, days, images, board, guildId, chann
         startedAt: now, closesAt: now + days * DAY_MS, messageId: null, ballots: {},
     };
 }
+
+/** Whether a message, as Discord's API returns it, is the post of the vote with this id. A panel shows the same buttons, but with another id. */
+const isPostOf = ({ components }, id) => JSON.stringify(components || []).includes(`"pv:${id}:0"`);
 
 // ── The panel of `!picvote new` ─────────────────────────────────────────────
 // A draft becomes a vote with the SAME id, so one panel can never open two.
@@ -921,6 +932,10 @@ const text = {
     /** For a panel in #general: the command is already typed there, so "type it elsewhere" would not say what to do. */
     notTriedInGeneral: () => '❌ A test vote does not go in #general. Type `!picvote new` with the pictures in #beta-testing and try it there. **Start the vote** works from here.',
     started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.`,
+    /** Discord answered the post with an error, so it may be up or not, see LATE. For officials, whatever they just tried to do with that vote. */
+    unsure: (vote) => `⏳ Discord did not say if the ${vote.test ? 'test ' : ''}vote got through. The bot keeps looking for it in <#${vote.channelId}>, which can take ${LATE.ms / 60000} minutes. If it is there, it works like any other vote. If it never shows up, you can start it again after that. \`!picvote cancel ${word(vote)}\` removes it right away.`,
+    /** The same for everybody, who can ask with `!picvote`. Also true in the second before a post is up. */
+    onTheWay: (vote) => `⏳ A new picture vote, “${vote.question}”, is being posted in <#${vote.channelId}>. It is not known yet if it got through. Look again in a few minutes.`,
     noneYet: () => 'There has been no picture vote yet.',
     noPastYet: () => 'There is no past picture vote yet. `!picvote` shows the open one.',
     noSuchPast: (n) => (n === 1 ? 'There is only one past vote: `!picvote history 1`.' : `There are ${n} past votes. Type a number from 1 to ${n}, for example \`!picvote history 2\`.`),
@@ -930,7 +945,8 @@ const text = {
     sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.${action === 'cancel' && vote.fromMembers && !vote.tie ? ' Its pictures came from members and go with it, so save the ones you still need.' : ''}\nIf you mean it, type \`!picvote ${action} real\`.`,
     closed: (vote) => `✅ The ${vote.test ? 'test ' : ''}vote is closed and the result is posted in <#${vote.channelId}>.`,
     endedByHand: () => 'The post was already deleted, so the vote ended without a result.',
-    cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,
+    /** `unsure`: nobody knows if its post is still to come. */
+    cancelled: (vote, unsure) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.${unsure ? ` If its post still shows up in <#${vote.channelId}> in the next minutes, the bot deletes it.` : ''}`,
     hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote, and off past results.',
     hidden: (userId, vote) => `✅ <@${userId}>'s idea is off the ${vote.test ? 'test ' : ''}vote. It still counts as a vote for Other.`,
     hiddenAway: (userId, vote) => `✅ <@${userId}> votes for a picture now, so the idea was not showing. It stays off “${vote.question}” if they go back to Other.`,
@@ -1021,7 +1037,7 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, NO_PINGS, ERRANDS, CALL, RUNOFF, BOARD_WITH_OTHER, isBoard, parseStart, defaultWords, picturesFit, roomForBoard, boardName, needsBoard, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
+    LIMITS, NO_PINGS, ERRANDS, LATE, CALL, RUNOFF, BOARD_WITH_OTHER, isBoard, parseStart, defaultWords, picturesFit, roomForBoard, boardName, needsBoard, emptyState, createVote, isPostOf, cast, hideIdea, tally, summary, openForReset,
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
     reword, addDays, rewordModal, editPanel, changesOf, callDue, callMissed, hasCall, callText, callMessage, isCallOf, callResult,
     createOffer, offerIsOver, createRunoff, offerMessage, isOfferOf,
