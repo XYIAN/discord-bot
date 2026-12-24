@@ -413,10 +413,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             await job.run();
             note.tries = 0;
         } catch (e) {
+            note.tries++;                                                       // first, so that nothing below can lead to a try every second
+            note.retryAt = now() + Math.min(60, 2 ** (note.tries - 1)) * 60000;
             // No ids in the log: it would say who voted.
             if (!takesNone(e)) console.warn(`⚠️  Picture vote ${job.id}: a private message did not go out: ${e.message}`);
-            note.tries++;
-            note.retryAt = now() + Math.min(60, 2 ** (note.tries - 1)) * 60000;
             if (isNo(e) && !isNotNow(e)) job.giveUp(e);
         }
     }

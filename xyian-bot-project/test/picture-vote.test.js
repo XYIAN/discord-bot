@@ -4107,6 +4107,7 @@ test('private messages broken from the start, in every way there is: votes, answ
         assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.posts()[0].body.components.length], [1, 0, 3, 1], String(harm));
         assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), []);
         assert.strictEqual(w.sends, 2);
+        assert.ok(w.privateCalls.length < 1000, `${harm}: ${w.privateCalls.length} tries in a week`);
         await w.say(START, { files: [pic()] });
         assert.strictEqual(w.posts().length, 2, `${harm}: the next vote`);
         if (!w.client.users || w.onPrivate || /createDM/.test(harm)) continue;
