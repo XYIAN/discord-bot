@@ -38,6 +38,7 @@ OpenAI.Chat.Completions.prototype.create = async () => ({ choices: [{ message: {
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 for (const k of ['log', 'warn', 'error']) console[k] = () => {};                 // the bot also logs what these tests break on purpose
 
@@ -174,7 +175,9 @@ test('a ledger that could not be saved: nobody is told that it was, and nobody g
 });
 test('a guild verification request still reaches both channels', async () => {
     sent.length = 0;
+    client.guilds.cache.set('g', guild);
     for (const fn of client.listeners('messageReactionAdd')) await fn({ emoji: { name: '⚔️' }, message: { id: 'dm1' } }, members.newbie.user);
+    client.guilds.cache.delete('g');                    // the test after this one starts without it
     for (const where of [ROUNDTABLE, DEBUG]) assert.strictEqual(about(sent, where, /Guild verification request/).length, 1, where);
 });
 test('at boot the bot says so when it cannot post in #leadership-roundtable', async () => {

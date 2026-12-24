@@ -30,7 +30,7 @@
  * See docs/ENV-AND-CHANNELS.md for the full list.
  */
 
-const { Client, GatewayIntentBits, Partials, EmbedBuilder } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, EmbedBuilder, SnowflakeUtil } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
@@ -42,6 +42,7 @@ const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
+const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -64,6 +65,8 @@ const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
+const home = require('./lib/home-server');
+const privateChats = require('./lib/private-chats');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
 const dailyReset = require('./lib/daily-reset');
@@ -181,6 +184,9 @@ const CONFIG = {
         achievements: '1547116531161497600',   // the feed every badge / rank-up post goes to
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
         communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
+        // Where the button "Send in a picture" goes: #community-votes. Discord does not say whether a member who may not write in
+        // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
+        pictureCollect: '1585131714437451866',
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -457,16 +463,9 @@ function getRandomFact() {
 // Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
 const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
 
-/** Which answer got 👍 or 👎. Without the name of who pressed it. */
-function logFeedback(question, answer, emoji) {
-    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji }));
-}
-
-// Entries from before v3.49.1 still name who rated. Written back once, without the names.
-{
-    const saved = stateStore.loadState('feedback', []);
-    const clean = feedbackLog.withoutNames(saved);
-    if (Array.isArray(saved) && clean !== saved && stateStore.saveState('feedback', clean)) console.log(`🧹 Took the usernames out of ${clean.length} saved ratings`);
+/** Which answer got 👍 or 👎, and from whom. */
+function logFeedback(question, answer, emoji, user) {
+    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji, user }));
 }
 
 // ── Suggestions system ──────────────────────────────────────────────────────
@@ -807,6 +806,7 @@ async function recordRoleGrant(message) {
 }
 
 async function recordReactionActivity(reaction, user) {
+    if (!reaction.message.guildId) return;                 // a private chat: nothing counts there, so fetch nothing
     if (reaction.partial) await reaction.fetch();
     const m = reaction.message;
     if (m.partial) await m.fetch();
@@ -960,7 +960,7 @@ async function runMonthlyAward(guild, month) {
 
 async function maybeRunMonthlyAward() {
     const month = monthlyAward.dueMonth(monthlyAwardState, Date.now());
-    const guild = client.guilds.cache.first();
+    const guild = home.of(client);
     if (!month || !guild || monthlyAwardRunning) return;
     monthlyAwardRunning = true;
     try { await runMonthlyAward(guild, month); }
@@ -2128,9 +2128,13 @@ const client = new Client({
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildMessageReactions,
+        // For the ⚔️ under the welcome DM. Not DirectMessages, so Discord does not send the bot what members write there.
+        GatewayIntentBits.DirectMessageReactions,
     ],
+    // Not Partials.Channel, also not for private chats: lib/private-chats.js says why.
     partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
+privateChats.hearReactions(client);
 
 // ── Hero vote ───────────────────────────────────────────────────────────────
 // lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.
@@ -2154,6 +2158,31 @@ function setupHeroVote() {
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
+// Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js. Their buttons have ids with `pc:`.
+
+const downloadPicture = async (attachment) => {
+    const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
+    return Buffer.from(await response.arrayBuffer());
+};
+/** The same people as `needs` for `!picvote start` and `!picvote collect`. */
+const mayStartVotes = ({ user, member }) => isOwner(user) || isAdmin(member);
+/** The same order as sendToOfficials(). */
+const officialIds = () => [postTargets().officials, postTargets().admin];
+// What an official has to act on goes where every official can see it.
+const reportOnVotes = (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } });
+
+const pictureCollect = createPictureCollect({
+    client,
+    channelId: CONFIG.channels.pictureCollect,
+    officialIds,
+    state: stateStore.loadState('picture-collect', null),
+    save: (state) => stateStore.saveState('picture-collect', state),
+    report: reportOnVotes,
+    download: downloadPicture,
+    mayPick: mayStartVotes,
+    voteFrom: (panelId) => pictureVote.voteFrom(panelId),
+});
 
 const loadedVotes = stateStore.loadState('picture-vote', null);
 /** The very object lib/picture-vote-desk.js works with: `!forget` changes it in place. */
@@ -2168,25 +2197,23 @@ const pictureVote = createPictureVote({
         pictureVotes = state;
         return true;
     },
-    // What an official has to act on goes where every official can see it.
-    report: (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } }),
+    report: reportOnVotes,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
-    mayStart: ({ user, member }) => isOwner(user) || isAdmin(member),          // the same as `needs` for `!picvote start`
+    mayStart: mayStartVotes,
     generalId: () => postTargets().general,
-    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
-    download: async (attachment) => {
-        const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
-        if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
-        return Buffer.from(await response.arrayBuffer());
-    },
+    officialIds,
+    download: downloadPicture,
+    collect: pictureCollect,
 });
 
 // The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
-client.on('interactionCreate', pictureVote.interaction);
+client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
+    setInterval(pictureCollect.tick, 60 * 1000);
+    pictureCollect.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2223,48 +2250,113 @@ function trackReactionRoleMessage(messageId) {
 }
 
 /**
- * Welcome-DM message ids awaiting a possible ⚔️ verification reaction.
+ * The newest 500 welcome DMs, and when the officials last got a request from it (`asked`).
  *
  * PERSISTED — this was an in-memory Map, and that is why ZERO guild
  * verification requests exist in the entire admin channel history: every
  * deploy (32 in one fortnight) wiped the tracked ids, so a member reacting
  * ⚔️ more than a few hours after joining hit a dead map and got silence.
  * The welcome DM promised a flow that structurally could not hear them.
+ * That was half of it: until v3.50.1 no reaction in a private chat reached
+ * the bot at all (lib/private-chats.js).
+ *
+ * A welcome DM that is not in here still works: one from before the ids were saved
+ * (v3.30.1), or one that 500 newer ones pushed out. It is recognized by its title.
  */
 const WELCOME_DM_STORE = 'welcome-dm-messages';
 const welcomeDmMessages = new Map(stateStore.loadState(WELCOME_DM_STORE, []));
 
-function saveWelcomeDmMessages() {
+function saveWelcomeDm(messageId, info) {
+    welcomeDmMessages.set(messageId, info);
+    if (welcomeDmMessages.size > 500) {
+        const oldest = welcomeDmMessages.keys().next().value;
+        welcomeDmMessages.delete(oldest);
+    }
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-client.on('messageReactionAdd', async (reaction, user) => {
+/** For this long after a request, another ⚔️ is told that the officials have it. Later it asks them again. */
+const VERIFICATION_ASKED_FOR = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
+ *
+ * The request is made once it stands in #leadership-roundtable, which every official
+ * reads. Only then is the welcome DM marked as asked and the member told so. Until then
+ * the same ⚔️ can be pressed again, and a week later as well: the first request may have been
+ * overlooked, or the member lost the role since. #debug-logs gets a copy.
+ *
+ * Returns what to tell the member, or null for nothing.
+ */
+async function requestVerification(message, user) {
+    const known = welcomeDmMessages.get(message.id);
+    if (!known && !welcomeCopy.isDmWelcome(await message.fetch(), client.user.id)) {
+        // Visibility, mirroring the 🤖 fix: the silent path is how a dead flow went
+        // unnoticed for its entire life. log, not warn: only that reaches #debug-logs.
+        console.log(`⚠️  ⚔️ in a private chat, by ${user.tag || user.id}, on message ${message.id}: not a welcome DM, so no verification request sent`);
+        return null;
+    }
+
+    const member = await home.of(client).members.fetch(user.id).catch((e) => {
+        if (e.code === 10007) return null;                 // Unknown Member
+        throw e;
+    });
+    if (!member) {
+        console.log(`⚔️ ${user.tag || user.id} is not in the server any more, so no verification request sent`);
+        return null;
+    }
+    const verified = Object.values(guildVerify.GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
+    if (verified) return guildVerify.alreadyVerifiedDm(verified);
+    if (known?.asked && Date.now() - known.asked < VERIFICATION_ASKED_FOR) return guildVerify.alreadyAskedDm();
+
+    const { username } = member.user;                      // the one of today: the commands below look for it
+    const request = `⚔️ **Guild verification request**\n` +
+        `User: <@${user.id}> (\`${username}\`)\n` +
+        `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`). If you can't tell, ask them for their name in the game. ` +
+        `Then run \`!newxy @${username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
+    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a
+    // second post. So one is made at once, or the member would hear that a request failed which is there.
+    const ask = () => sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true });
+    if (!await ask() && !await ask()) {
+        console.error(`❌ Guild verification request from ${username} (${user.id}) did not reach the officials. They can press ⚔️ again`);
+        return guildVerify.requestFailedDm();
+    }
+    saveWelcomeDm(message.id, { userId: user.id, username, asked: Date.now() });
+    await sendToAdmin({ content: request });
+    return guildVerify.requestSentDm();
+}
+
+/** Messages whose ⚔️ is being dealt with right now, so that a second press does not make a second request. */
+const verificationsOnTheWay = new Set();
+
+async function answerVerification(message, user) {
+    if (verificationsOnTheWay.has(message.id)) return;
+    verificationsOnTheWay.add(message.id);
+    try {
+        const answer = await requestVerification(message, user).catch((e) => {
+            console.error('❌ Guild verify request error:', e.message);
+            return guildVerify.requestFailedDm();
+        });
+        // A nonce of its own for every answer: discord.js tries again when Discord is slow, and that must not say it twice.
+        if (answer) await user.send({ content: answer, nonce: SnowflakeUtil.generate().toString(), enforceNonce: true });
+    } catch (e) {
+        const asked = welcomeDmMessages.get(message.id)?.asked;
+        console.log(`⚠️  ${user.tag || user.id} could not be told about their ⚔️ (${e.message}).${asked ? ' The officials have the request' : ''}`);
+    } finally {
+        verificationsOnTheWay.delete(message.id);
+    }
+}
+
+client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (reaction, user) => {
     if (user.bot) return;
 
     try { await recordReactionActivity(reaction, user); }
     catch (e) { console.error(`❌ Achievement reaction hook: ${e.message}`); }
 
-    // ⚔️ Guild verification request via DM
-    if (reaction.emoji.name === '⚔️' && !welcomeDmMessages.has(reaction.message.id)) {
-        // Visibility, mirroring the 🤖 fix: the silent path is how a dead flow
-        // went unnoticed for its entire life.
-        console.warn(`⚠️  ⚔️ reaction on untracked DM ${reaction.message.id} by ${user.tag || user.id} — no verification request sent`);
-    }
-    if (reaction.emoji.name === '⚔️' && welcomeDmMessages.has(reaction.message.id)) {
-        const info = welcomeDmMessages.get(reaction.message.id);
-        welcomeDmMessages.delete(reaction.message.id);
-        saveWelcomeDmMessages();
-        try {
-            const request = `⚔️ **Guild verification request**\n` +
-                `User: <@${info.userId}> (\`${info.username}\`)\n` +
-                `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`) and run \`!newxy @${info.username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${info.username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
-            await sendToAdmin({ content: request });
-            // Officials read #leadership-roundtable, not #debug-logs — post it where it can be acted on.
-            await sendToChannel('officials', null, { content: request });
-            await user.send('⚔️ Your guild verification request has been sent! An admin will review it shortly.');
-        } catch (e) {
-            console.error('❌ Guild verify request error:', e.message);
-        }
+    // ⚔️ Guild verification request via DM, also when the emoji comes without its variation
+    // selector. On a server message a ⚔️ asks for nothing.
+    if (reaction.emoji.name?.replace('\uFE0F', '') === '⚔') {
+        if (!reaction.message.guildId) await answerVerification(reaction.message, user);
         return;
     }
 
@@ -2313,14 +2405,14 @@ client.on('messageReactionAdd', async (reaction, user) => {
     } catch (e) {
         console.error('❌ Reaction-role error:', e.message);
     }
-});
+}));
 
 // ── Welcome message ─────────────────────────────────────────────────────────
 // Flow: (1) ArchAddict role, (2) public welcome in #general (required), (3) personal DM.
 // Each step is isolated — a failure on one must not block the others.
 
 const processedMembers = new Set();
-client.on('guildMemberAdd', async (member) => {
+client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
     if (processedMembers.has(member.id)) return;
     processedMembers.add(member.id);
     if (processedMembers.size > 500) {
@@ -2405,15 +2497,10 @@ client.on('guildMemberAdd', async (member) => {
             .setFooter({ text: dm.footer });
     try {
         const dmMsg = await member.user.send({ embeds: [dmEmbed] });
-        await dmMsg.react('⚔️');
-        welcomeDmMessages.set(dmMsg.id, { userId: member.id, username: member.user.username });
-        if (welcomeDmMessages.size > 500) {
-            const oldest = welcomeDmMessages.keys().next().value;
-            welcomeDmMessages.delete(oldest);
-        }
-        saveWelcomeDmMessages();
+        saveWelcomeDm(dmMsg.id, { userId: member.id, username: member.user.username });
+        await dmMsg.react('⚔️');           // last: the message asks for a ⚔️ also when the bot could not put one there
     } catch { /* DMs disabled */ }
-});
+}));
 
 // ── Server records ──────────────────────────────────────────────────────────
 // Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
@@ -2508,7 +2595,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
         achievements: savedThen('achievements', (next) => { achievementState = next; }),
@@ -2517,6 +2604,7 @@ const forgetDesk = createForgetDesk({
         suggestions: saveSuggestions,
         'server-records': recordDesk.replace,
         'picture-vote': savedThen('picture-vote', (next) => fill(pictureVotes, next)),
+        'picture-collect': pictureCollect.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2528,10 +2616,11 @@ const forgetDesk = createForgetDesk({
     fetchUser: (id) => client.users.fetch(id, { force: true }),
     rolesOf: forgettableRoles,
     hideIdeas: hideTypedIdeas,
+    dropPictures: pictureCollect.removeMember,
     isBusy: () => monthlyAwardRunning,
 });
 
-client.on('messageCreate', async (message) => {
+client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -2585,7 +2674,7 @@ client.on('messageCreate', async (message) => {
                         '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
-                        '`!picvote` — The open picture vote, or the last result (`!picvote history` for older ones)\n' +
+                        '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2603,18 +2692,18 @@ client.on('messageCreate', async (message) => {
                         '`!removeopinion <number>` — Remove an opinion\n\n' +
                         '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
                         '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
-                        '`!edit <#> <text>` — Fix typos / clean OCR errors before approval\n' +
+                        '`!edit <#> <text>` — Fix the text before approval\n' +
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
-                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give a guild member their Guild Verified role (xy → XYIAN Guild Verified, pxy → ProjectXY Guild Verified)\n' +
+                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off the picture vote and off past results\n' +
-                        '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
+                        '`!picvote hide @user` — Take a typed idea off picture votes, open and past\n' +
+                        '`!usage [days]` — What the AI has cost (default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
                         '`!ban @user [reason]` — Ban a member\n' +
@@ -2625,12 +2714,13 @@ client.on('messageCreate', async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!picvote new` + pictures — Set up a picture vote\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
-                        '`!picvote edit` — New words or more days for the open vote\n\n' +
+                        '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote edit` — New words or more days for the open vote\n' +
+                        '`!picvote collect <question>` — Let members send in the pictures\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
-                        '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +
+                        '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
@@ -3809,8 +3899,8 @@ client.on('messageCreate', async (message) => {
 
         const filter = (reaction, user) => ['👍', '👎'].includes(reaction.emoji.name) && !user.bot;
         const collector = reply.createReactionCollector({ filter, time: 5 * 60 * 1000 });
-        collector.on('collect', (reaction) => {
-            logFeedback(message.content, answer, reaction.emoji.name);
+        collector.on('collect', (reaction, user) => {
+            logFeedback(message.content, answer, reaction.emoji.name, user);
             console.log(`${reaction.emoji.name} on: "${message.content.substring(0, 50)}"`);
         });
 
@@ -3819,7 +3909,7 @@ client.on('messageCreate', async (message) => {
         await sendToAdmin({ content: `🚨 Q&A error: ${e.message}\nQuestion: ${message.content.substring(0, 100)}` });
         try { await message.reply('Something went wrong. Please try again later.'); } catch { /* best effort */ }
     }
-});
+}));
 
 // ── Error handling ──────────────────────────────────────────────────────────
 
@@ -3871,7 +3961,8 @@ client.once('clientReady', async () => {
 
     // Resolve general channel ID for stale-message cleanup
     try {
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
+        if (!guild) console.error(`❌ The bot is not in its own server (${home.id}, lib/home-server.js), so it answers nobody.`);
         if (guild) {
             const channels = await guild.channels.fetch();
             const general = channels.find(ch =>
@@ -3962,11 +4053,11 @@ client.once('clientReady', async () => {
         if (ledgerSize === 0 && !unreadable && !damaged) {
             console.error('❌ Contribution ledger is EMPTY — contributor ranks cannot be computed. Check the data volume.');
         }
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
         if (guild) {
             await reconcileContributorRoles(guild, { reason: 'startup' });
             setInterval(() => {
-                const g = client.guilds.cache.first();
+                const g = home.of(client);
                 if (g) reconcileContributorRoles(g, { reason: 'daily' }).catch(e => console.error(`❌ Daily reconcile failed: ${e.message}`));
             }, 24 * 60 * 60 * 1000);
         }

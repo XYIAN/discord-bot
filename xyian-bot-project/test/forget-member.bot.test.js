@@ -56,13 +56,13 @@ fs.writeFileSync(at('seeds', 'knowledge.json'), JSON.stringify({ custom_facts: [
 // ── a small Discord ─────────────────────────────────────────────────────────
 
 const DEBUG = '1424329611969433703', TALK = '1419944149410648115', LAB = '1600000000000000001', ARCH_AI = '1424322391160393790', GENERAL = '1600000000000000002';
-const sent = [], edited = [], said = [], looked = [];
+const sent = [], edited = [], removed = [], said = [], looked = [];
 let failEdits = false;
 const payload = (p) => (typeof p === 'string' ? { content: p } : p);
 const channelNamed = (id, name) => ({
     id, name, type: 0, guildId: 'g', guild: { id: 'g' }, isTextBased: () => true, isThread: () => false, sendTyping: async () => {}, permissionsFor: () => null,
     send: async (p) => { sent.push({ to: id, ...payload(p) }); return { id: 'sent', channelId: id, guildId: 'g', react: async () => {} }; },
-    messages: { fetch: async ({ before } = {}) => (id === TALK && !before ? history() : new Collection()), edit: async (mid, p) => { if (failEdits) throw Object.assign(new Error('503'), { status: 503 }); edited.push({ id: mid, ...payload(p) }); return { id: mid }; }, delete: async () => {} },
+    messages: { fetch: async ({ before } = {}) => (id === TALK && !before ? history() : new Collection()), edit: async (mid, p) => { if (failEdits) throw Object.assign(new Error('503'), { status: 503 }); edited.push({ id: mid, ...payload(p) }); return { id: mid }; }, delete: async (mid) => { removed.push(mid); } },
 });
 const channels = new Collection([[DEBUG, 'debug-logs'], [TALK, 'cross-talk'], [LAB, 'bot-lab'], [ARCH_AI, 'arch-ai'], [GENERAL, 'general']].map(([id, name]) => [id, channelNamed(id, name)]));
 const TIERS = ['AI Enabled', 'Arch Scholar', 'Arch Sage', 'Arch Tactician', 'Arch Mentor', 'Member of the Month', 'XYIAN Guild Verified', 'XYIAN OFFICIAL'];
@@ -174,7 +174,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
@@ -198,7 +198,7 @@ test('a bot, the owner, no member, a wrong word, and Discord not answering: a se
 });
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);
-    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
+    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /which go too: \*\*Member of the Month\*\*, \*\*Arch Tactician\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/, 'two accepted suggestions are not enough for Arch Scholar, so somebody gave it to her');
     assert.match(text, /public code on GitHub \(1 fact and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)/);
     assert.match(text, /Delete these by hand: `suggestions\.before-restore-1\.json`/);
@@ -238,6 +238,9 @@ test('one file that cannot be saved and a post that cannot be changed: the answe
 test('typing it again finishes it, and the answer comes from the files', async () => {
     edited.length = 0;
     const text = await forget(`<@${ANA}> real`);
+    await pause();
+    assert.deepStrictEqual(removed.filter((id) => ['71', '72'].includes(id)), ['71'], 'the message with her picture went, and only hers');
+    assert.deepStrictEqual([file('picture-collect').collection.entries.map((e) => e.id), file('picture-collect').chores], [['e2'], []]);
     assert.match(text, /^🧹 \*\*Forgotten\.\*\*/, text);
     assert.match(text, /\*\*Deleted:\*\*\n• \*\*Member of the Month:\*\*[^\n]*\n• \*\*Picture votes:\*\* 1 typed idea/);
     assert.match(text, /\*\*Left on purpose:\*\*[\s\S]*their pick in 2 open votes/);
@@ -486,7 +489,7 @@ test('what is only in memory: counted when looking, and gone afterwards', async 
     const { createForgetDesk } = require('../lib/forget-member-desk');
     const memory = [new Map([[STRANGER, ['a question']], [BEN, []]]), new Set([STRANGER])], answers = [];
     const m = { channel: { id: DEBUG, send: async (p) => answers.push(p.content) }, reply: async (p) => answers.push(p.content) };
-    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, isBusy: () => false });
+    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, isBusy: () => false });
     await desk.command(m, STRANGER);
     assert.match(answers.join('\n'), /Until the next restart/);
     assert.ok(memory.every((x) => x.has(STRANGER)), 'looking changes nothing');
@@ -552,6 +555,28 @@ test('a badge she earned a moment before: no role and no post about it once she 
         assert.ok(!JSON.stringify(await posting).includes(ANA));
     } finally { client.channels.fetch = fetch; }
     assert.deepStrictEqual([...members[ANA].roles.cache.keys()], []);
+});
+test('a picture sent in for a vote: a save that fails stops everything, and nothing is half gone', async () => {
+    const sample = SAMPLES()['picture-collect'];
+    sample.collection.question = `Is <@${BEN}> right?`;
+    write('picture-collect', sample);
+    await boot();
+    const was = raw('picture-collect'), { saveState } = store();
+    store().saveState = (name, value) => name !== 'picture-collect' && saveState(name, value);
+    removed.length = 0;
+    try { assert.match(await forget(`<@${BEN}> real`), /^❌ That stopped halfway/); } finally { store().saveState = saveState; }
+    await pause();
+    assert.deepStrictEqual([raw('picture-collect'), removed], [was, []], 'the message to the officials is still there, and so is what the bot knows about it');
+    assert.match(await forget(`<@${BEN}>`), /was not finished\. Type it again/);
+    assert.match(await forget(`<@${BEN}> real`), /^🧹 \*\*Forgotten[\s\S]*Pictures for a vote:\*\* 1 picture they sent in/);
+    await pause();
+    assert.deepStrictEqual([removed, file('picture-collect').collection.entries.map((e) => e.id), Object.keys(file('picture-collect').collection.tries)], [['72'], ['e1'], [ANA]]);
+    // The bot goes on with what is in the file: the next save does not bring the tag back. And a file that is damaged by now is written again from memory.
+    fs.writeFileSync(at('data', 'picture-collect.json'), '{ "coll');
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([file('picture-collect').collection.question, file('picture-collect').collection.entries], [`Is ${NAMELESS} right?`, []]);
+    await pause();
+    assert.deepStrictEqual(removed, ['72', '71']);
 });
 test('every file in data/ is one that lib/forget-member.js knows', () => {
     const F = require('../lib/forget-member');

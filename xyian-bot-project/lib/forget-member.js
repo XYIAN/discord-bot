@@ -17,6 +17,7 @@
 const crypto = require('crypto');
 const { NAMELESS } = require('./contributions');
 const { monthLabel } = require('./monthly-award');
+const { withoutMember } = require('./picture-collect');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -297,6 +298,24 @@ const ratingsPlace = {
     clean: (data, who) => untagged(mapTexts(data.map((r) => (isObject(r) && ratedIt(r, who) ? without(without(r, 'userId'), 'username') : r)), (text) => uncredited(text, who)), who),
 };
 
+// Pictures that members send in for a vote. The officials have each one in a message, which has to go as well, so
+// removeMember() in lib/picture-collect-desk.js comes first. What it could not save makes the whole command stop.
+const collectPlace = {
+    title: 'Pictures for a vote',
+    look({ collection }, who) {
+        if (!collection) return [];
+        const { id } = who, sent = collection.entries.filter((e) => e.by === id).length;
+        return [
+            { key: 'sent', n: sent, text: `${count(sent, 'picture')} they sent in` },
+            { key: 'tries', n: Object.hasOwn(collection.tries, id) ? 1 : 0, text: 'how often they sent one in' },
+            { key: 'started', n: collection.by === id ? 1 : 0, text: 'that they asked the members for pictures' },
+            tags(collection, who),
+            named(collection.entries.filter((e) => e.by !== id), who, () => 'a picture of somebody else'),
+        ];
+    },
+    clean: (data, who) => untagged(data.collection ? { ...data, collection: withoutMember(data.collection, who.id) } : data, who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -304,6 +323,7 @@ const PLACES = {
     knowledge: knowledgePlace,
     'server-records': recordsPlace,
     'picture-vote': picturePlace,
+    'picture-collect': collectPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },

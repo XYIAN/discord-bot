@@ -62,6 +62,16 @@ const SAMPLES = () => ({
         quiet: [ANA, BEN],
         fixes: [{ id: 'offer-x', channelId: '5', messageId: '6', content: `✅ <@${ANA}> started the run-off`, at: 1 }],
     },
+    'picture-collect': {
+        collection: {
+            id: 'c1', question: 'New icon?', guildId: 'g', channelId: '5', messageId: '6', by: ANA, startedAt: 1, closesAt: 9e15, tries: { [ANA]: 2, [BEN]: 1 }, panels: [{ id: 'd2', entries: ['e1', 'e2'] }],
+            entries: [
+                { id: 'e1', by: ANA, name: 'my cat', file: 'picture.png', at: 2, channelId: '7', messageId: '71', picked: 1 },
+                { id: 'e2', by: BEN, name: 'ana_name rules', file: 'picture.png', at: 3, channelId: '7', messageId: '72' },
+            ],
+        },
+        chores: [],
+    },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },
     feedback: [

@@ -11,9 +11,11 @@ are linked below. Read the page again before you build on a limit.
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
-| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:` | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote | `whisper` in `lib/picture-vote-desk.js` |
-| **Private messages** | Welcome, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
+| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:`, or with `pc:` for the pictures from members | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
+| **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
+| **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
+| **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
@@ -44,7 +46,7 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 |---|---|---|
 | Pictures in Discord's own polls. A question is text, an answer is text of at most 55 characters and one emoji, and there are at most 10 answers | Picture votes | [Poll][poll] |
 | Changing a poll after it is posted, or a bot voting in one | `!herovote preview` first | [Poll][poll] |
-| An anonymous poll | Picture votes do not show who picked which picture | [Polls FAQ][faq] |
+| An anonymous poll | Picture votes do not show who picked which picture, unless a vote was started with that option. Then its post says so | [Polls FAQ][faq] |
 | Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
 | More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
 | More than 2,000 characters of plain text, or 6,000 in the embeds of one post (title 256, text 4,096) | `post-message.js` refuses longer text | [Message][msg] |
@@ -52,11 +54,14 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Buttons: a label over 80 characters, more than 5 in a row. Discord advises 34 with an emoji, 38 without | At most 60, because phones cut long ones | [Components][comp] |
 | Menus: more than 25 lines. Text boxes: more than 5 fields, a title or label over 45 characters | Short labels, tested against these limits | [Components][comp], [Interactions][inter] |
 | Answering a press later than 3 seconds, or following up after 15 minutes | Check and save first, everything slow later | [Interactions][inter] |
+| Keeping a file that came with a pop-up. Discord removes it after a while | Copy it at once, and post it again | `ephemeral` of `APIAttachment` in the package `discord-api-types` |
+| Setting a limit for the size of a file in a pop-up, only for how many and which types | The bot looks at the file itself and says what is wrong | `APIFileUploadComponent` in the same package |
 | Opening a text box as the answer to a text box | The refused words wait in the box for the next press | [Interactions][inter] |
 | Showing a channel post to one person who pressed nothing | A private message | [Message flags][msg] |
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
 | Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
 | Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
+| An install link on a private bot, and verification without one | The bot stays private, so that nobody else can add it. Its verification page keeps one yellow mark. Verification is for bots in more than 100 servers | Developer portal, 23 December 2026 |
 
 **Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
 picture is bigger, and four are cut to a wide strip. One, or two square ones side by
@@ -81,8 +86,10 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | I want to … | Use |
 |---|---|
 | let members vote on pictures | skill `picture-vote`, `!picvote new` |
+| let members send in the pictures for a vote | skill `picture-vote`, `!picvote collect <question>` |
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
+| let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
 | share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | see whether a post looks good | skill `post-looks` |

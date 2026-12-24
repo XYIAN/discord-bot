@@ -36,6 +36,7 @@ Discord does not know and that is in no file is taken for a typing mistake: noth
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The wish for no messages |
+| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 

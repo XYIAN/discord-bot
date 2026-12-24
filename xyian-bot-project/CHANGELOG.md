@@ -10,6 +10,62 @@ Want the bot to forget you? Ask an official.
 
 - 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.
 
+## [3.51.0] - 2026-12-23
+### Your picture in a vote
+- 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
+- 👀 The officials look at every picture first, see who sent it, and pick up to 6. Not every one gets in, and the bot does not tell you if yours did. You see it when the vote starts.
+- 🔁 One picture each. Changed your mind? Send a new one and it takes the place of the old one. You have 3 tries.
+- 🖼️ PNG, JPG or WebP, up to 4 MB, and 256 to 4096 pixels on each side. Square ones look best. GIFs do not work.
+- 📍 Phones often write into a photo where it was taken. The bot cuts that out before it passes your picture on.
+- 🛡️ **Officials:** `!picvote collect New server icon?` asks for pictures, for 7 days or as long as you say (`| 3 days`). Each one comes to #leadership-roundtable, blurred, with the buttons **Put it in the vote** and **No**.
+- 🛡️ Then type `!picvote new` without a picture. The panel opens with the picked pictures, their names and the question. Once the vote starts, the messages with the pictures go away and the bot forgets who sent what. Only the line in #debug-logs about a refused one stays.
+
+## [3.50.2] - 2026-12-23
+
+XY Elder knows how long an Umbral Tempest season lasts: 4 weeks.
+
+- 🌪️ **The last season is over.** It began on 16 November with the Plant class, so it ended around 14 December. The start of the next one hasn't been announced.
+- 🙏 Thank you to the players in the official Archero 2 Discord who confirmed it.
+- **Do you see a new season in the game?** Tell XY Elder with `!suggest`.
+
+## [3.50.1] - 2026-12-23
+
+The ⚔️ in the welcome message works now.
+
+- ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. The officials then get your request. Before, that reaction never reached the bot.
+- 📬 XY Elder now writes back whether your request was sent. If you have the role already, you don't need to do anything.
+- **Did you press it before and nothing happened?** Press the ⚔️ twice: once to take yours off, once to add it again. The one from XY Elder stays there.
+- **No private message from XY Elder, or no answer?** Ask an official.
+
+## [3.50.0] - 2026-12-23
+### A picture vote can show who voted for what
+- 👥 **Who voted?** A picture vote can now have this button. Vote first, then press it, and you see who picked which picture. Once that vote closes, the button is under the result, and everybody can use it.
+- 👀 **You know it before you vote.** Such a vote says so on its post from the start. If the numbers stay hidden until it closes, the names do too.
+- 🙈 **Every other picture vote stays as it was, also the one that is open right now:** nobody can look up which picture you picked, and the bot deletes it from its records when the vote closes.
+- 📜 `!picvote history 3` shows the names again, for a vote that had them.
+- 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
+
+## [3.49.4] - 2026-12-23
+
+Arch AI no longer says that something is coming when it is already here.
+
+- 🌱 **Umbral Tempest:** the season with the Plant class began on 16 November, and Season 4 is no longer the current one. Before, the bot could tell you that the new season was still ahead.
+- It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
+- **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
+
+## [3.49.3] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
+
+## [3.49.2] - 2026-12-23
+
+XY Elder now works for this server only.
+
+- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It is only in ours, and this makes sure nobody can use it against us from somewhere else.
+
 ## [3.49.1] - 2026-12-23
 
 What the bot saves about you, in plain words.

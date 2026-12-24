@@ -90,11 +90,12 @@ test('what it finds, place by place', () => {
         knowledge: { facts: 5, opinions: 1, named: 1 },
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
+        'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
 test('after cleaning only what stays on purpose is found, and the idea that is on a post', () => {
-    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, feedback: { named: 1 } });
+    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, 'picture-collect': { named: 1 }, feedback: { named: 1 } });
     for (const p of F.look(cleaned, ana)) for (const i of p.items) assert.strictEqual(Boolean(i.stays), i.key !== 'ideas', i.key);
 });
 test('neither the number nor a name is left anywhere else', () => {
@@ -102,7 +103,7 @@ test('neither the number nor a name is left anywhere else', () => {
     const { open, quiet, past, ...rest } = cleaned['picture-vote'];
     assert.ok(!JSON.stringify([rest, past.slice(1)]).includes(ANA));
     const names = JSON.stringify(cleaned).match(/ana_(?:name|old)(?!\w)/g);
-    assert.strictEqual(names.length, 6, 'the words of suggestion 5, of a record, of an idea and of a rating, and the repair list with two texts');
+    assert.strictEqual(names.length, 7, 'the words of suggestion 5, of a record, of an idea, of the name of a picture and of a rating, and the repair list with two texts');
 });
 test('a corner of a known file that this does not know is noticed, and what stays on purpose is not', () => {
     for (const store of F.STORES) for (const data of [files[store], cleaned[store]]) assert.strictEqual(F.hasStray(store, data, ana), false, store);
@@ -130,6 +131,9 @@ test('what belongs to others comes out as it went in', () => {
     assert.deepStrictEqual(cleaned['picture-vote'].open[0].ballots[BEN], files['picture-vote'].open[0].ballots[BEN]);
     assert.deepStrictEqual(cleaned['picture-vote'].open[0].letters[BEN], files['picture-vote'].open[0].letters[BEN]);
     assert.deepStrictEqual(cleaned['picture-vote'].drafts, [files['picture-vote'].drafts[1]]);
+    const { collection } = cleaned['picture-collect'], was = files['picture-collect'].collection;
+    assert.deepStrictEqual(collection, { ...was, by: null, tries: { [BEN]: 1 }, entries: [was.entries[1]] });
+    assert.strictEqual(F.clean('picture-collect', { collection: null, chores: [] }, ana).collection, null);
     assert.deepStrictEqual(cleaned.feedback[0], { ...files.feedback[0], question: `is ${NAMELESS} right?` });
 });
 

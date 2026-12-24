@@ -39,6 +39,7 @@ const isNobody = (e) => e.code === 10013;
  * @param {(id: string) => Promise<object>} deps.fetchUser
  * @param {(message: object, id: string, files: object) => Promise<{mine: object[], ask: object[]}>} deps.rolesOf   Discord roles they hold: given by the bot, and maybe given by it
  * @param {(id: string) => Promise} deps.hideIdeas     takes typed ideas off the posts of picture votes, and then out of the file
+ * @param {(id: string) => Promise} deps.dropPictures  takes what they sent in for a vote away from the officials, and out of the file
  * @param {() => boolean} deps.isBusy  Member of the Month is being worked out
  * @param {() => number} [deps.now]
  */
@@ -153,6 +154,7 @@ function createForgetDesk(deps) {
 
         const has = (key) => before.found.some((p) => p.store === 'picture-vote' && p.items.some((i) => i.key === key));
         if (has('ideas')) await deps.hideIdeas(id);
+        await deps.dropPictures(id);
         const roles = await takeOff(mine, member);
 
         // No waiting from here to the second look, so that nothing can come in between.
