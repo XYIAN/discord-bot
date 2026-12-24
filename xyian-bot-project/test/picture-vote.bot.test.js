@@ -511,10 +511,12 @@ test('private messages, through the real discord.js: the vote, a change, the swi
     await until('the line is there', () => sent.some((p) => p.to === DEBUG && /result sent to 1 of 2 voters\. 1 takes no messages\./.test(p.content)));
     assert.ok(!sent.some((p) => p.to === DEBUG && p.content.includes('555000')), 'no names');
 
-    // The same switch under a result, where only the buttons may change.
-    const late = chat(sam)[0];
-    const j = new ButtonInteraction(client, { id: '991', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: late.channel_id, type: 1 }, channel_id: late.channel_id, message: late, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: sam, username: 'sam', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:off' } });
-    for (const fn of client.listeners('interactionCreate')) await fn(j);
+    // The same switch under a result, where only the buttons may change. After a restart discord.js has never heard of this private chat.
+    const late = chat(sam)[0], before = wire.length;
+    client.channels.cache.delete(late.channel_id);
+    client.actions.InteractionCreate.handle({ id: '991', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: late.channel_id, type: 1 }, channel_id: late.channel_id, message: late, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: sam, username: 'sam', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:off' } });
+    await until('the press is answered', () => wire.length > before);
+    assert.ok(!client.channels.cache.has(late.channel_id));
     const { data } = wire.at(-1).body;
     assert.deepStrictEqual([data.embeds, data.content, data.attachments], [undefined, undefined, undefined]);
     assert.deepStrictEqual(data.components[0].components.map((c) => c.label), ['See the result', 'Turn them back on']);

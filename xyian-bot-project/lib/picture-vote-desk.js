@@ -263,6 +263,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const rest = without(id);
         mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done) });
         edits.delete(id);
+        notes.delete(id);                                                       // the result does not wait because of the messages about the votes
         writeSoon(0);
         await tell(`${nameOf(vote)}: closed with ${P.count(done.total)}, result posted in <#${vote.channelId}>.`);
         return true;
@@ -316,19 +317,22 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         throw new Error('could not save data/picture-vote.json');
     }
 
+    /** Whether the last change of somebody's message is long enough ago. Towards the closing that takes less: what stays in there has to be their last vote. */
+    function rested({ id, closesAt }, userId) {
+        const { edits: n, editedAt } = noteOf(id, userId);
+        return !n || now() >= editedAt + Math.min(LETTER_EDIT_MOST_MS, LETTER_EDIT_MS * 2 ** (n - 1), (closesAt - editedAt) / 2);
+    }
+
     /** What to do next: { id, userId, run, giveUp }, or null. Whoever failed waits longer each time, and the others go on meanwhile. */
     function nextLetter() {
         if (now() < lettersPausedUntil) return null;
         const over = mailings().find((m) => P.mailingIsOver(m, now()));
         if (over) return { id: over.id, userId: '', run: () => finishMailing(over.id), giveUp: () => {} };
-        const votes = state.open.flatMap((vote) => P.lettersDue(vote, now()).filter((userId) => P.letterOf(vote, userId).messageId || !isQuiet(userId))
+        const votes = state.open.flatMap((vote) => P.lettersDue(vote, now()).filter((userId) => rested(vote, userId) && (P.letterOf(vote, userId).messageId || !isQuiet(userId)))
             .map((userId) => ({ id: vote.id, userId, run: () => writeVote(vote.id, userId), giveUp: (e) => endLetter(vote.id, userId, e) })));
         const results = mailings().flatMap((m) => m.left
             .map((userId) => ({ id: m.id, userId, run: () => writeResult(m.id, userId), giveUp: (e) => keepCheckedOff(m.id, userId, takesNone(e) ? 'refused' : 'failed') })));
-        return [...votes, ...results].find(({ id, userId }) => {
-            const { retryAt, edits: n, editedAt } = noteOf(id, userId);
-            return now() >= retryAt && (!n || now() >= editedAt + Math.min(LETTER_EDIT_MOST_MS, LETTER_EDIT_MS * 2 ** (n - 1)));
-        }) || null;
+        return [...votes, ...results].find(({ id, userId }) => now() >= noteOf(id, userId).retryAt) || null;
     }
 
     /** Our message with a button to `url` in a private chat, when it is there already. */
@@ -383,6 +387,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const there = dm && await findLetter(dm.id, mailing.at, mailing.url);
         if (!there) {
             if (isQuiet(userId)) return keepCheckedOff(id, userId, 'refused');  // also when it was pressed while we were waiting for Discord
+            if (P.mailingIsOver(mailing, now())) return;                        // and that wait can have been a long one
             const post = (withFiles) => dm.send({ ...P.resultLetter(mailing, { picture: withFiles.length ? mailing.picture : null }), files: withFiles, nonce: nonceOf(id, userId, 'result'), enforceNonce: true });
             await post(files).catch((e) => {
                 if (!files.length || !isNo(e) || isNotNow(e) || takesNone(e)) throw e;
@@ -438,10 +443,16 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** "No more vote messages" and "Turn them back on", pressed in a private chat, where there is no server and no member. It counts for good. */
     async function flip(i, off) {
         const userId = i.user.id;
-        const others = quiet().filter((id) => id !== userId);
-        if (isQuiet(userId) !== off && !commit({ ...state, quiet: off ? [...others, userId] : others })) return whisper(i, P.text.notSaved());
-        // The message about an open vote also says whether the result comes. Any other one only changes its buttons.
-        const vote = state.open.find((v) => (P.letterOf(v, userId) || {}).messageId === i.message.id);
+        const letterIn = (vote) => (P.letterOf(vote, userId) || {}).messageId;
+        if (isQuiet(userId) !== off) {
+            const others = quiet().filter((id) => id !== userId);
+            // Every message about an open vote says whether the result comes. The ones they did not press are due again.
+            const open = state.open.map((v) => (letterIn(v) && letterIn(v) !== i.message.id ? P.setLetter(v, userId, { ...P.letterOf(v, userId), n: 0 }) : v));
+            if (!commit({ ...state, open, quiet: off ? [...others, userId] : others })) return whisper(i, P.text.notSaved());
+            writeSoon(0);
+        }
+        // A message about a vote that is over, or with a result, only changes its buttons.
+        const vote = state.open.find((v) => letterIn(v) === i.message.id);
         await i.update(vote ? P.voteLetter(vote, userId, { url: urlOf(vote), off }) : P.switched(i.message, off));
     }
 

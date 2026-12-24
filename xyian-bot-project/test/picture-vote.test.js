@@ -4348,6 +4348,60 @@ test('switched off at the very moment their message is on its way: a first one i
     assert.strictEqual(v.private.length, 1);
     assert.strictEqual(switchOf(v.private[0]).label, 'Turn them back on');
 });
+test('pauses from before the closing do not hold up the result: they changed their vote many times, or their message had failed', async () => {
+    for (const failing of [false, true]) {
+        const w = await opened();
+        if (failing) w.onPrivate = () => { throw unavailable(); };
+        await quietly(async () => { for (let k = 0; k < 8; k++) { await w.click('1001', k % 3); await w.run(w.now + 5 * MINUTE); } });
+        w.onPrivate = null;
+        await w.say('close real');
+        await w.advance(10 * SECOND);
+        assert.strictEqual(w.letters('1001', 'result').length, 1, failing ? 'failed before' : 'changed many times');
+    }
+});
+test('somebody changing their vote all through the last hour: few edits, and what stays in their message after the closing is their last vote', async () => {
+    const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 1 day'), ends = T0 + DAY;
+    w.now = ends - HOUR;
+    await w.desk.tick(); await settle();
+    let k = 0;
+    while (w.now < ends - 3 * MINUTE) { await w.click('1001', k++ % 3); await w.run(w.now + 20 * SECOND, 20 * SECOND); }
+    await w.idea('1001', 'Plum');
+    await w.run(ends + 5 * MINUTE);
+    const [m] = w.letters('1001', 'vote');
+    assert.match(said(m.body), /Plum/);
+    assert.ok(w.privateEdits.length <= 12, `${w.privateEdits.length} edits for ${k} clicks`);
+    assert.strictEqual(w.letters('1001').length, 2);
+});
+test('a wait that ends after more than 24 hours: the old news stays unsent', async () => {
+    const w = await closing(VOTERS);
+    let go;
+    w.onPrivate = (what) => (what === 'open' ? new Promise((done) => { go = done; }) : null);
+    await w.say('close real');
+    await w.advance(2 * SECOND);
+    w.now += 25 * HOUR;
+    w.onPrivate = null;
+    go(); await settle();
+    await w.run(w.now + 5 * MINUTE);
+    assert.deepStrictEqual([w.private.length, w.state().mailings], [0, []]);
+    assert.ok(w.reports.at(-1).endsWith('result sent to 0 of 4 voters. 4 could not be reached.'), w.reports.at(-1));
+});
+test('the switch pressed under an older message: the one about the vote that is open says the same soon after, without a new message', async () => {
+    const w = await closing([['1001', 0]]);
+    await w.say('close real'); await w.run(w.now + MINUTE);
+    await w.say(START, { files: [pic()] });
+    await w.click('1001', 2); await w.advance(10 * SECOND);
+    const [old] = w.letters('1001', 'result'), [open] = w.letters('1001', 'vote');
+    await w.flip(old).done;
+    await w.advance(10 * SECOND);
+    assert.match(said(open.body), /\*\*Cocoa\*\*[^]*switched off, so the result does not come here/);
+    assert.strictEqual(switchOf(open).label, 'Turn them back on');
+    await w.flip(old).done;
+    await w.run(w.now + 3 * MINUTE);
+    assert.match(said(open.body), /The result comes here when the vote closes/);
+    assert.strictEqual(switchOf(open).label, 'No more vote messages');
+    assert.strictEqual(w.letters('1001').length, 2);
+    assert.deepStrictEqual(w.state().quiet, []);
+});
 test('a private message in which nothing is known any more: the vote buttons in the channel and the switch do not get into each other\'s way', async () => {
     const w = await opened();
     const stray = w.press('1001', 'pv:dm:0');
