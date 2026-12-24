@@ -211,9 +211,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **No member id in this repo, anywhere.** It is public. Contributors are `c1`, `c2`, …
   in `seeds/suggestions.json`; who they are is in `CONTRIBUTORS` (Railway and the
   `.env`). `test/no-member-ids.test.js` fails on every 17 to 20 digit number that is not
-  a listed server, channel, role or message. The git history still holds four old ids,
-  and leaving it alone was a decision. Rules, and what the check for swapped keys
-  cannot see: `xyian-bot-project/docs/FACT-SYNC.md`, last section.
+  a listed server, channel, role or message. The history was deliberately not rewritten.
+  Rules, and what the check for swapped keys cannot see:
+  `xyian-bot-project/docs/FACT-SYNC.md`, last section.
 
 ## Gotchas
 
@@ -226,8 +226,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **A missing ledger is not an empty one.** Scripts read it through
   `lib/ledger-archive.js`, which throws. `loadSuggestions()` in bot.js still returns `[]`
   for a damaged file; the boot sets such a file aside before anything is saved.
-- The five older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
-  suggestions, activity) write straight over their target — a
+- The four older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
+  activity) write straight over their target — a
   SIGKILL mid-write truncates the file and the next load silently swallows it
   into defaults. Use `lib/state-store.js` for anything new.
 - **A `--repair` is not live until `seeds/knowledge.json._repairs` names it.**
