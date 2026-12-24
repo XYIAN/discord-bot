@@ -91,6 +91,7 @@ test('what it finds, place by place', () => {
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
+        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
@@ -110,6 +111,8 @@ test('a corner of a known file that this does not know is noticed, and what stay
     assert.ok(F.hasStray('picture-vote', { ...files['picture-vote'], likes: { [ANA]: 1 } }, ana));
     assert.ok(F.hasStray('picture-vote', { ...files['picture-vote'], open: [vote('z', { firstClick: ANA })] }, ana));
     assert.ok(F.hasStray('server-records', { entries: [{ id: 9, userId: BEN, witness: [ANA] }] }, ana));
+    assert.ok(F.hasStray('open-requests', { requests: [{ id: 'r9', userId: BEN, at: 1, seenBy: [ANA] }], posts: [] }, ana));
+    assert.ok(F.hasStray('newcomers', { people: { [BEN]: { at: 1, invitedBy: ANA } }, weeks: {} }, ana));
     assert.ok(F.hasStray('achievements', { ...files.achievements, gifts: { [`${ANA}>${BEN}`]: 1 } }, ana));
 });
 test('looking and cleaning change nothing they were given', () => assert.deepStrictEqual(files, SAMPLES()));
@@ -198,6 +201,29 @@ test('…also in the reason on a record, in an idea and in a rating, each with w
     assert.match(where['picture-vote'], /1 entry \(closed vote 2\)/);
     assert.match(where.feedback, /1 entry \(rating 4\)/);
     assert.strictEqual(cleaned['picture-vote'].past[1].ideas[0].text, 'ana_name for president');
+});
+test('requests for a guild role: theirs go, and the ones of the others stay as useful as they were', () => {
+    const R = require('../lib/open-requests'), after = cleaned['open-requests'], before = files['open-requests'];
+    const [, given, , onList] = before.requests, { by: _, ...answer } = given.closed, { by: __, ...waits } = onList;
+    assert.deepStrictEqual(after.requests, [{ ...given, closed: answer }, waits]);
+    assert.deepStrictEqual([after.day, after.adopted, R.waiting(after).map((r) => r.id)], [before.day, before.adopted, ['r4']]);
+    assert.deepStrictEqual(after.posts.map((p) => R.isStale(after, p)), [true, true, true, true], 'every post with her name on it is written again');
+    const [{ items }] = F.look({ 'open-requests': before }, ana);
+    assert.deepStrictEqual(items.map((i) => i.text), ['1 waiting for an answer', '1 closed', '1 member they put on the list as an official', '1 that they answered as an official']);
+});
+test('a new member: the row goes, they stay in the numbers of their week, and the answer says what does not come any more', () => {
+    const { people, weeks } = cleaned.newcomers, before = files.newcomers;
+    assert.deepStrictEqual([Object.keys(people), weeks], [[BEN, CAL], { ...before.weeks, '2026-12-20': { joined: 1, wrote: 1, left: 0 } }]);
+    const items = (more, id = ANA) => F.look({ newcomers: { ...before, people: { [id]: more } } }, ana).flatMap((p) => p.items.map((i) => i.text));
+    assert.deepStrictEqual(items(before.people[ANA]), ['when they joined, and that they wrote something since (they stay in the numbers of that week, which have no names)', 'the rest of their welcome: the line in #cross-server, the private message']);
+    assert.deepStrictEqual(items({ at: 1 }), ['when they joined, and that they have not written anything yet (they stay in the numbers of that week, which have no names)']);
+    assert.deepStrictEqual(items({ at: 1, uncounted: true, todo: ['role', 'general'] }), ['when they joined', 'the rest of their welcome: the ArchAddict role, the post in #general']);
+    assert.deepStrictEqual(items({ at: 1 }, BEN), []);
+});
+test('from before they were forgotten: that stays so when they are counted again, and without a date it is everything', () => {
+    const at = '2026-12-23T00:00:00.000Z', t = Date.parse(at);
+    for (const entry of [{ at }, { at, back: '2026-12-24T00:00:00.000Z' }]) assert.deepStrictEqual([t - 1, t, t + 1].map((ts) => F.isFromBefore({ [ANA]: entry }, ANA, ts)), [true, true, false]);
+    assert.deepStrictEqual([F.isFromBefore({ [ANA]: {} }, ANA, t), F.isFromBefore({ [ANA]: { at } }, BEN, t), F.isFromBefore({}, ANA, t)], [true, false, false]);
 });
 test('a tag of them in the reason on somebody else\'s record goes, or the command could never finish', () => {
     assert.strictEqual(cleaned['server-records'].entries[4].reason, `${NAMELESS} was first, ana_name has a picture of it`);
@@ -380,7 +406,7 @@ test('facts without a name do not make the boot distrust CONTRIBUTORS', () => {
 
 const publicCode = { key: 'c1', facts: 5, suggestions: 2 };
 const shown = (more = {}) => F.text.show({ who: ana, shared: [], found: F.look(files, ana), unread: [], strays: [], roles: { mine: ['Arch Adept'], ask: ['Arch Scholar'] }, memory: 1, setups: 0, publicCode, copies: [], entry: undefined, ...more }).join('\n');
-const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
+const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, posts: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
 
 test('the first answer: every place, what stays, what goes, and what is not reached', () => {
     const text = shown();
@@ -390,7 +416,8 @@ test('the first answer: every place, what stays, what goes, and what is not reac
     assert.match(text, /Found by the username alone \(ana\\_name, ana\\_old\), because no id is saved there: 1 suggestion with their name and no id \(1 waiting for a decision\), their name on 1 suggestion as the official who checked or edited it, their name on 5 facts, their name on 1 opinion, their name on 1 rating, their name as the source in 1 answer\./);
     assert.match(text, /which go too: \*\*Arch Adept\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/);
     assert.match(text, /\*\*Stays:\*\*[\s\S]*their pick in 2 open votes \(goes away when the vote closes, but one of them shows until then who voted for what\), their wish to get no messages about votes/);
-    assert.match(text, /\*\*Not reached:\*\* posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
+    assert.match(text, /What they did as an official stays, without the name\./);
+    assert.match(text, /\*\*Not reached:\*\* other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
     const nobody = shown({ who: { id: ANA, names: [] }, found: [], roles: { mine: [], ask: [] }, memory: 0, publicCode: { facts: 0, suggestions: 0 } });
     assert.match(nobody, /Saved about this account[\s\S]*Nothing that can be deleted[\s\S]*\*\*Not reached:\*\*[^\n]*\(nothing of theirs in the facts and suggestions there; its changelog, docs and tests were not searched\)\./);
 });
@@ -420,6 +447,18 @@ test('a picture of theirs in a setup that somebody else has open: both answers s
         assert.match(answer({ setups: 2 }), /in 2 open setups for a vote\. Without it those setups cannot start/);
         assert.ok(!/open setup/.test(answer({ setups: 0 })));
     }
+});
+test('they wait for a guild role: the first answer says what happens to that, and only then', () => {
+    const waits = /⚠️ They are waiting for a guild role right now\. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`\./;
+    assert.match(shown(), waits);
+    const { requests, ...rest } = files['open-requests'], closed = { ...rest, requests: requests.filter((r) => r.id !== 'r3') };
+    assert.ok(!waits.test(shown({ found: F.look({ 'open-requests': closed }, ana) })));
+    assert.ok(!/as an official stays/.test(shown({ found: F.look({ newcomers: files.newcomers }, ana) })));
+});
+test('posts for the officials that Discord did not let the bot write again: said, with how many, and it is finished all the same', () => {
+    assert.match(doneWith({ posts: 1 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 1 post about requests for a guild role could not be changed yet, so it may still show them\. The bot tries that again by itself\./);
+    assert.match(doneWith({ posts: 3 }), /⚠️ 3 posts about requests for a guild role could not be changed yet, so they may still show them\./);
+    assert.ok(!/could not be changed yet/.test(doneWith({ posts: 0 })));
 });
 test('a name too short to look for in texts: both answers say that nobody looked', () => {
     const who = { id: ANA, names: ['ana_name', 'tie'] };

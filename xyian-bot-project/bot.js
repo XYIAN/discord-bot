@@ -2237,7 +2237,7 @@ function setupPictureVote() {
  * no trace of it anywhere.
  */
 const REACTION_ROLE_STORE = 'reaction-role-messages';
-/** Bound so a long-lived file cannot grow without limit, same as processedMembers. */
+/** So that a file that lives long cannot grow without limit. */
 const MAX_TRACKED_REACTION_MESSAGES = 500;
 
 const reactionRoleMessages = new Set([
@@ -2401,12 +2401,16 @@ async function requestVerification(message, user) {
     return guildVerify.requestSentDm();
 }
 
-/** Messages whose ⚔️ is being dealt with right now, so that a second press does not make a second request. */
-const verificationsOnTheWay = new Set();
+/** Messages whose ⚔️ is being dealt with right now, each with { userId, work }, so that a second press does not make a second request. */
+const verificationsOnTheWay = new Map();
 
 async function answerVerification(message, user) {
     if (verificationsOnTheWay.has(message.id)) return;
-    verificationsOnTheWay.add(message.id);
+    const work = requestAndTell(message, user).finally(() => verificationsOnTheWay.delete(message.id));
+    verificationsOnTheWay.set(message.id, { userId: user.id, work });
+    await work;
+}
+async function requestAndTell(message, user) {
     try {
         const answer = await requestVerification(message, user).catch((e) => {
             console.error('❌ Guild verify request error:', e.message);
@@ -2417,8 +2421,6 @@ async function answerVerification(message, user) {
     } catch (e) {
         const asked = welcomeDmMessages.get(message.id)?.asked;
         console.log(`⚠️  ${user.tag || user.id} could not be told about their ⚔️ (${e.message}).${asked ? ' The officials have the request' : ''}`);
-    } finally {
-        verificationsOnTheWay.delete(message.id);
     }
 }
 
@@ -2485,6 +2487,8 @@ const newcomers = createNewcomers({
     crossServerId: () => postTargets().crossServer,
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
+    isCounted: (userId) => !isForgotten(userId),
+    wasForgotten: (userId, at) => forgetMember.isFromBefore(forgottenList, userId, at),
 });
 client.on('guildMemberAdd', home.only((m) => m.guild.id, newcomers.joined));
 
@@ -2579,6 +2583,13 @@ async function hideTypedIdeas(userId) {
     for (const channelId of [...tests.map((v) => v.channelId), 'none']) await pictureVote.command({ channel: { id: channelId }, reply: async () => null }, `hide ${userId}`);
 }
 
+/** Their requests for a guild role. A ⚔️ of theirs that is on its way ends first: the last thing it does is to save them again. */
+async function dropRequests(userId) {
+    const posts = await requestDesk.removeMember(userId);
+    await Promise.all([...verificationsOnTheWay.values()].filter((v) => v.userId === userId).map((v) => v.work));
+    return posts;
+}
+
 const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS_DIR, name), 'utf8'));
 
 const forgetDesk = createForgetDesk({
@@ -2586,7 +2597,8 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
         achievements: savedThen('achievements', (next) => { achievementState = next; }),
@@ -2596,11 +2608,13 @@ const forgetDesk = createForgetDesk({
         'server-records': recordDesk.replace,
         'picture-vote': savedThen('picture-vote', (next) => fill(pictureVotes, next)),
         'picture-collect': pictureCollect.replace,
+        'open-requests': requestDesk.replace,
+        newcomers: newcomers.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
     saveState: stateStore.saveState,
-    memory: [conversationHistory, visionCooldown, suggestCooldown, processedMembers],
+    memory: [conversationHistory, visionCooldown, suggestCooldown],
     seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
     people: () => parseContributors(process.env.CONTRIBUTORS).people,
     ownerId: configuredOwnerId,
@@ -2608,6 +2622,8 @@ const forgetDesk = createForgetDesk({
     rolesOf: forgettableRoles,
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
+    dropNewcomer: newcomers.removeMember,
+    dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
 

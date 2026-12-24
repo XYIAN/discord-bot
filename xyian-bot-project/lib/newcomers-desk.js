@@ -8,6 +8,10 @@
 // NEVER TWICE, AND NOTHING IS LOST: a member is saved before the first step, and every step once it is done. After a
 // restart the open ones are done, and each looks first whether its message is there already. start() also finds who
 // joined while the bot was away. When Discord says no, a step is over; when it says nothing, tick() tries it again.
+//
+// FORGOTTEN (`!forget`): removeMember() counts them and takes the row out. Without the row they look like somebody whom
+// the bot has missed, so `wasForgotten` has to say no. When they join again after that, they get the whole welcome like
+// anybody else. The row is there again for 7 days so that it comes only once, but nothing about them is counted.
 
 const { Routes, SnowflakeUtil } = require('discord.js');
 const N = require('./newcomers');
@@ -41,9 +45,11 @@ const REFUSED = {
  * @param {() => string} deps.crossServerId
  * @param {(messageId: string) => void} deps.onPost     the 🤖 under this message has to give the role
  * @param {(messageId: string, info: object) => void} deps.onDm   the ⚔️ under this private message has to work
+ * @param {(userId: string) => boolean} [deps.isCounted]                  false for somebody who asked to be forgotten
+ * @param {(userId: string, at: number) => boolean} [deps.wasForgotten]   what happened at `at` is from before that
  * @param {() => number} [deps.now]
  */
-function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, now = Date.now }) {
+function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, isCounted = () => true, wasForgotten = () => false, now = Date.now }) {
     let state = N.readState(saved, now());
     const commit = (next) => { if (next !== state) { state = next; save(state); } };
     const nameOf = (member) => `<@${member.id}> (${member.user.username})`;
@@ -103,26 +109,29 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
         },
     };
 
-    /** Who is being welcomed right now, so that tick() does not do the same at the same time. */
-    const busy = new Set();
+    /** Who is being welcomed right now, each with the promise of it, so that tick() does not do the same at the same time. */
+    const busy = new Map();
     async function welcome(member, again) {
         if (busy.has(member.id)) return;
-        busy.add(member.id);
-        try {
-            for (const step of N.todoOf(state, member.id)) {
-                try {
-                    const { line, more } = await steps[step](member, again);
-                    commit(N.done(state, member.id, step, more));
-                    if (line) await report(line);
-                } catch (e) {
-                    // They left already: nobody is asked to say hi to them. The steps stay open in case they come back.
-                    if (isGone(e)) return console.log(`👋 ${member.user.username} left before the welcome, step "${step}"`);
-                    if (!isNo(e)) { console.error(`❌ Welcome, step "${step}" for ${member.user.username} (tried again within the hour): ${e.message}`); continue; }
-                    commit(N.done(state, member.id, step));
-                    if (REFUSED[step]) await report(`${REFUSED[step]} ${nameOf(member)}: ${e.message}`);
-                }
+        const work = allSteps(member, again).finally(() => busy.delete(member.id));
+        busy.set(member.id, work);
+        await work;
+    }
+    async function allSteps(member, again) {
+        for (const step of N.todoOf(state, member.id)) {
+            if (!N.todoOf(state, member.id).includes(step)) continue;           // they were forgotten during the step before
+            try {
+                const { line, more } = await steps[step](member, again);
+                commit(N.done(state, member.id, step, more));
+                if (line) await report(line);
+            } catch (e) {
+                // They left already: nobody is asked to say hi to them. The steps stay open in case they come back.
+                if (isGone(e)) return console.log(`👋 ${member.user.username} left before the welcome, step "${step}"`);
+                if (!isNo(e)) { console.error(`❌ Welcome, step "${step}" for ${member.user.username} (tried again within the hour): ${e.message}`); continue; }
+                commit(N.done(state, member.id, step));
+                if (REFUSED[step]) await report(`${REFUSED[step]} ${nameOf(member)}: ${e.message}`);
             }
-        } finally { busy.delete(member.id); }
+        }
     }
 
     /**
@@ -132,7 +141,7 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
     async function arrived(member, again) {
         if (member.user.bot) return;
         const at = member.joinedTimestamp || now(), known = Boolean(state.people[member.id]);
-        commit(known ? N.back(state, member.id, at) : N.join(state, member.id, at));
+        commit(known ? N.back(state, member.id, at) : N.join(state, member.id, at, { uncounted: !isCounted(member.id) }));
         await welcome(member, again || known);
     }
 
@@ -144,7 +153,8 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
     /** What a restart or an error left open, and whose 7 days are over. */
     async function tick() {
         for (const [id, person] of Object.entries(state.people)) {
-            if (N.todoOf(state, id).length && N.isTooLate(person, now())) commit(N.stop(state, id));
+            // Forgotten, and the bot was stopped before that was done: nothing goes out to them any more.
+            if (N.todoOf(state, id).length && (N.isTooLate(person, now()) || wasForgotten(id, person.back ?? person.at))) commit(N.stop(state, id));
             const over = N.isOver(person, now());
             if (!over && (busy.has(id) || !N.todoOf(state, id).length)) continue;
             try {
@@ -177,11 +187,11 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
         save(state);                                 // `since` has to survive the next restart
         if (!server()) return;
         await tick();
-        const isMissed = ({ id, joinedTimestamp: at }) => (state.people[id]
+        const isMissed = ({ id, joinedTimestamp: at }) => !wasForgotten(id, at) && (state.people[id]
             ? at > (state.people[id].back ?? state.people[id].at)      // left and came back
             : at >= state.since && !N.isTooLate({ at }, now()));
         const missed = (await everybody()).filter(isMissed).sort((a, b) => a.joinedTimestamp - b.joinedTimestamp);
-        for (const member of missed) await arrived(member, true);
+        for (const member of missed) if (isMissed(member)) await arrived(member, true);       // each one takes a while
     }
 
     /** The line for the weekly report. A bot that was away counts first whose 7 days ended in the meantime. */
@@ -190,7 +200,22 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
         return N.weekLine(state, now());
     }
 
-    return { joined: (member) => arrived(member, false), wrote, tick, start, weekLine };
+    /** `!forget`: nothing more is sent to them, the step that is running ends, and then they are only a number. */
+    async function removeMember(id) {
+        commit(N.stop(state, id));
+        await Promise.resolve(busy.get(id)).catch(() => {});
+        if (!state.people[id]) return;
+        // When Discord does not say that they left, they count as still here, like in tick().
+        const left = await server().members.fetch({ user: id, force: true }).then(() => false, isGone);
+        commit(N.count(state, id, { left, now: now() }));
+    }
+    /** For `!forget` too: a clean state in the place of this one. Always saved, because the file can have something in it that the memory does not. False when that failed. */
+    function replace(next) {
+        state = next;
+        return save(state) !== false;
+    }
+
+    return { joined: (member) => arrived(member, false), wrote, tick, start, weekLine, state: () => state, replace, removeMember };
 }
 
 module.exports = { createNewcomers };

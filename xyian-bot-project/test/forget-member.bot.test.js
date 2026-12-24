@@ -40,9 +40,10 @@ const write = (name, value) => fs.writeFileSync(at('data', `${name}.json`), JSON
 const raw = (name) => fs.readFileSync(at('data', `${name}.json`), 'utf8');
 const file = (name) => JSON.parse(raw(name));
 const now = new Date(), lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15)).toISOString().slice(0, 7);
-const samples = SAMPLES();
+const samples = SAMPLES(now.getTime()), HOUR = 3600e3;
 samples['monthly-award'].months = { [lastMonth]: { userId: ANA, username: 'ana_name', posts: 21, at: 'a' }, '2026-01': { userId: BEN, username: 'ben_name', posts: 30, at: 'b' } };
 samples['picture-vote'].quiet = [ANA];
+samples.newcomers.people[CAL].wrote = true;                           // he types a command below
 delete samples.achievements;                                         // comes from the history below, with a rebuild
 for (const [name, value] of Object.entries(samples)) write(name, value);
 for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
@@ -65,20 +66,30 @@ const channelNamed = (id, name) => ({
     messages: { fetch: async ({ before } = {}) => (id === TALK && !before ? history() : new Collection()), edit: async (mid, p) => { if (failEdits) throw Object.assign(new Error('503'), { status: 503 }); edited.push({ id: mid, ...payload(p) }); return { id: mid }; }, delete: async (mid) => { removed.push(mid); } },
 });
 const channels = new Collection([[DEBUG, 'debug-logs'], [TALK, 'cross-talk'], [LAB, 'bot-lab'], [ARCH_AI, 'arch-ai'], [GENERAL, 'general']].map(([id, name]) => [id, channelNamed(id, name)]));
+const START = Date.parse('2026-11-02T10:00:00Z');
 const TIERS = ['AI Enabled', 'Arch Scholar', 'Arch Sage', 'Arch Tactician', 'Arch Mentor', 'Member of the Month', 'XYIAN Guild Verified', 'XYIAN OFFICIAL'];
 const roles = new Collection(TIERS.map((name) => [name, { id: name, name }]));
 const members = {};
+const servers = {};
+/** Her row in newcomers.json says the same. */
+const joined = { [ANA]: samples.newcomers.people[ANA].at };
 function member(id, username, held, bot = false) {
+    const guild = servers.g;
     const user = { id, username, bot, displayAvatarURL: () => 'https://example.com/a.png', send: async (p) => { sent.push({ to: `dm:${username}`, ...payload(p) }); return { id: 'dm', channelId: `dm-${username}`, react: async () => {} }; }, createDM: async () => channelNamed(`dm:${username}`, 'dm') };
     const cache = new Collection(held.map((n) => [n, roles.get(n)]));
-    return members[id] = { id, displayName: username, user, roles: { cache, add: async (r) => { cache.set(r.id, r); }, remove: async (r) => { if (r.stuck) throw new Error('Missing Permissions'); cache.delete(r.id); } }, permissions: { has: () => false } };
+    return members[id] = { id, displayName: username, user, guild, joinedTimestamp: joined[id] || START, roles: { cache, add: async (r) => { cache.set(r.id, r); }, remove: async (r) => { if (r.stuck) throw new Error('Missing Permissions'); cache.delete(r.id); } }, permissions: { has: () => false } };
 }
 member(ANA, 'ana_name', ['AI Enabled', 'Arch Scholar', 'Member of the Month', 'XYIAN Guild Verified']); member(BEN, 'ben_name', ['AI Enabled']); member(CAL, 'cal_name', []); member(OWNER, 'XYIAN', ['Arch Sage', 'XYIAN OFFICIAL']); member(STRANGER, 'dee_name', []); member(BOT, 'elder', [], true);
 const notFound = (code) => Object.assign(new Error('Unknown'), { code });
 const guild = {
     id: 'g', name: 'g', ownerId: OWNER, channels: { cache: channels, fetch: async (id) => (id ? channels.get(id) || null : channels) }, roles: { cache: roles, everyone: { id: 'g' } },
-    members: { cache: new Collection(), me: null, fetch: async (id) => { if (!id) return new Collection(Object.entries(members)); if (!members[id]) throw notFound(10007); return members[id]; } },
+    members: {
+        cache: new Collection(), me: null, list: async () => new Collection(Object.entries(members)),
+        fetch: async (what) => { const id = what && what.user ? what.user : what; if (!id) return new Collection(Object.entries(members)); if (!members[id]) throw notFound(10007); return members[id]; },
+    },
 };
+servers.g = guild;
+for (const m of Object.values(members)) m.guild = guild;                                    // whoever was made before the server was there
 
 let seq = 0;
 function message(from, content, { channel = TALK, ts = Date.now(), repliedUser = null, tagged = null, reacted = 0 } = {}) {
@@ -91,7 +102,6 @@ function message(from, content, { channel = TALK, ts = Date.now(), repliedUser =
     return m;
 }
 // What was written before all this: 120 messages of hers, some of the others, and thank-yous both ways.
-const START = Date.parse('2026-11-02T10:00:00Z');
 const old = Array.from({ length: 160 }, (_, i) => message(i % 4 ? ANA : BEN, i % 40 === 0 ? 'thanks a lot' : `message number ${i}`, { ts: START + i * 3600e3, repliedUser: i % 40 === 0 ? members[ANA].user : null }));
 old.push(message(ANA, 'thanks!', { ts: START + 200 * 3600e3, repliedUser: members[BEN].user }));
 const written = [...old];
@@ -174,7 +184,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
@@ -196,9 +206,18 @@ test('a bot, the owner, no member, a wrong word, and Discord not answering: a se
     assert.match(await forget(`<@${ANA}> back`), /counted already/);
     assert.deepStrictEqual(everything(), before);
 });
+test('!help names the command, and is within every limit Discord has for an embed', async () => {
+    const [{ embeds: [embed] }] = await say(OWNER, '!help', { channel: LAB });
+    const { title, description, fields, footer } = embed.toJSON ? embed.toJSON() : embed;
+    assert.match(JSON.stringify(fields), /!forget @user real/);
+    assert.ok(description.length <= 4096, `description: ${description.length}`);
+    for (const { name, value } of fields) assert.ok(value.length <= 1024 && name.length <= 256, `${name}: ${value.length}`);
+    const all = [title, description, footer.text, ...fields.flatMap((f) => [f.name, f.value])].reduce((n, text) => n + text.length, 0);
+    assert.ok(all <= 6000, `all together: ${all}`);
+});
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);
-    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
+    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /which go too: \*\*Member of the Month\*\*, \*\*Arch Tactician\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/, 'two accepted suggestions are not enough for Arch Scholar, so somebody gave it to her');
     assert.match(text, /public code on GitHub \(1 fact and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)/);
     assert.match(text, /Delete these by hand: `suggestions\.before-restore-1\.json`/);
@@ -214,6 +233,7 @@ test('a list that cannot be saved: nothing starts', async () => {
     assert.deepStrictEqual(everything(), before);
 });
 test('one file that cannot be saved and a post that cannot be changed: the answer says so, and what is left', async () => {
+    edited.length = 0;
     const { saveState } = store();
     store().saveState = (name, value) => name !== 'monthly-award' && saveState(name, value);
     failEdits = true;
@@ -223,6 +243,7 @@ test('one file that cannot be saved and a post that cannot be changed: the answe
     assert.match(text, /Could not be saved: `monthly-award\.json`/);
     assert.match(text, /\*\*Still there:\*\*\n• \*\*Member of the Month:\*\*[^\n]*\n• \*\*Picture votes:\*\* 1 typed idea\n/);
     assert.match(text, /on a post that could not be changed/);
+    assert.match(text, /⚠️ 4 posts about requests for a guild role could not be changed yet, so they may still show them\. The bot tries that again by itself\./);
     assert.match(text, /\*\*Deleted:\*\*\n• \*\*Badges and counts[\s\S]*• \*\*Picture votes:\*\* 2 typed ideas \(not all of it, see above\), what/);
     assert.match(text, /Until this is finished, the list it keeps for that has their username too/);
     assert.match(await forget(`<@${ANA}>`), /was not finished\. Type it again/);
@@ -235,6 +256,14 @@ test('one file that cannot be saved and a post that cannot be changed: the answe
 
 // ── forgotten ───────────────────────────────────────────────────────────────
 
+test('that start has written the posts of the officials again, without her', () => {
+    assert.deepStrictEqual(edited.filter((p) => /^8\d$/.test(p.id)).map((p) => p.id).sort(), ['81', '82', '83', '85']);
+    assert.ok(!/ana_|1{18}/.test(JSON.stringify(edited)), JSON.stringify(edited));
+    const post = (id) => JSON.stringify(edited.find((p) => p.id === id));
+    assert.match(post('82'), /XYIAN Guild Verified\*\*, by an official/);
+    assert.match(post('85'), /added by an official/);
+    for (const id of ['81', '83']) assert.match(post(id), /The bot has deleted this request/);
+});
 test('typing it again finishes it, and the answer comes from the files', async () => {
     edited.length = 0;
     const text = await forget(`<@${ANA}> real`);
@@ -257,6 +286,11 @@ test('her number is only left where the answer says so, and everybody else is as
     assert.deepStrictEqual(file('achievements').tracks.community.users[BEN], JSON.parse(before['achievements.json']).tracks.community.users[BEN]);
     assert.deepStrictEqual(file('suggestions').find((r) => r.id === 4).userId, BEN);
     assert.strictEqual(file('suggestions').length, JSON.parse(before['suggestions.json']).length, 'no record is lost');
+    const { requests } = file('open-requests'), was = JSON.parse(before['open-requests.json']).requests;
+    assert.deepStrictEqual(requests.map((r) => [r.id, r.at, r.again, r.via, r.by]), was.filter((r) => r.userId === BEN).map((r) => [r.id, r.at, r.again, r.via, undefined]));
+    const { people, weeks } = file('newcomers'), old = JSON.parse(before['newcomers.json']), sum = (all, key) => Object.values(all).reduce((n, w) => n + w[key], 0);
+    assert.deepStrictEqual(people, Object.fromEntries([BEN, CAL].map((id) => [id, old.people[id]])));
+    assert.deepStrictEqual(['joined', 'wrote', 'left'].map((key) => sum(weeks, key) - sum(old.weeks, key)), [1, 1, 0], 'she is one of those who joined this week, and nobody can say who');
 });
 test('looking again: there is nothing that can be deleted', async () => {
     const text = await forget(`<@${ANA}>`);
@@ -287,6 +321,7 @@ test('nothing brings her back: not a post, a question, a thank-you, a rebuild, a
     assert.ok(members[STRANGER].roles.cache.has('XYIAN Guild Verified')); check('a role she gave as an official');
     members[STRANGER].roles.cache.clear();
     const lines = await boot(); check('a start, with the merge from seeds/');
+    assert.ok(!/ana_name|1{18}/.test(JSON.stringify(sent)), 'and nobody welcomes her, though she joined an hour ago');
     assert.ok(file('suggestions').some((r) => r.text === 'only in the public code' && r.by === 'a member' && !r.userId), 'the merge did bring that record, without her');
     assert.ok(file('knowledge').custom_facts.some((f) => f.text === 'accepted one' && f.added_by === 'a member'));
     assert.ok(!lines.some((l) => /CONTRIBUTORS|c1|stopped before/.test(l)), lines.filter((l) => /CONTRIBUTORS|c1/.test(l)).join('\n'));
@@ -348,9 +383,11 @@ test('what the bot holds in memory is clean as well, so that the next save of an
     await say(STRANGER, 'may I ask something here?', { channel: ARCH_AI });
     members[STRANGER].guild = guild; members[STRANGER].toString = () => 'dee'; members[STRANGER].send = members[STRANGER].user.send;
     for (const fn of client.listeners('guildMemberAdd')) await fn(members[STRANGER]);
+    await say(OWNER, '!waiting', { channel: LAB });
     await say(BEN, 'one more post of mine');
-    for (const [name, has] of [['knowledge', 'a fact that comes later'], ['access-notices', STRANGER], ['welcome-dm-messages', STRANGER], ['achievements', BEN]]) assert.ok(raw(name).includes(has), `${name} was saved`);
+    for (const [name, has] of [['knowledge', 'a fact that comes later'], ['access-notices', STRANGER], ['welcome-dm-messages', STRANGER], ['newcomers', STRANGER], ['achievements', BEN]]) assert.ok(raw(name).includes(has), `${name} was saved`);
     assert.ok(!raw('picture-vote').includes('his idea'), 'picture-vote was saved');
+    assert.ok(file('open-requests').posts.some((p) => p.list && p.key !== 'k5'), 'open-requests was saved');
     assert.ok(!JSON.stringify(await say(OWNER, '!motm', { channel: LAB })).includes(ANA));
     assert.deepStrictEqual(holding(ANA), ['forgotten.json', 'picture-vote.json']);
     const { look } = require('../lib/forget-member');
@@ -557,7 +594,7 @@ test('what is only in memory: counted when looking, and gone afterwards', async 
     const { createForgetDesk } = require('../lib/forget-member-desk');
     const memory = [new Map([[STRANGER, ['a question']], [BEN, []]]), new Set([STRANGER])], answers = [];
     const m = { channel: { id: DEBUG, send: async (p) => answers.push(p.content) }, reply: async (p) => answers.push(p.content) };
-    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, isBusy: () => false });
+    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropRequests: async () => 0, isBusy: () => false });
     await desk.command(m, STRANGER);
     assert.match(answers.join('\n'), /Until the next restart/);
     assert.ok(memory.every((x) => x.has(STRANGER)), 'looking changes nothing');
@@ -645,6 +682,174 @@ test('a picture sent in for a vote: a save that fails stops everything, and noth
     assert.deepStrictEqual([file('picture-collect').collection.question, file('picture-collect').collection.entries], [`Is ${NAMELESS} right?`, []]);
     await pause();
     assert.deepStrictEqual(removed, ['72', '71']);
+});
+
+// ── a guild role, and joining ───────────────────────────────────────────────
+
+const LEAD = '1498069222801277038', CROSS = '1425322796820725760';
+/** Somebody presses ⚔️ under the welcome message with this id. */
+const sword = async (from, messageId) => { for (const fn of client.listeners('messageReactionAdd')) await fn({ message: { id: messageId, guildId: null, fetch: async () => ({}) }, emoji: { name: '⚔️' }, partial: false }, members[from].user); };
+/** `object[key]()` waits until the test lets it. */
+function slowly(object, key) {
+    const fn = object[key];
+    let open, waiting = false;
+    const until = new Promise((r) => { open = r; });
+    object[key] = async (...a) => { waiting = true; await until; return fn(...a); };
+    return { open, isWaiting: () => waiting };
+}
+/** What the bot sends into this channel waits, or with 'edit' what it changes there. */
+function slowChannel(id, what = 'send') {
+    const channel = channelNamed(id, 'slow'), { fetch } = client.channels;
+    client.channels.fetch = async (x) => (x === id ? channel : fetch(x));
+    return { ...slowly(what === 'send' ? channel : channel.messages, what), undo: () => { client.channels.fetch = fetch; } };
+}
+const inTime = async (test) => { for (let i = 0; i < 200 && !test(); i++) await pause(5); assert.ok(test()); };
+const requestsOf = (id) => file('open-requests').requests.filter((r) => r.userId === id);
+/** A clean start with her in it, who joined an hour ago. */
+async function setHer(more = {}) {
+    joined[ANA] = Date.now() - HOUR;
+    member(ANA, 'ana_name', []);
+    for (const [name, value] of Object.entries({ forgotten: {}, 'picture-vote': { open: [], past: [] }, 'open-requests': { requests: [], posts: [], day: '2099-01-01', adopted: 1 }, newcomers: { since: Date.now() - 100 * HOUR, people: { [ANA]: { at: joined[ANA] } }, weeks: {} }, 'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }]], ...more })) write(name, value);
+    await boot();
+}
+
+test('she waits for a guild role: looking says what that means, and afterwards nobody sees it any more', async () => {
+    await setHer();
+    await sword(ANA, '700');
+    assert.strictEqual(requestsOf(ANA).length, 1);
+    assert.match(await forget(`<@${ANA}>`), /1 waiting for an answer[\s\S]*⚠️ They are waiting for a guild role right now\. Answer that first/);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*Requests for a guild role:\*\* 1 waiting for an answer/);
+    assert.deepStrictEqual([file('open-requests').requests, holding(ANA)], [[], ['forgotten.json']]);
+    assert.match(edited.at(-1).content, /The bot has deleted this request/);
+});
+test('she presses ⚔️ while she is being forgotten: that ends first, and leaves nothing behind', async () => {
+    for (const before of [true, false]) {
+        await setHer();
+        const slow = slowChannel(LEAD);
+        try {
+            let pressing;
+            if (before) { pressing = sword(ANA, '700'); await inTime(slow.isWaiting); }
+            const forgetting = forgetAlone(`<@${ANA}> real`);
+            if (!before) pressing = sword(ANA, '700');
+            await inTime(slow.isWaiting);
+            await pause(20);
+            slow.open();
+            await pressing;
+            assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+        } finally { slow.undo(); }
+        await pause();
+        assert.deepStrictEqual([holding(ANA), requestsOf(ANA)], [['forgotten.json'], []], String(before));
+        assert.match(edited.at(-1).content, /The bot has deleted this request/);
+    }
+});
+test('…also one she presses while the posts about her are being written again', async () => {
+    // An official put her on the list, so nothing holds her own first ⚔️ back.
+    await setHer({ 'open-requests': { requests: [{ id: 'r9', userId: ANA, at: Date.now() - HOUR, via: 'official', by: CAL }], posts: [{ key: 'k9', ids: ['r9'], channelId: LEAD, messageId: '89', done: 0, at: Date.now() - HOUR, list: true, day: '2099-01-01' }], day: '2099-01-01', adopted: 1 } });
+    const { fetch } = client.channels, slow = slowChannel(LEAD, 'edit');
+    try {
+        const forgetting = forgetAlone(`<@${ANA}> real`);
+        await inTime(slow.isWaiting);
+        const tell = slowly(members[ANA].user, 'send'), pressing = sword(ANA, '700');
+        await inTime(tell.isWaiting);
+        assert.ok(requestsOf(ANA).length, 'it is saved');
+        slow.open();
+        await pause(20);
+        tell.open();
+        await pressing;
+        assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+    } finally { client.channels.fetch = fetch; }
+    await pause();
+    assert.deepStrictEqual([holding(ANA), requestsOf(ANA)], [['forgotten.json'], []]);
+});
+test('she is forgotten while the last thing of her welcome goes out, the private message: where it is does not get saved', async () => {
+    await setHer({ newcomers: { since: Date.now() - 100 * HOUR, people: {}, weeks: {} }, 'welcome-dm-messages': [] });
+    await forget(`<@${ANA}> real`); await forget(`<@${ANA}> back`);
+    joined[ANA] = Date.now(); member(ANA, 'ana_name', []);
+    const slow = slowly(members[ANA].user, 'send'), joining = Promise.all(client.listeners('guildMemberAdd').map((fn) => fn(members[ANA])));
+    await inTime(slow.isWaiting);
+    const forgetting = forgetAlone(`<@${ANA}> real`);
+    await pause(20);
+    slow.open();
+    await joining;
+    assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
+});
+test('she has left the server already: in the numbers of that week she is one who left', async () => {
+    await setHer();
+    delete members[ANA];
+    assert.match(await forget(`${ANA} real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([file('newcomers').people, Object.values(file('newcomers').weeks)], [{}, [{ joined: 1, wrote: 0, left: 1 }]]);
+});
+test('the two files are put back from an old copy while the bot runs: it goes on with what it knows, without her', async () => {
+    await setHer({ 'open-requests': { requests: [{ id: 'r9', userId: ANA, at: 1, via: 'reaction', closed: { how: 'handled', at: Date.now(), by: CAL } }, { id: 'r8', userId: BEN, at: 2, via: 'reaction' }], posts: [], day: '2099-01-01', adopted: 1 } });
+    const old = ['open-requests', 'newcomers'].map((name) => [name, raw(name)]);
+    member(GONE, 'gone_name', []); joined[GONE] = Date.now(); members[GONE].joinedTimestamp = joined[GONE];
+    for (const fn of client.listeners('guildMemberAdd')) await fn(members[GONE]);
+    await sword(GONE, file('welcome-dm-messages').at(-1)[0]);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    const now = ['open-requests', 'newcomers'].map(file);
+    for (const [name, text] of old) fs.writeFileSync(at('data', `${name}.json`), text);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual(['open-requests', 'newcomers'].map(file), now);
+    assert.deepStrictEqual([now[0].requests.map((r) => r.userId), Object.keys(now[1].people)], [[BEN, GONE], [GONE]]);
+    delete members[GONE];
+});
+test('she is forgotten in the middle of her welcome: what is being sent arrives, nothing after it, and nothing is saved', async () => {
+    await setHer({ newcomers: { since: Date.now() - 100 * HOUR, people: {}, weeks: {} }, 'welcome-dm-messages': [] });
+    await forget(`<@${ANA}> real`); await forget(`<@${ANA}> back`);
+    joined[ANA] = Date.now(); member(ANA, 'ana_name', []);
+    const slow = slowChannel(GENERAL);
+    sent.length = 0;
+    try {
+        const joining = Promise.all(client.listeners('guildMemberAdd').map((fn) => fn(members[ANA])));
+        await inTime(slow.isWaiting);
+        assert.ok(holding(ANA).includes('newcomers.json'));
+        const forgetting = forgetAlone(`<@${ANA}> real`);
+        await pause(20);
+        slow.open();
+        await joining;
+        assert.match(await forgetting, /^🧹 \*\*Forgotten[\s\S]*New members:\*\* when they joined, and that they have not written anything yet[^\n]*the rest of their welcome: the post in #general, the line in #cross-server, the private message/);
+    } finally { slow.undo(); }
+    const about = sent.filter((p) => p.to !== DEBUG && JSON.stringify(p).includes(ANA)).map((p) => p.to);
+    assert.deepStrictEqual([about, sent.filter((p) => p.to === 'dm:ana_name')], [[GENERAL], []]);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
+    await boot();
+    assert.deepStrictEqual([sent.filter((p) => /1{18}|ana_name/.test(JSON.stringify(p))), holding(ANA)], [[], ['forgotten.json']], 'and the next start does not go on with it');
+});
+test('the bot was stopped right after she got on the list: the next start sends her nothing, and typing it again finishes it', async () => {
+    const week = { since: Date.now() - 100 * HOUR, people: { [ANA]: { at: Date.now() - HOUR, todo: ['general', 'hello', 'dm'] } }, weeks: {} };
+    await setHer({ newcomers: week, forgotten: { [ANA]: { at: new Date().toISOString(), names: ['ana_name'], marks: [] } } });
+    assert.deepStrictEqual(sent.filter((p) => /1{18}|ana_name/.test(JSON.stringify(p))), []);
+    assert.deepStrictEqual(file('newcomers').people[ANA], { at: week.people[ANA].at });
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([file('newcomers').people, Object.values(file('newcomers').weeks)], [{}, [{ joined: 1, wrote: 0, left: 0 }]]);
+});
+test('she leaves and joins again afterwards: the whole welcome once, and ⚔️ works. Whether she writes is not saved, and no week counts her twice', async () => {
+    await setHer();
+    await forget(`<@${ANA}> real`);
+    const { weeks } = file('newcomers');
+    joined[ANA] = Date.now() + 1000; member(ANA, 'ana_name', []);
+    sent.length = 0;
+    for (const fn of client.listeners('guildMemberAdd')) await fn(members[ANA]);
+    assert.deepStrictEqual(sent.filter((p) => p.to !== DEBUG).map((p) => p.to), [GENERAL, CROSS, 'dm:ana_name']);
+    await say(ANA, 'hello, here I am again');
+    assert.deepStrictEqual(file('newcomers'), { ...file('newcomers'), people: { [ANA]: { at: joined[ANA], uncounted: true } }, weeks });
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json', 'newcomers.json', 'welcome-dm-messages.json'], 'what the welcome needs, and no counts');
+    await boot();
+    assert.deepStrictEqual(sent.filter((p) => /1{18}|ana_name/.test(JSON.stringify(p))), [], 'not a second time');
+    await sword(ANA, file('welcome-dm-messages')[0][0]);
+    assert.strictEqual(requestsOf(ANA).length, 1, 'the officials get her request like anybody\'s');
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*New members:\*\* when they joined\n/);
+    assert.deepStrictEqual([holding(ANA), file('newcomers').weeks], [['forgotten.json'], weeks]);
+});
+test('the two files cannot be saved: the answer names them, and the next try finishes it', async () => {
+    await setHer();
+    await sword(ANA, '700');
+    const { saveState } = store();
+    store().saveState = (name, value) => !['open-requests', 'newcomers'].includes(name) && saveState(name, value);
+    try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `open-requests\.json`, `newcomers\.json`\.[\s\S]*Still there:\*\*\n• \*\*Requests for a guild role:\*\* 1 waiting for an answer\n• \*\*New members:/); } finally { store().saveState = saveState; }
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([holding(ANA), Object.values(file('newcomers').weeks)], [['forgotten.json'], [{ joined: 1, wrote: 0, left: 0 }]]);
 });
 test('every file in data/ is one that lib/forget-member.js knows', () => {
     const F = require('../lib/forget-member');

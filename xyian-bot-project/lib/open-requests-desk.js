@@ -16,6 +16,10 @@
 // is stopped in between, settle() looks for the post in the channel before another one goes out.
 // This is why the list does not go through sendToChannel() with lib/rotating-post.js: that turns
 // a lost answer into "not sent", and tries to delete an old post again only with the next one.
+//
+// `!forget` (lib/forget-member-desk.js) goes through removeMember(), because this memory is what gets saved the next
+// time: whatever it only took out of the file would be back. A post keeps its place in the state as long as its request,
+// so that one which has been answered can lose a name as well.
 
 const R = require('./open-requests');
 const { GUILDS, guildOf } = require('./guild-verify');
@@ -102,11 +106,11 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     /** Per post that could not be changed: { tries, until }. Only in memory. */
     const waits = new Map();
-    let fixing = false;
-    /** Write every post that says something old, and delete the lists that were replaced. Never throws, and nobody waits for it. */
-    async function fixPosts() {
-        if (fixing) return;                                                     // the one that is running sees the newest state
-        fixing = true;
+    let fixing = null;
+    /** Write every post that says something old, and delete the lists that were replaced. Never throws. The one that is running sees the newest state. */
+    const fixPosts = () => (fixing ??= fixAll());
+    async function fixAll() {
+        await null;                                                             // `fixing` has to be set before this can be over
         try {
             for (;;) {
                 const post = state.posts.find((p) => R.isStale(state, p) && now() >= (waits.get(p.key)?.until ?? 0));
@@ -122,7 +126,7 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
                 }
             }
         } finally {
-            fixing = false;
+            fixing = null;
         }
     }
     async function fix(post) {
@@ -135,12 +139,14 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
                 for (const { userId } of post.ids.map((id) => R.find(state, id)).filter(Boolean)) if (!nameOf(userId)) await client.users.fetch(userId).catch(() => null);
                 done = R.doneOn(state, post);
                 await channel.messages.edit(post.messageId, R.render(state, post, nameOf));
-                over = !post.list && done === post.ids.length;                  // nothing on it can change any more
             }
         } catch (e) {
             if (!isGone(e)) throw e;
             over = true;
         }
+        // Somebody on it was forgotten while Discord was writing it: what it has written has the name in it.
+        const latest = state.posts.find((p) => p.key === post.key);
+        if (!over && latest !== post && latest && R.mayShowForgotten(latest)) return;
         commit(over ? R.withoutPost(state, post.key) : R.setPost(state, post.key, { done }));
     }
 
@@ -160,11 +166,12 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
      * When nobody knows whether the post is there, the request counts: settle() finds the post, or the next list has it.
      * The nonce: when the post is made but its answer is lost, a second try within minutes does not make a second
      * post. So one is made at once. It has the request before this one in it, because whoever asks again after an
-     * answer needs a post of their own. 25 characters at most.
+     * answer needs a post of their own. Somebody who was forgotten a moment ago has none before this one, and Discord
+     * would give back the post from before that, without buttons: that is why `deletions` is in there. 25 characters at most.
      */
     async function ask(userId) {
         const before = R.openOf(state, userId);
-        const nonce = `gv-${userId.slice(-12)}-${R.newestOf(state, userId)?.id || 0}`;
+        const nonce = `gv-${userId.slice(-12)}-${R.newestOf(state, userId)?.id || state.deletions || 0}`;
         commit(R.ask(state, userId, now()));
         const { id } = R.openOf(state, userId), post = newPost([{ id }]);
         let refused = true;
@@ -308,7 +315,9 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         if (!request) return whisper(i, R.text.unknown());
 
         return inTurn(request.userId, async () => {
-            const { userId, closed } = R.find(state, request.id) || request;
+            const latest = R.find(state, request.id);
+            if (!latest) return whisper(i, R.text.unknown());                   // the member was forgotten a moment ago
+            const { userId, closed } = latest;
             if (closed) { fixPosts(); return whisper(i, R.text.tooLate({ userId, closed }, i.user.id)); }
             if (!guild) return finish(request.id, { how: 'handled', by: i.user.id });
             const target = await memberOf(userId, true), has = target && guildOf(target);
@@ -382,7 +391,28 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
             .catch((e) => console.error(`⚠️  !waiting: could not reply: ${e.message}`));
     }
 
-    return { tick, interaction, command, verify, heldBack, ask, open: () => R.waiting(state).length };
+    // ── `!forget` ───────────────────────────────────────────────────────────
+
+    /** Puts a clean state in the place of this one. Always saved: the file can have something in it that the memory does not. False when that failed. */
+    function replace(next) {
+        state = next;
+        const isSaved = save(state) !== false;
+        fixPosts();
+        return isSaved;
+    }
+
+    /**
+     * Their requests, and their name as an official. An answer to them that is on its way ends first. Returns how many posts
+     * Discord did not let the bot write again. They stay in the state, so tick() goes on trying, also after a restart.
+     */
+    const removeMember = (userId) => inTurn(userId, async () => {
+        commit(R.withoutMember(state, userId));
+        for (const post of state.posts) if (R.mayShowForgotten(post)) waits.delete(post.key);
+        await fixPosts();
+        return state.posts.filter((p) => p.messageId && R.mayShowForgotten(p)).length;
+    });
+
+    return { tick, interaction, command, verify, heldBack, ask, open: () => R.waiting(state).length, state: () => state, replace, removeMember };
 }
 
 module.exports = { createRequestDesk };

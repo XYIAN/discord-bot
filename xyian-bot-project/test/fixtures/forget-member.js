@@ -8,8 +8,9 @@ const ANA = ID(1), BEN = ID(2), CAL = ID(3);
 
 const user = (username, more = {}) => ({ username, msgs: 0, days: 0, unlocked: {}, ...more });
 const vote = (id, more) => ({ id, question: `Vote ${id}?`, choices: ['Thor', 'Wukong'], images: ['1.png', '2.png'], startedAt: 1000, closesAt: 9e15, channelId: '5', messageId: `m${id}`, test: false, ballots: {}, ...more });
-/** A full made-up set. Everything of BEN and CAL has to come out as it went in. */
-const SAMPLES = () => ({
+const HOUR = 3600e3, DAY = 24 * HOUR;
+/** A full made-up set. Everything of BEN and CAL has to come out as it went in. `now`: for what the bot throws away by itself when it is old. */
+const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
     achievements: {
         version: 1, rebuiltAt: '2026-12-01T00:00:00.000Z',
         tracks: {
@@ -71,6 +72,27 @@ const SAMPLES = () => ({
             ],
         },
         chores: [],
+    },
+    // She waits, was answered once before, and as an official she put BEN on the list and answered his first request.
+    'open-requests': {
+        requests: [
+            { id: 'r1', userId: ANA, at: now - 9 * DAY, via: 'reaction', closed: { how: 'handled', at: now - 8 * DAY, by: CAL } },
+            { id: 'r2', userId: BEN, at: now - 7 * DAY, via: 'reaction', closed: { how: 'given', guild: 'xyian', at: now - 6 * DAY, by: ANA } },
+            { id: 'r3', userId: ANA, at: now - 2 * DAY, via: 'reaction' },
+            { id: 'r4', userId: BEN, at: now - DAY, via: 'official', by: ANA, again: now - HOUR },
+        ],
+        posts: [
+            { key: 'k1', ids: ['r1'], channelId: '7', messageId: '81', done: 1, at: now - 9 * DAY },
+            { key: 'k2', ids: ['r2'], channelId: '7', messageId: '82', done: 1, at: now - 7 * DAY },
+            { key: 'k3', ids: ['r3'], channelId: '7', messageId: '83', done: 0, at: now - 2 * DAY },
+            { key: 'k5', ids: ['r3', 'r4'], channelId: '7', messageId: '85', done: 0, at: now - HOUR, list: true, day: '2099-01-01' },
+        ],
+        day: '2099-01-01', adopted: 1,                 // the list of the day has been there, whatever time it is
+    },
+    newcomers: {
+        since: now - 20 * DAY,
+        people: { [ANA]: { at: now - HOUR, todo: ['hello', 'dm'], post: '90', wrote: true }, [BEN]: { at: now - 2 * HOUR, wrote: true }, [CAL]: { at: now - 3 * HOUR } },
+        weeks: { [new Date(now - 14 * DAY).toISOString().slice(0, 10)]: { joined: 4, wrote: 2, left: 1 } },
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },

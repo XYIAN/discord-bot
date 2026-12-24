@@ -21,6 +21,8 @@ Discord does not know and that is in no file is taken for a typing mistake: noth
   the fact then stays, without the name.
 - **Records** leave the board, and the one before takes the place again, as after
   `!removerecord`.
+- **A request for a guild role** that waits goes as well, and nobody sees it any more. The first
+  answer says when there is one. Answer it first, or they have to press ⚔️ again.
 - **Roles** that the files say the bot gave are taken off. Roles that somebody can also
   have given by hand are only named in the answer. `AI Enabled` and all others stay.
 - **"Found by the username alone"** in the first answer is what has no id beside it. If the
@@ -36,7 +38,9 @@ Discord does not know and that is in no file is taken for a typing mistake: noth
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
-| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one |
+| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
+| `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
+| `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -51,6 +55,11 @@ file. Names with three letters or fewer are not looked for. To take one out:
 - **An idea in a vote:** `!picvote hide` for whoever typed it. That takes all of their ideas off.
 - **A suggestion, a record or a rating:** change the file in a shell on the service, and
   restart at once, because the bot holds some files in memory.
+
+**Posts about requests for a guild role** follow the file. When Discord does not take a change, the
+answer says how many posts may still show them. The bot tries again by itself, also after a
+restart, until the post is changed or gone. An answer to their request, their own ⚔️, or a step of
+their welcome that is on its way at that moment ends first, and what it saves goes too.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
 too, except the notes about private messages of an open vote: those go when it closes. The
@@ -68,6 +77,17 @@ rebuild does not bring the old counts back. What somebody does after they were f
 example send a suggestion, rate an answer or join again, is treated like anybody's. One
 exception: facts and opinions are saved with the day only, so what they share on the day of the
 deletion itself (in UTC) loses their name at the next start.
+
+**A guild role and joining again**, for somebody on the list:
+
+- **They press ⚔️:** a new request, at once, because nothing from before holds it back. It is
+  saved like anybody's until 30 days after the answer. The officials cannot help them otherwise.
+- **They leave and join again:** the whole welcome, like anybody. Their number and the time are kept
+  for 7 days, so that it comes only once. Whether they write something is not saved, and
+  they are in no number of new members.
+- **They joined shortly before they were forgotten:** nobody welcomes them again, also not after a
+  restart. A welcome that was not done stops, so they can lack the ArchAddict role: the first answer
+  says what is missing. Give it with `!role`.
 
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the
@@ -88,7 +108,8 @@ taken for all times: what they send later goes too, until `real` has given it on
 The answer then starts with ⚠️ and says what is left. Type the same command again: what is
 done stays done. Until it is finished, the names stand in `data/forgotten.json` as well,
 because the second try needs them, and `back` is refused. If the bot was stopped in the
-middle, the next start says so in the log.
+middle, the next start says so in the log. It sends them nothing more of a welcome, but a request
+that waits is on the list of the day until the command is typed again.
 
 - **An idea is still there:** its post could not be changed. Try again later.
 - **A file could not be read:** it is damaged. The command only writes over it when the bot
@@ -98,7 +119,10 @@ middle, the next start says so in the log.
 
 ## What it cannot reach
 
-- **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks.
+- **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
+  changes only the ones with a typed idea and the ones about requests for a guild role. It no
+  longer knows the posts of requests that were answered more than 30 days ago, or before version
+  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.
@@ -125,7 +149,9 @@ that `lib/forget-member.js` does not know. Decide which it is:
 
 - **Something about a member** (an id, a username, their words): add a place to `PLACES`
   with `look` and `clean`, and a sample to `test/fixtures/forget-member.js`. If the bot
-  also holds it in memory, add it to `held` and `save` of the desk in `bot.js`. If it counts
+  also holds it in memory, add it to `held` and `save` of the desk in `bot.js`. If something
+  about them can be on its way while the command runs, and is saved after that, it has to end first:
+  `removeMember()` in `lib/newcomers-desk.js` shows how. If it counts
   members, send it past `counted()` or `isForgotten()`.
 - **Nothing about a member:** add it to `NO_MEMBER_DATA` with the reason.
 

@@ -19,6 +19,8 @@ const { NAMELESS } = require('./contributions');
 const { monthLabel } = require('./monthly-award');
 const { withoutMember } = require('./picture-collect');
 const { draftIsOver } = require('./picture-vote');
+const requests = require('./open-requests');
+const newcomers = require('./newcomers');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -89,7 +91,8 @@ function named(data, who, where) {
 
 // ── The places ──────────────────────────────────────────────────────────────
 // look(data, who): items { key, n, text }, and `stays: true` for what is left on purpose, `byName: true` for
-// what was found by a username alone. clean(data, who): the new content. Neither changes `data`.
+// what was found by a username alone, `official: true` for what stays without their name because it is about somebody
+// else. clean(data, who): the new content. Neither changes `data`.
 
 /** In the place of whoever gave a thank-you. Two who are forgotten must not look like one: ben gets one point a day from each. */
 const giverOf = (id) => markOf(id, '');
@@ -167,9 +170,9 @@ const suggestionsPlace = {
             { key: 'accepted', n: accepted, text: `${accepted} accepted` },
             { key: 'waiting', n: waiting, text: `${waiting} waiting for a decision` },
             { key: 'down', n: down, text: `${down} turned down` },
-            { key: 'checked', n: checked, text: `${checked} that they checked or edited as an official` },
+            { key: 'checked', n: checked, official: true, text: `${checked} that they checked or edited as an official` },
             { key: 'loose', n: loose.length, byName: true, text: `${count(loose.length, 'suggestion')} with their name and no id${looseWaiting ? ` (${looseWaiting} waiting for a decision)` : ''}` },
-            { key: 'checkedLoose', n: seenLoose, byName: true, text: `their name on ${count(seenLoose, 'suggestion')} as the official who checked or edited it` },
+            { key: 'checkedLoose', n: seenLoose, official: true, byName: true, text: `their name on ${count(seenLoose, 'suggestion')} as the official who checked or edited it` },
             tags(records, who),
             named(records, who, ([i]) => `#${records[i].id}`),
         ];
@@ -205,7 +208,7 @@ const recordsPlace = {
             { key: 'board', n: board, text: `${board} approved` },
             { key: 'waiting', n: waiting, text: `${waiting} waiting for a decision` },
             { key: 'old', n: old, text: `${old} turned down, replaced or removed` },
-            { key: 'checked', n: checked, text: `${checked} that they checked or removed as an official` },
+            { key: 'checked', n: checked, official: true, text: `${checked} that they checked or removed as an official` },
             // In the reason an official typed. Theirs go as a whole.
             tags(entries.filter((e) => e.userId !== id), who),
             named(entries, who, ([i]) => `R${entries[i].id}`),
@@ -319,6 +322,41 @@ const collectPlace = {
     clean: (data, who) => untagged(data.collection ? { ...data, collection: withoutMember(data.collection, who.id) } : data, who),
 };
 
+// Who asked for a guild role, for 30 days after the answer. The officials have it in posts, which are written again: so
+// removeMember() in lib/open-requests-desk.js comes first. A request of somebody else that they answered stays, without them.
+const requestsPlace = {
+    title: 'Requests for a guild role',
+    look(data, { id }) {
+        const theirs = data.requests.filter((r) => r.userId === id), others = data.requests.filter((r) => r.userId !== id);
+        const open = theirs.filter((r) => !r.closed).length, closed = theirs.length - open;
+        const put = others.filter((r) => r.by === id).length, answered = others.filter((r) => r.closed && r.closed.by === id).length;
+        return [
+            { key: 'open', n: open, text: `${open} waiting for an answer` },
+            { key: 'closed', n: closed, text: `${closed} closed` },
+            { key: 'put', n: put, official: true, text: `${count(put, 'member')} they put on the list as an official` },
+            { key: 'answered', n: answered, official: true, text: `${answered} that they answered as an official` },
+        ];
+    },
+    clean: (data, { id }) => requests.withoutMember(data, id),
+};
+
+// Who joined in the last 7 days. removeMember() in lib/newcomers-desk.js comes first: it stops a welcome that is not done,
+// and asks Discord whether they left, for the numbers of the week.
+const STEP_NAMES = { role: 'the ArchAddict role', general: 'the post in #general', hello: 'the line in #cross-server', dm: 'the private message' };
+const newcomersPlace = {
+    title: 'New members',
+    look({ people }, { id }) {
+        const row = isObject(people) && Object.hasOwn(people, id) && isObject(people[id]) ? people[id] : null;
+        if (!row) return [];
+        const todo = Array.isArray(row.todo) ? row.todo : [], wrote = row.wrote ? 'that they wrote something since' : 'that they have not written anything yet';
+        return [
+            { key: 'joined', n: 1, text: `when they joined${row.uncounted ? '' : `, and ${wrote} (they stay in the numbers of that week, which have no names)`}` },
+            { key: 'welcome', n: todo.length ? 1 : 0, text: `the rest of their welcome: ${todo.map((step) => STEP_NAMES[step]).join(', ')}` },
+        ];
+    },
+    clean: (data, { id }) => newcomers.withoutMember(data, id),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -327,6 +365,8 @@ const PLACES = {
     'server-records': recordsPlace,
     'picture-vote': picturePlace,
     'picture-collect': collectPlace,
+    'open-requests': requestsPlace,
+    newcomers: newcomersPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -352,7 +392,7 @@ const NO_MEMBER_DATA = {
     usage: 'what the AI cost per day: tokens and dollars',
     'rotating-posts': 'ids of the bot\'s own posts',
     'schedule-state': 'when the bot last posted what',
-    'sync-report-state': 'when the last weekly backup went out',
+    'sync-report-state': 'when the last weekly backup went out, and which week of new members it had',
     'hero-vote': 'the polls and how many votes each hero got; who voted is only known to Discord',
     'reaction-role-messages': 'ids of the bot\'s own posts',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',
@@ -455,6 +495,12 @@ function isOut(list, id, ts) {
     return Boolean(entry) && !(entry.back && ts >= Date.parse(entry.back));
 }
 
+/** Is what happened at `ts` from before they were forgotten? That stays true when they are counted again. An entry without a time is one that was repaired by hand: then it is everything. */
+function isFromBefore(list, id, ts) {
+    const entry = entryOf(list, id);
+    return Boolean(entry) && !(ts > Date.parse(entry.at));
+}
+
 /** A message without its author. The badges only look at whom it thanked: that point belongs to somebody else. */
 const NOBODY = { userId: null, username: null, isReply: false, repliedToUserId: null, attachments: 0 };
 
@@ -536,7 +582,7 @@ const text = {
         const { facts, suggestions, key } = publicCode;
         const inCode = [facts && count(facts, 'fact'), suggestions && count(suggestions, 'suggestion')].filter(Boolean).join(' and ');
         return [
-            `**Not reached:** posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
+            `**Not reached:** other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
             ...(key ? [`Their entry ${key} in \`CONTRIBUTORS\`, in Railway and in the \`.env\`, is not touched either. Leave it there until the public code is clean: docs/FORGET-A-MEMBER.md.`] : []),
             ...(copies.length ? [`Old copies on the volume still have them. Delete these by hand: ${copies.map((c) => `\`${c}\``).join(', ')}.`] : []),
         ];
@@ -550,6 +596,11 @@ const text = {
         ...(mine.length ? [`Roles the bot gave them, which go too: ${bold(mine)}.`] : []),
         ...(ask.length ? [`Roles to look at yourself, because the files do not say that the bot gave them: ${bold(ask)}.`] : []),
     ],
+
+    /** They have an open request for a guild role. */
+    waits: (found) => (found.some((p) => p.store === 'open-requests' && p.items.some((i) => i.key === 'open')) ? ['⚠️ They are waiting for a guild role right now. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`.'] : []),
+    /** `n`: from removeMember() in lib/open-requests-desk.js. */
+    posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show them. The bot tries that again by itself.`] : []),
 
     strays: (stores) => (stores.length ? [`❌ The number of their account is in ${stores.map(fileName).join(', ')}, in a place this command does not know. It needs a look at the code.`] : []),
 
@@ -567,7 +618,8 @@ const text = {
             ...(entry && entry.names ? ['⚠️ A `!forget @user real` for them was not finished. Type it again.'] : []),
             '',
             ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board, and the one before takes the place again.'] : []),
-            ...text.setups(setups), ...text.roles(roles),
+            ...(only(goes, (i) => i.official).length ? ['What they did as an official stays, without the name.'] : []),
+            ...text.waits(found), ...text.setups(setups), ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
             '',
@@ -575,7 +627,7 @@ const text = {
         ];
     },
 
-    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, shared, publicCode, copies }) {
+    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, posts, shared, publicCode, copies }) {
         const deleted = gone(before, after), left = only(after, (i) => !i.stays), stays = only(after, (i) => i.stays);
         const finished = isFinished({ after, unread, failed, strays, listFailed });
         return [
@@ -588,7 +640,7 @@ const text = {
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
-            ...text.setups(setups),
+            ...text.posts(posts), ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),
@@ -617,5 +669,5 @@ function pages(lines, max = 1900) {
 module.exports = {
     LIST_STORE, PLACES, STORES, NO_MEMBER_DATA,
     look, clean, hasStray, holdsId, markOf, isTheirName, knownNames, inPublicCode, openSetups,
-    readList, isOut, countable, doneEntry, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
+    readList, isOut, isFromBefore, countable, doneEntry, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
 };

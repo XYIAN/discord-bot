@@ -8,7 +8,9 @@
 // message brings anything back meanwhile. The names stand there too until all is done:
 // a second try needs them for the facts, and the files that had them may be clean by then.
 // Afterwards only a mark of each is left, see markOf() in lib/forget-member.js.
-// Then what Discord has to do (posts with typed ideas, roles), because the files say which.
+// Then what Discord has to do (posts with typed ideas, roles, a welcome that is not done, the
+// posts about guild requests), because the files say which. Each of these ends first what is
+// on its way about them and would be saved later.
 // Then every file in one go, without waiting for anything. The answer comes from reading
 // the files again, never from what should have happened.
 
@@ -40,6 +42,8 @@ const isNobody = (e) => e.code === 10013 || e.code === 50035;
  * @param {(message: object, id: string, files: object) => Promise<{mine: object[], ask: object[]}>} deps.rolesOf   Discord roles they hold: given by the bot, and maybe given by it
  * @param {(id: string) => Promise} deps.hideIdeas     takes typed ideas off the posts of picture votes, and then out of the file
  * @param {(id: string) => Promise} deps.dropPictures  takes what they sent in for a vote away from the officials, and out of the file
+ * @param {(id: string) => Promise} deps.dropNewcomer  no welcome any more, and counts them in the week they joined
+ * @param {(id: string) => Promise<number>} deps.dropRequests   takes their requests for a guild role away from the officials, and their name off the ones they answered. Returns how many posts could not be changed
  * @param {() => boolean} deps.isBusy  Member of the Month is being worked out
  * @param {() => number} [deps.now]
  */
@@ -158,6 +162,8 @@ function createForgetDesk(deps) {
         if (has('ideas')) await deps.hideIdeas(id);
         await deps.dropPictures(id);
         const roles = await takeOff(mine, member);
+        await deps.dropNewcomer(id);
+        const posts = await deps.dropRequests(id);
 
         // No waiting from here to the second look, so that nothing can come in between.
         const memory = inMemory(id);
@@ -167,7 +173,7 @@ function createForgetDesk(deps) {
         const result = { after: after.found, unread: after.unread, strays: after.strays, failed };
         const listFailed = F.isFinished(result) && !setEntry(id, F.doneEntry(id, entry()));
         console.log(`🧹 !forget: ${F.isFinished({ ...result, listFailed }) ? 'finished' : 'not finished'}`);
-        return F.text.done({ ...result, who, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, setups: before.setups, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
+        return F.text.done({ ...result, who, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, setups: before.setups, posts, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
     }
 
     function back(id) {
