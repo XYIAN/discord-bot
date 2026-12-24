@@ -61,6 +61,11 @@ test('public credits: another name on every text is wrong, another name on some 
     assert.deepStrictEqual(wrong({ names: [other] }), ['c2']);
     assert.deepStrictEqual(wrong({ names: [other, { key: 'c2', any: ['ben.name'] }] }), []);
 });
+test('who wrote the messages: another account for every one is wrong, for some is not', () => {
+    const other = { key: 'c2', any: [ID(1)] };
+    assert.deepStrictEqual(wrong({ authors: [other] }), ['c2']);
+    assert.deepStrictEqual(wrong({ authors: [other, { key: 'c2', any: [ID(2)] }] }), []);
+});
 test('Discord: the username of another key, or no such account, is wrong; any other new name is a rename', () => {
     assert.deepStrictEqual(wrong({ accounts: new Map([[ID(1), 'ben.name'], [ID(2), 'ana_name']]) }), ['c1', 'c2']);
     assert.deepStrictEqual(wrong({ accounts: new Map([[ID(1), null]]) }), ['c1']);

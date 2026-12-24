@@ -48,6 +48,7 @@ function parseContributors(raw) {
  *    One is enough.
  *  - `names`: knowledge.json credits these texts in public to another username, and
  *    none of them to this one.
+ *  - `authors`: the same, for who wrote the messages in Discord (scripts/sync-facts.js).
  *  - `accounts`: Discord knows no such account, or calls it by the username of another
  *    key. Any other name is taken for a member who renamed, and only reported.
  *
@@ -57,10 +58,11 @@ function parseContributors(raw) {
  * @param {Map} people from parseContributors
  * @param {Array<{key: string, any: string[]}>} evidence.ids    per contribution, every account credited for it
  * @param {Array<{key: string, any: string[]}>} evidence.names  per contribution, every username credited for it
+ * @param {Array<{key: string, any: string[]}>} evidence.authors per contribution, every account that wrote it
  * @param {Map<string, string|null>} evidence.accounts  id → username now, null for no such account
  * @returns {Map<string, string>} key → what contradicts it
  */
-function wrongKeys(people, { ids = [], names = [], accounts = new Map() } = {}) {
+function wrongKeys(people, { ids = [], names = [], authors = [], accounts = new Map() } = {}) {
     const wrong = new Map();
     for (const [key, person] of people) {
         const of = (list, value) => {
@@ -70,9 +72,11 @@ function wrongKeys(people, { ids = [], names = [], accounts = new Map() } = {}) 
         };
         const live = of(ids, person.id);
         const credit = of(names, person.by);
+        const wrote = of(authors, person.id);
         const twin = [...people].find(([other, p]) => other !== key && p.by === accounts.get(person.id));
         if (live.differ) wrong.set(key, `the same contribution belongs to another account in ${live.differ} of ${live.agree + live.differ} records`);
         else if (credit.differ && !credit.agree) wrong.set(key, `knowledge.json credits another username for ${credit.differ} of its contributions`);
+        else if (wrote.differ && !wrote.agree) wrong.set(key, `another account wrote ${wrote.differ} of its contributions in Discord`);
         else if (accounts.get(person.id) === null) wrong.set(key, 'Discord knows no account with this id');
         else if (twin) wrong.set(key, `Discord calls this account by the username of ${twin[0]}`);
     }
