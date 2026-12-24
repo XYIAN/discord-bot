@@ -119,6 +119,8 @@ account is banned. The official server's is `#only-nonparticipation`. Before
 opening ANY Discord server in Chrome, check
 `xyian-bot-project/docs/discord-trap-channels.csv`; never click into or type in
 a message box unless Kyle asked for that post; add new traps to the list.
+**Our own server gets one as well** (`CONFIG.channels.trap`). Never type in it, not even
+for a test and not as Kyle, except with an account made for testing.
 
 ## Architecture notes
 
@@ -191,9 +193,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   without chat rights is to be checked on the first real vote, 1 January 2027.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. The only feature with
-  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`. A panel's draft is in the vote's state file (24 hours, 5 at most) and its
+  `!picvote start` posts a plain one at once, from one line. Its buttons, menus and text
+  boxes have ids that start with `pv:`. The one `interactionCreate` listener in bot.js
+  passes on by the first three characters (`DESKS`). A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
   A draft whose vote is being posted neither runs out nor is pushed out. Options
@@ -261,6 +263,15 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, roles, welcome) lack it so far.
+- **Trap channel** (`lib/trap-channel.js` rules and texts, `lib/trap-channel-desk.js` the
+  Discord half): off while `CONFIG.channels.trap` is null. Whoever writes there is muted for
+  7 days, their messages of the last hour go, and the officials get a post with "Ban" and "Let
+  them write again" (ids start with `tc:`), which do what `!ban` and `!untimeout` do through
+  the same functions. `trapChannel.message()` is the first line of the message handler and has
+  to stay there. The mute waits for nothing, and a failed save does not stop it: here memory
+  is the truth and the file follows, the other way round than in a picture vote. The
+  bot finds its own post again by the id on its "Ban" button. `scripts/create-trap-channel.js`
+  makes the channel and prints what to do with its id.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can

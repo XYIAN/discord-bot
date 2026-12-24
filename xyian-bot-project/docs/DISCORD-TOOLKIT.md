@@ -11,11 +11,12 @@ are linked below. Read the page again before you build on a limit.
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
-| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:` | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
-| **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
+| **Buttons, menus and text boxes** | Picture votes (ids start with `pv:`). Officials: the post about somebody who wrote in the trap channel (`tc:`) | One listener in `bot.js` for all of them. `DESKS` says whose id it is |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, the list behind "Who voted?", and "Ban …?" for an official | `whisper` in `lib/picture-vote-desk.js` and `lib/trap-channel-desk.js` |
+| **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
+| **Muting, banning and deleting messages** | `!timeout`, `!ban` and the trap channel, where nobody should write | `bot.js`, `lib/moderation.js`, `lib/trap-channel-desk.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
 Commands are typed with `!`. There are no slash commands. The full list is in the
@@ -101,4 +102,6 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | look at the official Archero 2 server | skill `official-discord` |
 | stop the AI answers at once | `!ai off` |
 | ship a change to the bot | skill `elder-release` |
+| catch spam bots | The trap channel. `node xyian-bot-project/scripts/create-trap-channel.js --below <channel>` shows the plan and makes it with `--apply`, then its id goes into `CONFIG.channels.trap`. Never type in it to try it out |
+| let somebody write again, or ban them, after they wrote in the trap channel | The buttons under the post in `#leadership-roundtable` |
 | know whether the bot is healthy | skill `elder-health` |

@@ -26,6 +26,10 @@ Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
 the old webhooks wrote before v3.39.0; the bot can always delete its own.
 
+The trap channel needs **Time out members**, **Manage Messages**, **Read Message History**
+and **Ban Members** in the whole server. The start names the ones that are missing, if the
+trap channel is on. A channel the bot cannot see cannot be cleaned up.
+
 ## Optional (for full bot or future features)
 
 | Variable | Description |
@@ -78,7 +82,8 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Hero vote and picture votes, with their results; read-only for members | community-votes | `1585131714437451866` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie (these three fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, somebody who wrote in the trap channel (these four fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| Trap channel: whoever writes there is muted (`CONFIG.channels.trap`). Off until the channel exists | do-not-post-here | none yet |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)

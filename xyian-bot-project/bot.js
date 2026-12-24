@@ -41,6 +41,7 @@ const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
+const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -181,6 +182,7 @@ const CONFIG = {
         leadership: '1498069222801277038',     // #leadership-roundtable — officials read this, not #debug-logs
         communityVotes: '1585131714437451866', // #community-votes — read-only for members: the hero vote's polls and rankings
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
+        trap: null,                            // whoever writes there is muted, see lib/trap-channel.js. null: off. scripts/create-trap-channel.js prints the id
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
@@ -619,7 +621,7 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
 
 const TRACKS = achievementTracks.buildTracks({
     strategy: [...CONFIG.strategyChannelIds],
-    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit],
+    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit, CONFIG.channels.trap],
     crossServer: CONFIG.channels.crossServer,
     clips: CONFIG.channels.clips,
     dabCorner: CONFIG.channels.dabCorner,
@@ -1160,6 +1162,23 @@ async function logModAction({ action, actor, target, detail, reason }) {
     try { await sendToAdmin(lines.join('\n')); } catch (e) {
         console.error(`❌ Failed to log moderation action: ${e.message}`);
     }
+}
+
+/** What `!ban` does once it is allowed, and the button under a post about the trap channel: tell them, ban, log. `by` is a user. */
+async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
+    const { id, user: { tag } } = target;
+    try {
+        await target.send(
+            `🔨 You have been banned from **${guild.name}**.\n\n**Reason:** ${reason}`);
+    } catch { /* DMs closed */ }
+    await guild.bans.create(id, { reason: `${reason} — by ${by.tag}`, deleteMessageSeconds });
+    await logModAction({ action: 'Ban', actor: `<@${by.id}>`, target: `${tag} (\`${id}\`)`, reason });
+}
+
+/** The same for `!untimeout`. */
+async function liftTimeout({ target, by, reason }) {
+    await target.timeout(null, `${reason} — by ${by.tag}`);
+    await logModAction({ action: 'Timeout lifted', actor: `<@${by.id}>`, target: `<@${target.id}>`, reason });
 }
 
 /** Resolve `!cmd @user reason` into a member + reason, replying on failure. */
@@ -2140,13 +2159,44 @@ const pictureVote = createPictureVote({
     },
 });
 
-// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
-client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
-
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
 }
+
+// ── Trap channel ────────────────────────────────────────────────────────────
+// Whoever writes there is muted, and the officials decide with two buttons. The rules are in
+// lib/trap-channel.js, the Discord half in lib/trap-channel-desk.js. Off without an id in CONFIG.channels.
+
+const trapChannel = createTrapChannel({
+    client,
+    channelId: CONFIG.channels.trap,
+    state: stateStore.loadState('trap-channel', null),
+    save: (state) => stateStore.saveState('trap-channel', state),
+    guild: () => home.of(client),
+    ask: sendToOfficials,
+    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
+    log: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+    // Everybody whom `!timeout` refuses to touch, and every official.
+    isProtected: (userId, member) => {
+        const { ownerId, members: { me } } = home.of(client);
+        return isModerator(member) || !modRules.canTargetMember({
+            actorId: client.user.id, targetId: userId, ownerId: configuredOwnerId(), guildOwnerId: ownerId, targetIsBot: false, actorIsOwner: true,
+            targetTopRole: member ? member.roles.highest.position : 0, botTopRole: me ? me.roles.highest.position : Infinity,
+        }).ok;
+    },
+    may: (member, action) => modRules.canRunAction(modActorContext(member), action),
+    guard: (i, action, target) => modGuard({ member: i.member, author: i.user, guild: i.guild }, action, target),
+    ban: banMember,
+    unmute: liftTimeout,
+    whoMay: { ban: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**', untimeout: MOD_ROLES_TEXT },
+});
+
+// ── Buttons, menus and text boxes ───────────────────────────────────────────
+// One listener for all of them. The first three characters of an id say whose it is.
+
+const DESKS = { 'pv:': pictureVote, 'tc:': trapChannel };
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
 
 // ── Reaction-role system ────────────────────────────────────────────────────
 
@@ -2478,6 +2528,7 @@ const ACCESS_NOTICE_STORE = 'access-notices';
 const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
 
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
+    if (trapChannel.message(message)) return;                  // first: what is written there counts for nothing and gets no answer
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -3065,11 +3116,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'untimeout', resolved.target);
                 if (denied) return message.reply(denied);
-                await resolved.target.timeout(null, `${resolved.reason} — by ${message.author.tag}`);
-                await logModAction({
-                    action: 'Timeout lifted', actor: `<@${message.author.id}>`,
-                    target: `<@${resolved.target.id}>`, reason: resolved.reason,
-                });
+                await liftTimeout({ target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Lifted the timeout on ${resolved.target.user.tag}.`);
             }
 
@@ -3101,17 +3148,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'ban', resolved.target);
                 if (denied) return message.reply(denied);
-                const tag = resolved.target.user.tag;
-                const id = resolved.target.id;
-                try {
-                    await resolved.target.send(
-                        `🔨 You have been banned from **${message.guild.name}**.\n\n**Reason:** ${resolved.reason}`);
-                } catch { /* DMs closed */ }
-                await message.guild.bans.create(id, { reason: `${resolved.reason} — by ${message.author.tag}` });
-                await logModAction({
-                    action: 'Ban', actor: `<@${message.author.id}>`,
-                    target: `${tag} (\`${id}\`)`, reason: resolved.reason,
-                });
+                const { tag } = resolved.target.user;
+                await banMember({ guild: message.guild, target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Banned ${tag}.`);
             }
 
@@ -3883,6 +3921,7 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    trapChannel.start();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

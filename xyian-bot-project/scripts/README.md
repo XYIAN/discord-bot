@@ -41,6 +41,7 @@ for the next one. The `create-*` scripts skip what already exists.
 | Script | What it made |
 |--------|--------------|
 | `create-achievements-channel.js` | #achievements |
+| `create-trap-channel.js` | The trap channel with its pinned notice: `--below <channel>`, `--above <channel>` or `--category <name>`, and `--name` and `--topic` if you want others. Unlike the others here it changes nothing without `--apply`. Prints the id and where it has to go |
 | `create-dab-corner.js`, `post-dab-corner-intro.js` | #dab-corner and its pinned welcome |
 | `create-projectxy-roles-channel.js`, `post-projectxy-announcements.js` | The ProjectXY roles and channel, and the launch posts |
 | `post-moderation-guide.js` | The moderation commands guide for leadership |

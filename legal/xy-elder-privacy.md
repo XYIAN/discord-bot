@@ -12,7 +12,10 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Suggestions, facts and opinions from you or your screenshot, with username, often id and a screenshot link | Facts for the bot's answers, credit for you | No end date, also if turned down |
 | Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
+| If you write in the trap channel, where nobody should write: id, when, how it ended and which official decided. What you wrote only until the officials have it | To mute spam bots and let officials decide | 30 days after it ended |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
+
+For one hour it remembers who wrote which message where, without the text, so that it can delete spam. This is in memory only, gone after a restart.
 
 It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.
 
@@ -22,7 +25,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.
-- **Staff channels** get suggestions, records, joins, guild verification requests, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay.
+- **Staff channels** get what somebody wrote in the trap channel (the first 300 characters), suggestions, records, joins, guild verification requests, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay.
 - **The bot's owner** reads channels through the bot to improve it, with AI tools such as Claude from Anthropic ([privacy](https://www.anthropic.com/legal/privacy)). They get those messages, with usernames.
 
 ## Removing or correcting data
