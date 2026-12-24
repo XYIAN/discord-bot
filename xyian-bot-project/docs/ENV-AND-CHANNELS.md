@@ -16,11 +16,12 @@ are gone: no code reads them, the last webhook of our own was deleted from Disco
 `CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
-`#general`, the recruit channel, `#debug-logs` and `#leadership-roundtable`, plus **Read Message
+`#general`, `#cross-server`, the recruit channel, `#debug-logs` and `#leadership-roundtable`, plus **Read Message
 History** in `#general` (the daily reset checks whether a member has posted
-before it cleans up the previous one) and **Attach Files** in `#debug-logs`.
+before it cleans up the previous one), in `#general` and `#cross-server` (after a restart the bot
+looks whether a new member was welcomed already) and **Attach Files** in `#debug-logs`.
 It checks these at every start and logs
-`✅ Post channels healthy: general, recruit, admin, officials`, or names what is missing.
+`✅ Post channels healthy: general, recruit, admin, officials, crossServer`, or names what is missing.
 
 Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
@@ -68,7 +69,7 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 |---------|--------------|-----|
 | Main Q&A (only channel we reply to for normal messages) | arch-ai | `1424322391160393790` |
 | AI discussion + reaction-role (vision redirect target) | community-ai-discussion | `1424785709914521701` |
-| cross-server (main/day-to-day chat; was Lobby) | cross-server | `1425322796820725760` |
+| cross-server (main/day-to-day chat; was Lobby), and the hello to a new member | cross-server | `1425322796820725760` |
 | Guild recruit (never reply; only cron sends) | guild-recruit-chat | `1419944464608268410` |
 | Daily reset, and the last call of a picture vote (re-resolved by name at start; this ID is the fallback) | general | `1419944149410648115` |
 | Debug, errors and deploy notices | debug-logs | `1424329611969433703` |
@@ -237,9 +238,12 @@ Marshal (100). Not channel-based; nothing to replay — counts from launch.
 `grantRoleAudited()` in bot.js, so #debug-logs carries a uniform line per grant
 (role → member, by whom, via which command, in which channel) and a line per
 failure: permission denied (who tried what), role missing, already held, role
-above the bot, or Discord refusing the change. Verification requests (⚔️ on the
-welcome DM) now post to #leadership-roundtable as well as #debug-logs, with the
-exact `!newxy` / `!newpxy` command to run.
+above the bot, or Discord refusing the change. A button under a verification
+request leaves the same lines as `!newxy` / `!newpxy`, because it does the same.
+The request (⚔️ on the welcome DM) is posted in #leadership-roundtable with these
+buttons, and #debug-logs gets one line about it. Whoever has waited for more than 12
+hours is on the list there at 9 AM Pacific, and everybody is on the one that `!waiting`
+makes (`lib/open-requests.js`).
 
 `!achievements rebuild [dry]` (owner) replays channel history through the same
 reducer: stats are recomputed, unlocks are merged (never removed), roles granted,

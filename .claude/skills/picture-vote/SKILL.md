@@ -17,12 +17,20 @@ never promise members that it does.
 - **One per choice,** 2 to 6, in the order of the choices, or one for all.
   PNG, JPEG, GIF or WebP, at most 8 MB each and 24 MB together.
 - **Square, and all the same size,** best 1024x1024:
-  `sips -g pixelWidth -g pixelHeight <files>`. Discord cuts others.
+  `sips -g pixelWidth -g pixelHeight <files>`. Other shapes stay whole too, but look smaller.
+- **No GIF that moves,** or the pictures go up as they did before (see below).
 - **The same border and finish on all,** or people vote for the border. Server icons with
   borders are made in the private icons repo.
 
-Each one is shown small beside its bar, and large in pairs. Of 3 or 5, the last one gets
-a tile for Other beside it. 3 or 5 **without** Other are only shown small.
+Each one is shown small beside its bar. Above that, the bot puts all of them into **one large
+picture**, two in a row. Of 3 or 5, the last one gets a tile for Other beside it, or stands in
+the middle when the vote has no Other. It is one picture because a phone cuts an eighth off
+both sides of two that stand side by side.
+
+If the bot cannot make it, the vote starts all the same, and `#debug-logs` says
+`could not be put together into one` and why. Then the pictures stand side by side, and a phone
+cuts them: keep what matters away from the left and the right edge, or fix the picture and set
+the vote up again. 3 or 5 **without** Other are then only shown small.
 
 ### Or members send them in
 
@@ -67,8 +75,8 @@ choices, then type:
 
 1. Press a picture, then **Other…** and type an idea. Is it on the post? Then press
    another picture: you have one vote, and a picture has to win.
-2. **Look at it,** wide and as narrow as a phone (skill `post-looks`). Is each picture
-   whole and beside its own name?
+2. **Look at it,** wide, as narrow as a phone, and on a real phone (skill `post-looks`). Is each
+   picture whole, and the small one beside its own name?
 3. `!picvote close test`. The result has to show the winning picture.
 
 **Who voted for what:** `!picvote test` has no options. To try it, tick **Show who voted for
@@ -165,6 +173,7 @@ messages, `result sent to … of … voters` follows, after about a second for e
 - **A tie:** the officials get a message in `#leadership-roundtable` with **Vote again (2 days)**.
   It works once, for 7 days, and opens a real vote with only the tied pictures at once. If that
   one ties too, or **Other ideas got the most votes**, the bot names no winner and Kyle decides.
+  The result shows the tied pictures small, each beside its name.
 - **A winner:** show Kyle the exact picture that would go up, border included. A server icon
   is then changed from the private icons repo.
 
@@ -173,5 +182,6 @@ messages, `result sent to … of … voters` follows, after about a second for e
 | The bot says | Do |
 |---|---|
 | `Is the last part the time?` | A time such as `1 week`: write `7 days`. A choice such as `3D`: add `\| 7 days` after it |
+| `could not be put together into one`, in `#debug-logs` | The vote works. See section 1. `the package sharp is missing` or `could not load`: the last release is broken there, tell Kyle |
 | `could not be posted and is dropped`, in `#leadership-roundtable` | Nothing is public. Start it again |
 | `did not go through and is retried`, in `#debug-logs` | It tries again by itself. Look at the channel before you do anything |

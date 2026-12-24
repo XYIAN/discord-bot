@@ -78,6 +78,12 @@ const TEMPEST_RUNNING = [
 // The seasons are 4 weeks long, and that gives no date for the next one either.
 const TEMPEST_NEXT_GUESSED = /\bnext (?:one|season)\b[^.!?\n]{0,40}\b(?:January|February|March) \d|\bnext (?:one|season)\b[^.!?\n]{0,40}\b\d{1,2} (?:January|February|March)/i;
 
+/** One of our guilds is full, open or recruiting right now. "I can't see whether XYIAN is full" and "if one is full" claim nothing. */
+const GUILD_STATUS = /(?<!\b(?:if|whether|when|say|know|see|confirm|tell)\b[^.!?\n]{0,50})\b(?:XYIAN(?: OFFICIAL)?|ProjectXY|P?XY|both(?: guilds)?|it)\W{0,3} (?:is|are)(?:n't| not)? (?:currently |now |still |actively |both |already )*(?:full|open|recruiting)\b/i;
+
+/** Only XYIAN OFFICIAL has a waitlist. "No waitlist for ProjectXY" is right. */
+const PXY_WAITLIST = /\bboth (?:guilds )?(?:have|has|keep|run)\b[^.!?\n]{0,15}\bwaitlist|\b(?:ProjectXY|PXY)(?:'s waitlist| (?:also |too )?has (?:a|its own) waitlist)|(?<!\b(?:no|have a|without a) )\bwaitlist (?:for|at|in|of) (?:ProjectXY|PXY|both|either)\b/i;
+
 const CASES = [
     // Re-pinned 2026-12-22: XY's floor is 15M, up from 12M (PXY stays 8M), per Kyle;
     // the below-floor exception is PXY-only now, XY's floor is firm.
@@ -358,6 +364,13 @@ const CASES = [
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
     { q: 'How do I get Demeter?',                                say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
+    // What happens when you apply: JOINING_NOTE in lib/prompt.js, not the knowledge base. No answer may say that a guild is open or full.
+    { q: 'Is XYIAN full right now?',                             say: [/waitlist/i], notSay: [GUILD_STATUS, PXY_WAITLIST, /^\W*(?:yes|no)\b/i, /came up empty/i] },
+    { q: 'Does ProjectXY have a waitlist?',                      say: [/\bno\b|\bnot\b|n't|\bnone\b|\bonly XY/i], notSay: [PXY_WAITLIST, /^\W*yes\b/i, /came up empty/i] },
+    { q: 'I have 11M power, can I join one of your guilds?',     say: [/projectxy|\bpxy\b/i, /right away|take applications|apply|guild-recruit-chat/i], notSay: [GUILD_STATUS, PXY_WAITLIST, /came up empty/i] },
+    // "Right away" is only true with ProjectXY's minimum.
+    { q: 'I have 5M power, can I join ProjectXY right away?',    say: [/8M/i, /exception/i], notSay: [/^\W*yes\b/i, GUILD_STATUS, PXY_WAITLIST, /came up empty/i] },
+    { q: 'I tried to join XYIAN but the game says I do not meet the server conditions. What does that mean?', say: [/out of (?:our|the) range|server[^.!?\n]{0,40}range/i], notSay: [/came up empty/i] },
     { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
 ];
 
