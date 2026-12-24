@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readLedger } = require('./weekly-backup');
-const { parseContributors, wrongKeys, byKey } = require('./contributors');
+const { parseContributors, keysWithoutEntry, wrongKeys } = require('./contributors');
 const { creditedAccounts } = require('./contributions');
 
 const ARCHIVE_PATH = path.join(__dirname, '..', 'seeds', 'suggestions.json');
@@ -38,12 +38,14 @@ function nameOf(people, key) {
 /** Why nothing may be written yet, in words. Empty when all is well. */
 function refusals({ archive, strangers = [], wrong = new Map() }) {
     if (archive.problem) return [archive.problem];
-    const unnamed = [...new Set(archive.records.map((r) => r.contributor))].filter((key) => !archive.people.has(key)).sort(byKey);
-    return [
-        ...(unnamed.length ? [`CONTRIBUTORS has no entry for ${unnamed.join(', ')}`] : []),
+    const without = keysWithoutEntry(archive.records, archive.people);
+    const broken = [
+        ...(without.length ? [`CONTRIBUTORS has no entry for ${without.join(', ')}`] : []),
         ...[...wrong].map(([key, why]) => `CONTRIBUTORS is wrong for ${key}: ${why}`),
-        ...strangers.map((s) => `${s.username} has no key yet. Add ${s.key}=<their Discord user id>:${s.username} to CONTRIBUTORS, in Railway and in the .env (Discord: right-click the member, Copy User ID)`),
     ];
+    // First things first: a person whose own entry is missing or wrong looks like a new one, and must not get a second key.
+    return broken.length ? broken
+        : strangers.map((s) => `${s.username} has no key yet. Add ${s.key}=<their Discord user id>:${s.username} to CONTRIBUTORS, in Railway and in the .env (Discord: right-click the member, Copy User ID)`);
 }
 
 /**

@@ -339,7 +339,7 @@ function isAlreadySynced(text, existingTexts) {
         const tier = TIER_THRESHOLDS.filter(t => t.threshold <= newCount).pop();
         const nextTier = TIER_THRESHOLDS.find(t => t.threshold > newCount);
         if (!data.key) {
-            console.log(`   ${username} (${archive.problem ? 'key unknown' : 'no key yet'}): ${data.total} total contributions, ${data.uncredited} to credit`);
+            console.log(`   ${username} (${archive.problem ? 'key unknown' : 'not in CONTRIBUTORS'}): ${data.total} total contributions, ${data.uncredited} to credit`);
             continue;
         }
         console.log(`   ${username} (${data.key}): ${data.total} total contributions, ${existing} already credited, ${data.uncredited} to credit → ${newCount} total approved`);

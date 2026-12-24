@@ -119,7 +119,7 @@ function isRecorded(recordedNorms, text) {
 
     console.log('Per-contributor:');
     for (const [name, t] of Object.entries(tally).sort((a, b) => b[1].total - a[1].total)) {
-        console.log(`  ${name.padEnd(16)} posted=${String(t.total).padStart(3)}  unrecorded=${String(t.missing).padStart(3)}  (${t.key || (problem ? 'key unknown' : 'no key yet')})`);
+        console.log(`  ${name.padEnd(16)} posted=${String(t.total).padStart(3)}  unrecorded=${String(t.missing).padStart(3)}  (${t.key || (problem ? 'key unknown' : 'not in CONTRIBUTORS')})`);
     }
 
     if (missing.length) {

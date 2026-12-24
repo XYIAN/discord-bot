@@ -94,6 +94,15 @@ test('the variable is checked before anything else, and every key of the archive
     assert.deepStrictEqual(refusals({ archive: archive('') }), ['CONTRIBUTORS is not set']);
     assert.deepStrictEqual(refusals({ archive: archive(`c1=${ID(1)}:ana_name`) }), ['CONTRIBUTORS has no entry for c2']);
 });
+test('a person whose own key is missing or wrong in the variable is never told to take a second one', () => {
+    const news = [fact(2, 'ben_name', 'one new thing by ben'), fact(3, 'cat_name', 'one new thing by cat')];
+    const missing = archive(PEOPLE.split(', ')[0]);
+    assert.deepStrictEqual(refusals({ archive: missing, ...planCredits({ archive: missing, contributions: news }) }), ['CONTRIBUTORS has no entry for c2']);
+    const wrong = archive(`c1=${ID(1)}:ana_name, c2=${ID(7)}:ben_name`);
+    const lines = refusals({ archive: wrong, ...planCredits({ archive: wrong, contributions: [fact(2, 'ben_name', KNOWN[1].text), ...news] }) });
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /wrong for c2: another account wrote 1/);
+});
 test('keys swapped in the variable are seen from who wrote the messages', () => {
     const swapped = archive(`c1=${ID(2)}:ben_name, c2=${ID(1)}:ana_name`);
     const plan = planCredits({ archive: swapped, contributions: KNOWN.map((r) => fact(Number(r.contributor[1]), '', r.text)) });
@@ -132,7 +141,7 @@ test('sync-facts with a person who has no key yet: writes and sends nothing, and
     }
     const dry = run('sync-facts.js', [], { messages: [...OLD, STRANGER] });
     assert.strictEqual(dry.code, 0);
-    assert.match(dry.out, /cat_name \(no key yet\)[\s\S]*--apply would refuse to write:/);
+    assert.match(dry.out, /cat_name \(not in CONTRIBUTORS\)[\s\S]*--apply would refuse to write:/);
 });
 test('sync-facts --apply without a usable variable, or without OWNER_ID: writes and sends nothing', () => {
     const cases = { 'CONTRIBUTORS is not set': { contributors: '' }, 'CONTRIBUTORS cannot be read': { contributors: `${PEOPLE}, c3` }, 'CONTRIBUTORS has no entry for c2': { contributors: PEOPLE.split(', ')[0] }, 'CONTRIBUTORS is wrong for c1': { contributors: `c1=${ID(2)}:ben_name, c2=${ID(1)}:ana_name` }, 'OWNER_ID is not set': { owner: '' } };
@@ -167,7 +176,7 @@ test('send-sync-dm finds the person by username and counts their key', () => {
 });
 test('the audits say who by key, never by id', () => {
     const messages = [...OLD, NEW, STRANGER, said(2, 'ben_name', `!suggest ${KNOWN[1].text}`)];
-    assert.match(run('audit-contributions.js', [], { messages }).out, /ana_name +posted= +2 +unrecorded= +1 +\(c1\)[\s\S]*cat_name .*\(no key yet\)/);
+    assert.match(run('audit-contributions.js', [], { messages }).out, /ana_name +posted= +2 +unrecorded= +1 +\(c1\)[\s\S]*cat_name .*\(not in CONTRIBUTORS\)/);
     const { written } = run('audit-arch-ai-full.js', ['--json'], { messages: messages.map((m, i) => ({ ...m, id: String(4194304 * (i + 1)) })) });
     const report = JSON.parse(Object.values(written)[0]);
     assert.ok(!MEMBER.test(JSON.stringify(report)));
