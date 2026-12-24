@@ -31,7 +31,7 @@ It also keeps small helper lists, for example who switched off vote messages and
 **Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges and rank go with it. Some things you can do yourself or get done faster:
 
 - **Vote messages:** press "No more vote messages" under one.
-- **Vote ideas, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
+- **Vote ideas, pictures for a vote, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
 - **Counts, badges, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
 
 Facts and suggestions in the public code come back until removed there. Old backups and GitHub versions can still contain them. Deleting a message or leaving the server does not remove what the bot saved.

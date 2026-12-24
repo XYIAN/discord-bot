@@ -281,7 +281,7 @@ const text = {
     missing: (names) => `❌ ${names.map(called).join(' and ')} cannot be used: the message with the picture is gone, or Discord has marked the picture as not suitable for everybody. ${names.length > 1 ? 'They are' : 'It is'} out now. Type \`!picvote new\` again to go on without ${names.length > 1 ? 'them' : 'it'}.`,
 
     /** Start or Try on a panel, when one of its pictures is not picked any more. */
-    outdated: () => '❌ Since you opened this setup, one of its pictures was refused, taken out, or replaced by the member. So this one cannot start. Type `!picvote new` again to get the pictures that are picked now.',
+    outdated: () => '❌ Since you opened this setup, one of its pictures was refused, taken out, or replaced by the member. So this one cannot start. Type `!picvote new` again to get the pictures that are picked now, and set the options again too.',
 
     /** Under the answer to `!picvote`. */
     line: ({ question, closesAt }, url) => `📮 **Pictures wanted** for “${question}”, until ${P.stamp(closesAt, 'F')}: [send one in](${url})`,

@@ -915,6 +915,16 @@ test('a vote from members\' pictures that shows who voted for what, from the set
     assert.strictEqual(whoButtons(w.last), 1);
     for (const m of w.messages) assert.doesNotMatch(text(m), LIVE);
 });
+test('a setup that cannot start any more says that the options have to be set again: the next one does not show who voted for what by itself', async () => {
+    const w = await named();
+    await w.click(ADMIN2, `pc:${w.entry('Loki').id}:no`);
+    const answer = await w.click(ADMIN, `pv:${w.draft.id}:start`, { on: w.panel });
+    assert.strictEqual(answer, C.text.outdated());
+    assert.match(answer, /`!picvote new` again .* set the options again/);
+    await w.say('new');
+    assert.deepStrictEqual(w.votes().drafts.map((d) => !!d.names), [true, false]);
+    assert.ok(!text(w.last).includes(TOLD) && whoButtons(w.last) === 0, text(w.last));
+});
 test('a tie of members\' pictures in such a vote: the run-off shows its own voters, with the names as typed, and goes away like any other', async () => {
     for (const end of ['close real', 'cancel real']) {
         const w = await namedVote(), { id } = w.draft;
@@ -1185,6 +1195,12 @@ test('the privacy page says what is kept about a picture that somebody sends in'
     const lines = fs.readFileSync(page, 'utf8').split('\n'), row = lines.find((l) => /^\| (A picture|Pictures) you send in/.test(l)) || '';
     for (const part of [/\bid\b/, /name/, /7 days/]) assert.match(row, part, 'legal/xy-elder-privacy.md needs a row: | A picture you send in for a vote, its name and your id | … | until the vote starts, or 7 days after … |');
     assert.match(lines.find((l) => l.startsWith('- **Staff channels**')) || '', /pictures/, 'and officials see them in a staff channel');
+    assert.match(lines.find((l) => /^- \*\*Vote ideas,.* ask an official\./.test(l)) || '', /pictures for a vote/, 'and an official can remove one');
+});
+test('the terms say that everybody can see such a picture, and that it has to be your own or one you may use', () => {
+    const page = path.join(__dirname, '..', '..', 'legal', 'xy-elder-terms.md');
+    const line = fs.readFileSync(page, 'utf8').split('\n').find((l) => l.startsWith('- **What you share.**')) || '';
+    for (const part of [/picture you send in for a vote/, /without your username/, /you made or may use/]) assert.match(line, part);
 });
 test('the state file is ignored by git, and holds nothing about anybody once it is over', () => {
     const ignored = fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8');
