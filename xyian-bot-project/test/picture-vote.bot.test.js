@@ -15,7 +15,7 @@ process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
-const { Client, Collection, MessagePayload, Options } = require('discord.js');
+const { ButtonInteraction, Client, Collection, DMChannel, MessagePayload, Options } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const P = require('../lib/picture-vote');
 
@@ -78,6 +78,30 @@ client.rest.get = async (route, options = {}) => {
     const after = options.query && options.query.get && options.query.get('after');
     return here.filter((m) => !after || BigInt(m.id) > BigInt(after)).slice(0, 100).reverse().map(raw);
 };
+
+// Private chats go through the real discord.js, down to its requests: opening one, sending, changing, and the answer to a button.
+client.user = { id: 'elder' };
+const wire = [];           // { method, route, body, files }
+const inPrivate = [];      // every private message that exists, as Discord's API has it
+const fetchChannel = client.channels.fetch, getRoute = client.rest.get;
+client.channels.fetch = async (id) => (String(id).startsWith('880') ? client.channels.cache.get(id) : fetchChannel(id));
+client.rest.get = async (route, options) => { const id = route.split('/')[2]; return id.startsWith('880') ? inPrivate.filter((m) => m.channel_id === id) : getRoute(route, options); };
+client.rest.post = async (route, options = {}) => {
+    wire.push({ method: 'post', route, ...options });
+    if (route === '/users/@me/channels') return { id: `880${options.body.recipient_id}`, type: 1, recipients: [{ id: options.body.recipient_id, username: 'x', discriminator: '0', avatar: null }] };
+    if (route.startsWith('/interactions/')) return undefined;
+    const m = { id: snowflake(), channel_id: route.split('/')[2], author: { id: 'elder', username: 'elder', discriminator: '0', avatar: null, bot: true }, content: '', embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], type: 0, timestamp: new Date().toISOString(), edited_timestamp: null, flags: 0, ...JSON.parse(JSON.stringify(options.body)) };
+    inPrivate.push(m);
+    return m;
+};
+client.rest.patch = async (route, options = {}) => { wire.push({ method: 'patch', route, ...options }); const m = inPrivate.find((x) => route.endsWith(x.id)); Object.assign(m, JSON.parse(JSON.stringify(options.body))); return m; };
+/** Lets the timers of the vote run fast, until something is true. */
+async function until(what, ready) {
+    const real = global.setTimeout;
+    global.setTimeout = (fn, ms, ...rest) => real(fn, Math.min(ms, 5), ...rest);
+    try { for (let k = 0; k < 1500 && !ready(); k++) await new Promise((done) => real(done, 5)); } finally { global.setTimeout = real; }
+    assert.ok(ready(), `never happened: ${what}`);
+}
 
 let messageSeq = 1;
 const MEMBER = {}, MOD = { held: ['Moderator'] }, ADMIN = { held: ['XYIAN OFFICIAL'] };
@@ -451,6 +475,52 @@ test('an official sets a vote up in the panel: menus, words, start, through the 
     await say('ben', '!picvote cancel real', ADMIN);
 });
 
+test('private messages, through the real discord.js: the vote, a change, the switch pressed where there is no server and no member, the result', async () => {
+    const [eve, sam] = ['555000111222333444', '555000111222333555'];
+    await say('ben', START, { ...ADMIN, files: pictures(2) });
+    const id = open().id, chat = (who) => inPrivate.filter((m) => m.channel_id === `880${who}` && JSON.stringify(m).includes(open() ? open().messageId : state().past.at(-1).resultId));
+    await press(eve, `pv:${id}:0`); await press(sam, `pv:${id}:1`);
+    await until('both have their message', () => chat(eve).length && chat(sam).length && Object.values(open().letters).every((l) => l.messageId));
+    assert.ok(client.channels.cache.get(`880${eve}`) instanceof DMChannel);
+    const first = wire.filter((x) => x.route === `/channels/880${eve}/messages`).at(-1).body;
+    assert.deepStrictEqual([first.enforce_nonce, first.allowed_mentions.parse, first.nonce.length], [true, [], 25]);
+    assert.match(first.embeds[0].description, /You voted for \*\*Red\*\*/);
+    await press(eve, `pv:${id}:1`);
+    await until('the message is changed', () => /\*\*Blue\*\*/.test(chat(eve)[0].embeds[0].description));
+    assert.strictEqual(chat(eve).length, 1);
+
+    // What Discord sends for a button in a private chat, turned into an interaction by discord.js, and through every listener.
+    const raw = chat(eve)[0];
+    const i = new ButtonInteraction(client, {
+        id: '990', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: raw.channel_id, type: 1 }, channel_id: raw.channel_id, message: raw, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {},
+        user: { id: eve, username: 'eve', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: raw.components[0].components[1].custom_id },
+    });
+    assert.deepStrictEqual([i.member, i.guild, i.guildId, i.inGuild()], [null, null, null, false]);
+    for (const fn of client.listeners('interactionCreate')) await fn(i);
+    assert.deepStrictEqual(state().quiet, [eve]);
+    const answer = wire.at(-1);
+    assert.deepStrictEqual([answer.route, answer.body.type], ['/interactions/990/tok/callback', 7], 'it changes the message, instead of writing another one');
+    assert.deepStrictEqual(answer.body.data.components[0].components.map((c) => c.label), ['See the vote', 'Turn them back on']);
+
+    await say('ben', '!picvote close real', ADMIN);
+    await until('the results are out', () => !state().mailings.length);
+    assert.deepStrictEqual([chat(eve).length, chat(sam).length], [0, 1]);
+    const result = wire.filter((x) => x.route === `/channels/880${sam}/messages`).at(-1);
+    assert.match(result.body.embeds[0].title, /Blue wins/);
+    assert.deepStrictEqual([result.files.length, result.files[0].name, result.body.embeds[0].image.url], [1, '2.png', 'attachment://2.png']);
+    await until('the line is there', () => sent.some((p) => p.to === DEBUG && /result sent to 1 of 2 voters\. 1 takes no messages\./.test(p.content)));
+    assert.ok(!sent.some((p) => p.to === DEBUG && p.content.includes('555000')), 'no names');
+
+    // The same switch under a result, where only the buttons may change.
+    const late = chat(sam)[0];
+    const j = new ButtonInteraction(client, { id: '991', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: late.channel_id, type: 1 }, channel_id: late.channel_id, message: late, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: sam, username: 'sam', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:off' } });
+    for (const fn of client.listeners('interactionCreate')) await fn(j);
+    const { data } = wire.at(-1).body;
+    assert.deepStrictEqual([data.embeds, data.content, data.attachments], [undefined, undefined, undefined]);
+    assert.deepStrictEqual(data.components[0].components.map((c) => c.label), ['See the result', 'Turn them back on']);
+    assert.deepStrictEqual(state().quiet, [eve, sam]);
+});
+
 test('!help names it for members and admins, and still fits in an embed', async () => {
     for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
         const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
@@ -462,7 +532,7 @@ test('!help names it for members and admins, and still fits in an embed', async 
 
 test('the vote only ever writes its own state file, never the knowledge base or the hero vote', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['picture-vote']);
-    assert.deepStrictEqual(Object.keys(state()).sort(), ['drafts', 'open', 'past']);
+    assert.deepStrictEqual(Object.keys(state()).sort(), ['drafts', 'mailings', 'open', 'past', 'quiet']);
 });
 
 test('nothing but the picture downloads touched the network', () => {
