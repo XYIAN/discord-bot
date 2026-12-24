@@ -129,6 +129,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
 | `!verify @user xy\|pxy` · `!newxy @user` · `!newpxy @user` | Moderator+ | Give a guild member their Guild Verified role |
 | `!reconcile [dry]` | Moderator+ | Re-apply earned contributor roles from the ledger |
+| `!syncreport` | Moderator+ | Post the weekly report now in #debug-logs, with a dated backup of the knowledge base and of the suggestions ledger ([how to restore](docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it)) |
 | `!role @user add\|remove <role>` | Moderator+ | Add or remove a role |
 | `!timeout @user <30m\|2h\|7d> [reason]` / `!untimeout @user` | Moderator+ | Mute a member, or lift it early |
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |

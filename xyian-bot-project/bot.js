@@ -60,6 +60,7 @@ const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
+const weeklyBackup = require('./lib/weekly-backup');
 const dailyReset = require('./lib/daily-reset');
 const archAiIntake = require('./lib/arch-ai-intake');
 const { intakeFacts } = require('./lib/history');
@@ -1923,17 +1924,18 @@ async function sendGuildRecruitment() {
 
 // ── Weekly knowledge sync report ────────────────────────────────────────────
 // Read-only: summarizes what the knowledge base gained this week and posts a
-// digest + full-knowledge backup to #debug-logs. Never writes
-// knowledge/suggestions — ingestion stays the job of scripts/sync-facts.js.
+// digest to #debug-logs with two dated backups, the full knowledge base and the
+// suggestions ledger. When it is due and what counts as saved: lib/weekly-backup.js.
+// How to restore from them: docs/FACT-SYNC.md. Never writes knowledge/suggestions;
+// ingestion stays the job of scripts/sync-facts.js.
 
-const SYNC_REPORT_PATH = path.join(__dirname, 'data', 'sync-report-state.json');
+const SYNC_REPORT_STORE = 'sync-report-state';
 
-function loadSyncReportState() {
-    try { return JSON.parse(fs.readFileSync(SYNC_REPORT_PATH, 'utf8')); } catch { return {}; }
-}
-
-function saveSyncReportState(data) {
-    try { fs.writeFileSync(SYNC_REPORT_PATH, JSON.stringify(data, null, 2)); } catch { /* best effort */ }
+/** The ledger as it is on disk. Not loadSuggestions(), which turns a damaged file into an empty list. */
+function readLedgerForBackup() {
+    let raw = null;
+    try { raw = fs.readFileSync(SUGGESTIONS_PATH, 'utf8'); } catch { /* readLedger() names it */ }
+    return weeklyBackup.readLedger(raw);
 }
 
 // Collect every knowledge entry carrying an added_at date, from both the
@@ -1952,13 +1954,9 @@ function collectDatedFacts(kb) {
 
 async function postWeeklyKnowledgeReport(force = false) {
     const now = new Date();
-    const state = loadSyncReportState();
-
-    // Don't post twice in the same week (guards redeploy re-arms / double fires).
-    if (!force && state.lastWeeklyReportAt) {
-        const daysSince = (now - new Date(state.lastWeeklyReportAt)) / 86_400_000;
-        if (daysSince < 6) return;
-    }
+    const state = stateStore.loadState(SYNC_REPORT_STORE, {});
+    const ledger = readLedgerForBackup();
+    if (!ledger.ok) console.error(`❌ Weekly backup: the suggestions ledger cannot be saved, ${ledger.problem}`);
 
     const weekAgoDate = new Date(now.getTime() - 7 * 86_400_000).toISOString().split('T')[0]; // YYYY-MM-DD
     const weekAgoIso = new Date(now.getTime() - 7 * 86_400_000).toISOString();
@@ -1966,13 +1964,11 @@ async function postWeeklyKnowledgeReport(force = false) {
     const dated = collectDatedFacts(knowledge);
     const newFacts = dated.filter(f => f.added_at && f.added_at >= weekAgoDate);
 
-    const suggestions = loadSuggestions();
-    const pending = suggestions.filter(s => s.status === 'pending');
-    const approvedThisWeek = suggestions.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
+    const pending = ledger.records.filter(s => s.status === 'pending');
+    const approvedThisWeek = ledger.records.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
 
-    // Nothing new and nothing waiting → skip quietly.
-    if (!force && newFacts.length === 0 && pending.length === 0) {
-        console.log('🧠 Weekly knowledge report skipped — nothing new this week');
+    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0 })) {
+        console.log('🧠 Weekly knowledge report skipped: nothing new, and the suggestions ledger has not changed since its last backup');
         return;
     }
 
@@ -1984,7 +1980,13 @@ async function postWeeklyKnowledgeReport(force = false) {
         .map(([name, n]) => `${name} (${n})`)
         .join(', ') || 'none';
 
-    const embed = new EmbedBuilder()
+    const day = now.toISOString().split('T')[0];
+    const files = {
+        knowledge: { attachment: Buffer.from(JSON.stringify(knowledge, null, 2), 'utf8'), name: `knowledge-${day}.json` },
+        ...(ledger.ok ? { ledger: { attachment: Buffer.from(ledger.raw, 'utf8'), name: `suggestions-${day}.json` } } : {}),
+    };
+    const available = Object.keys(files);
+    const report = (attached) => new EmbedBuilder()
         .setTitle('🧠 Weekly Knowledge Sync')
         .setColor(0x5865f2)
         .setDescription([
@@ -1994,55 +1996,29 @@ async function postWeeklyKnowledgeReport(force = false) {
             `**Total dated facts:** ${dated.length}`,
             `**Contributors this week:** ${topContribs}`,
             '',
-            'Full knowledge base attached as a dated backup.',
+            weeklyBackup.backupNote({ attached, available, problem: ledger.problem }),
         ].join('\n'))
         .setTimestamp()
         .setFooter({ text: 'Automatic weekly knowledge sync' });
 
-    const backup = {
-        attachment: Buffer.from(JSON.stringify(knowledge, null, 2), 'utf8'),
-        name: `knowledge-${now.toISOString().split('T')[0]}.json`,
-    };
-
-    // Post digest + backup; fall back to embed-only if the file send fails.
-    let sent = await sendToAdmin({ embeds: [embed], files: [backup] });
-    if (!sent) sent = await sendToAdmin({ embeds: [embed] });
-    if (sent) {
-        saveSyncReportState({ lastWeeklyReportAt: now.toISOString() });
-        console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending`);
-    } else {
-        console.log('⚠️  Weekly knowledge report failed to send; will retry next run');
+    let attached = null;
+    for (const names of weeklyBackup.attempts(available)) {
+        if (await sendToAdmin({ embeds: [report(names)], files: names.map((n) => files[n]) })) { attached = names; break; }
     }
-}
-
-// Next Sunday 10:00 AM America/Los_Angeles, DST-safe (probes the two UTC
-// hours that map to LA 10:00). Mirrors setupDailyResetMessaging's approach.
-function nextWeeklyReportTime(now) {
-    const fmt = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false,
-    });
-    for (let dayOffset = 0; dayOffset <= 8; dayOffset++) {
-        for (const utcHour of [17, 18]) { // LA 10:00 = 17:00 UTC (PDT) or 18:00 UTC (PST)
-            const c = new Date(now);
-            c.setUTCDate(c.getUTCDate() + dayOffset);
-            c.setUTCHours(utcHour, 0, 0, 0);
-            if (c <= now) continue;
-            const parts = fmt.formatToParts(c);
-            const weekday = parts.find(p => p.type === 'weekday')?.value;
-            const hour = parts.find(p => p.type === 'hour')?.value;
-            if (weekday === 'Sun' && hour === '10') return c;
-        }
+    if (!attached) {
+        console.error('❌ Weekly knowledge report and backups could not be posted; tried again next Sunday, or now with `!syncreport`');
+        return;
     }
-    return new Date(now.getTime() + 7 * 86_400_000); // fallback: 7 days out
+    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime() }));
+    console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending, backed up: ${attached.join(' + ') || 'nothing'}`);
 }
 
 function setupWeeklyKnowledgeReport() {
     // scheduleNext, not schedule — see setupDailyResetMessaging; a local
     // `schedule` shadows the module imported at the top of this file.
     const scheduleNext = () => {
-        const now = new Date();
-        const next = nextWeeklyReportTime(now);
-        const ms = Math.max(0, next.getTime() - now.getTime());
+        const next = new Date(weeklyBackup.nextSlot(Date.now()));
+        const ms = Math.max(0, next.getTime() - Date.now());
         console.log(`🧠 Next weekly knowledge report: ${next.toISOString()} (~${Math.round(ms / 3_600_000)}h)`);
         setTimeout(() => {
             postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));
@@ -2050,6 +2026,14 @@ function setupWeeklyKnowledgeReport() {
         }, ms);
     };
     scheduleNext();
+
+    // A bot that was down or restarting on Sunday morning would leave a changed
+    // ledger unsaved for another week.
+    const state = stateStore.loadState(SYNC_REPORT_STORE, {});
+    if (weeklyBackup.isOverdue({ state, ledger: readLedgerForBackup(), now: Date.now() })) {
+        console.log('🧠 The suggestions ledger has no recent backup: posting the weekly report now');
+        postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));
+    }
 }
 
 // ── Discord client ──────────────────────────────────────────────────────────
@@ -3138,12 +3122,12 @@ client.on('messageCreate', async (message) => {
 
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
-                // The weekly knowledge report + dated backup, on demand. Exists
+                // The weekly knowledge report + dated backups, on demand. Exists
                 // so a fact sync into the repo can use a backup that includes
-                // TODAY's approvals instead of waiting for Saturday's timer.
-                await message.reply('🧠 Generating knowledge report + backup…');
+                // TODAY's approvals instead of waiting for Sunday's timer.
+                await message.reply('🧠 Generating knowledge report + backups…');
                 // force=true: the weekly guard skips silently within 6 days of
-                // the Saturday run, which is exactly when a manual sync is
+                // the Sunday run, which is exactly when a manual sync is
                 // wanted. First version omitted this and no-opped after the
                 // "Generating…" reply.
                 await postWeeklyKnowledgeReport(true);

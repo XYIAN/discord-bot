@@ -114,6 +114,7 @@ xyian-bot-project/data/rotating-posts.json
 xyian-bot-project/data/schedule-state.json
 xyian-bot-project/data/welcome-dm-messages.json
 xyian-bot-project/data/*.json.tmp
+xyian-bot-project/data/*.before-restore-*.json
 xyian-bot-project/data/achievements.json
 xyian-bot-project/data/ai-switch.json
 xyian-bot-project/data/monthly-award.json
@@ -121,6 +122,7 @@ xyian-bot-project/data/hero-vote.json
 xyian-bot-project/data/picture-vote.json
 xyian-bot-project/data/activity.json
 xyian-bot-project/data/access-notices.json
+xyian-bot-project/data/sync-report-state.json
 
 # Lead session's working state (skill elder-awaken). Local only: the repo is public.
 .claude/HANDOFF.md

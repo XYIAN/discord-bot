@@ -101,6 +101,61 @@ Name the files, never `git add -A`. Then release it the usual way
 ### Step 7: Verify deploy
 Check `#debug-logs` for the deploy notification and `#changelog` for the version post.
 
+## The Weekly Backup, and How to Restore From It
+
+Two files live on the Railway volume and change there every day: the knowledge base
+(`data/knowledge.json`) and the suggestions ledger (`data/suggestions.json`, which
+every contributor rank is counted from). Once a week the bot attaches both to its
+**Weekly Knowledge Sync** post in `#debug-logs`, as `knowledge-YYYY-MM-DD.json` and
+`suggestions-YYYY-MM-DD.json`. Those posts are the only copy of what changed live
+since the last fact sync, so do not delete them. The rules are in
+`lib/weekly-backup.js`.
+
+- **When:** Sundays at 10 AM Pacific, if there is something new, something waiting for
+  review, or a ledger that changed since a post last carried it. If the bot was down or
+  restarting at that moment and the ledger has changed, it posts at its next start; a
+  week with only new facts waits for the next Sunday. A moderator can type
+  `!syncreport` at any time. Do that before anything that could touch the volume.
+- **What counts as saved:** only a post that really carries the file. If Discord
+  refuses both together, the bot tries the ledger alone, then the knowledge base
+  alone, then text only. The post names whatever is missing, and the next Sunday
+  tries again even if the week was quiet.
+- **The ledger file holds member ids.** Keep it in `#debug-logs`, which only staff can
+  open. It never goes into this repo: the repo is public.
+
+**To restore one of the two files** (this needs Kyle's Railway login):
+
+1. If the bot still runs, type `!syncreport` first, so that nothing newer is lost. Then
+   find the post in `#debug-logs` with the file you want, right-click the file and copy
+   its link. Discord's links to files stop working after about a day; copy it again then.
+2. Open a shell inside the service, because the volume is only there. On the Mac:
+
+   ```bash
+   brew install railway     # once
+   railway login            # once
+   railway link             # once: choose the project and the bot's service
+   railway ssh
+   ```
+3. In that shell, with the link in quotes. The first line changes nothing: it says what
+   the file holds and which live records it does not have. The second puts it in place:
+
+   ```bash
+   node /app/xyian-bot-project/scripts/restore-backup.js '<link>'
+   node /app/xyian-bot-project/scripts/restore-backup.js '<link>' --apply
+   ```
+
+   The script knows the ledger from the knowledge base, refuses a file that is neither,
+   and keeps the file that was in place beside the new one as `….before-restore-….json`.
+4. **The ledger:** no restart needed, the bot reads it each time. The script says how many
+   approved records it has, and `!contributions` must show the same total. (The backup
+   may have more records than that: it also has the pending and rejected ones.) Then type
+   `!reconcile dry`, which lists the roles that `!reconcile` would give.
+   **The knowledge base:** restart the service at once. The bot holds this file in memory,
+   and its next save would write the old content back.
+
+The script is tested (`test/restore-backup.test.js`). Steps 2 and 3 have not been
+rehearsed on the real service. Without `--apply` they are safe to try on any day.
+
 ## How Roles and Promotions Work
 
 The fact sync interacts with the role tier system:
