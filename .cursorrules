@@ -2,7 +2,7 @@
 
 ## Project structure
 
-- **Root directory:** Only deployment config (package.json, railway.json, Procfile, .nvmrc, README.md, .cursorrules). No scripts, Python files, or bot code in root.
+- **Root directory:** Only deployment config (package.json, Procfile, .nvmrc, README.md, .cursorrules). No scripts, Python files, or bot code in root.
 - **Bot code:** `xyian-bot-project/bot.js` — single file, the entire bot.
 - **Knowledge:** `xyian-bot-project/data/knowledge.json` — curated game facts + custom facts added via Discord.
 - **Feedback log:** `xyian-bot-project/data/feedback.json` — Q&A reaction feedback (auto-created).
