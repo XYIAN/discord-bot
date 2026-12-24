@@ -4,6 +4,9 @@
 // A post with pictures and vote buttons, plus "Other", which opens a text box.
 // Discord's own polls can show no pictures and take no typed answers.
 //
+// `!picvote new` sets one up in a panel first: a draft, shown as the vote it will
+// be, with menus under it.
+//
 // Pure: no Discord, no clock, no disk, and nothing changes its arguments.
 // lib/picture-vote-desk.js does the posting.
 //
@@ -27,9 +30,13 @@ const IDEAS_SHOWN = 8;
 const IDEAS_CHARS = 1800;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const COLOR = 0x9b59b6;
+/** Panels of `!picvote new`: a new one pushes the oldest out. */
+const DRAFTS = { kept: 5, ms: DAY_MS };
+const HISTORY_SHOWN = 10;
+const WORDS_BOX = 1000;                   // room for more than six long choices, so that too many get an answer instead of a dead key
 const COMPONENTS_V2 = 1 << 15;
-const TYPE = { row: 1, button: 2, textInput: 4, section: 9, text: 10, thumbnail: 11, gallery: 12, separator: 14, container: 17, label: 18 };
+const MAX_COMPONENTS = 40;                // Discord's limit for one message, nested ones included
+const TYPE = { row: 1, button: 2, menu: 3, textInput: 4, section: 9, text: 10, thumbnail: 11, gallery: 12, separator: 14, container: 17, label: 18 };
 const NO_PINGS = { parse: [] };
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
@@ -50,15 +57,51 @@ function cleanIdea(s) {
  * The colon is what stops links: a web address stays readable, but nobody can put a clickable one in the bot's post.
  */
 const plain = (s) => s.replace(/[\\*_~`|[\]()<>#@:]/g, '\\$&');
+const short = (s, most) => (s.length > most ? `${s.slice(0, most - 1).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : s);
+
+// ── Options ─────────────────────────────────────────────────────────────────
+
+/** The line at the side of the post, and the squares of the vote bars. */
+const COLORS = {
+    purple: { name: 'Purple', accent: 0x9b59b6, square: '🟪' },
+    gold: { name: 'Gold', accent: 0xf1c40f, square: '🟨' },
+    blue: { name: 'Blue', accent: 0x3498db, square: '🟦' },
+    green: { name: 'Green', accent: 0x2ecc71, square: '🟩' },
+    red: { name: 'Red', accent: 0xe74c3c, square: '🟥' },
+};
+const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
+
+/** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
+const optionsOf = ({ other, hideNumbers, color }) => ({
+    ...(other === false ? { other: false } : {}),
+    ...(hideNumbers ? { hideNumbers: true } : {}),
+    ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
+});
+
+/** Other is always the last row, unless the vote has none. */
+const choiceRows = ({ rows, other }) => (other === false ? rows : rows.slice(0, -1));
+const otherRow = ({ rows, other }) => (other === false ? null : rows.at(-1));
 
 // ── Starting one ────────────────────────────────────────────────────────────
+
+/** The question and the choices, whichever way they were typed: { ok, question, choices } or { ok: false, reason }. */
+function checkWords(question, parts) {
+    const no = (reason) => ({ ok: false, reason });
+    const choices = parts.map(oneLine).filter((c) => c && c.toLowerCase() !== 'other');      // Other is an option, with its own text box
+    if (question.length > LIMITS.question) return no('question-long');
+    if (!question || choices.length < LIMITS.minChoices) return no('few');
+    if (choices.length > LIMITS.maxChoices) return no('many');
+    if (choices.some((c) => c.length > LIMITS.choice)) return no('choice-long');
+    if (new Set(choices.map((c) => c.toLowerCase())).size < choices.length) return no('twice');
+    return { ok: true, question, choices };
+}
 
 /** `<question> | <choice> | <choice> … [| 3 days]` */
 function parseStart(argText) {
     const parts = String(argText ?? '').split('|').map(oneLine);
     const question = parts.shift();
     if (!question) return { ok: false, reason: 'usage' };
-    let choices = parts.filter(Boolean);
+    const choices = parts.filter(Boolean);
     let days = LIMITS.days;
     const last = /^(?:days\s*[=:]?\s*(\d+)|(\d+)\s*days?)$/i.exec(choices.at(-1) || '');
     if (last) {
@@ -68,35 +111,66 @@ function parseStart(argText) {
         // A time in a form we do not take, or a choice such as "3D"? Asking beats a wrong button on a public post.
         return { ok: false, reason: 'time' };
     }
-    choices = choices.filter((c) => c.toLowerCase() !== 'other');          // always added, with its own text box
-
-    const no = (reason) => ({ ok: false, reason });
-    if (question.length > LIMITS.question) return no('question-long');
-    if (choices.length < LIMITS.minChoices) return no('few');
-    if (choices.length > LIMITS.maxChoices) return no('many');
-    if (choices.some((c) => c.length > LIMITS.choice)) return no('choice-long');
-    if (new Set(choices.map((c) => c.toLowerCase())).size < choices.length) return no('twice');
-    if (days < LIMITS.minDays || days > LIMITS.maxDays) return no('days');
-    return { ok: true, question, choices, days };
+    const words = checkWords(question, choices);
+    if (words.ok && (days < LIMITS.minDays || days > LIMITS.maxDays)) return { ok: false, reason: 'days' };
+    return words.ok ? { ...words, days } : words;
 }
+
+/** For `!picvote new` without a text. One picture is for the whole vote, so its choices are not pictures. */
+function defaultWords(pictures) {
+    const name = pictures > 1 ? 'Picture' : 'Choice';
+    const words = checkWords('Which one is the best?', Array.from({ length: Math.max(pictures, LIMITS.minChoices) }, (_, i) => `${name} ${i + 1}`));
+    return words.ok ? { ...words, days: LIMITS.days } : words;
+}
+
+/** One picture for the whole vote, or one for each choice. */
+const picturesFit = (pictures, choices) => pictures === 1 || pictures === choices;
 
 const emptyState = () => ({ open: [], past: [] });
 
 /**
  * Every picture has to be the same size, or the vote is not fair. Discord makes the first of three bigger and cuts four
  * to a wide strip, but two square ones side by side stay whole. So the pictures go up in pairs, and an odd one gets a tile for Other
- * beside it. The desk attaches the tile under this name.
+ * beside it. The desk attaches the tile under this name. Without Other nothing fits beside the odd one, so then every
+ * picture is only shown small, next to its choice.
  */
 const OTHER_TILE = 'other.png';
-const needsTile = (images, choices) => images.length === choices.length && images.length % 2 === 1;
+const isOdd = (images, choices) => images.length === choices.length && images.length % 2 === 1;
 const picture = (name, label) => ({ media: { url: `attachment://${name}` }, description: label });
 const inPairs = (pictures) => pictures.flatMap((_, i) => (i % 2 ? [] : [{ type: TYPE.gallery, items: pictures.slice(i, i + 2) }]));
 
-function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now }) {
+function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now, ...more }) {
+    const options = optionsOf(more);
     return {
-        id, question, choices, days, images, ...(needsTile(images, choices) ? { tile: OTHER_TILE } : {}), guildId, channelId, test: Boolean(test), by,
+        id, question, choices, days, images, ...(isOdd(images, choices) && options.other !== false ? { tile: OTHER_TILE } : {}), ...options, guildId, channelId, test: Boolean(test), by,
         startedAt: now, closesAt: now + days * DAY_MS, messageId: null, ballots: {},
     };
+}
+
+// ── The panel of `!picvote new` ─────────────────────────────────────────────
+// A draft becomes a vote with the SAME id, so one panel can never open two.
+
+const createDraft = ({ id, question, choices, days, images, by, now }) => ({ id, question, choices, days, images, by, at: now });
+const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
+const addDraft = (drafts, draft) => [...drafts, draft].slice(-DRAFTS.kept);
+
+/** The days in the menu, with the number that was typed after the command if it is another one. */
+const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sort((a, b) => a - b);
+
+/** What a menu does to a draft. A value that is not in the menu changes nothing. */
+function pick(draft, menu, values) {
+    if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
+    if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
+    const { other, hideNumbers, color, ...rest } = draft;
+    return { ...rest, ...(menu === 'color' ? optionsOf({ other, hideNumbers, color: values[0] }) : optionsOf({ other: values.includes('other'), hideNumbers: values.includes('hide'), color })) };
+}
+
+/** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
+function setWords({ typed: _, ...draft }, { question, choices }) {
+    const words = checkWords(oneLine(question), String(choices ?? '').split(/[\n|]/));
+    const why = !words.ok ? text.parse[words.reason]() : picturesFit(draft.images.length, words.choices.length) ? null : text.pictureCount(draft.images.length, words.choices.length);
+    if (why) return { why, draft: { ...draft, typed: { question: String(question ?? '').slice(0, LIMITS.question), choices: String(choices ?? '').slice(0, WORDS_BOX) } } };
+    return { why, draft: { ...draft, question: words.question, choices: words.choices } };
 }
 
 // ── Voting ──────────────────────────────────────────────────────────────────
@@ -107,7 +181,7 @@ const ballotOf = (vote, userId) => (Object.hasOwn(vote.ballots, userId) ? vote.b
 function cast(vote, { userId, choice, text, now }) {
     const no = (reason) => ({ ok: false, reason });
     if (now >= vote.closesAt) return no('closed');
-    if (choice !== 'other' && !(Number.isInteger(choice) && choice >= 0 && choice < vote.choices.length)) return no('unknown');
+    if (choice === 'other' ? vote.other === false : !(Number.isInteger(choice) && choice >= 0 && choice < vote.choices.length)) return no('unknown');
     const old = ballotOf(vote, userId);
     if (choice !== 'other' && old && old.choice === choice) return no('same');
     const idea = choice === 'other' ? cleanIdea(text) : null;
@@ -133,7 +207,7 @@ function hideIdea(vote, userId) {
 function tally(vote) {
     const ballots = Object.entries(vote.ballots);
     const total = ballots.length;
-    const rows = [...vote.choices, 'Other'].map((label, i) => {
+    const rows = [...vote.choices, ...(vote.other === false ? [] : ['Other'])].map((label, i) => {
         const choice = i < vote.choices.length ? i : 'other';
         const votes = ballots.filter(([, b]) => b.choice === choice).length;
         // 199 of 200 is not 100%, and 1 of 300 is not 0%.
@@ -151,7 +225,7 @@ function tally(vote) {
 /** What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture is not. */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
-    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas };
+    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...optionsOf(vote) };
 }
 
 /** The open vote for the daily reset to mention, or null. A test vote is not mentioned. Never throws: a broken file must not stop the reset. */
@@ -171,13 +245,13 @@ function openForReset(state, now) {
  * looked shorter than an empty one. One vote always shows, and only all of them fill the bar.
  */
 const BAR = 8;                                                             // more would wrap next to a picture on a phone
-function bar({ votes, percent }) {
+function bar({ votes, percent }, square) {
     const full = !votes ? 0 : percent === 100 ? BAR : Math.min(BAR - 1, Math.max(1, Math.round((percent / 100) * BAR)));
-    return '🟪'.repeat(full) + '⬛'.repeat(BAR - full);
+    return square.repeat(full) + '⬛'.repeat(BAR - full);
 }
-const rowText = (r, won) => `${won && r.leads ? '🏆 ' : ''}**${r.label}** · ${count(r.votes)} · ${r.percent}%\n${bar(r)}`;
+const rowText = (r, won, square) => `${won && r.leads ? '🏆 ' : ''}**${r.label}** · ${count(r.votes)} · ${r.percent}%\n${bar(r, square)}`;
 
-function ideaLines(ideas) {
+function ideaLines(ideas, { counted = true } = {}) {
     const lines = [];
     let used = 0;
     for (const { userId, text } of ideas.slice(0, IDEAS_SHOWN)) {
@@ -187,27 +261,35 @@ function ideaLines(ideas) {
         lines.push(line);
     }
     const more = ideas.length - lines.length;
-    return more ? [...lines, `> and ${more} more`] : lines;
+    return more ? [...lines, counted ? `> and ${more} more` : '> and more'] : lines;
 }
 
-/** The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there `hide` can still take one off). */
-function render(vote, { state }) {
+/**
+ * The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there
+ * `hide` can still take one off). `buttons: false` leaves them out of a preview that has no room for them.
+ */
+function render(vote, { state, buttons: withButtons = true }) {
     const { total, rows, ideas } = tally(vote);
     const closed = state === 'closed';
+    const secret = Boolean(vote.hideNumbers) && !closed;
+    const own = otherRow({ rows, other: vote.other });
+    const { accent, square } = colorOf(vote);
     const text = (content) => ({ type: TYPE.text, content });
+    const line = (r) => (secret ? `**${r.label}**` : rowText(r, closed, square));
     const onePerChoice = vote.images.length === vote.choices.length;
 
     const pictures = vote.images.map((name, i) => picture(name, onePerChoice ? vote.choices[i] : vote.question));
     if (vote.tile) pictures.push(picture(vote.tile, 'Other: your own idea'));
 
-    const choices = rows.slice(0, -1).map((r, i) => (onePerChoice
-        ? { type: TYPE.section, components: [text(rowText(r, closed))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
-        : text(rowText(r, closed))));
+    const choices = choiceRows({ rows, other: vote.other }).map((r, i) => (onePerChoice
+        ? { type: TYPE.section, components: [text(line(r))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
+        : text(line(r))));
+    const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.'].filter(Boolean).join(' ');
     const ends = closed
         ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}`
-        : `${count(total)} · closes ${stamp(vote.closesAt, 'R')}\n-# One vote each. You can change it until it closes. What you type under Other shows up here with your name.`;
+        : `${count(total)} · closes ${stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
 
-    const buttons = [...vote.choices, 'Other…'].map((label, i) => ({
+    const buttons = [...vote.choices, ...(own ? ['Other…'] : [])].map((label, i) => ({
         type: TYPE.button,
         style: i < vote.choices.length ? 1 : 2,
         label,
@@ -215,18 +297,18 @@ function render(vote, { state }) {
         ...(state === 'preview' ? { disabled: true } : {}),
     }));
     const buttonRows = [];
-    for (let i = 0; !closed && i < buttons.length; i += 5) buttonRows.push({ type: TYPE.row, components: buttons.slice(i, i + 5) });
+    for (let i = 0; !closed && withButtons && i < buttons.length; i += 5) buttonRows.push({ type: TYPE.row, components: buttons.slice(i, i + 5) });
 
     return {
         flags: COMPONENTS_V2,
         components: [{
             type: TYPE.container,
-            accent_color: COLOR,
+            accent_color: accent,
             components: [
                 text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? '\n-# 🧪 This is a test. The votes do not count for anything.' : ''}`),
-                ...inPairs(pictures),
+                ...(!own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
-                text([rowText(rows.at(-1), closed), ...(closed ? [] : ideaLines(ideas))].join('\n')),
+                ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),
                 { type: TYPE.separator },
                 text(ends),
                 ...buttonRows,
@@ -253,14 +335,59 @@ function ideaModal(vote, userId) {
     };
 }
 
+const size = (components = []) => components.reduce((n, c) => n + 1 + size(c.components) + (c.accessory ? 1 : 0), 0);
+
+/** The vote a draft would become. Its id is not a real one: in the vote channel, the bot looks for its post by the ids of the buttons. */
+const previewOf = (draft, now) => createVote({ ...draft, id: 'preview', now });
+
+function panel(draft, now) {
+    const id = (what) => `pv:${draft.id}:${what}`;
+    const row = (...components) => ({ type: TYPE.row, components });
+    const button = (what, label, style) => ({ type: TYPE.button, style, label, custom_id: id(what) });
+    const menu = (what, options, more) => row({ type: TYPE.menu, custom_id: id(what), options, ...more });
+    const { days, other, hideNumbers } = draft;
+    const controls = [
+        row(button('edit', 'Edit the words', 1)),
+        menu('days', daysFor(draft).map((n) => ({ label: `Open for ${n} day${n === 1 ? '' : 's'}`, value: String(n), default: n === days }))),
+        menu('color', Object.entries(COLORS).map(([value, c]) => ({ label: c.name, value, emoji: { name: c.square }, default: c === colorOf(draft) }))),
+        menu('options', [
+            { label: 'Let people type their own idea', description: 'Adds the button Other, with a text box', value: 'other', default: other !== false },
+            { label: 'Hide the numbers until it closes', description: 'Until then only the number of voters shows', value: 'hide', default: Boolean(hideNumbers) },
+        ], { min_values: 0, max_values: 2, placeholder: 'Options: none picked' }),
+        row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
+    ];
+    const withPreview = (buttons) => [...render(previewOf(draft, now), { state: 'preview', buttons }).components, ...controls];
+    const whole = withPreview(true);
+    return { flags: COMPONENTS_V2, components: size(whole) > MAX_COMPONENTS ? withPreview(false) : whole, allowedMentions: NO_PINGS };
+}
+
+/** What stays of a panel: one line. Its pictures go. */
+const panelLine = (content) => ({ flags: COMPONENTS_V2, components: [{ type: TYPE.text, content }], attachments: [], allowedMentions: NO_PINGS });
+
+/** Filled in with the words of the draft, or with the ones that were refused last time. */
+function wordsModal(draft) {
+    const { question, choices } = draft.typed || { question: draft.question, choices: draft.choices.join('\n') };
+    const field = (label, description, input) => ({ type: TYPE.label, label, ...(description ? { description } : {}), component: { type: TYPE.textInput, required: true, ...input } });
+    const n = draft.images.length;
+    return {
+        custom_id: `pv:${draft.id}:words`,
+        title: 'Edit the words',
+        components: [
+            field('Question', null, { custom_id: 'question', style: 1, max_length: LIMITS.question, ...(question ? { value: question } : {}) }),
+            field('Choices, one per line', `${n > 1 ? `One for each of the ${n} pictures, in the same order` : `${LIMITS.minChoices} to ${LIMITS.maxChoices} choices`}, at most ${LIMITS.choice} characters each`,
+                { custom_id: 'choices', style: 2, max_length: WORDS_BOX, ...(choices ? { value: choices } : {}) }),
+        ],
+    };
+}
+
 /** The first lines of the result: who won, in a heading, and what the vote was about. */
-function headline({ question, total, rows }) {
+function headline({ question, total, rows, other }) {
     const first = rows.filter((r) => r.leads);
-    const choices = rows.slice(0, -1);
+    const choices = choiceRows({ rows, other });
     const under = (title, more = '') => `## ${title}\n${question}${more}`;
     if (!total) return under('🖼️ Nobody voted');
     if (first.length > 1) return under(`🤝 A tie: ${first.map((r) => r.label).join(' and ')}`);
-    if (first[0] !== rows.at(-1)) return under(`🏆 ${first[0].label} wins`);
+    if (first[0] !== otherRow({ rows, other })) return under(`🏆 ${first[0].label} wins`);
     // Many different ideas are not one winner.
     const most = Math.max(...choices.map((r) => r.votes));
     const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
@@ -270,19 +397,22 @@ function headline({ question, total, rows }) {
 /** The pictures that belong on the result: the winner's, all of them in a tie, or the only one there is. */
 function winnerPictures(vote) {
     if (vote.images.length !== vote.choices.length) return vote.images.map((name) => ({ name, label: vote.question }));
-    return tally(vote).rows.slice(0, -1).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label }] : []));
+    return choiceRows({ ...tally(vote), other: vote.other }).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label }] : []));
 }
 
 /**
  * The result, from a summary with its `url` and `pictures` ([{ name, label }], attached to this message).
  * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf().
  */
-function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false }) {
+function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color }) {
     const text = (content) => ({ type: TYPE.text, content });
-    const ranked = [...rows.slice(0, -1).sort((a, b) => b.votes - a.votes), rows.at(-1)];
+    const { accent, square } = colorOf({ color });
+    const own = otherRow({ rows, other });
+    const choices = choiceRows({ rows, other });
+    const ranked = [...[...choices].sort((a, b) => b.votes - a.votes), ...(own ? [own] : [])];
     const typed = ideaLines(ideas);
     // Many different ideas are not one winner, so they get no trophy either.
-    const ideasLead = rows.at(-1).leads && !rows.slice(0, -1).some((r) => r.leads);
+    const ideasLead = Boolean(own && own.leads) && !choices.some((r) => r.leads);
     // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
     const shown = pictures.length > 1 && pictures.length % 2
         ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
@@ -291,11 +421,11 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
         flags: COMPONENTS_V2,
         components: [{
             type: TYPE.container,
-            accent_color: COLOR,
+            accent_color: accent,
             components: [
-                text(`${headline({ question, total, rows })}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
+                text(`${headline({ question, total, rows, other })}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
                 ...shown,
-                text(ranked.map((r) => rowText(r, !ideasLead || r !== rows.at(-1))).join('\n')),
+                text(ranked.map((r) => rowText(r, !ideasLead || r !== own, square)).join('\n')),
                 ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
                 ...(url ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 5, label: 'See the vote', url }] }] : []),
             ],
@@ -309,13 +439,36 @@ const resultPayload = (vote, url, pictures) => result({ ...summary(vote, vote.cl
 /** Whether a message, as Discord's API returns it, is the result of the vote at `url`. */
 const isResultOf = (message, url) => JSON.stringify(message.components || []).includes(`"url":"${url}"`);
 
+/** Where one of our messages, as Discord's API returns it, shows the picture with this name: { url, … }. */
+function mediaOf(message, name) {
+    const shown = (message.components || []).flatMap((c) => c.components || []).flatMap((c) => (c.items || (c.accessory ? [c.accessory] : [])));
+    return shown.map((x) => x.media).find((m) => m && String(m.url).split('?')[0].endsWith(`/${name}`));
+}
+
+// ── Past votes ──────────────────────────────────────────────────────────────
+
+/** Who won, in a few words. */
+function outcome({ total, rows, other }) {
+    const first = rows.filter((r) => r.leads);
+    if (!total) return 'nobody voted';
+    if (first.length > 1) return `🤝 a tie: ${short(first.map((r) => r.label).join(' and '), 90)}`;
+    return first[0] === otherRow({ rows, other }) ? '✍️ other ideas' : `🏆 ${first[0].label}`;
+}
+
+/** The answer to `!picvote history`. `past` is as stored, the oldest first; number 1 is the newest. */
+function historyList(past) {
+    const lines = past.slice(-HISTORY_SHOWN).reverse().map((p, i) => `**${i + 1}.** ${stamp(p.closedAt, 'd')} · **${short(p.question, 80)}** · ${outcome(p)} · ${count(p.total)} · [See the vote](${p.url})`);
+    const more = past.length > lines.length ? `These are the newest ${lines.length} of ${past.length}. ` : '';
+    return { embeds: [{ title: '🖼️ Past picture votes', description: `${lines.join('\n')}\n\n${more}\`!picvote history ${Math.min(3, past.length)}\` shows number ${Math.min(3, past.length)} again, with all its numbers.`, color: COLORS.purple.accent }] };
+}
+
 /** The word that makes `close` and `cancel` mean this vote. */
 const word = (vote) => (vote.test ? 'test' : 'real');
 
 /** The answers to a command or a click. */
 const HOW = '`!picvote start New server icon? | Thor | Wukong | 7 days`';
 const text = {
-    usage: () => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${HOW}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in.`,
+    usage: () => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${HOW}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in. \`!picvote new\` with the pictures sets it up with buttons and menus.`,
     parse: {
         usage: () => text.usage(),
         few: () => `❌ That needs a question and at least ${LIMITS.minChoices} choices besides Other, with \`|\` between them:\n${HOW}`,
@@ -334,6 +487,8 @@ const text = {
     alreadyOpen: (vote, url) => `🖼️ There is already an open ${vote.test ? 'test ' : ''}vote: ${url}\nEnd it first with \`!picvote close ${word(vote)}\` (with a result) or \`!picvote cancel ${word(vote)}\` (without).`,
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
     started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it.`,
+    noneYet: () => 'There has been no picture vote yet.',
+    noSuchPast: (n) => (n === 1 ? 'There is only one past vote: `!picvote history 1`.' : `There are ${n} past votes. Type a number from 1 to ${n}, for example \`!picvote history 2\`.`),
     noneOpen: () => 'There is no open picture vote.',
     noTestOpen: () => 'There is no open test vote.',
     elsewhere: (vote) => `The only open vote is the test vote in <#${vote.channelId}>. Add the word \`test\` to mean that one.`,
@@ -344,9 +499,31 @@ const text = {
     hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote.',
     hidden: (userId) => `✅ <@${userId}>'s idea is off the vote. It still counts as a vote for Other.`,
     hiddenAway: (userId, vote) => `✅ <@${userId}> votes for a picture now, so the idea was not showing. It stays off “${vote.question}” if they go back to Other.`,
-    hiddenLater: (userId, done) => `✅ <@${userId}>'s idea is off the result of “${done.question}”.`,
-    nothingToHide: (userId) => `<@${userId}> has no idea on the open vote or on the last result.`,
+    /** `done` and `failed` are past votes. Many long questions would not fit into one message. */
+    hiddenLater: (userId, done, failed) => {
+        const names = (votes) => {
+            const all = votes.slice(0, 10).map((v) => `“${votes.length > 1 ? short(v.question, 60) : v.question}”`);
+            if (votes.length > 10) all.push(`${votes.length - 10} more`);
+            return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
+        };
+        return [
+            ...(done.length ? [`✅ <@${userId}>'s ${done.length > 1 ? 'ideas are off the results' : 'idea is off the result'} of ${names(done)}.`] : []),
+            ...(failed.length ? [`❌ That did not work for ${names(failed)}. Type the same command again in a minute.`] : []),
+        ].join('\n');
+    },
+    hidesMore: () => 'An older result still shows something they typed. Type the same command again to take that off too.',
+    nothingToHide: (userId) => `<@${userId}> has no idea on the open vote or on a past result.`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!picvote\` shows where the vote stands.`,
+
+    notYours: () => '❌ Only the person who opened this setup can use it.',
+    noLongerAllowed: () => '❌ Only officials and admins can start a vote.',
+    wrongWords: (why) => `${why}\nNothing changed. Press **Edit the words** to fix it, with one choice per line. What you typed is still there.`,
+    onItsWay: () => 'The vote is on its way. Give it a moment.',
+    panelStarted: (vote, url) => `✅ The vote is open until ${stamp(vote.closesAt, 'F')}: ${url}`,
+    panelDropped: () => '🗑️ Thrown away. Nothing was posted.',
+    panelOver: () => `⌛ This setup is over. A setup lasts ${DRAFTS.ms / 3600000} hours, and only the newest ${DRAFTS.kept} are kept. \`!picvote new\` with the pictures makes a new one.`,
+    panelGone: () => '❌ The setup was deleted, and the pictures with it. `!picvote new` with the pictures makes a new one.',
+    notRedrawn: () => 'That is saved, but the preview could not be redrawn. The next change shows both.',
 
     voted: (label, changed) => `✅ ${changed ? 'Changed. ' : ''}Your vote: **${label}**. Press another button if you change your mind.`,
     same: (label) => `You already voted for **${label}**. Press another button to change it.`,
@@ -359,6 +536,7 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, NO_PINGS, parseStart, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
-    render, ideaModal, winnerPictures, result, resultPayload, isResultOf, stamp, count, text,
+    LIMITS, NO_PINGS, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
+    createDraft, draftIsOver, addDraft, pick, setWords, previewOf, panel, panelLine, wordsModal,
+    render, ideaModal, winnerPictures, result, resultPayload, isResultOf, mediaOf, historyList, colorOf, stamp, count, text,
 };

@@ -62,7 +62,18 @@ function fits(payload, what = 'payload') {
     assert.ok(text.every((t) => typeof t === 'string' && t.length > 0), `${what}: an empty text block`);
     const length = text.join('').length;
     assert.ok(length <= 4000, `${what}: ${length} characters of text, Discord allows 4000`);
-    for (const row of list.filter((c) => c.type === 1)) assert.ok(row.components.length >= 1 && row.components.length <= 5, `${what}: a row of ${row.components.length} buttons`);
+    for (const row of list.filter((c) => c.type === 1)) {
+        assert.ok(row.components.length >= 1 && row.components.length <= 5, `${what}: a row of ${row.components.length} buttons`);
+        assert.ok(row.components.every((c) => c.type === 2) || row.components.length === 1, `${what}: a menu needs a row of its own`);
+    }
+    for (const menu of list.filter((c) => c.type === 3)) {
+        assert.ok(menu.options.length >= 1 && menu.options.length <= 25, `${what}: a menu of ${menu.options.length}`);
+        assert.ok(menu.custom_id.length <= 100 && (menu.placeholder || '').length <= 150, `${what}: ${menu.custom_id}`);
+        for (const o of menu.options) assert.ok(o.label.length >= 1 && o.label.length <= 100 && o.value.length <= 100 && (o.description || '').length <= 100, `${what}: ${o.label}`);
+        assert.strictEqual(new Set(menu.options.map((o) => o.value)).size, menu.options.length, `${what}: the same value twice in a menu`);
+        const most = menu.max_values ?? 1, preset = menu.options.filter((o) => o.default).length;
+        assert.ok((menu.min_values ?? 1) <= most && most <= menu.options.length && preset <= most, `${what}: ${menu.custom_id} allows ${most}, preset ${preset}`);
+    }
     for (const s of list.filter((c) => c.type === 9)) assert.ok(s.components.length >= 1 && s.components.length <= 3 && s.accessory, `${what}: a section needs 1 to 3 texts and an accessory`);
     for (const g of list.filter((c) => c.type === 12)) assert.ok(g.items.length >= 1 && g.items.length <= 10, `${what}: a gallery of ${g.items.length}`);
     for (const btn of buttons(b)) {
@@ -70,7 +81,8 @@ function fits(payload, what = 'payload') {
         if (btn.style === 5) assert.ok(/^https:\/\//.test(btn.url) && btn.url.length <= 512 && !btn.custom_id, `${what}: a link button takes a url and no custom id`);
         else assert.ok(btn.custom_id.length <= 100, `${what}: a custom id of ${btn.custom_id.length}`);
     }
-    assert.strictEqual(new Set(ids(b)).size, ids(b).length, `${what}: the same custom id twice`);
+    const custom = list.map((c) => c.custom_id).filter(Boolean);
+    assert.strictEqual(new Set(custom).size, custom.length, `${what}: the same custom id twice`);
     return b;
 }
 /** Nobody can be pinged by this message. */
@@ -705,15 +717,18 @@ const pics = (n) => Array.from({ length: n }, () => pic());
 const unknownChannel = () => Object.assign(new Error('Unknown Channel'), { code: 10003, status: 404 });
 const unknownMessage = () => Object.assign(new Error('Unknown Message'), { code: 10008, status: 404 });
 const unavailable = () => Object.assign(new Error('503 Service Unavailable'), { status: 503 });
+const refused = () => Object.assign(new Error('Invalid Form Body'), { code: 50035, status: 400 });
 const killed = () => new Error('SIGKILL');
 
 function world({ at = T0 } = {}) {
     const w = {
-        now: at, disk: JSON.stringify(P.emptyState()), messages: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
+        now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
+        dead: false, killAt: null, forgets: false, allowed: () => true, onSave: null, onReply: null,
         saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
     };
     let seq = 0, timerSeq = 0, interactionSeq = 0;
-    const only = (id) => { if (w.onFetch) w.onFetch(id); if (!w.exists.has(id)) throw unknownChannel(); };
+    const alive = () => { if (w.dead) throw killed(); };
+    const only = (id) => { alive(); if (w.onFetch) w.onFetch(id); if (!w.exists.has(id)) throw unknownChannel(); };
     const channels = {};
     const channel = (id) => channels[id] || (channels[id] = {
         id, name: id, guildId: 'g', guild: { id: 'g' }, type: 0, isThread: () => false, isTextBased: () => true,
@@ -722,9 +737,10 @@ function world({ at = T0 } = {}) {
             only(id);
             if (w.onSend) w.onSend('before', payload, id);
             const b = body(payload);                                    // an invalid payload fails here, as it would at Discord
+            const files = (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment }));
             let m = b.nonce != null && b.enforce_nonce ? w.messages.find((x) => x.channelId === id && x.nonce === b.nonce && w.now - x.at < 3 * MINUTE) : null;
             if (!m) {
-                m = { id: snowflake(w.now, ++seq), channelId: id, at: w.now, authorId: 'elder', nonce: b.nonce, payload, body: b, files: (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment })) };
+                m = { id: snowflake(w.now, ++seq), channelId: id, at: w.now, authorId: 'elder', nonce: b.nonce, payload, body: b, files };
                 for (const name of namesIn(b)) assert.ok(m.files.some((f) => f.name === name), `Discord refuses a post that shows ${name} without that file`);
                 w.messages.push(m);
             }
@@ -736,10 +752,15 @@ function world({ at = T0 } = {}) {
                 w.editTries++;
                 only(id);
                 if (w.onEdit) w.onEdit('before', mid, payload);
-                const m = w.messages.find((x) => x.channelId === id && x.id === String(mid));
+                const m = [...w.messages, ...w.answers].find((x) => x.channelId === id && x.id === String(mid));
                 if (!m) throw unknownMessage();
                 const b = body(payload);
-                for (const name of namesIn(b)) assert.ok(m.files.some((f) => f.name === name), `Discord refuses an edit that shows ${name}, which that message does not have`);
+                if (b.flags & V2 && !(m.body.flags & V2)) assert.ok((!m.body.content || b.content === '') && (!(m.body.embeds || []).length || (b.embeds && !b.embeds.length)), 'Discord refuses Components V2 beside the old text or embeds');
+                // A list of attachments replaces the old one. discord.js makes one out of new files.
+                const files = b.attachments ? (payload.files || []).map((f) => ({ name: f.name, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment })) : m.files;
+                if (w.forgets && !namesIn(b).every((name) => files.some((f) => f.name === name))) throw refused();
+                for (const name of namesIn(b)) assert.ok(files.some((f) => f.name === name), `Discord refuses an edit that shows ${name}, which that message does not have`);
+                m.files = w.forgets ? files.filter((f) => namesIn(b).includes(f.name)) : files;
                 m.body = { ...m.body, ...b };
                 w.edits.push({ id: m.id, at: w.now, payload, body: b });
                 if (w.onEdit) w.onEdit('after', mid, payload);
@@ -762,7 +783,7 @@ function world({ at = T0 } = {}) {
             const [, , channelId, , messageId] = route.split('/');
             only(channelId);
             if (w.onGet) w.onGet(route);
-            const here = w.messages.filter((m) => m.channelId === channelId);
+            const here = [...w.messages, ...w.answers].filter((m) => m.channelId === channelId).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
             if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw unknownMessage(); return raw(m); }
             const q = options.query instanceof URLSearchParams ? options.query : new URLSearchParams(options.query || {});
             const limit = Math.min(100, Number(q.get('limit') || 50));
@@ -773,9 +794,18 @@ function world({ at = T0 } = {}) {
     /** A redeploy: memory and pending timers are gone, the disk is what was saved. */
     w.restart = () => {
         w.timers = [];
+        w.dead = false;
         w.desk = createPictureVote({
             client, channelId: 'votes', generalId: 'general', state: JSON.parse(w.disk),
-            save: (s) => { w.saves++; if (w.saveWorks) w.disk = JSON.stringify(s); return w.saveWorks; },
+            save: (s) => {
+                if (w.dead) return false;
+                w.saves++;
+                if (w.killAt && w.killAt.save === w.saves && w.killAt.when === 'before') { w.dead = true; return false; }
+                if (w.saveWorks) w.disk = JSON.stringify(s);
+                if (w.killAt && w.killAt.save === w.saves) w.dead = true;
+                return w.saveWorks;
+            },
+            mayStart: (i) => w.allowed(i.user.id),
             report: async (text, options) => { w.reports.push(String(text)); w.acts.push(Boolean(options && options.act)); if (w.onReport) w.onReport(text); },
             download: async (a) => { w.downloads.push(a); if (w.onDownload) w.onDownload(a); return Buffer.from(a.name ? `bytes of ${a.name}` : `bytes behind ${a.url}`); },
             isGeneral: (c) => Boolean(c) && c.id === 'general',
@@ -812,7 +842,15 @@ function world({ at = T0 } = {}) {
             reference: reference ? { messageId: 'ref' } : null,
             fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', attachments: new Collection(reference.map((f) => [f.id, f])) }; },
             mentions: { users: new Collection(mentions.map((id) => [id, { id }])), members: new Collection(mentions.map((id) => [id, { id }])), repliedUser: null },
-            reply: async (payload) => { w.replies.push(payload); return { id: snowflake(w.now, ++seq) }; },
+            reply: async (payload) => {
+                alive();
+                if (w.onReply) w.onReply(payload);
+                const b = body(payload), files = (payload.files || []).map((f) => ({ name: f.name, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment }));
+                for (const name of namesIn(b)) assert.ok(files.some((f) => f.name === name), `Discord refuses an answer that shows ${name} without that file`);
+                const m = { id: snowflake(w.now, ++seq), channelId: where, at: w.now, authorId: 'elder', payload, body: b, files };
+                w.replies.push(payload); w.answers.push(m);
+                return { id: m.id };
+            },
         };
         await w.desk.command(message, argText);
         await settle();
@@ -821,21 +859,24 @@ function world({ at = T0 } = {}) {
         w.lastReply = fresh[fresh.length - 1];
         return fresh.map(said).join('\n');
     };
-    /** An interaction arriving. NOT awaited: `i.done` is the handler's promise. */
-    w.press = (userId, customId, { kind = 'button', text, expired = false } = {}) => {
-        const on = w.messages.find((m) => JSON.stringify(m.body.components || []).includes(`"${customId.replace(/idea$/, 'other')}"`));
-        const expire = () => { if (expired) throw Object.assign(new Error('Unknown interaction'), { code: 10062, status: 404 }); };
+    /** An interaction arriving. NOT awaited: `i.done` is the handler's promise. `text` is what was typed: a string, or one per field. */
+    w.press = (userId, customId, { kind = 'button', text, values = [], expired = false, on: message } = {}) => {
+        const from = customId.replace(/idea$/, 'other').replace(/words$/, 'edit');
+        const on = message || [...w.messages, ...w.answers].find((m) => JSON.stringify(m.body.components || []).includes(`"${from}"`));
+        const answer = (first) => {
+            alive();
+            if (expired) throw Object.assign(new Error('Unknown interaction'), { code: 10062, status: 404 });
+            assert.strictEqual(i.replied || i.deferred, !first, first ? 'an interaction is answered once' : 'nothing to follow up on');
+        };
         const i = {
-            id: String(++interactionSeq), customId, user: { id: userId, username: `user${userId}` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: on ? on.channelId : 'votes', channel: channel(on ? on.channelId : 'votes'), message: { id: on ? on.id : '1' },
+            id: String(++interactionSeq), customId, values, user: { id: userId, username: `user${userId}` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: on ? on.channelId : 'votes', channel: channel(on ? on.channelId : 'votes'), message: { id: on ? on.id : '1' },
             replies: [], modals: [], replied: false, deferred: false,
             isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isStringSelectMenu: () => kind === 'select', isAnySelectMenu: () => kind === 'select', isChatInputCommand: () => false, isAutocomplete: () => false, isMessageComponent: () => kind !== 'modal', isRepliable: () => true, isFromMessage: () => true, inGuild: () => true,
-            fields: { getTextInputValue: (key) => { assert.strictEqual(key, 'idea'); return text; } },
-            async reply(payload) { expire(); i.replied = true; i.replies.push(payload); return {}; },
-            async showModal(modal) { expire(); i.replied = true; i.modals.push(typeof modal.toJSON === 'function' ? modal.toJSON() : modal); },
-            async deferReply() { expire(); i.deferred = true; },
-            async deferUpdate() { expire(); i.deferred = true; },
-            async editReply(payload) { expire(); i.replies.push(payload); return {}; },
-            async followUp(payload) { expire(); i.replies.push(payload); return {}; },
+            fields: { getTextInputValue: (key) => { if (key === 'idea') return text; assert.ok(text && Object.hasOwn(text, key), `there is no field ${key}`); return text[key]; } },
+            async reply(payload) { answer(true); i.replied = true; i.replies.push(payload); return {}; },
+            async showModal(modal) { answer(true); assert.notStrictEqual(kind, 'modal', 'Discord does not open a box in answer to a box'); i.replied = true; i.modals.push(typeof modal.toJSON === 'function' ? modal.toJSON() : modal); },
+            async deferUpdate() { answer(true); i.deferred = true; },
+            async followUp(payload) { answer(false); i.replies.push(payload); return {}; },
         };
         i.done = w.desk.interaction(i);
         assert.ok(i.done && typeof i.done.then === 'function', 'interaction() returns a promise');
@@ -874,15 +915,17 @@ async function opened(options = {}, command = START, files = [pic()]) {
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
-test('admins start, test, preview, close and cancel; moderators hide; everyone may look', () => {
+test('admins set up, start, test, preview, close and cancel; moderators hide; everyone may look, also at the past', () => {
     const { desk } = world();
+    assert.deepStrictEqual(['new', 'NEW Q? | A | B', 'new\nQ? | A | B'].map((a) => desk.needs(a)), Array(3).fill('admin'));
+    assert.deepStrictEqual(['history', 'history 3', 'History'].map((a) => desk.needs(a)), Array(3).fill(null));
     assert.deepStrictEqual(['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close', 'cancel', 'start', 'test', 'preview', 'close real', 'close test', 'cancel real', 'cancel test', 'cancel the test vote'].map((a) => desk.needs(a)), Array(13).fill('admin'));
     assert.deepStrictEqual(['hide <@1001>', 'hide 1001', 'hide'].map((a) => desk.needs(a)), ['moderator', 'moderator', 'moderator']);
     assert.deepStrictEqual(['', '   ', 'status', 'results', 'wukong', 'constructor', 'toString', '__proto__'].map((a) => desk.needs(a)), Array(8).fill(null));
     assert.strictEqual(desk.needs(undefined), null);
 });
 test('however a word is typed, what needs() lets a member do never posts, deletes or saves anything', async () => {
-    for (const typed of ['START Q? | A | B', ' start Q? | A | B', 'Start\nQ? | A | B', 'start\tQ? | A | B', 'Test Q? | A | B', 'CLOSE REAL', ' close real ', 'Cancel Real', 'cancel\nreal', 'close\treal', 'CANCEL', 'HIDE <@1001>', 'hide\n1001', 'starting Q? | A | B', 'status', 'real', 'cancelreal', '']) {
+    for (const typed of ['START Q? | A | B', ' start Q? | A | B', 'Start\nQ? | A | B', 'start\tQ? | A | B', 'Test Q? | A | B', 'CLOSE REAL', ' close real ', 'Cancel Real', 'cancel\nreal', 'close\treal', 'CANCEL', 'HIDE <@1001>', 'hide\n1001', 'NEW', 'new\tQ? | A | B', 'newer', 'history', 'HISTORY 1', 'history\n1', 'starting Q? | A | B', 'status', 'real', 'cancelreal', '']) {
         const w = await opened();
         await w.idea('1001', 'Lemon');
         if (w.desk.needs(typed) !== null) continue;
@@ -1560,10 +1603,10 @@ test('cancel when the post is already gone still ends the vote', async () => {
     assert.strictEqual(w.state().open.length, 0);
     assert.strictEqual(w.results().length, 0);
 });
-test('at most 50 past votes are kept, the newest ones', async () => {
+test('at most 200 past votes are kept, the newest ones', async () => {
     const w = world();
     const seen = [];
-    for (let n = 0; n < 53; n++) {
+    for (let n = 0; n < 203; n++) {
         await w.say(`start Round ${n}? | A | B | 1 day`, { files: [pic()] });
         seen.push(w.vote().id);
         w.now += HOUR;
@@ -1571,12 +1614,12 @@ test('at most 50 past votes are kept, the newest ones', async () => {
         w.now += HOUR;
     }
     const past = w.state().past.map((p) => p.id);
-    assert.strictEqual(past.length, 50);
+    assert.strictEqual(past.length, 200);
     assert.deepStrictEqual([...past].sort(), seen.slice(3).sort());
-    assert.strictEqual(new Set(seen).size, 53, 'every vote has its own id');
+    assert.strictEqual(new Set(seen).size, 203, 'every vote has its own id');
     const last = await w.say('');
-    assert.ok(last.includes('Round 52?') || last.includes(w.link(w.posts().at(-1))) || last.includes(w.link(w.results().at(-1))), `the last result is round 52: ${last}`);
-    assert.doesNotMatch(last, /Round (\d|[1-4]\d|5[01])\?/);
+    assert.ok(last.includes('Round 202?') || last.includes(w.link(w.posts().at(-1))) || last.includes(w.link(w.results().at(-1))), `the last result is round 202: ${last}`);
+    assert.doesNotMatch(last, /Round (\d\d?|1\d\d|20[01])\?/);
 });
 
 // ── Hiding an idea ──────────────────────────────────────────────────────────
@@ -2358,6 +2401,931 @@ test('openVote: null with nothing open, after a close, after a cancel, and for a
     w.now = T0 + HOUR;
     await w.say('cancel real');
     assert.strictEqual(w.desk.openVote(), null);
+});
+
+// ── Options ─────────────────────────────────────────────────────────────────
+
+const SQUARES = { purple: '🟪', gold: '🟨', blue: '🟦', green: '🟩', red: '🟥' };
+const ACCENTS = { purple: 0x9b59b6, gold: 0xf1c40f, blue: 0x3498db, green: 0x2ecc71, red: 0xe74c3c };
+const labels = (b) => buttons(b).map((x) => x.label);
+const EACH = ['1.png', '2.png', '3.png'];
+
+test('options are stored only when they differ from a plain vote, on the vote and in the summary', () => {
+    const plainKeys = Object.keys(vote()), plainKept = Object.keys(P.summary(vote(), T0));
+    for (const nothing of [{}, { other: true }, { hideNumbers: false }, { color: 'purple' }, { other: true, hideNumbers: false, color: 'purple' }, { color: 'plaid' }, { other: undefined, hideNumbers: undefined, color: undefined }]) {
+        assert.deepStrictEqual(Object.keys(vote(nothing)), plainKeys, JSON.stringify(nothing));
+        assert.deepStrictEqual(Object.keys(P.summary(vote(nothing), T0)), plainKept, JSON.stringify(nothing));
+    }
+    const all3 = { other: false, hideNumbers: true, color: 'gold' };
+    for (const x of [vote(all3), P.summary(vote(all3), T0)]) assert.deepStrictEqual({ other: x.other, hideNumbers: x.hideNumbers, color: x.color }, all3);
+});
+test('color: the line at the side and the filled squares, on the post and on the result; an unknown one is purple', () => {
+    for (const color of [...Object.keys(SQUARES), 'plaid', 'constructor']) {
+        const v = votes(vote({ color }), [['1', 0], ['2', 1]]), known = Object.hasOwn(SQUARES, color) ? color : 'purple';
+        for (const payload of [P.render(v, { state: 'open' }), P.render(v, { state: 'closed' }), P.resultPayload(v, LINK, [])]) {
+            assert.strictEqual(payload.components[0].accent_color, ACCENTS[known], color);
+            assert.ok(said(payload).includes(SQUARES[known].repeat(4) + '⬛'.repeat(4)), color);
+            for (const other of Object.keys(SQUARES)) if (other !== known) assert.ok(!said(payload).includes(SQUARES[other]), `${color}: ${other} squares`);
+        }
+    }
+});
+test('without Other there is no button, no row, no tile and no word about it, and nobody can vote for it', () => {
+    for (const images of [['1.png'], EACH, SIX.slice(0, 4)]) {
+        const choices = ['Apple', 'Berry', 'Cocoa', 'Date'].slice(0, Math.max(3, images.length));
+        const v = votes(vote({ other: false, images, choices }), [['1', 0], ['2', 0], ['3', 1]]);
+        assert.strictEqual(v.tile, undefined);
+        for (const state of ['open', 'preview', 'closed']) {
+            const b = fits(P.render(v, { state }), state);
+            assert.doesNotMatch(JSON.stringify(b.components), /other/i, `${images.length} pictures, ${state}`);
+            if (state !== 'closed') assert.deepStrictEqual(labels(b), choices);
+        }
+        const result = P.resultPayload(v, LINK, P.winnerPictures(v));
+        fits(result);
+        assert.match(heading(result), /^## 🏆 Apple wins$/);
+        assert.doesNotMatch(JSON.stringify(result.components), /other/i);
+        assert.deepStrictEqual(P.cast(v, { userId: '9', choice: 'other', text: 'Lemon', now: T0 + HOUR }), { ok: false, reason: 'unknown' });
+        assert.deepStrictEqual(P.tally(v).rows.map((r) => r.label), choices);
+    }
+});
+test('without Other the last choice is a choice like the others: it can win, tie, and shows its picture', () => {
+    const v = vote({ other: false, images: EACH });
+    const last = votes(v, [['1', 2], ['2', 2], ['3', 0]]);
+    assert.match(heading(P.resultPayload(last, LINK, [])), /🏆 Cocoa wins/);
+    assert.deepStrictEqual(P.winnerPictures(last), [{ name: '3.png', label: 'Cocoa' }]);
+    const text = said(P.resultPayload(last, LINK, []));
+    assert.ok(text.includes('🏆 **Cocoa**') && text.indexOf('**Cocoa**') < text.indexOf('**Apple**'), 'ranked by votes, not kept at the end');
+    assert.match(heading(P.resultPayload(votes(v, [['1', 2], ['2', 1]]), LINK, [])), /A tie: Berry and Cocoa/);
+    const s = frozen(P.summary(last, T0 + DAY));
+    P.result(s);                                                                // must not sort the stored rows
+    assert.deepStrictEqual(s.rows.map((r) => r.label), CHOICES);
+    assert.match(heading(P.result(JSON.parse(JSON.stringify(s)))), /🏆 Cocoa wins/, 'also from the stored entry');
+});
+test('without Other an odd number of pictures is shown small for all: every picture is as big as the others, and none is missing', () => {
+    for (let n = 2; n <= 6; n++) {
+        const images = SIX.slice(0, n), v = vote({ other: false, images, choices: ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, n) });
+        for (const state of ['open', 'preview', 'closed']) {
+            const b = fits(P.render(v, { state }));
+            assert.deepStrictEqual(shownIn(b), n % 2 ? [] : inTwos(images), `${n} pictures, ${state}`);
+            assert.deepStrictEqual(media(b, 11).map((t) => t.media.url), images.map((x) => `attachment://${x}`));
+        }
+    }
+});
+const inTwos = (list) => list.flatMap((_, i) => (i % 2 ? [] : [list.slice(i, i + 2)]));
+test('hidden numbers: while it is open the post says how many voted, and nothing about any choice', () => {
+    for (const images of [['1.png'], EACH]) {
+        const v = votes(vote({ hideNumbers: true, images }), [['1', 1], ['2', 1], ['3', 0], ['4', 'other', 'Lemon'], ...Array.from({ length: 11 }, (_, i) => [String(50 + i), 'other', `idea ${i} here`])]);
+        for (const state of ['open', 'preview']) {
+            const text = said(fits(P.render(v, { state }))) ;
+            assert.match(text, /^15 votes · closes/m);
+            assert.strictEqual(text.match(/vote[s]? ·/g).length, 1, `only the total: ${text}`);
+            assert.doesNotMatch(text, /%|🏆|⬛|🟪/);
+            for (const c of CHOICES) assert.ok(text.includes(`**${c}**`), c);
+            assert.match(text, /numbers appear when it closes/i);
+            assert.match(text, /idea 10 here/, 'typed ideas still show');
+            assert.match(text, /and more/);
+            assert.doesNotMatch(text, /and \d+ more/, 'eight ideas and a number would give Other away');
+        }
+        for (const payload of [P.render(v, { state: 'closed' }), P.resultPayload(v, LINK, [])]) {
+            const text = said(payload);
+            assert.match(text, /\*\*Berry\*\* · 2 votes · 13%/);
+            assert.match(text, /\*\*Other\*\* · 12 votes · 80%/);
+            assert.doesNotMatch(text, /numbers appear/i);
+        }
+        assert.match(said(P.resultPayload(v, LINK, [])), /and 4 more/);
+    }
+    assert.doesNotMatch(said(P.render(vote(), { state: 'open' })), /numbers appear/i);
+});
+test('hidden numbers, clicked in a running vote: the post changes only its total, and the closing shows everything', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3));
+    await w.use('options', { values: ['other', 'hide'] });
+    await w.use('start');
+    const post = w.posts()[0], before = said(post.body);
+    assert.match(before, /^0 votes/m);
+    for (const [n, choice] of [[1, 0], [2, 0], [3, 2]]) { await w.click(`100${n}`, choice); await w.advance(MINUTE); }
+    assert.strictEqual(said(post.body), before.replace('0 votes', '3 votes'));
+    assert.doesNotMatch(await w.say(''), /%|Apple/);
+    await w.say('close real');
+    assert.match(said(post.body), /🏆 \*\*Apple\*\* · 2 votes · 67%/);
+    assert.match(said(w.results()[0].body), /\*\*Cocoa\*\* · 1 vote · 33%/);
+    assert.strictEqual(w.state().past[0].hideNumbers, true);
+});
+test('a vote without Other, end to end: its buttons, a forged Other, a lost answer, the winner\'s picture and the past entry', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3));
+    await w.use('options', { values: [] });
+    await w.use('color', { values: ['red'] });
+    w.onSend = (phase) => { if (phase === 'after') throw unavailable(); };
+    await quietly(() => w.use('start'));
+    w.onSend = null;
+    assert.strictEqual(w.posts().length, 1, 'found again without a button for Other');
+    assert.strictEqual(w.vote().messageId, w.posts()[0].id);
+    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), EACH, 'no tile');
+    for (const [what, options] of [['other', {}], ['idea', { kind: 'modal', text: 'Lemon' }]]) {
+        const i = w.press('1001', `pv:${w.vote().id}:${what}`, options);
+        await i.done;
+        assert.strictEqual(i.modals.length, 0);
+        assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+        assert.strictEqual(w.tally().total, 0, what);
+    }
+    await w.click('1001', 2);
+    await w.say('close real');
+    assert.deepStrictEqual(w.results()[0].files.map((f) => [f.name, String(f.bytes)]), [['3.png', `bytes behind https://cdn.invalid/attachments/${w.posts()[0].id}/3.png?ex=fresh`]], 'read from the small pictures');
+    const kept = w.state().past[0];
+    assert.deepStrictEqual([kept.other, kept.color, kept.rows.length], [false, 'red', 3]);
+    await w.boot();
+    for (const typed of ['', 'history 1']) {
+        const text = await w.say(typed);
+        assert.match(text, /🏆 Cocoa wins/);
+        assert.doesNotMatch(text, /Other|🟪/);
+        assert.ok(text.includes('🟥'.repeat(8)));
+        assert.strictEqual(body(w.lastReply).components[0].accent_color, ACCENTS.red);
+    }
+});
+
+// ── A vote from the version before ──────────────────────────────────────────
+
+const OLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'picture-vote-3.46.2.json'), 'utf8'));
+/** The state file and the post that 3.46.2 left behind, and the new version started on them. */
+function handedOver() {
+    const w = world();
+    w.disk = JSON.stringify({ open: [OLD.vote], past: [] });
+    w.messages.push({ id: OLD.vote.messageId, channelId: 'votes', at: T0, authorId: 'elder', payload: {}, body: { flags: V2, components: OLD.open }, files: [...EACH, 'other.png'].map((name) => ({ name, bytes: name })) });
+    w.now = T0 + HOUR;
+    return w.restart();
+}
+test('a vote stored by 3.46.2 has none of the new fields and looks exactly as that version drew it: open, closed and as a result', () => {
+    assert.deepStrictEqual(['other', 'hideNumbers', 'color'].filter((k) => k in OLD.vote), []);
+    assert.deepStrictEqual(P.render(OLD.vote, { state: 'open' }).components, OLD.open);
+    assert.deepStrictEqual(P.render(OLD.vote, { state: 'closed' }).components, OLD.closed);
+    assert.deepStrictEqual(P.resultPayload(OLD.vote, linkOf({ components: OLD.result }), P.winnerPictures(OLD.vote)).components, OLD.result);
+});
+test('a vote open across the deploy works as before: the first edit changes nothing, then clicks, ideas, hide and the result', async () => {
+    const w = handedOver();
+    await w.desk.tick();
+    assert.deepStrictEqual(w.posts()[0].body.components, OLD.open);
+    await w.click('1003', 1); await w.idea('1006', 'Plum'); await w.click('1004', 'other');
+    await w.say('hide 1006', { from: MOD });
+    await w.advance(MINUTE);
+    assert.deepStrictEqual(w.counts(), [0, 3, 0, 3]);
+    assert.match(said(w.posts()[0].body), /\*\*Berry\*\* · 3 votes · 50%/);
+    assert.ok(!('drafts' in w.state()), 'the file keeps its form until somebody opens a panel');
+    await w.boot();
+    await w.run(OLD.vote.closesAt, HOUR);
+    assert.strictEqual(w.results().length, 1);
+    assert.deepStrictEqual(w.results()[0].files.map((f) => f.name), ['2.png']);
+    assert.deepStrictEqual(Object.keys(w.state().past[0]).sort(), ['channelId', 'closedAt', 'id', 'ideas', 'pictures', 'question', 'resultId', 'rows', 'startedAt', 'total', 'url']);
+});
+test('a vote that 3.46.2 was still posting when the deploy came is found by its buttons, not dropped', async () => {
+    const w = world();
+    w.disk = JSON.stringify({ open: [{ ...OLD.vote, messageId: null }], past: [] });
+    w.messages.push({ id: snowflake(T0 + SECOND, 1), channelId: 'votes', at: T0, authorId: 'elder', payload: {}, body: { flags: V2, components: OLD.open }, files: [...EACH, 'other.png'].map((name) => ({ name, bytes: name })) });
+    w.now = T0 + MINUTE;
+    await w.boot();
+    assert.strictEqual(w.vote().messageId, w.messages[0].id);
+    assert.strictEqual(w.reports.length, 0);
+});
+
+// ── The setup panel ─────────────────────────────────────────────────────────
+
+/** A world where somebody typed `!picvote new`. w.panel is the bot's answer, w.use() presses something on it. */
+async function panelled(command = 'new', files = pics(3), { channel = 'admin', ...options } = {}, w = world(options)) {
+    await w.say(command, { files, channel });
+    w.panel = w.answers.at(-1);
+    assert.ok(w.panel.body.flags & V2, `no panel: ${said(w.lastReply)}`);
+    w.draft = (id = w.draftId) => (w.state().drafts || []).find((d) => d.id === id);
+    w.draftId = idOf(w.panel);
+    w.use = async (what, { by = ADMIN, on = w.panel, ...more } = {}) => { const i = w.reach(what, { by, on, ...more }); await i.done; await settle(); return i; };
+    /** The same without waiting for it. */
+    w.reach = (what, { by = ADMIN, on = w.panel, id = w.draftId, kind = { days: 'select', color: 'select', options: 'select', words: 'modal' }[what] || 'button', ...more } = {}) => w.press(by, `pv:${id}:${what}`, { kind, on, ...more });
+    return w;
+}
+const idOf = (m) => /"pv:([a-z0-9]+):edit"/.exec(JSON.stringify(m.body.components))[1];
+const controls = (b) => all(b).map((c) => c.custom_id).filter((x) => /:(edit|days|color|options|start|test|drop)$/.test(x || '')).map((x) => x.split(':')[2]);
+const menuOf = (b, what) => media(b, 3).find((m) => m.custom_id.endsWith(`:${what}`));
+const chosen = (b, what) => menuOf(b, what).options.filter((o) => o.default).map((o) => o.value);
+const isPanel = (m) => controls(m.body).length === 7;
+const words = (question, ...choices) => ({ text: { question, choices: choices.join('\n') } });
+/** The panel has become one line, without pictures. */
+function overWith(w, pattern, m = w.panel) {
+    assert.deepStrictEqual([m.body.components.length, m.body.components[0].type, m.files.length], [1, 10, 0], said(m.body));
+    assert.strictEqual(said(m.body).split('\n').length, 1);
+    assert.match(said(m.body), pattern);
+}
+
+test('new answers with a panel: the vote as members will see it, then the controls; nothing is posted, the draft is saved', async () => {
+    const files = pics(3), w = await panelled('new Best cake? | Apple | Berry | Cocoa | 3 days', files);
+    const b = fits(w.lastReply, 'the panel');
+    pingsNobody({ ...w.lastReply, allowedMentions: { parse: w.lastReply.allowedMentions.parse } });
+    const preview = P.render(P.createVote({ id: 'x', question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, now: T0 }), { state: 'preview' });
+    const shape = (list) => JSON.parse(JSON.stringify(list).replace(/"pv:[a-z0-9]+:/g, '"pv:_:'));
+    assert.deepStrictEqual(shape([b.components[0]]), shape(preview.components), 'drawn by the same code as the vote');
+    assert.ok(buttons({ components: [b.components[0]] }).every((x) => x.disabled));
+    assert.deepStrictEqual(controls(b), ['edit', 'days', 'color', 'options', 'start', 'test', 'drop']);
+    assert.deepStrictEqual(labels(b).slice(-3), ['Start the vote', 'Try it here', 'Throw away']);
+    assert.deepStrictEqual(menuOf(b, 'days').options.map((o) => o.value), ['1', '2', '3', '5', '7', '10', '14']);
+    assert.deepStrictEqual(menuOf(b, 'color').options.map((o) => [o.value, o.emoji.name]), Object.entries(SQUARES));
+    assert.deepStrictEqual(menuOf(b, 'options').options.map((o) => o.label), ['Let people type their own idea', 'Hide the numbers until it closes']);
+    assert.deepStrictEqual([chosen(b, 'days'), chosen(b, 'color'), chosen(b, 'options')], [['3'], ['purple'], ['other']]);
+    assert.deepStrictEqual(w.panel.files.map((f) => String(f.bytes)), [...files.map((f) => `bytes of ${f.name}`), TILE]);
+    assert.deepStrictEqual([w.sends, w.state().open.length, w.state().drafts.length], [0, 0, 1]);
+    assert.deepStrictEqual(w.draft(), { id: w.draftId, question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, by: ADMIN, at: T0 });
+    assert.ok(!said(b).includes(w.draftId), 'no internal id to read');
+});
+test('new without a text: a question, and a choice for every picture; one picture gets two choices that are not pictures', async () => {
+    for (const [n, expected] of [[2, ['Picture 1', 'Picture 2']], [6, [1, 2, 3, 4, 5, 6].map((x) => `Picture ${x}`)], [1, ['Choice 1', 'Choice 2']]]) {
+        const w = await panelled('new', pics(n));
+        assert.deepStrictEqual([w.draft().question, w.draft().choices, w.draft().days], ['Which one is the best?', expected, 7]);
+        assert.strictEqual(w.draft().images.length, n);
+    }
+    const replied = world(), theirs = pics(2);
+    await replied.say('new', { reference: theirs });
+    assert.deepStrictEqual(replied.answers[0].files.map((f) => String(f.bytes)), theirs.map((f) => `bytes of ${f.name}`), 'the pictures of the message it replies to');
+});
+test('new refuses what start refuses, in the same words, and saves nothing', async () => {
+    const cases = [['Q? | A', pics(1)], ['Q? | A | a', pics(1)], ['Q? | A | B | 15 days', pics(1)], ['Q? | A | B | 3d', pics(1)], ['Q? | A | B', []], ['Q? | A | B', pics(3)], ['Q? | A | B', [pic('image/bmp')]], ['Q? | A | B', [pic('image/png', 9e6)]], ['| A | B', pics(1)]];
+    for (const [typed, files] of cases) {
+        const start = world(), fresh = world();
+        const expected = await start.say(`start ${typed}`, { files });
+        assert.strictEqual(await fresh.say(`new ${typed}`, { files }), expected, typed);
+        assert.deepStrictEqual([fresh.disk, fresh.saves], [JSON.stringify(P.emptyState()), 0], typed);
+    }
+    const w = world();
+    assert.strictEqual(await w.say('new'), P.text.noPictures());
+    assert.strictEqual(await w.say('new', { files: pics(7) }), P.text.parse.many());
+    assert.strictEqual(w.saves, 0);
+});
+test('a number of days that is not in the menu is in there too, once it was typed', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | 4 days', pics(2));
+    assert.deepStrictEqual([chosen(w.panel.body, 'days'), menuOf(w.panel.body, 'days').options.length], [['4'], 8]);
+    await w.use('color', { values: ['blue'] });
+    assert.deepStrictEqual(chosen(w.panel.body, 'days'), ['4']);
+    await w.use('start');
+    assert.strictEqual(w.vote().closesAt, T0 + 4 * DAY);
+});
+test('the biggest panels fit Discord; where there is no room for the vote buttons they are left out, and the panel says so', () => {
+    for (let n = 2; n <= 6; n++) for (const images of [SIX.slice(0, n), ['1.png']]) for (const other of [true, false]) for (const hideNumbers of [true, false]) for (const color of ['purple', 'red']) {
+        const draft = { ...P.createDraft({ id: 'mjzzzzzz', question: WORST_QUESTION, choices: WORST_CHOICES.slice(0, n), days: 9, images, by: ADMIN, now: T0 }), ...(other ? {} : { other }), hideNumbers, color };
+        const what = `${n} choices, ${images.length} pictures, other ${other}`;
+        const payload = P.panel(draft, T0), b = fits(payload, what);
+        pingsNobody(payload, what);
+        assert.strictEqual(controls(b).length, 7, what);
+        const voteButtons = buttons({ components: [b.components[0]] }).length;
+        const room = n <= 4 || images.length === 1 || (n === 5 && !other);
+        assert.strictEqual(voteButtons, room ? n + other : 0, what);
+        assert.strictEqual(/do not fit/.test(said(payload)), !room, what);
+        fits(P.panelLine(P.text.panelOver()));
+    }
+    assert.doesNotMatch(said(P.render(vote({ images: SIX, choices: WORST_CHOICES }), { state: 'open' })), /do not fit/);
+});
+test('every menu is saved before the handler first waits, and redraws the panel at once', async () => {
+    const w = await panelled();
+    const now = w.now;
+    for (const [what, values, saved, drawn] of [
+        ['days', ['14'], { days: 14 }, (b) => said(b).includes(`<t:${(now + 14 * DAY) / 1000}:R>`)],
+        ['color', ['green'], { color: 'green' }, (b) => b.components[0].accent_color === ACCENTS.green],
+        ['options', ['other', 'hide'], { hideNumbers: true }, (b) => /numbers appear when/.test(said(b))],
+        ['options', ['hide'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).length === 0],
+        ['options', ['other'], {}, (b) => /\*\*Other\*\*/.test(said(b)) && shownIn(b).flat().includes('other.png')],
+        ['color', ['purple'], {}, (b) => b.components[0].accent_color === ACCENTS.purple],
+    ]) {
+        const i = w.reach(what, { values });
+        const { id, question, choices, images, by, at, days, ...options } = w.draft();
+        assert.deepStrictEqual({ ...(what === 'days' ? { days } : {}), ...options }, { ...(what !== 'days' && w.draft().color === 'green' && what === 'options' ? { color: 'green' } : {}), ...saved }, `${what} ${values}: on disk before the first await`);
+        await i.done;
+        assert.strictEqual(w.now, now, 'at once');
+        assert.deepStrictEqual([i.deferred, i.replies.length], [true, 0]);
+        fits({ ...w.panel.body, allowedMentions: { parse: [] } }, what);
+        assert.ok(drawn(w.panel.body), `${what} ${values}: ${said(w.panel.body)}`);
+        if (what !== 'options') assert.deepStrictEqual(chosen(w.panel.body, what), values);
+        else assert.deepStrictEqual(chosen(w.panel.body, what), values);
+    }
+    pingsNobody(w.edits.at(-1).payload);
+    assert.strictEqual(w.draft().days, 14, 'the other settings stay');
+});
+test('a value that is not in a menu changes nothing', async () => {
+    const w = await panelled(), before = w.draft();
+    for (const [what, values] of [['days', ['4']], ['days', ['0']], ['days', ['365']], ['days', []], ['days', ['x']], ['color', ['plaid']], ['color', []], ['color', ['__proto__']], ['color', ['constructor']]]) {
+        await w.use(what, { values });
+        assert.deepStrictEqual(w.draft(), before, `${what} ${values}`);
+    }
+});
+test('three pictures, Other off and on again: Discord may have dropped the tile in between, then all pictures go up again', async () => {
+    const w = await panelled();
+    w.forgets = true;
+    await w.use('options', { values: [] });
+    assert.deepStrictEqual(w.panel.files.map((f) => f.name), EACH, 'the tile is gone from the message');
+    const i = await w.use('options', { values: ['other'] });
+    assert.strictEqual(i.replies.length, 0);
+    assert.deepStrictEqual(shownIn(w.panel.body), [['1.png', '2.png'], ['3.png', 'other.png']]);
+    assert.deepStrictEqual(w.panel.files.map((f) => f.name), [...EACH, 'other.png']);
+    await w.use('start');
+    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), [...EACH, 'other.png']);
+});
+test('Edit the words opens a box with the words, one choice per line, and the new ones are on the panel at once', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
+    const box = await w.use('edit');
+    assert.strictEqual(box.modals.length, 1);
+    const modal = box.modals[0], input = (key) => [...nodes(modal.components)].find((c) => c.custom_id === key);
+    assert.ok(modal.title.length <= 45 && modal.custom_id === `pv:${w.draftId}:words`);
+    assert.deepStrictEqual([input('question').value, input('choices').value], ['Best cake?', 'Apple\nBerry\nCocoa']);
+    assert.ok(modal.components.every((c) => c.label.length <= 45 && (c.description || '').length <= 100));
+    const i = w.reach('words', words('  Best\n pie? ', 'Plum', '', ' Rye  bread ', 'other', 'Quince'));
+    assert.deepStrictEqual([w.draft().question, w.draft().choices], ['Best pie?', ['Plum', 'Rye bread', 'Quince']], 'on disk before the first await');
+    await i.done;
+    assert.deepStrictEqual([i.deferred, i.replies.length], [true, 0]);
+    assert.ok(['Best pie?', 'Plum', 'Rye bread', 'Quince'].every((x) => said(w.panel.body).includes(x)));
+    assert.doesNotMatch(said(w.panel.body), /Apple/);
+});
+test('the box fits Discord with the longest words, also filled with words that were refused', () => {
+    for (const typed of [undefined, { question: 'q'.repeat(200), choices: 'c'.repeat(1000) }]) {
+        const draft = { ...P.createDraft({ id: 'mjzzzzzz', question: WORST_QUESTION, choices: WORST_CHOICES, days: 7, images: SIX, by: ADMIN, now: T0 }), ...(typed ? { typed } : {}) };
+        const inputs = [...nodes(P.wordsModal(draft).components)].filter((c) => c.type === 4);
+        for (const x of inputs) assert.ok(x.value.length <= x.max_length && x.max_length <= 4000, x.custom_id);
+    }
+    const long = P.setWords(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), { question: 'q'.repeat(900), choices: 'c'.repeat(9000) });
+    assert.ok(long.why && [...nodes(P.wordsModal(long.draft).components)].filter((c) => c.type === 4).every((x) => x.value.length <= x.max_length));
+});
+test('wrong words: told to that person alone in the words of the command, the panel stays, and the box keeps what was typed', async () => {
+    for (const [question, choices, expected] of [
+        ['Q?', ['Apple', 'Berry', 'apple'], P.text.parse.twice()],
+        ['Q?', ['A', 'B', 'C', 'D', 'E', 'F', 'G'], P.text.parse.many()],
+        ['Q?', ['A', 'c'.repeat(61), 'B'], P.text.parse['choice-long']()],
+        ['Q?', ['A', 'Other'], P.text.parse.few()],
+        ['   ', ['A', 'B', 'C'], P.text.parse.few()],
+        ['Q?', ['A', 'B'], P.text.pictureCount(3, 2)],
+        ['Q?', ['A', 'B', 'C', 'D'], P.text.pictureCount(3, 4)],
+    ]) {
+        const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
+        const drawn = JSON.stringify(w.panel.body), before = w.draft();
+        const i = await w.use('words', words(question, ...choices));
+        assert.strictEqual(i.replies.length, 1);
+        assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+        assert.deepStrictEqual(i.replies[0].allowedMentions.parse, []);
+        assert.ok(heard(i).startsWith(expected), heard(i));
+        assert.match(heard(i), /Edit the words/);
+        assert.strictEqual(JSON.stringify(w.panel.body), drawn);
+        const { typed, ...rest } = w.draft();
+        assert.deepStrictEqual(rest, before, 'the words of the panel are the old ones');
+        await w.boot();
+        const value = (box, key) => [...nodes(box.modals[0].components)].find((c) => c.custom_id === key).value;
+        const again = await w.use('edit');
+        assert.deepStrictEqual([value(again, 'question'), value(again, 'choices')], [question, choices.join('\n')]);
+        await w.use('words', words('Better?', 'X', 'Y', 'Z'));
+        assert.deepStrictEqual([w.draft().typed, w.draft().question], [undefined, 'Better?']);
+        assert.strictEqual(value(await w.use('edit'), 'question'), 'Better?');
+    }
+    const lines = P.setWords(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), { question: 'Q', choices: 'A | B\r\n3D' });
+    assert.deepStrictEqual([lines.why, lines.draft.choices], [null, ['A', 'B', '3D']], 'the bar of the command works too, and 3D is no time here');
+});
+test('only the person who opened the panel can use it, and only while they may start votes', async () => {
+    const w = await panelled();
+    const disk = w.disk, drawn = JSON.stringify(w.panel.body);
+    const press = async (by) => {
+        for (const [what, more] of [['edit'], ['days', { values: ['1'] }], ['color', { values: ['red'] }], ['options', { values: [] }], ['words', words('Mine?', 'A', 'B', 'C')], ['start'], ['test'], ['drop']]) {
+            const i = await w.use(what, { by, ...more });
+            assert.deepStrictEqual([i.replies.length, i.replies[0].flags, i.modals.length, i.deferred], [1, ONLY_YOU, 0, false], what);
+            assert.ok(heard(i).length < 120, heard(i));
+            assert.deepStrictEqual([w.disk, JSON.stringify(w.panel.body), w.sends], [disk, drawn, 0], what);
+        }
+    };
+    await press('9003');
+    w.allowed = (id) => id !== ADMIN;
+    await press(ADMIN);
+    w.allowed = () => true;
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+});
+test('Start opens the real vote in the usual channel with everything that was set, and the panel becomes one line with the link', async () => {
+    const w = await panelled();
+    await w.use('words', words('Best cake?', 'Apple', 'Berry', 'Cocoa'));
+    await w.use('days', { values: ['2'] }); await w.use('color', { values: ['gold'] }); await w.use('options', { values: ['other', 'hide'] });
+    w.now += HOUR;
+    w.downloads.length = 0;
+    let acknowledged = null, i;
+    w.onDownload = () => { acknowledged ??= i.deferred; };
+    i = w.reach('start'); await i.done;
+    assert.strictEqual(acknowledged, true, 'Discord got its answer before the pictures were fetched');
+    const post = w.posts()[0], v = w.vote();
+    assert.deepStrictEqual({ question: v.question, choices: v.choices, days: v.days, color: v.color, hideNumbers: v.hideNumbers, other: v.other, test: v.test, by: v.by, channelId: v.channelId, startedAt: v.startedAt, closesAt: v.closesAt, messageId: v.messageId },
+        { question: 'Best cake?', choices: CHOICES, days: 2, color: 'gold', hideNumbers: true, other: undefined, test: false, by: ADMIN, channelId: 'votes', startedAt: w.now, closesAt: w.now + 2 * DAY, messageId: post.id });
+    fits(post.payload); pingsNobody(post.payload);
+    assert.strictEqual(post.body.components[0].accent_color, ACCENTS.gold);
+    const fresh = (n) => `https://cdn.invalid/attachments/${w.panel.id}/${n}?ex=fresh`;
+    assert.deepStrictEqual(w.downloads.map((a) => a.url), EACH.map(fresh), 'the pictures come from the panel');
+    assert.deepStrictEqual(post.files.map((f) => String(f.bytes)), [...EACH.map((n) => `bytes behind ${fresh(n)}`), TILE]);
+    overWith(w, /open until/);
+    assert.ok(said(w.panel.body).includes(w.link(post)));
+    pingsNobody(w.edits.at(-1).payload);
+    assert.deepStrictEqual([w.state().drafts, i.replies.length], [[], 0]);
+    assert.ok(w.reports.some((r) => r.includes('Best cake?')));
+    await w.click('1001', 0);
+    assert.strictEqual(w.tally().total, 1);
+});
+test('Start while a real vote is open says so, the panel stays, and works once that vote is over', async () => {
+    const w = await panelled('new', pics(3), {}, await opened());
+    const drawn = JSON.stringify(w.panel.body);
+    const i = await w.use('start');
+    assert.ok(heard(i).includes(w.link(w.posts()[0])) && /already/.test(heard(i)), heard(i));
+    assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+    assert.deepStrictEqual([w.posts().length, JSON.stringify(w.panel.body), Boolean(w.draft())], [1, drawn, true]);
+    await w.say('close real');
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 2);
+    overWith(w, /open until/);
+});
+test('Start pressed several times at once, on one panel, on two, or together with a start command: one vote', async () => {
+    const w = await panelled();
+    await Promise.all([w.reach('start').done, w.reach('start').done, w.reach('start').done]);
+    assert.deepStrictEqual([w.posts().length, w.state().open.length, w.sends], [1, 1, 1]);
+    overWith(w, /open until/);
+    const command = await panelled();
+    await Promise.all([command.reach('start').done, command.say(START, { files: [pic()] }), command.reach('start').done]);
+    assert.deepStrictEqual([command.posts().length, command.state().open.length, command.sends], [1, 1, 1]);
+    const first = await panelled('new', pics(2));
+    first.panel2 = (await panelled('new', pics(2), {}, first)).panel;
+    const [a, b] = first.answers;
+    await Promise.all([first.reach('start', { on: a, id: idOf(a) }).done, first.reach('start', { on: b, id: idOf(b) }).done]);
+    assert.deepStrictEqual([first.posts().length, first.state().open.length, first.state().drafts.length], [1, 1, 1], 'two panels: the second one says that a vote is open');
+    assert.ok(!isPanel(a) && isPanel(b));
+});
+test('the answer to Start gets lost on the way back from Discord: one vote, and the panel leads to it', async () => {
+    const w = await panelled();
+    w.onSend = (phase) => { if (phase === 'after') throw unavailable(); };
+    await quietly(() => w.use('start'));
+    w.onSend = null;
+    assert.strictEqual(w.posts().length, 1);
+    overWith(w, /open until/);
+    await w.use('start'); await w.use('start');
+    assert.deepStrictEqual([w.posts().length, w.sends], [1, 1]);
+});
+for (const arrived of [true, false]) {
+    test(`Discord goes silent during Start and the post ${arrived ? 'did' : 'did not'} arrive: pressing on never makes a second vote`, async () => {
+        const w = await panelled();
+        w.onSend = (phase) => { if (phase === (arrived ? 'after' : 'before')) { w.onGet = () => { throw unavailable(); }; throw unavailable(); } };
+        const first = await quietly(() => w.use('start'));
+        assert.match(heard(first), FAILED);
+        assert.strictEqual(w.vote().messageId, null, 'nobody knows yet');
+        assert.match(heard(await w.use('color', { values: ['red'] })), /on its way/, 'too late for a change');
+        assert.match(heard(await w.use('drop')), /on its way/);
+        w.now += 10 * MINUTE;                                                    // long after Discord forgot the nonce
+        const second = await quietly(() => w.use('start'));
+        assert.match(heard(second), FAILED);
+        assert.strictEqual(w.sends, 1, 'nothing is sent while that is unknown');
+        assert.ok(isPanel(w.panel) && w.draft());
+        w.onSend = w.onGet = null;
+        await w.use('start');
+        assert.deepStrictEqual([w.posts().length, w.sends, w.state().open.length, w.state().drafts], [1, arrived ? 1 : 2, 1, []]);
+        overWith(w, /open until/);
+    });
+}
+test('stopped before or after every single save on the way: after the restart the same press goes on, and there is one vote and one result', async () => {
+    let stops = 0;
+    for (const when of ['before', 'after']) for (let save = 1; ; save++) {
+        const w = await panelled('new Best cake? | Apple | Berry | Cocoa | 1 day');
+        w.killAt = { save: w.saves + save, when };
+        const what = `stopped ${when} save ${save}`;
+        const steps = [
+            () => w.use('color', { values: ['blue'] }),
+            () => w.use('words', words('Best pie?', 'Plum', 'Rye', 'Fig')),
+            () => w.use('start'),
+            () => w.click('1001', 1),
+            () => w.say('close real'),
+        ];
+        let stopped = false;
+        for (const step of steps) {
+            await quietly(() => step().catch((e) => { if (!w.dead) throw e; }));
+            if (!w.dead) continue;
+            stopped = true;
+            w.killAt = null;
+            w.now += 5 * MINUTE;
+            await quietly(() => w.boot());
+            await quietly(() => w.run(w.now + 2 * MINUTE));
+            if (w.state().past.length) break;
+            assert.ok(w.posts().length <= 1, what);
+            // The person tries again what they were doing.
+            await quietly(() => step().catch((e) => { throw new Error(`${what}: ${e.message}`); }));
+        }
+        if (!stopped) { stops += save - 1; break; }
+        assert.deepStrictEqual([w.posts().length, w.results().length, w.state().open.length, w.state().past.length, (w.state().drafts || []).length], [1, 1, 0, 1, 0], what);
+        assert.deepStrictEqual([w.state().past[0].question, w.state().past[0].color, w.state().past[0].total], ['Best pie?', 'blue', 1], what);
+        await w.use('start');
+        assert.ok(!isPanel(w.panel), `${what}: the panel is over`);
+        assert.strictEqual(w.posts().length, 1, what);
+    }
+    assert.ok(stops >= 14, `${stops} stops`);
+});
+test('stopped after the post went out but before that was saved: the bot finds it, and the panel leads to it from then on', async () => {
+    const w = await panelled();
+    w.onSend = (phase) => { if (phase === 'after') w.dead = true; };
+    await quietly(() => w.use('start'));
+    w.onSend = null;
+    assert.ok(isPanel(w.panel), 'the panel still shows its buttons');
+    w.now += 40 * MINUTE;
+    await w.boot();
+    assert.deepStrictEqual([w.vote().messageId, w.state().drafts], [w.posts()[0].id, []]);
+    await w.use('days', { values: ['1'] });
+    overWith(w, /open until/);
+    assert.ok(said(w.panel.body).includes(w.link(w.posts()[0])));
+    assert.deepStrictEqual([w.posts().length, w.sends], [1, 1]);
+});
+test('a panel in the vote channel itself is not mistaken for the vote', async () => {
+    const w = await panelled('new', pics(2), { channel: 'votes' });
+    w.onSend = (phase) => { if (phase === 'before') { w.dead = true; throw killed(); } };
+    await quietly(() => w.use('start'));
+    w.onSend = null;
+    w.now += MINUTE / 2;
+    await quietly(() => w.boot());
+    assert.deepStrictEqual([w.state().open, w.sends], [[], 1], 'nothing was posted, so there is no vote');
+    assert.ok(w.draft(), 'and the panel can be used again');
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+    assert.notStrictEqual(w.vote().messageId, w.panel.id);
+});
+test('when Discord refuses the post, nothing is open, the panel stays, and Start works later', async () => {
+    const w = await panelled();
+    w.onSend = () => { throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 }); };
+    const i = await quietly(() => w.use('start'));
+    assert.match(heard(i), FAILED);
+    assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+    assert.deepStrictEqual([w.state().open, isPanel(w.panel)], [[], true]);
+    w.onSend = null;
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+});
+test('when the draft cannot be saved nothing has changed, on the panel, in memory or on disk, and the person is told', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
+    const disk = w.disk, drawn = JSON.stringify(w.panel.body);
+    w.saveWorks = false;
+    for (const [what, more] of [['days', { values: ['1'] }], ['color', { values: ['red'] }], ['options', { values: [] }], ['words', words('Pie?', 'A', 'B', 'C')], ['words', words('Pie?', 'A')], ['drop'], ['start'], ['test']]) {
+        const i = await quietly(() => w.use(what, more));
+        assert.match(heard(i), FAILED, what);
+        assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+        assert.deepStrictEqual([w.disk, JSON.stringify(w.panel.body), w.sends], [disk, drawn, 0], what);
+    }
+    w.saveWorks = true;
+    assert.strictEqual([...nodes((await w.use('edit')).modals[0].components)].find((c) => c.custom_id === 'question').value, 'Best cake?');
+    await w.use('start');
+    assert.deepStrictEqual([w.vote().days, w.vote().color, w.vote().question, w.vote().other], [7, undefined, 'Best cake?', undefined]);
+    const none = world();
+    none.saveWorks = false;
+    assert.match(await quietly(() => none.say('new', { files: pics(2) })), FAILED);
+    assert.strictEqual(none.lastReply.flags, undefined, 'no panel that leads nowhere');
+});
+test('the post is up but that cannot be saved: still one vote, whatever is pressed next', async () => {
+    const w = await panelled();
+    w.onSend = (phase) => { if (phase === 'after') w.saveWorks = false; };
+    await quietly(() => w.use('start'));
+    assert.strictEqual(w.posts().length, 1);
+    await quietly(() => w.use('start'));
+    w.onSend = null; w.saveWorks = true;
+    await w.use('start');
+    assert.deepStrictEqual([w.posts().length, w.sends, w.vote().messageId], [1, 1, w.posts()[0].id]);
+    overWith(w, /open until/);
+});
+test('the panel is deleted by hand: a box sent afterwards, or a Start on its way, says so, and the draft goes', async () => {
+    const w = await panelled();
+    await w.use('edit');
+    w.answers.length = 0;
+    const i = await quietly(() => w.use('words', words('Pie?', 'A', 'B', 'C')));
+    assert.match(heard(i), /deleted/);
+    assert.strictEqual(i.replies[0].flags, ONLY_YOU);
+    assert.deepStrictEqual(w.state().drafts, []);
+    const late = await panelled();
+    late.answers.length = 0;
+    assert.match(heard(await quietly(() => late.use('start'))), /deleted/);
+    assert.deepStrictEqual([late.sends, late.state().drafts, late.state().open], [0, [], []]);
+    const thrown = await panelled();
+    thrown.answers.length = 0;
+    await thrown.use('drop');
+    assert.deepStrictEqual(thrown.state().drafts, []);
+});
+test('a panel lasts 24 hours: then it says so to whoever presses it, and its draft is gone from the file', async () => {
+    const w = await panelled();
+    w.now = T0 + DAY - 1;
+    await w.use('color', { values: ['red'] });
+    assert.strictEqual(w.draft().color, 'red');
+    w.now = T0 + DAY;
+    for (const what of ['start', 'test', 'edit']) await w.use(what);
+    assert.deepStrictEqual([w.sends, w.state().open], [0, []]);
+    overWith(w, /24 hours/);
+    assert.match(said(w.panel.body), /!picvote new/);
+    await w.desk.tick();
+    assert.deepStrictEqual(w.state().drafts, []);
+
+    const later = await panelled();
+    await later.run(T0 + DAY + MINUTE, HOUR);
+    assert.deepStrictEqual(later.state().drafts, [], 'the minute timer drops it');
+    assert.ok(isPanel(later.panel));
+    await later.boot();
+    await later.use('days', { by: '1001', values: ['1'] });
+    overWith(later, /24 hours/);
+    const saves = later.saves;
+    await later.run(later.now + HOUR);
+    assert.strictEqual(later.saves, saves, 'and with nothing to drop nothing is written');
+});
+test('at most five drafts: a sixth pushes the oldest out, whose panel says so; the others still work', async () => {
+    const w = world(), panels = [];
+    for (let n = 0; n < 6; n++) { await w.say(`new Round ${n}? | A | B`, { files: pics(2) }); panels.push(w.answers.at(-1)); }
+    assert.strictEqual(new Set(panels.map(idOf)).size, 6, 'opened in the same moment, and still each with its own id');
+    assert.deepStrictEqual(w.state().drafts.map((d) => d.question), [1, 2, 3, 4, 5].map((n) => `Round ${n}?`));
+    const press = async (m, what) => { const i = w.press(ADMIN, `pv:${idOf(m)}:${what}`, { on: m }); await i.done; return i; };
+    await press(panels[0], 'start');
+    overWith(w, /newest 5/, panels[0]);
+    assert.strictEqual(w.sends, 0);
+    await press(panels[1], 'start');
+    assert.strictEqual(w.vote().question, 'Round 1?');
+});
+test('Throw away: one line, nothing posted, and a Start pressed before or after it cannot bring the vote back', async () => {
+    const w = await panelled();
+    await w.use('drop');
+    overWith(w, /thrown away/i);
+    assert.deepStrictEqual([w.state().drafts, w.sends], [[], 0]);
+    await w.use('start');
+    assert.strictEqual(w.sends, 0);
+
+    const race = await panelled();
+    let drop = null;
+    race.onDownload = () => { drop ??= race.reach('drop'); };                   // while Start fetches the pictures
+    await race.use('start'); await drop.done;
+    assert.deepStrictEqual([race.sends, race.state().open, race.state().drafts], [0, [], []]);
+    overWith(race, /thrown away/i);
+
+    const late = await panelled();
+    late.onSend = (phase) => { if (phase === 'before') drop = late.reach('drop'); };   // while the post is on its way
+    await late.use('start'); await drop.done;
+    assert.match(heard(drop), /on its way/);
+    assert.strictEqual(late.posts().length, 1);
+    overWith(late, /open until/);
+});
+test('a change made while Start fetches the pictures is in the vote', async () => {
+    const w = await panelled();
+    let change = null;
+    w.onDownload = () => { change ??= w.reach('color', { values: ['green'] }); };
+    await w.use('start'); await change.done;
+    assert.strictEqual(w.vote().color, 'green');
+    overWith(w, /open until/);
+});
+test('two changes at the same moment are both kept', async () => {
+    const w = await panelled();
+    await Promise.all([w.reach('color', { values: ['green'] }), w.reach('days', { values: ['10'] }), w.reach('options', { values: [] })].map((i) => i.done));
+    assert.deepStrictEqual([w.draft().color, w.draft().days, w.draft().other], ['green', 10, false]);
+    assert.deepStrictEqual([chosen(w.panel.body, 'color'), chosen(w.panel.body, 'days'), chosen(w.panel.body, 'options')], [['green'], ['10'], []]);
+});
+test('Try it here: a test vote in the channel of the panel, which stays; the real one can start next to it', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3), { channel: 'lab' });
+    await w.use('color', { values: ['red'] });
+    const both = [w.reach('test'), w.reach('test')];
+    await Promise.all(both.map((i) => i.done));
+    assert.deepStrictEqual([w.posts('lab').length, w.posts().length], [1, 0]);
+    assert.ok(heard(both[0]).includes(w.link(w.posts('lab')[0])));
+    assert.match(heard(both[1]), /already an open test vote/);
+    assert.ok(both.every((i) => i.replies.length === 1 && i.replies[0].flags === ONLY_YOU));
+    assert.match(said(w.posts('lab')[0].body), /This is a test/);
+    assert.deepStrictEqual([w.vote(true).color, w.vote(true).channelId], ['red', 'lab']);
+    assert.ok(isPanel(w.panel) && w.draft());
+    await w.use('color', { values: ['blue'] });
+    await w.use('start');
+    assert.deepStrictEqual([w.vote().color, w.vote(true).color], ['blue', 'red']);
+    assert.notStrictEqual(w.vote().id, w.vote(true).id);
+    overWith(w, /open until/);
+    await w.say('close test');
+    assert.deepStrictEqual(w.state().past, []);
+});
+test('Try it here is refused in #general, Start is not', async () => {
+    const w = await panelled('new', pics(2), { channel: 'general' });
+    assert.strictEqual(heard(await w.use('test')), P.text.notInGeneral());
+    assert.strictEqual(w.sends, 0);
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+});
+test('the preview cannot be redrawn for a moment: the change is saved, the person knows, and the next one shows both', async () => {
+    const w = await panelled();
+    w.onEdit = (phase) => { if (phase === 'before') throw unavailable(); };
+    const i = await quietly(() => w.use('color', { values: ['red'] }));
+    assert.match(heard(i), /saved/i);
+    assert.strictEqual(w.draft().color, 'red');
+    w.onEdit = null;
+    await w.use('days', { values: ['1'] });
+    assert.deepStrictEqual([chosen(w.panel.body, 'color'), chosen(w.panel.body, 'days')], [['red'], ['1']]);
+});
+test('the panel cannot be turned into its line for a moment: the vote is open all the same, and the next press does it', async () => {
+    const w = await panelled();
+    w.onEdit = (phase) => { if (phase === 'before') throw unavailable(); };
+    const i = await quietly(() => w.use('start'));
+    assert.deepStrictEqual([w.posts().length, i.replies.length], [1, 0], 'and nobody is told that it failed');
+    assert.ok(isPanel(w.panel));
+    w.onEdit = null;
+    await w.use('test');
+    overWith(w, /open until/);
+    assert.strictEqual(w.sends, 1);
+});
+test('a press that Discord has given up on still counts, once', async () => {
+    const w = await panelled();
+    await quietly(() => w.use('color', { values: ['red'], expired: true }));
+    assert.deepStrictEqual([w.draft().color, chosen(w.panel.body, 'color')], ['red', ['red']]);
+    await quietly(() => w.use('start', { expired: true }));
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+    overWith(w, /open until/);
+});
+test('pictures that cannot be fetched from the panel: nothing is posted, the panel stays', async () => {
+    const w = await panelled();
+    w.onDownload = () => { throw new Error('ETIMEDOUT'); };
+    assert.match(heard(await quietly(() => w.use('start'))), FAILED);
+    assert.deepStrictEqual([w.sends, w.state().open, isPanel(w.panel)], [0, [], true]);
+    w.onDownload = null;
+    await w.use('start');
+    assert.strictEqual(w.posts().length, 1);
+});
+test('the parts of a panel do nothing on a vote, and the buttons of a vote nothing on a panel', async () => {
+    const w = await panelled('new', pics(2), {}, await opened());
+    const id = w.vote().id, disk = w.disk;
+    for (const [what, kind] of [['days', 'button'], ['words', 'button'], ['start', 'select'], ['edit', 'modal'], ['0', 'select'], ['other', 'select']]) await w.press(ADMIN, `pv:${w.draftId}:${what}`, { kind, values: ['1'], on: w.panel }).done;
+    for (const what of ['0', 'other', 'idea']) assert.match(heard(await w.use(what)), CLOSED);
+    assert.strictEqual(w.disk, disk);
+    assert.ok(isPanel(w.panel));
+    assert.strictEqual(w.vote().id, id);
+});
+
+// ── Past votes ──────────────────────────────────────────────────────────────
+
+/** Closed votes, one per entry: [question, votes, start command options]. */
+async function pastVotes(list, w = world()) {
+    for (const [question, cast] of list) {
+        await w.say(`start ${question} | Apple | Berry | Cocoa | 1 day`, { files: pics(3) });
+        for (const [who, choice, idea] of cast) await (choice === 'other' ? w.idea(who, idea) : w.click(who, choice));
+        w.now += HOUR;
+        await w.say('close real');
+        w.now += DAY;
+    }
+    return w;
+}
+const FOUR = [
+    ['First?', [['1001', 1], ['1002', 1]]],
+    ['Second?', [['1001', 0], ['1002', 2]]],
+    ['Third?', [['1001', 'other', 'Lemon'], ['1002', 'other', 'Plum'], ['1003', 0]]],
+    ['Fourth?', []],
+];
+test('history: for everybody, newest first, a line each with the date, the question, the outcome, the votes and a link', async () => {
+    const w = world();
+    assert.strictEqual(await w.say('history', { from: '1001' }), P.text.noneYet());
+    assert.strictEqual(await w.say('history 1', { from: '1001' }), P.text.noneYet());
+    await pastVotes(FOUR, w);
+    await w.boot();
+    const disk = w.disk;
+    const list = (await w.say('history', { from: '1001', channel: 'general' })).split('\n').filter((l) => /^\*\*\d+\.\*\*/.test(l));
+    assert.strictEqual(w.disk, disk);
+    assert.deepStrictEqual(list.map((l) => /“?(First|Second|Third|Fourth)\?/.exec(l)[1]), ['Fourth', 'Third', 'Second', 'First']);
+    assert.match(list[0], /nobody voted · 0 votes/);
+    assert.match(list[1], /other ideas · 3 votes/);
+    assert.match(list[2], /a tie: Apple and Cocoa · 2 votes/);
+    assert.match(list[3], /🏆 Berry · 2 votes/);
+    w.state().past.reverse().forEach((p, i) => assert.ok(list[i].includes(p.url) && list[i].includes(`<t:${Math.floor(p.closedAt / 1000)}:d>`), list[i]));
+});
+test('history shows the ten newest, says when there are more, and fits an embed with the longest words', () => {
+    const many = Array.from({ length: 57 }, (_, n) => {
+        const v = votes(vote({ question: `${n} ${WORST_QUESTION}`.slice(0, 200), choices: WORST_CHOICES, images: SIX }), n % 2 ? [['1', 0]] : [0, 1, 2, 3, 4, 5].map((c) => [String(c), c]));
+        return { ...P.summary(v, T0 + n * DAY), url: 'https://discord.com/channels/1419944148701679686/1585131714437451866/1453000000000000000' };
+    });
+    const { title, description } = P.historyList(many).embeds[0];
+    assert.ok(title.length <= 256 && description.length <= 4096, `${description.length} characters`);
+    const shown = description.split('\n').filter((l) => /^\*\*\d+\.\*\*/.test(l));
+    assert.strictEqual(shown.length, 10);
+    assert.ok(shown[0].includes('56 Q') && shown[9].includes('47 Q'));
+    assert.match(description, /newest 10 of 57/);
+    assert.doesNotMatch(P.historyList(many.slice(0, 10)).embeds[0].description, /newest 10/);
+});
+test('history <number>: that result again, with bars, ideas, its button and its picture fetched fresh from the stored message', async () => {
+    const w = await pastVotes(FOUR);
+    const results = w.results();
+    w.downloads.length = 0;
+    const third = await w.say('history 3', { from: '1001', channel: 'general' });
+    fits(w.lastReply); 
+    assert.match(third, /A tie: Apple and Cocoa/);
+    assert.ok(third.includes('🟪'.repeat(4)));
+    assert.strictEqual(linkOf(body(w.lastReply)), w.state().past[1].url);
+    const url = (n) => `https://cdn.invalid/attachments/${results[1].id}/${n}?ex=fresh`;
+    assert.deepStrictEqual(w.downloads.map((d) => d.url), [url('1.png'), url('3.png')]);
+    assert.deepStrictEqual(w.answers.at(-1).files.map((f) => [f.name, String(f.bytes)]), [['1.png', `bytes behind ${url('1.png')}`], ['3.png', `bytes behind ${url('3.png')}`]]);
+    assert.match(await w.say('history 2', { from: '1001' }), /Lemon[^]*Plum|Plum[^]*Lemon/);
+    assert.match(await w.say('history 4'), /🏆 Berry wins/);
+    const disk = w.disk;
+    for (const wrong of ['0', '5', '999', '-1', '1.5', 'last', '3 4', '__proto__', '1e1', '9999999']) assert.strictEqual(await w.say(`history ${wrong}`), P.text.noSuchPast(4), wrong);
+    assert.strictEqual(w.disk, disk);
+    assert.strictEqual(w.results().length, 4, 'nothing is posted in the vote channel');
+});
+for (const [what, breakIt] of [
+    ['the result was deleted', (w) => { w.messages.length = 0; }],
+    ['its channel was deleted', (w) => { w.exists.delete('votes'); }],
+    ['the picture cannot be downloaded', (w) => { w.onDownload = () => { throw new Error('404'); }; }],
+    ['the bot may not attach anything there', (w) => { w.onReply = (p) => { if ((p.files || []).length) throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 }); }; }],
+]) {
+    test(`history <number> when ${what}: the words are enough`, async () => {
+        const w = await pastVotes(FOUR);
+        breakIt(w);
+        const text = await w.say('history 4');
+        assert.match(text, /🏆 Berry wins/);
+        assert.deepStrictEqual(namesIn(body(w.lastReply)), []);
+        assert.doesNotMatch(text, FAILED);
+    });
+}
+test('history does not wait for a closing, and a closing does not wait for it', async () => {
+    const w = await pastVotes(FOUR);
+    await w.say(START, { files: [pic()] });
+    let during = null;
+    w.onSend = (phase) => { if (phase === 'before') during ??= w.desk.command({ channel: { id: 'admin' }, attachments: new Collection(), reply: async (p) => { during.text = said(p); return { id: '1' }; } }, 'history'); };
+    await w.say('close real');
+    await during;
+    assert.ok(during.text.includes('Fourth?') && !during.text.includes('Best cake?'));
+});
+test('an idea taken off while history fetches the pictures is not in the answer', async () => {
+    const w = await pastVotes([['First?', [['1001', 1], ['1002', 1], ['1003', 'other', 'Rude thing']]]]);
+    let hide = null;
+    const slow = w.desk.command;
+    w.onDownload = () => { hide ??= slow({ author: { id: MOD }, channel: { id: 'admin' }, attachments: new Collection(), reply: async () => ({ id: '1' }) }, 'hide 1003'); };
+    const first = w.say('history 1');
+    await first; await hide;
+    assert.ok(hide);
+    w.onDownload = null;
+    assert.doesNotMatch(await w.say('history 1'), /Rude/);
+});
+test('hide with nothing on an open vote takes the ideas off every past result that has one, and names those votes', async () => {
+    const w = await pastVotes([
+        ['First?', [['1001', 'other', 'Rude one'], ['1002', 'other', 'Lemon']]],
+        ['Second?', [['1002', 'other', 'Plum']]],
+        ['Third?', [['1001', 'other', 'Rude three'], ['1003', 0]]],
+    ]);
+    const [first, second, third] = w.results(), untouched = said(second.body), edits = w.edits.length;
+    const answer = await w.say('hide <@1001>', { from: MOD, mentions: ['1001'] });
+    assert.ok(answer.includes('First?') && answer.includes('Third?') && !answer.includes('Second?'), answer);
+    assert.deepStrictEqual(w.edits.slice(edits).map((e) => e.id), [third.id, first.id], 'the newest first');
+    assert.doesNotMatch(said(first.body) + said(third.body) + w.disk, /Rude/);
+    assert.match(said(first.body), /Lemon/);
+    assert.strictEqual(said(second.body), untouched);
+    assert.deepStrictEqual(w.state().past.map((p) => [p.total, p.ideas.length]), [[2, 1], [1, 1], [2, 0]], 'the votes still count');
+    for (const n of [1, 2, 3]) assert.doesNotMatch(await w.say(`history ${n}`), /Rude/);
+    assert.strictEqual(await w.say('hide 1001', { from: MOD }), P.text.nothingToHide('1001'));
+});
+test('hide on the open vote leaves the past alone, but says that there is more; typed again it takes that too', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]], ['Second?', [['1002', 0]]]]);
+    await w.say(START, { files: [pic()] });
+    await w.idea('1001', 'Rude now');
+    const answer = await w.say('hide 1001', { from: MOD });
+    assert.ok(answer.startsWith(P.text.hidden('1001')) && answer.endsWith(P.text.hidesMore()), answer);
+    assert.strictEqual(w.state().past[0].ideas.length, 1);
+    assert.match(await w.say('hide 1001', { from: MOD }), /First\?/);
+    assert.deepStrictEqual(w.state().past[0].ideas, []);
+    await w.idea('1002', 'Fine');
+    assert.strictEqual(await w.say('hide 1002', { from: MOD }), P.text.hidden('1002'), 'nothing older: no extra line');
+});
+test('hide when one of the results cannot be changed: the others are done, that one is named, and the same command finishes it', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]], ['Second?', [['1001', 'other', 'Rude two']]], ['Third?', [['1001', 'other', 'Rude three']]]]);
+    const second = w.results()[1].id;
+    w.onEdit = (phase, mid) => { if (phase === 'before' && mid === second) throw unavailable(); };
+    const answer = await quietly(() => w.say('hide 1001', { from: MOD }));
+    const [good, bad] = answer.split('\n');
+    assert.ok(good.includes('Third?') && good.includes('First?') && !good.includes('Second?') && bad.includes('Second?'), answer);
+    assert.match(bad, FAILED);
+    assert.deepStrictEqual(w.state().past.map((p) => p.ideas.length), [0, 1, 0]);
+    w.onEdit = null;
+    assert.match(await w.say('hide 1001', { from: MOD }), /Second\?/);
+    assert.deepStrictEqual(w.state().past.map((p) => p.ideas.length), [0, 0, 0]);
+});
+test('hide with 200 long questions still fits into one answer', () => {
+    const all200 = Array.from({ length: 200 }, (_, n) => ({ question: `${n} ${WORST_QUESTION}`.slice(0, 200) }));
+    for (const [done, failed] of [[all200, []], [[], all200], [all200.slice(0, 100), all200.slice(100)]]) assert.ok(P.text.hiddenLater('900000000000000000', done, failed).length <= 2000);
+    assert.match(P.text.hiddenLater('1', all200, []), /and 190 more/);
+});
+test('a result from 3.46.0 is an embed without pictures on record: history shows its words, and hide can still change it', async () => {
+    const w = world();
+    const entry = { ...P.summary(votes(vote({ id: 'oldest' }), [['1001', 'other', 'Rude'], ['1002', 1], ['1003', 1]]), T0), url: 'https://discord.com/channels/g/votes/1', channelId: 'votes', resultId: '1451000000000000000' };
+    w.disk = JSON.stringify({ open: [], past: [entry] });
+    w.messages.push({ id: entry.resultId, channelId: 'votes', at: T0, authorId: 'elder', payload: {}, body: { embeds: [{ title: '🖼️ Picture vote result', description: 'Rude' }] }, files: [{ name: '1.png', bytes: '' }] });
+    w.restart();
+    assert.match(await w.say('history'), /🏆 Berry · 3 votes/);
+    assert.match(await w.say('history 1'), /🏆 Berry wins[^]*Rude/);
+    assert.match(await w.say('hide 1001', { from: MOD }), /✅/);
+    assert.deepStrictEqual(w.state().past[0].ideas, []);
+    assert.deepStrictEqual(w.messages[0].body.embeds, []);
+    assert.doesNotMatch(said(w.messages[0].body), /Rude/);
+});
+test('nothing that is kept, shown in the list or shown again says who voted for which picture', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
+    await w.use('options', { values: ['other', 'hide'] });
+    await w.use('start');
+    await w.click('777001', 0); await w.click('777002', 1); await w.idea('777003', 'Lemon'); await w.idea('777004', 'Plum'); await w.click('777004', 2);
+    await w.say('close real');
+    const shown = [w.disk, await w.say('history'), await w.say('history 1'), JSON.stringify(body(w.lastReply))].join('\n');
+    for (const voter of ['777001', '777002', '777004', 'Plum']) assert.ok(!shown.includes(voter), voter);
+    assert.ok(shown.includes('777003'));
+});
+
+// ── Every text ──────────────────────────────────────────────────────────────
+
+test('the new texts are short, plain, and without em dashes, internal ids or a word that asks for a ping', () => {
+    const v = { ...vote({ id: 'mjsecret' }), messageId: '1' };
+    const texts = [P.text.noneYet(), P.text.noSuchPast(1), P.text.noSuchPast(9), P.text.hidesMore(), P.text.notYours(), P.text.noLongerAllowed(), P.text.wrongWords('x'), P.text.onItsWay(), P.text.panelStarted(v, LINK), P.text.panelDropped(), P.text.panelOver(), P.text.panelGone(), P.text.notRedrawn(), P.text.hiddenLater('1', [v], [v]), P.text.nothingToHide('1'), P.text.usage(),
+        said(P.panel(P.createDraft({ id: 'mjsecret', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), T0)), said(P.historyList([{ ...P.summary(v, T0), url: LINK }])), ...['question', 'choices'].map((_, n) => { const f = P.wordsModal(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: EACH, by: ADMIN, now: T0 })).components[n]; return `${f.label} ${f.description || ''}`; })];
+    for (const t of texts) { assert.doesNotMatch(t, /—|mjsecret|draft|undefined|null|NaN|@everyone|colour/i, t); assert.ok(t.length <= 600, t); }
 });
 
 (async () => {
