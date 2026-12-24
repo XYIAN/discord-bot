@@ -26,7 +26,7 @@ How to add, update, and maintain data in `data/knowledge.json` — the single so
 | `resources` | Useful links and references | Started |
 | `privilege_cards` | Premium cards and their benefits | Active |
 | `profile_experience` | Profile level, 10-level cards for gold, campaign-only source | Active |
-| `umbral_tempest` | The Umbral Tempest seasonal event | **Season 4 announcement only** — carries a `coverage_caveat` |
+| `umbral_tempest` | The Umbral Tempest seasonal event | **Announcements of Season 4 and of the season of 16 November 2026, and the length of a season** — carries a `coverage_caveat` |
 | `collaborations` | Limited-time crossover events (Rick and Morty) | Active |
 | `custom_facts` | One-off facts added via `!addfact` | Active |
 | `opinions` | Unverified player opinions/theories via `!opinion` | Active |

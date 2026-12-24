@@ -28,6 +28,7 @@ Verbatim transcripts of in-game Update Log notices, folded into the knowledge
 base through a fragment under `data/knowledge-fragments/`:
 
 - [updates/2026-12-23-umbral-tempest-season.md](updates/2026-12-23-umbral-tempest-season.md) — no new notice: entries that told past dates as still ahead (Umbral Tempest season of 16 November 2026, Airship Trade, Dragon Gate Koi), and what is not documented about the season → `2026-12-23-umbral-tempest-season.json`
+  Also the length of a season, 4 weeks, confirmed by players in the official Discord.
 - [updates/2026-12-23-gilgamesh-skins.md](updates/2026-12-23-gilgamesh-skins.md) — Gilgamesh's two skins, Royal Soiree and King of Uruk → `update-2026-12-23-gilgamesh-skins.json`
 - [updates/2026-12-22-community-advice.md](updates/2026-12-22-community-advice.md) — community build advice for December 2026 (gear sets, heroes, runes, skins; opinion, approved by XYIAN), gem caps per event asked in the official Discord, and the official Island Treasure Hunt reward tiers from 2 January 2027 → `update-2026-12-22-community-advice.json`
 - [updates/2026-12-07-version-1.2.0.md](updates/2026-12-07-version-1.2.0.md) — Version 1.2.0, the 2nd Anniversary Celebration notice (event 12 Dec 2026–8 Jan 2027 UTC; Gilgamesh and Enkidu, Starhorn Calf, Anniversary Artifacts, Rumble Squad, Guild Expedition Season 6, Sky Tower to 4500 floors, chapters 221-230 / 206-215, balance and bug fixes), with Habby's December 2026 balance sheet (Demon King Atreus, Sword Strike runes) and the Gilgamesh, Enkidu and Starhorn Calf screens → `update-2026-12-07-version-1-2-0.json`, with answer-check wording repairs in `update-2026-12-07-version-1-2-0-fix1.json`
@@ -41,8 +42,8 @@ base through a fragment under `data/knowledge-fragments/`:
 - **umbral_tempest.md** — still needs fresh screenshots for the core loop,
   currencies and rewards. As of v3.32.0 the knowledge base has an
   `umbral_tempest` category, but it holds **only** the announcements of Season 4
-  and of the season of 16 November 2026, and carries a `coverage_caveat` saying so.
-  Also missing: a screen that shows when the season ends.
+  and of the season of 16 November 2026 and the length of a season, and carries a
+  `coverage_caveat` saying so. Also missing: a screen that shows when the next season starts.
 - **gear.md → Dragoon set** — no screenshots in `Gear/Gear/Dragoon/` yet
 - **collectible.md** — Collectible bottom-nav tab not yet documented (no screenshots provided)
 
