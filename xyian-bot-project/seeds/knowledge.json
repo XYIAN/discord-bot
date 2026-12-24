@@ -404,7 +404,7 @@
     "enkidu_emerald_socialite": "Emerald Socialite is a new character skin for Enkidu, named under 'New Character Skins' in the Version 1.2.0 in-game Notice (captured 7 December 2026) and nothing more: its abilities, stats, rarity and how to obtain it are not documented. See characters.enkidu.",
     "rolla_sugarspell": "Sugarspell is a new character skin for Rolla, named under 'New Character Skins' in the Version 1.2.0 in-game Notice (captured 7 December 2026) and nothing more: its abilities, stats, rarity and how to obtain it are not documented. See characters.rolla.",
     "nyanja_galepaw_wanderer": "Galepaw Wanderer is a new character skin for Nyanja, named under 'New Character Skins' in the Version 1.2.0 in-game Notice (captured 7 December 2026) and nothing more: its abilities, stats, rarity and how to obtain it are not documented. See characters.nyanja.",
-    "wukong_awakened_stone_monkey": "Awakened Stone Monkey is Wukong's green jade character skin, and the skin that makes him the best hero for PvE and PvP. With it you do not need the Oracle Helmet: wear the Dragoon Helmet (community advice, December 2026). It costs 12 in the Skin Exchange Shop. In-game panel, shown before owning it: Collectible Stats ATK PWR +114, Max HP +459. Skin Skill: 'The initial three [Monkey Mirages] each gain one of the following abilities: Attacks have 10% chance to restore 1% Max HP (triggers at most once per second); attacks have 10% chance to dispel 1 debuff and grant +9 projectiles to the' — the rest was cut off in the capture, so the third ability and the star upgrades are not documented."
+    "wukong_awakened_stone_monkey": "Awakened Stone Monkey is Wukong's green jade character skin, and the skin that makes him the best hero for PvE and PvP. With it you do not need the Oracle Helmet: wear the Dragoon Helmet (community advice, December 2026). It costs 12 skin cores in the Skin Exchange Shop. In-game panel, shown before owning it: Collectible Stats ATK PWR +114, Max HP +459. Skin Skill: 'The initial three [Monkey Mirages] each gain one of the following abilities: Attacks have 10% chance to restore 1% Max HP (triggers at most once per second); attacks have 10% chance to dispel 1 debuff and grant +9 projectiles to the' — the rest was cut off in the capture, so the third ability and the star upgrades are not documented."
   },
   "gold": {
     "description": "Gold is the primary currency in Archero 2. It has two main uses: buying items in the general store and leveling up gear.",
@@ -2551,7 +2551,8 @@
     "characters.nezha.acquisition",
     "game_modes.arena.arena_shop_exclusives",
     "characters.how_to_get_legendary_heroes",
-    "skins.gilgamesh_royal_soiree"
+    "skins.gilgamesh_royal_soiree",
+    "skins.wukong_awakened_stone_monkey"
   ],
   "_custom_facts_repairs": [
     {
