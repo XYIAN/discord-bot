@@ -62,7 +62,7 @@ function member(id, ...held) {
     members[id] = { id, displayName: id, user, roles: { cache: new Collection(held.map((n) => [n, role(n)])), add: async () => {} }, permissions: { has: () => false } };
 }
 for (const id of ['ana', 'ben', 'cat', 'dan']) member(id, 'AI Enabled');
-member('eve', 'AI Enabled', 'Arch Legend'); member('newbie'); member('off', 'Moderator'); member('chief', 'XYIAN OFFICIAL');
+member('eve', 'AI Enabled', 'Arch Legend'); member('fay', 'AI Enabled', 'Arch Legend'); member('newbie'); member('off', 'Moderator'); member('chief', 'XYIAN OFFICIAL');
 client.users.fetch = async (id) => members[id].user;
 const guild = { id: 'g', channels: { cache: new Collection() }, members: { cache: new Collection(), fetch: async (id) => (id ? members[id] : new Collection()) }, roles: { cache: new Collection(), everyone } };
 
@@ -166,8 +166,8 @@ test('a ledger that could not be saved: nobody is told that it was, and nobody g
             assert.match(answer(posts), /^❌ Could not save that, so nothing was changed/, command);
             assert.deepStrictEqual(to(posts, 'dm:dan'), [], command);
         }
-        const posts = await say('eve', 'and what about this one?', { channel: ARCH_AI, image: true });
-        assert.ok(!/queued for admin review/.test(answer(posts)), answer(posts));
+        const posts = await say('fay', 'and what about this one?', { channel: ARCH_AI, image: true });     // not eve: one screenshot a minute
+        assert.strictEqual(answer(posts), 'A fine build.');
         assert.deepStrictEqual(to(posts, ROUNDTABLE), []);
     } finally { saves = true; }
     assert.strictEqual(files[SUGGESTIONS], before);
