@@ -8,9 +8,9 @@
 // message brings anything back meanwhile. The names stand there too until all is done:
 // a second try needs them for the facts, and the files that had them may be clean by then.
 // Afterwards only a mark of each is left, see markOf() in lib/forget-member.js.
-// Then what Discord has to do (posts with typed ideas, roles, a welcome that is not done, the
-// posts about the trap channel and about guild requests), because the files say which. Each of these ends first what is
-// on its way about them and would be saved later.
+// Then what Discord has to do (posts with typed ideas, roles, a welcome that is not done, the posts about the
+// trap channel, a quiz that is being closed, giveaways, the posts about guild requests), because the files say which. Each of
+// these ends first what is on its way about them and would be saved later.
 // Then every file in one go, without waiting for anything. The answer comes from reading
 // the files again, never from what should have happened.
 
@@ -44,6 +44,8 @@ const isNobody = (e) => e.code === 10013 || e.code === 50035;
  * @param {(id: string) => Promise} deps.dropPictures  takes what they sent in for a vote away from the officials, and out of the file
  * @param {(id: string) => Promise} deps.dropNewcomer  no welcome any more, and counts them in the week they joined
  * @param {(id: string) => Promise<number>} deps.dropCases      takes what is over about them in the trap channel, and their name off what they decided there. Returns how many posts could not be changed
+ * @param {(id: string) => Promise} deps.dropQuiz      takes them out of the quiz, after what is being posted about them
+ * @param {(id: string) => Promise} deps.dropGiveaways out of every giveaway, without another draw for the others
  * @param {(id: string) => Promise<number>} deps.dropRequests   takes their requests for a guild role away from the officials, and their name off the ones they answered. Returns how many posts could not be changed
  * @param {() => boolean} deps.isBusy  Member of the Month is being worked out
  * @param {() => number} [deps.now]
@@ -165,6 +167,8 @@ function createForgetDesk(deps) {
         const roles = await takeOff(mine, member);
         await deps.dropNewcomer(id);
         const trapPosts = await deps.dropCases(id);
+        await deps.dropQuiz(id);
+        await deps.dropGiveaways(id);
         const posts = await deps.dropRequests(id);
 
         // No waiting from here to the second look, so that nothing can come in between.

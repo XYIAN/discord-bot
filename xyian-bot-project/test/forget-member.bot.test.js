@@ -49,9 +49,14 @@ const samples = SAMPLES(now.getTime()), HOUR = 3600e3;
 samples['monthly-award'].months = { [lastMonth]: { userId: ANA, username: 'ana_name', posts: 21, at: 'a' }, '2026-01': { userId: BEN, username: 'ben_name', posts: 30, at: 'b' } };
 samples['picture-vote'].quiet = [ANA];
 samples.newcomers.people[CAL].wrote = true;                           // he types a command below
+samples.quiz.news = [];                                               // the start would announce it before anybody is forgotten
+samples.quiz.players[ANA].rounds = 4; samples.quiz.players[ANA].perfect = samples.quiz.players[BEN].perfect = 0;      // the same: no badge yet
 delete samples.achievements;                                         // comes from the history below, with a rebuild
 for (const [name, value] of Object.entries(samples)) write(name, value);
 for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'lane-reminder': { enabledAt: null, posts: { '1424147322811580518': { lock: Date.parse('2027-01-01T12:00:00Z'), triedAt: 1, messageId: '702', old: [] } } }, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
+/** An open poll, that nobody's deletion and no start may touch. */
+const GAME_NIGHT = { on: true, real: { id: 'g1', preview: false, guildId: 'g', channelId: '5', evenings: [1, 2, 3], hours: 72, startedAt: 1, triedAt: 1, messageId: '66', closesAt: 9e15 }, preview: null };
+write('game-night', GAME_NIGHT);
 fs.writeFileSync(at('data', 'suggestions.before-restore-1.json'), JSON.stringify([{ id: 1, by: 'ana_name', text: 'x' }]));
 fs.mkdirSync(at('data', 'knowledge-fragments'));
 // What the public code has: one contribution and one fact of hers that the volume lacks, so the next start brings them.
@@ -194,7 +199,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'quiz', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
@@ -227,7 +232,7 @@ test('!help names the command, and is within every limit Discord has for an embe
 });
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);
-    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Trap channel', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
+    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Trap channel', 'Quiz', 'Giveaways', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /which go too: \*\*Member of the Month\*\*, \*\*Arch Tactician\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/, 'two accepted suggestions are not enough for Arch Scholar, so somebody gave it to her');
     assert.match(text, /public code on GitHub \(1 fact and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)/);
     assert.match(text, /Delete these by hand: `suggestions\.before-restore-1\.json`/);
@@ -405,7 +410,8 @@ test('what the bot holds in memory is clean as well, so that the next save of an
     for (const fn of client.listeners('guildMemberAdd')) await fn(members[STRANGER]);
     await say(OWNER, '!waiting', { channel: LAB });
     await say(BEN, 'one more post of mine');
-    for (const [name, has] of [['knowledge', 'a fact that comes later'], ['access-notices', STRANGER], ['welcome-dm-messages', STRANGER], ['newcomers', STRANGER], ['achievements', BEN]]) assert.ok(raw(name).includes(has), `${name} was saved`);
+    await press(CAL, 'qz:z3:0:1');
+    for (const [name, has] of [['knowledge', 'a fact that comes later'], ['access-notices', STRANGER], ['welcome-dm-messages', STRANGER], ['newcomers', STRANGER], ['achievements', BEN], ['quiz', CAL]]) assert.ok(raw(name).includes(has), `${name} was saved`);
     assert.ok(!raw('picture-vote').includes('his idea'), 'picture-vote was saved');
     assert.ok(file('open-requests').posts.some((p) => p.list && p.key !== 'k5'), 'open-requests was saved');
     assert.ok(!JSON.stringify(await say(OWNER, '!motm', { channel: LAB })).includes(ANA));
@@ -614,7 +620,7 @@ test('what is only in memory: counted when looking, and gone afterwards', async 
     const { createForgetDesk } = require('../lib/forget-member-desk');
     const memory = [new Map([[STRANGER, ['a question']], [BEN, []]]), new Set([STRANGER])], answers = [];
     const m = { channel: { id: DEBUG, send: async (p) => answers.push(p.content) }, reply: async (p) => answers.push(p.content) };
-    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropCases: async () => 0, dropRequests: async () => 0, isBusy: () => false });
+    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropCases: async () => 0, dropQuiz: async () => {}, dropGiveaways: async () => {}, dropRequests: async () => 0, isBusy: () => false });
     await desk.command(m, STRANGER);
     assert.match(answers.join('\n'), /Until the next restart/);
     assert.ok(memory.every((x) => x.has(STRANGER)), 'looking changes nothing');
@@ -723,6 +729,12 @@ function slowChannel(id, what = 'send') {
     client.channels.fetch = async (x) => (x === id ? channel : fetch(x));
     return { ...slowly(what === 'send' ? channel : channel.messages, what), undo: () => { client.channels.fetch = fetch; } };
 }
+/** A press on a button in #community-votes. Returns what they see then. */
+async function press(from, customId) {
+    const seen = [], show = async (p) => { seen.push(payload(p)); };
+    for (const fn of client.listeners('interactionCreate')) await fn({ customId, guildId: 'g', guild, channelId: '5', user: members[from].user, member: members[from], isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false, isRepliable: () => true, inGuild: () => true, reply: show, update: show });
+    return JSON.stringify(seen);
+}
 const inTime = async (test) => { for (let i = 0; i < 200 && !test(); i++) await pause(5); assert.ok(test()); };
 const requestsOf = (id) => file('open-requests').requests.filter((r) => r.userId === id);
 /** A clean start with her in it, who joined an hour ago. */
@@ -780,6 +792,62 @@ test('…also one she presses while the posts about her are being written again'
     } finally { client.channels.fetch = fetch; }
     await pause();
     assert.deepStrictEqual([holding(ANA), requestsOf(ANA)], [['forgotten.json'], []]);
+});
+/** She presses the button with this id. Returns what she reads. */
+const pressGiveaway = async (from, customId) => {
+    const heard = [], i = { id: `i${++seq}`, customId, guildId: 'g', guild, user: members[from].user, member: members[from], message: { id: '91' }, isButton: () => true, isRepliable: () => true, reply: async (p) => { heard.push(payload(p).content); }, deferUpdate: async () => {}, deferReply: async () => {} };
+    for (const fn of client.listeners('interactionCreate')) await fn(i);
+    return heard.join('\n');
+};
+test('…and a giveaway that she enters meanwhile: she is not in it, and the others are', async () => {
+    const { all: [open] } = SAMPLES().giveaway, ongoing = { requests: [{ id: 'r9', userId: ANA, at: Date.now() - HOUR, via: 'official', by: CAL }], posts: [{ key: 'k9', ids: ['r9'], channelId: LEAD, messageId: '89', done: 0, at: Date.now() - HOUR, list: true, day: '2099-01-01' }], day: '2099-01-01', adopted: 1 };
+    await setHer({ 'open-requests': ongoing, giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [BEN] }] } });
+    const slow = slowChannel(LEAD, 'edit');
+    try {
+        const forgetting = forgetAlone(`<@${ANA}> real`);
+        await inTime(slow.isWaiting);
+        assert.match(await pressGiveaway(ANA, 'gw:g1:enter'), /You are in/);
+        assert.match(await pressGiveaway(CAL, 'gw:g1:enter'), /You are in|You started/);
+        assert.ok(holding(ANA).includes('giveaway.json'), 'it is saved');
+        slow.open();
+        assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+    } finally { slow.undo(); }
+    await pause();
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN]]);
+});
+test('she wins while she is being forgotten: the result goes out first, and only then the answer says that she is gone', async () => {
+    const { all: [open] } = SAMPLES().giveaway;
+    await setHer({ giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] } });
+    const slow = slowChannel('5');
+    let answered = false, ending, forgetting;
+    try {
+        ending = say(OWNER, '!giveaway end 1 real', { channel: LAB });
+        await inTime(slow.isWaiting);
+        forgetting = forgetAlone(`<@${ANA}> real`).then((text) => { answered = true; return text; });
+        await pause(60);
+        assert.strictEqual(answered, false);
+    } finally { slow.open(); slow.undo(); }
+    await ending;
+    assert.ok(sent.some((x) => x.to === '5' && JSON.stringify(x).includes(ANA)), 'the result has her name');
+    assert.match(await forgetting, /^🧹 \*\*Forgotten[\s\S]*Giveaways:\*\* 1 they entered/);
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].rounds[0].messageId], [['forgotten.json'], 'sent']);
+});
+test('somebody put an old giveaway file back: what the bot knows is right, not what is in there', async () => {
+    const { all: [open] } = SAMPLES().giveaway, old = { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] };
+    await setHer({ giveaway: { ...old, all: [{ ...open, entries: [BEN, CAL] }] } });
+    write('giveaway', old);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN, CAL]]);
+});
+test('a giveaway file that cannot be saved: the answer names it and what is left, and the same command again finishes it', async () => {
+    const { all: [open, hers, over] } = SAMPLES().giveaway, { saveState } = store();
+    await setHer({ giveaway: { last: 3, drafts: [], all: [open, { ...hers, n: 2 }, over] } });
+    store().saveState = (name, value) => name !== 'giveaway' && saveState(name, value);
+    try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `giveaway\.json`\.[\s\S]*Still there:\*\*\n• \*\*Giveaways:\*\* 2 they entered, 1 they won, 1 they started that has no result yet, 1 text with a tag of them\n/); }
+    finally { store().saveState = saveState; }
+    assert.ok(holding(ANA).includes('giveaway.json'));
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*Giveaways:\*\* 2 they entered, 1 they won, 1 they started that has no result yet[\s\S]*⚠️ They started giveaway #2, and its result is not out yet[\s\S]*⚠️ They won giveaway #3/);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
 });
 test('she is forgotten while the last thing of her welcome goes out, the private message: where it is does not get saved', async () => {
     await setHer({ newcomers: { since: Date.now() - 100 * HOUR, people: {}, weeks: {} }, 'welcome-dm-messages': [] });
@@ -923,11 +991,91 @@ test('the file of the trap channel is put back from an old copy while the bot ru
     assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
     assert.deepStrictEqual(file('trap-channel').cases, [open], 'somebody else is still muted, and the officials still have to decide');
 });
+// ── the quiz ────────────────────────────────────────────────────────────────
+
+const quizCounts = (id) => { const { quiz } = file('achievements').tracks, u = quiz && quiz.users[id]; return u ? [u.quizRounds, u.quizPerfect, u.quizWins] : null; };
+const playersNow = () => file('quiz').open[0].players;
+/** A clean start with the quizzes of the samples, in which she is. */
+const setQuiz = async (more = {}) => setHer({ quiz: { ...samples.quiz, ...more }, achievements: { version: 1, rebuiltAt: 'x', tracks: {} } });
+
+test('the quiz: looking shows it, and afterwards everything of hers is gone, also from `!quiz`, with the numbers as they were', async () => {
+    await setQuiz();
+    assert.deepStrictEqual(quizCounts(ANA), [4, 0, 2]);
+    assert.match(await forget(`<@${ANA}>`), /• \*\*Quiz:\*\* their answers in 2 open quizzes, how many questions they had right in 2 closed quizzes \(the numbers stay, without who it was\), their counts \(4 quizzes finished, 0 with every answer right, 2 won\)\n/);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*• \*\*Quiz:\*\* their answers in 2 open quizzes/);
+    assert.deepStrictEqual([holding(ANA), quizCounts(ANA), quizCounts(BEN)], [['forgotten.json'], null, [2, 0, 1]]);
+    await boot();
+    assert.deepStrictEqual([holding(ANA), quizCounts(ANA)], [['forgotten.json'], null], 'and a start does not bring it back');
+    // `!quiz` shows the last result while none is open.
+    await setQuiz({ open: [] });
+    const shown = async () => { const [{ components }] = await say(BEN, '!quiz', { channel: LAB }); return JSON.stringify(components); };
+    assert.ok((await shown()).includes(`<@${BEN}> and <@${ANA}> won with`));
+    await forget(`<@${ANA}> real`);
+    const last = await shown();
+    assert.ok(last.includes('2 people played') && last.includes(`<@${BEN}> and 1 more won with`) && !last.includes(ANA), last);
+});
+test('she plays the open quiz again afterwards: saved like anybody\'s, shown in the result, and never counted. Deleted once more with the same command', async () => {
+    await setQuiz();
+    await forget(`<@${ANA}> real`);
+    assert.match(await press(ANA, 'qz:z3:play'), /Read this first/, 'the bot does not know any more that she has played');
+    for (const n of [0, 1]) await press(ANA, `qz:z3:${n}:1`);
+    assert.deepStrictEqual(playersNow()[ANA], { name: 'ana_name', answers: [1, 1], uncounted: true });
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json', 'quiz.json']);
+    await say(OWNER, '!quiz close real', { channel: LAB });
+    await pause();
+    assert.deepStrictEqual(file('quiz').past.at(-1).players.map((p) => p.id), [BEN, ANA]);
+    assert.deepStrictEqual([file('quiz').players[ANA], quizCounts(ANA), quizCounts(BEN)], [undefined, null, [3, 0, 1]]);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*• \*\*Quiz:\*\* how many questions they had right in 1 closed quiz \(the number stays/);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
+});
+test('she answers while she is being forgotten, and the result is being posted at that moment: that ends first, and nothing of it is saved', async () => {
+    await setQuiz();
+    const slow = slowChannel('5');
+    try {
+        const closing = say(OWNER, '!quiz close real', { channel: LAB });
+        await inTime(slow.isWaiting);
+        let done = false;
+        const forgetting = forgetAlone(`<@${ANA}> real`).then((text) => { done = true; return text; });
+        await press(ANA, 'qz:z4:0:1');
+        await pause(20);
+        assert.ok(!done, 'the result can still go out');
+        slow.open();
+        await closing;
+        assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+    } finally { slow.undo(); }
+    await pause();
+    assert.deepStrictEqual([holding(ANA), quizCounts(ANA), file('quiz').past.length, file('quiz').past.at(-1).players.map((p) => p.id)], [['forgotten.json'], null, 3, [BEN]]);
+});
+test('an old quiz.json is put back while the bot runs: it goes on with what it knows, without her', async () => {
+    await setQuiz();
+    const old = raw('quiz');
+    await press(CAL, 'qz:z3:0:1');
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    fs.writeFileSync(at('data', 'quiz.json'), old);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([Object.keys(playersNow()), holding(ANA)], [[BEN, CAL], ['forgotten.json']]);
+});
+test('the quiz cannot be saved: the answer names the file, and the next try finishes it', async () => {
+    await setQuiz();
+    const { saveState } = store();
+    store().saveState = (name, value) => name !== 'quiz' && saveState(name, value);
+    try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `quiz\.json`\.[\s\S]*Still there:\*\*\n• \*\*Quiz:/); } finally { store().saveState = saveState; }
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
+});
+test('a bot without a quiz: neither the command nor a start writes a file for one', async () => {
+    fs.rmSync(at('data', 'quiz.json'));
+    await setHer();
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    await boot();
+    assert.ok(!fs.existsSync(at('data', 'quiz.json')));
+});
 test('every file in data/ is one that lib/forget-member.js knows', () => {
     const F = require('../lib/forget-member');
     const names = Object.keys(everything()).filter((n) => !/before-restore/.test(n)).map((n) => n.replace(/\.json$/, ''));
     for (const name of names) assert.ok(F.STORES.includes(name) || name in F.NO_MEMBER_DATA || name === F.LIST_STORE, name);
     assert.ok(names.length > 14, String(names));
+    assert.deepStrictEqual(file('game-night'), GAME_NIGHT);
 });
 
 (async () => {
