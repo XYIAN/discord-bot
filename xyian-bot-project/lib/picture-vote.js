@@ -704,6 +704,7 @@ function callResult({ question, total, rows, other }, url) {
 //   { id, of, question, choices, votes, images, …options, guildId, channelId, messageId, url, at }
 //   of, question, channelId, messageId: the vote that tied, whose post has the pictures. url: its result
 //   last: it was a run-off itself. triedAt, asked: when the message to the officials was sent, and where it is
+// The run-off keeps in `tie` what that message says and where it is, because the offer is gone once it is open.
 
 /** For the officials, or null when no two pictures share the first place. Other never goes into a run-off. */
 function createOffer(vote, { id, url, now }) {
@@ -718,7 +719,11 @@ function createOffer(vote, { id, url, now }) {
     };
 }
 const offerIsOver = (offer, now) => now - offer.at >= RUNOFF.ms;
-const createRunoff = (offer, { by, now }) => createVote({ ...offer, question: short(`Run-off: ${offer.question}`, LIMITS.question), days: RUNOFF.days, runoffOf: offer.of, by, now });
+function createRunoff(offer, { by, now }) {
+    const { id, question, choices, votes, url, asked, test } = offer;
+    const vote = createVote({ ...offer, question: short(`Run-off: ${question}`, LIMITS.question), days: RUNOFF.days, runoffOf: offer.of, by, now });
+    return { ...vote, tie: { id, question, choices, votes, url, asked, ...(test ? { test } : {}) } };
+}
 
 const tieLine = ({ question, choices, votes, url, last }) => `🤝 **${last ? 'The run-off is a tie too' : 'A tie'}:** “${question}”\n${listed(choices)} have ${count(votes)} each. [See the result](${url})`;
 /** The message to the officials. `then` takes the place of the button, once that is of no use any more. */
@@ -856,6 +861,7 @@ const text = {
     /** About the button "Vote again" and what comes of it. */
     runoff: {
         by: (userId, url) => `✅ <@${userId}> started the run-off: [go to the vote](${url})`,
+        removed: () => '🗑️ The run-off was removed without a result. `!picvote new` with the pictures sets up another one.',
         already: (url) => `The run-off was started already: ${url}`,
         waits: (vote, url, offer) => {
             const until = offer.at + RUNOFF.ms;

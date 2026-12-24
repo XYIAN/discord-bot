@@ -896,7 +896,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const already = state.open.find((v) => v.test === Boolean(offer.test));
         if (already) return P.text.runoff.waits(already, urlOf(already), offer);
         // Discord's answer to that message can have been lost, but here it is.
-        errands.setOffer(id, { asked: { channelId: i.channelId, messageId: i.message.id } });
+        const asked = { channelId: i.channelId, messageId: i.message.id };
+        errands.setOffer(id, { asked });
         let files;
         try { files = await copies(offer, offer.images); }
         catch (e) {
@@ -905,7 +906,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             errands.run();
             return P.text.runoff.noPictures();
         }
-        const vote = await open(P.createRunoff(offer, { by: i.user.id, now: now() }), files);
+        const vote = await open(P.createRunoff({ ...offer, asked }, { by: i.user.id, now: now() }), files);
         errands.run();
         return P.text.started(vote, urlOf(vote));
     }

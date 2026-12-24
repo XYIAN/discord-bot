@@ -84,7 +84,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     const atEnd = (vote) => comfort('what leads to a vote that is gone stays', () => {
         const tied = state().past.find((p) => p.runoff === urlOf(vote));
         const { runoff: _, ...before } = tied || {};
-        const all = [...callFix(vote, null), ...(tied ? [resultFix(tied)] : [])];
+        const all = [...callFix(vote, null), ...(tied ? [resultFix(tied)] : []), ...(vote.tie ? offerFix(vote.tie, P.text.runoff.removed()) : [])];
         return { ...withFixes(...all), ...(tied ? { past: state().past.map((p) => (p === tied ? before : p)) } : {}) };
     });
     const resultFix = (past) => ({ id: `result-${past.id}`, result: past.id, ...about(past) });
