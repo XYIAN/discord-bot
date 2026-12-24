@@ -2817,6 +2817,14 @@ test('a panel that 3.47.0 drew has no "Message the voters" to tick: using its op
     assert.deepStrictEqual([v.draft().other, 'dms' in v.draft()], [false, false], 'what it did have counts as before');
     await v.use('options', { values: [] });
     assert.strictEqual(v.draft().dms, false, 'and from then on it can be unticked');
+    assert.strictEqual(P.pick(frozen(v.draft()), 'options', ['other'], ['other', 'hide']).dms, false, 'what is not offered stays, off as well as on');
+});
+test('another color or other days leave the options as they were picked', async () => {
+    const w = await panelled();
+    await w.use('options', { values: ['hide'] });
+    await w.use('color', { values: ['blue'] }); await w.use('days', { values: ['2'] });
+    const { other, hideNumbers, dms, color, days } = w.draft();
+    assert.deepStrictEqual({ other, hideNumbers, dms, color, days }, { other: false, hideNumbers: true, dms: false, color: 'blue', days: 2 });
 });
 test('three pictures, Other off and on again: Discord may have dropped the tile in between, then all pictures go up again', async () => {
     const w = await panelled();
@@ -4103,10 +4111,11 @@ test('the line about who got the result is in the log of the process first: a st
         w.now += 25 * HOUR;
         if (lost.startsWith('stopped')) w.killAt = { save: w.saves + 1, when: 'after' }; else w.onReport = () => { throw unavailable(); };
         const printed = [];
-        await quietly(async () => { console.log = (line) => { printed.push(String(line)); }; await w.boot(); await w.advance(MINUTE); });
+        await quietly(async () => { console.log = (line) => { printed.push([String(line), w.state().mailings.length]); }; await w.boot(); await w.advance(MINUTE); });
         assert.deepStrictEqual(w.state().mailings, [], lost);
-        assert.strictEqual(printed.filter((line) => LINE.test(line)).length, 1, lost);
-        assert.match(printed.find((line) => LINE.test(line)), /^🖼️/u, 'a line with a warning sign would be copied to #debug-logs, where it comes anyway');
+        const found = printed.filter(([line]) => LINE.test(line));
+        assert.deepStrictEqual(found.map(([, lists]) => lists), [1], `${lost}: once, while the list is still on the disk`);
+        assert.match(found[0][0], /^🖼️/u, 'a line with a warning sign would be copied to #debug-logs, where it comes anyway');
         assert.doesNotMatch(printed.join(), /100[1-4]/, 'no names');
     }
 });
