@@ -6,7 +6,8 @@
 // hands in what only it has: who is an official, `!ban` and `!untimeout`, where to post.
 //
 // ONLY IN THE TRAP. An id copied wrong would mute a whole channel, so the bot does nothing
-// before it has found its own notice pinned there. See arm().
+// before it has found its own notice pinned there. See arm(). Nor is anybody muted for what they wrote
+// while the trap was off, for example between the day the channel was made and the release with its id.
 //
 // ONE CASE PER ACCOUNT. It is there before the first `await`, so ten messages in one second
 // are one case: the first one opens it, the others are only deleted.
@@ -54,7 +55,7 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string|null} deps.channelId       the trap. Without one the whole feature is off
- * @param {object|null} deps.state           as loaded: { cases }
+ * @param {object|null} deps.state           as loaded: { cases, armed }
  * @param {(state: object) => boolean} deps.save      false when the write failed
  * @param {() => object} deps.guild          our server
  * @param {(payload: object) => Promise<object|null>} deps.ask      posts to the officials; null when that failed, or when it is not known
@@ -523,6 +524,15 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     /** Whether it was read since the bot signed in. */
     let scanned = false;
 
+    /** Since when is on disk: a restart does not end it, but switching the trap off does, and so does another channel. */
+    function turn(isOn) {
+        const { armed, ...rest } = state;
+        on = isOn;
+        if (isOn ? armed?.channelId === channelId : !armed) return;
+        state = isOn ? { ...rest, armed: { channelId, at: now() } } : rest;
+        persist();
+    }
+
     /** An id that was copied wrong would mute everybody who talks in that channel. So the bot looks for its own notice first. */
     async function arm() {
         checkAt = now() + PACE.lookMs;
@@ -530,7 +540,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         try {
             const { name } = await client.channels.fetch(channelId);
             const { items } = await client.rest.get(`/channels/${channelId}/messages/pins`);
-            on = items.some(({ message: { author, content } }) => author.id === client.user.id && T.isNotice(content));
+            turn(items.some(({ message: { author, content } }) => author.id === client.user.id && T.isNotice(content)));
             if (on) console.log(T.text.on(name, state.cases.filter((k) => !k.end).length));
             else if (first) console.error(T.text.noNotice(name));
             if (on && !first) { listensSince = now(); filledFrom = Infinity; }  // while it was off, it did not listen
@@ -540,7 +550,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             if (first && systemChannelId === channelId) console.error(T.text.isSystemChannel());
         } catch (e) {
             if (!isNo(e)) { checkAt = 0; return console.warn(`⚠️  Trap channel: could not look for the notice (will retry): ${e.message}`); }
-            on = false;
+            turn(false);
             if (first) console.error(T.text.noChannel(e));
         }
     }
@@ -606,7 +616,8 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             if (!T.isTyped(m)) { if (trapped) remove(m.channelId, m.id); return trapped; }      // "… joined": nobody wrote that
             const x = remember(m.id, m.channelId, userId), kase = T.lastCaseOf(state, userId);
             if (!trapped) return Boolean(kase) && elsewhere(kase, x);
-            if (kase && !kase.end) again(kase, m, x);
+            if (x.at < state.armed.at) remove(m.channelId, m.id);               // the trap was off, so nobody was caught then
+            else if (kase && !kase.end) again(kase, m, x);
             else if (kase && x.at <= kase.end.at + LIMITS.slackMs) discard(kase, x);     // written before it was over, and arrives only now
             // The mute for it would be over by now, or there was a case about it, and they were forgotten since then.
             else if (now() - x.at >= LIMITS.muteMs || wasForgotten(userId, x.at)) remove(m.channelId, m.id);
@@ -622,6 +633,9 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         const kase = T.lastCaseOf(state, userId);
         if (kase) end(kase, 'freed', by);
     }
+
+    /** They wrote in the trap, and it is not decided yet. */
+    const isCaught = (userId) => state.cases.some((k) => k.userId === userId && !k.end);
 
     // ── The buttons ─────────────────────────────────────────────────────────
 
@@ -758,14 +772,14 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
 
     /** Once, when the bot is ready. What a restart interrupted goes on, and every open case is looked at. */
     function start() {
-        if (!channelId) console.log(T.text.off());
+        if (!channelId) { console.log(T.text.off()); turn(false); }
         const round = channelId ? tick : tidy;
         const loop = () => round().catch((e) => console.error(`❌ Trap channel: ${e.message}`)).then(() => later(loop, PACE.tickMs));
         loop();
     }
 
     return {
-        message, lifted, start, tick, doneBy, state: () => state, replace, removeMember, remembers: () => recent.size,
+        message, lifted, isCaught, start, tick, doneBy, state: () => state, replace, removeMember, remembers: () => recent.size,
         interaction: (i) => doneBy(i.user.id, interaction(i)),
     };
 }

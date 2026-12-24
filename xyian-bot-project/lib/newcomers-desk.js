@@ -12,6 +12,9 @@
 // FORGOTTEN (`!forget`): removeMember() counts them and takes the row out. Without the row they look like somebody whom
 // the bot has missed, so `wasForgotten` has to say no. When they join again after that, they get the whole welcome like
 // anybody else. The row is there again for 7 days so that it comes only once, but nothing about them is counted.
+//
+// THEY WROTE IN THE TRAP CHANNEL (`isCaught`): most are spam bots, so nobody is asked to say hi to them. What is left of
+// the welcome waits. If an official lets them go within the day, tick() sends it.
 
 const { Routes, SnowflakeUtil } = require('discord.js');
 const N = require('./newcomers');
@@ -45,11 +48,12 @@ const REFUSED = {
  * @param {() => string} deps.crossServerId
  * @param {(messageId: string) => void} deps.onPost     the 🤖 under this message has to give the role
  * @param {(messageId: string, info: object) => void} deps.onDm   the ⚔️ under this private message has to work
+ * @param {(userId: string) => boolean} [deps.isCaught]                   an official still has to decide about them
  * @param {(userId: string) => boolean} [deps.isCounted]                  false for somebody who asked to be forgotten
  * @param {(userId: string, at: number) => boolean} [deps.wasForgotten]   what happened at `at` is from before that
  * @param {() => number} [deps.now]
  */
-function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, isCounted = () => true, wasForgotten = () => false, now = Date.now }) {
+function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, isCaught = () => false, isCounted = () => true, wasForgotten = () => false, now = Date.now }) {
     let state = N.readState(saved, now());
     const commit = (next) => { if (next !== state) { state = next; save(state); } };
     const nameOf = (member) => `<@${member.id}> (${member.user.username})`;
@@ -120,6 +124,7 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
     async function allSteps(member, again) {
         for (const step of N.todoOf(state, member.id)) {
             if (!N.todoOf(state, member.id).includes(step)) continue;           // they were forgotten during the step before
+            if (step !== 'role' && isCaught(member.id)) return;
             try {
                 const { line, more } = await steps[step](member, again);
                 commit(N.done(state, member.id, step, more));

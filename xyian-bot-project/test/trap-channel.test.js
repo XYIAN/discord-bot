@@ -31,6 +31,7 @@ async function world() {
         before: () => {}, after: () => {},
         pins: [{ message: { author: { id: ELDER }, content: T.notice().content } }],
     };
+    w.saved = JSON.stringify({ cases: [], armed: { channelId: TRAP, at: w.now - 30 * DAY } });      // on for a month already
     w.id = (at = w.now) => String((BigInt(at - 1420070400000) << 22n) + BigInt(++w.seq));
     w.join = (...ids) => { for (const id of ids) w.members.set(id, { until: 0, joined: w.now - 3 * DAY }); };
     w.join('300', '301', '302', '400', '401', '402');
@@ -1063,6 +1064,79 @@ test('the id of another channel: without the bot\'s own notice pinned there, nob
         await w.pass(MINUTE);
         assert.ok(w.members.get('402').until > w.now);
     }
+});
+const PINNED = () => [{ message: { author: { id: ELDER }, content: T.notice().content } }];
+/** Nobody is muted for it and nobody hears of it. The message itself goes. */
+function letBe(w, ...userIds) {
+    for (const id of userIds) assert.deepStrictEqual([w.members.get(id).until, w.toldTo(id).length, w.messages.get(TRAP).filter((m) => m.author.id === id).length], [0, 0, 0], id);
+    assert.strictEqual(w.posts().length, 0);
+}
+test('written there before the trap was on for the first time: the channel is made, and the release with its id comes days later', async () => {
+    const w = await world();
+    w.saved = null;
+    await w.start({ channelId: null });
+    w.write('400', TRAP, 'what is this for?'); w.write('400', CHAT, 'good morning');
+    await w.pass(3 * DAY);
+    w.write('401', TRAP, 'seems not to do anything');
+    await w.pass(MINUTE);
+    await w.start();
+    await w.pass(2 * MINUTE);
+    letBe(w, '400', '401');
+    assert.strictEqual(w.by('400'), 1, 'what they wrote elsewhere stays');
+    w.write('402', TRAP);
+    await w.pass(MINUTE);
+    assert.ok(w.members.get('402').until > w.now, 'from now on it is on');
+});
+test('written there while the trap was off, by unpinning the notice: nobody is muted for it when it is on again', async () => {
+    const w = await world();
+    w.pins = [];
+    await w.start();
+    w.write('400', TRAP, 'is this channel used?');
+    await w.pass(2 * DAY);
+    w.pins = PINNED();
+    w.write('401', TRAP, 'hello');
+    await w.pass(2 * HOUR);
+    letBe(w, '400', '401');
+    w.write('402', TRAP, 'spam', { unheard: true });
+    await w.pass(MINUTE);
+    await w.start();
+    await w.pass(MINUTE);
+    assert.ok(w.members.get('402').until > w.now, 'a restart does not switch it off');
+});
+test('let go while the trap was off, and they write there again before it is on: no new mute', async () => {
+    const w = await world();
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    w.pins = [];
+    await w.start();
+    w.members.get('400').until = 0;
+    await w.pass(2 * HOUR);
+    w.write('400', TRAP, 'I can write again');
+    await w.pass(MINUTE);
+    w.pins = PINNED();
+    await w.pass(2 * HOUR);
+    assert.strictEqual(w.members.get('400').until, 0);
+    assert.match(field(w.post(), DECIDED), /mute was ended in another way/);
+    assert.deepStrictEqual(w.messages.get(TRAP), []);
+});
+test('another channel becomes the trap: what was written in that one before does not count', async () => {
+    const w = await world();
+    w.saved = JSON.stringify({ cases: [], armed: { channelId: QUIET, at: w.now - 30 * DAY } });
+    w.write('400', TRAP, 'an old talk', { unheard: true, ago: DAY });
+    await w.start();
+    await w.pass(MINUTE);
+    letBe(w, '400');
+    assert.deepStrictEqual(JSON.parse(w.saved).armed, { channelId: TRAP, at: w.now - MINUTE });
+});
+test('without a channel id it is off, and the file says so', async () => {
+    const w = await world();
+    await w.start({ channelId: null });
+    assert.deepStrictEqual(JSON.parse(w.saved), { cases: [] });
+    w.write('400', TRAP, 'hm', { ago: 0 });
+    await w.pass(HOUR);
+    await w.start();
+    await w.pass(MINUTE);
+    letBe(w, '400');
 });
 test('Discord does not answer whether it is the trap: nobody is muted until it does, and then nobody is forgotten', async () => {
     const w = await world();

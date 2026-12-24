@@ -2256,10 +2256,10 @@ const trapChannel = createTrapChannel({
     ask: sendToOfficials,
     officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
     log: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
-    // Everybody whom `!timeout` refuses to touch, and every official.
+    // Everybody whom `!timeout` refuses to touch, every official, and administrators, whom Discord lets nobody mute.
     isProtected: (userId, member) => {
         const { ownerId, members: { me } } = home.of(client);
-        return isModerator(member) || !modRules.canTargetMember({
+        return isModerator(member) || Boolean(member?.permissions.has('Administrator')) || !modRules.canTargetMember({
             actorId: client.user.id, targetId: userId, ownerId: configuredOwnerId(), guildOwnerId: ownerId, targetIsBot: false, actorIsOwner: true,
             targetTopRole: member ? member.roles.highest.position : 0, botTopRole: me ? me.roles.highest.position : Infinity,
         }).ok;
@@ -2412,7 +2412,12 @@ function setupOpenRequests() {
 // The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
 // (`pc:`) are heard by the picture vote, which passes them on.
 
-const DESKS = { 'pv:': pictureVote, 'pc:': pictureVote, 'gv:': requestDesk, 'tc:': trapChannel };
+const DESKS = {
+    'pv:': pictureVote,
+    'pc:': pictureVote,
+    'gv:': requestDesk,
+    'tc:': trapChannel,
+};
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
 
 /**
@@ -2543,6 +2548,7 @@ const newcomers = createNewcomers({
     crossServerId: () => postTargets().crossServer,
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
+    isCaught: (userId) => trapChannel.isCaught(userId),
     isCounted: (userId) => !isForgotten(userId),
     wasForgotten: (userId, at) => forgetMember.isFromBefore(forgottenList, userId, at),
 });

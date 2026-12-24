@@ -130,7 +130,8 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
 2. test/no-member-ids.test.js: add the id to the listed channels
 3. scripts/achievements-report.js: add it to communityExclude
 4. docs/discord-trap-channels.csv and docs/ENV-AND-CHANNELS.md: put the id in
-5. Release it, and look for "Trap channel is on: #${args.name}" in #debug-logs. Never write in the channel to try it out.
+5. CHANGELOG.md: its notes wait under "Unreleased". Give them the next free number and the day
+6. Release it, and look for "Trap channel is on: #${args.name}" in #debug-logs. Never write in the channel to try it out.
 Leave the notice pinned: without it the bot takes the channel for another one and mutes nobody.`);
 }
 
