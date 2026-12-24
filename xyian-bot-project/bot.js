@@ -46,6 +46,7 @@ const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { createEventList } = require('./lib/event-list-desk');
+const { createGiveaways } = require('./lib/giveaway-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2227,7 +2228,7 @@ const downloadPicture = async (attachment) => {
     if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
 };
-/** The same people as `needs` for `!picvote start` and `!picvote collect`. */
+/** The same people as `needs` for `!picvote start` and `!picvote collect`. Giveaways too. */
 const mayStartVotes = ({ user, member }) => isOwner(user) || isAdmin(member);
 /** The same order as sendToOfficials(). */
 const officialIds = () => [postTargets().officials, postTargets().admin];
@@ -2354,6 +2355,24 @@ function setupEventList() {
     setInterval(eventList.tick, 60 * 1000);
     eventList.tick();
     console.log(eventList.isOn() ? '✅ Event list is on' : 'ℹ️  Event list is off until the owner types !events on');
+}
+
+// ── Giveaways ───────────────────────────────────────────────────────────────
+// The rules are in lib/giveaway.js, the Discord half in lib/giveaway-desk.js. Nothing
+// happens until an official types `!giveaway`. The buttons have ids with `gw:`.
+
+const giveaways = createGiveaways({
+    client,
+    state: stateStore.loadState('giveaway', null),
+    save: (state) => stateStore.saveState('giveaway', state),
+    report: reportOnVotes,
+    mayRun: mayStartVotes,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+});
+
+function setupGiveaways() {
+    setInterval(giveaways.tick, 60 * 1000);
+    giveaways.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2495,7 +2514,7 @@ function setupOpenRequests() {
 // The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
 // (`pc:`) are heard by the picture vote, which passes them on.
 
-const DESKS = { 'pv:': pictureVote, 'pc:': pictureVote, 'gv:': requestDesk, 'tc:': trapChannel, 'qz:': quiz };
+const DESKS = { 'pv:': pictureVote, 'pc:': pictureVote, 'gv:': requestDesk, 'tc:': trapChannel, 'qz:': quiz, 'gw:': giveaways };
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
 
 /**
@@ -2736,7 +2755,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2751,6 +2770,7 @@ const forgetDesk = createForgetDesk({
         newcomers: newcomers.replace,
         'trap-channel': trapChannel.replace,
         quiz: quiz.replace,
+        giveaway: giveaways.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2766,6 +2786,7 @@ const forgetDesk = createForgetDesk({
     dropNewcomer: newcomers.removeMember,
     dropCases: trapChannel.removeMember,
     dropQuiz: quiz.removeMember,
+    dropGiveaways: giveaways.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
@@ -2790,7 +2811,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records', 'giveaway', 'giveaways'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2878,7 +2899,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
                         '`!picvote collect <question>` — Let members send in the pictures\n' +
-                        '`!quiz test` / `start` / `close real` — Run the quiz'
+                        '`!quiz test` / `start` / `close real` — Run the quiz\n' +
+                        '`!giveaway` — Run a giveaway (type just this to see how)'
                     )
                     // A section of its own: the text above may have 4096 characters, and new commands go in there.
                     .addFields({ name: 'Owner only', value:
@@ -3094,6 +3116,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const may = !needs || isOwner(message.author) || (needs === 'admin' ? isAdmin(message.member) : isModerator(message.member));
                 if (!may) return denyAndLog(message, `picvote ${argText.split(/\s/)[0].toLowerCase()}`, needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
                 return pictureVote.command(message, argText);
+            }
+            case 'giveaway':
+            case 'giveaways': {
+                if (!mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, 'giveaway', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return giveaways.command(message, argText);
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -4214,6 +4241,7 @@ client.once('clientReady', async () => {
     setupNewcomers();
     setupOpenRequests();
     trapChannel.start();
+    setupGiveaways();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

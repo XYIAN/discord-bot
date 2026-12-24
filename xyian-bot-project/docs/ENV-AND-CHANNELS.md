@@ -94,7 +94,7 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Lane reminder for XYIAN (`lanesXyian`) and for ProjectXY (`lanesProjectxy`) | gvg-expedition-strategy, official-projectxy-guild | `1424147322811580518`, `1539266485648760844` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in, somebody who wrote in the trap channel (these five fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in, somebody who wrote in the trap channel, a giveaway whose result cannot be posted (these six fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
 | Trap channel: whoever writes there is muted (`CONFIG.channels.trap`). Off until the channel exists | do-not-post-here | none yet |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 

@@ -10,12 +10,12 @@ are linked below. Read the page again before you build on a limit.
 |---|---|---|
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, lane reminder, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
-| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel, the quiz and its result. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `post` and `result` in `lib/quiz.js`, `render` in `lib/open-requests.js` |
+| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel, the quiz and its result. The list of who waits to be verified. Giveaways and their preview | `render`, `result` and `panel` in `lib/picture-vote.js`, `post` and `result` in `lib/quiz.js`, `render` in `lib/open-requests.js`, `post` and `preview` in `lib/giveaway.js` |
 | **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
-| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:`. Officials: the post about somebody who wrote in the trap channel, `tc:`. The quiz has buttons only, `qz:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js` and `lib/quiz-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts (`DESKS`) |
+| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:`. Officials: the post about somebody who wrote in the trap channel, `tc:`. The quiz and giveaways have buttons only, `qz:` and `gw:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` and `lib/giveaway-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts (`DESKS`) |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel. The whole quiz is one such answer that changes with every press | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js` and `lib/quiz-desk.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel. The whole quiz is one such answer that changes with every press. "You are in" under a giveaway, or why not | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` and `lib/giveaway-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Events of the server,** the kind that is in no voice channel | "Events" at the top of the channel list, once Kyle has typed `!events on`: the dated entries of the game calendar | `lib/event-list.js`, `lib/event-list-desk.js` |
@@ -64,7 +64,7 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Keeping a file that came with a pop-up. Discord removes it after a while | Copy it at once, and post it again | `ephemeral` of `APIAttachment` in the package `discord-api-types` |
 | Setting a limit for the size of a file in a pop-up, only for how many and which types | The bot looks at the file itself and says what is wrong | `APIFileUploadComponent` in the same package |
 | Opening a text box as the answer to a text box | The refused words wait in the box for the next press | [Interactions][inter] |
-| Showing a channel post to one person who pressed nothing | A private message | [Message flags][msg] |
+| Showing a channel post to one person who pressed nothing, for example a private preview after a typed command | A private message. Or everybody sees it, and its buttons work only for whoever typed the command, as with `!giveaway` | [Message flags][msg] |
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
 | Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
 | Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
@@ -105,7 +105,7 @@ events was read through a web search, not opened.
 
 Commands with `!` are typed as Kyle, in Chrome on the Mac (skill `official-discord` first,
 for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`, `!lanes on`,
-`!reset`, `!recruit`, `!approve`, `!reject`, a role, `!ai off`, and `post-message.js` without
+`!giveaway` and its **Start**, `!reset`, `!recruit`, `!approve`, `!reject`, a role, `!ai off`, and `post-message.js` without
 `--dry`. If Kyle asked for exactly that, it is the yes.
 
 | I want to … | Use |
@@ -125,6 +125,8 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | let members play a quiz | It runs by itself every Friday, once Kyle has typed `!quiz on`. `!quiz test` in `#beta-testing` shows all of it and changes nothing. `!quiz start` opens a real round in `#community-votes` **at once** |
 | add or correct a quiz question | `lib/quiz-questions.js`; the top of that file has the rules. A new or changed one waits with `checked: false` until an official has read it |
 | show the game's events in the server's event list | `!events preview` first, then `!events on` (**members notice it at once**). The dates are changed in `lib/event-calendar.js`, never in Discord: the next comparison puts them back |
+| give something away, to everyone or to one guild | `!giveaway <prize> \| <winners> \| <time> \| <who>` in the channel where it should be, then **Start** under the preview. `!giveaway test` in `#beta-testing` first |
+| end a giveaway early, stop it, or draw another winner because one does not answer | `!giveaway list` for its number, then `!giveaway end`, `cancel` or `reroll` |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

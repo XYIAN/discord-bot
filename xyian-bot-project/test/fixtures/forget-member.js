@@ -10,6 +10,9 @@ const user = (username, more = {}) => ({ username, msgs: 0, days: 0, unlocked: {
 const vote = (id, more) => ({ id, question: `Vote ${id}?`, choices: ['Thor', 'Wukong'], images: ['1.png', '2.png'], startedAt: 1000, closesAt: 9e15, channelId: '5', messageId: `m${id}`, test: false, ballots: {}, ...more });
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const question = (id) => ({ id, level: 'easy', text: `Question ${id}?`, answers: ['a', 'b', 'c', 'd'], right: 1, why: 'Because.' });
+const giveaway = (n, { over, ...more }) => ({
+    id: `g${n}`, n, prize: `Prize ${n}`, winners: 1, who: 'everyone', test: false, by: CAL, guildId: 'g', channelId: '5', messageId: `9${n}`, startedAt: 1000, closesAt: 9e15, entries: [], rounds: [], ...(over ? { closesAt: over, shown: true } : {}), ...more,
+});
 /** A full made-up set. Everything of BEN and CAL has to come out as it went in. `now`: for what the bot throws away by itself when it is old. */
 const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
     achievements: {
@@ -116,6 +119,17 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         ],
         players: { [ANA]: { name: 'ana_name', rounds: 5, perfect: 1, wins: 2 }, [BEN]: { name: 'ben_name', rounds: 2, perfect: 1, wins: 1 } },
         news: [{ userId: ANA, lines: ['📚 **Quiz Regular** — Finished 5 quizzes'], at: 4 }, { userId: BEN, lines: ['💯 **Flawless** — Had every answer of a quiz right'], at: 4, post: 5, posted: true }],
+    },
+    // Two are open: she entered the first one, and the second one is hers. Two are over: she won the third one, then Ben was drawn as well.
+    giveaway: {
+        last: 4,
+        drafts: [{ id: 'q1', prize: 'a key', winners: 1, ms: DAY, who: 'everyone', test: false, by: ANA, guildId: 'g', channelId: '5', at: now - HOUR }, { id: 'q2', prize: 'a hat', winners: 1, ms: DAY, who: 'both', test: false, by: CAL, guildId: 'g', channelId: '5', at: now - HOUR }],
+        all: [
+            giveaway(1, { entries: [BEN, ANA] }),
+            giveaway(2, { by: ANA, entries: [BEN] }),
+            giveaway(3, { over: now - DAY, prize: `a hat like the one of <@${ANA}>`, entries: [ANA, BEN], rounds: [{ at: now - DAY, count: 1, winners: [ANA], messageId: '96' }, { at: now - HOUR, count: 1, winners: [BEN], messageId: '97' }] }),
+            giveaway(4, { over: now - DAY, by: ANA, prize: 'the skin ana_name has', entries: [BEN, CAL], rounds: [{ at: now - DAY, count: 1, winners: [CAL], messageId: '98' }] }),
+        ],
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },

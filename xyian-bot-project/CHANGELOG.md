@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.61.0] - 2026-12-24
+### Giveaways
+- 🎁 **XY Elder can now run giveaways.** When one is open, its post says what you can win, how many winners there are, who can enter and when it ends. Press **Enter**, and you are in.
+- ↩️ Changed your mind? Press **Enter** again, and you can take your entry back.
+- 👥 Some giveaways are for everyone, some only for one of our guilds. For those you need the Guild Verified role. The bot tells you if it is missing.
+- 🎲 The bot draws the winners by chance, and everybody who entered has the same chance. Whoever started a giveaway cannot win it. Stay in the server until the draw, and keep your role.
+- 🏆 The result names the winners and says who to write to for the prize.
+- 🛡️ **Officials:** `!giveaway 500 gems | 2 | 3 days | pxy` shows a preview, and **Start** opens it in that channel. The last part can be `everyone`, `xyian`, `pxy` or `both`. `!giveaway list` shows how to end one, cancel it or draw one more winner, and `!giveaway test` tries it out.
+
 ## [3.60.0] - 2026-12-24
 ### Game events in the server's event list
 - 📅 **XY Elder can now put the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list. It is not switched on yet.
