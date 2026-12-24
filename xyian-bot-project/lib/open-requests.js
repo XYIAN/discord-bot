@@ -17,13 +17,18 @@
 //                     over: after 'handled' they had the role, or were gone from the server
 //   posts     { key, ids, channelId, messageId, done, at, list?, day?, drop? }, in the order they were made
 //             ids     the requests it shows. `list`: it is the list, and `day` the day it is for
-//             done    how many of them were closed when the post was last written
+//             done    how many of them were closed when the post was last written. -1: somebody on it was
+//                     forgotten since then, so it has to be written again in any case
 //             drop    a newer list has taken its place, so it has to go
 //   day       the last day whose list is done
 //   adopted   when the requests from before there was a list were taken over
+//   deletions how many times `!forget` took requests out. No request can say that any more, see ask() in the desk
 //
 // A request is open and then closed, never the other way round: whoever asks again gets a new one.
 // That is why counting is enough to know whether a post still says the right thing.
+//
+// `!forget` takes the requests of a member out, and an official who is forgotten out of the requests of the others:
+// `by` and `closed.by` are not there any more then, and the texts say "an official". Nothing else about them changes.
 
 const { dayKey } = require('./schedule');
 const { GUILDS } = require('./guild-verify');
@@ -104,9 +109,13 @@ function ask(state, userId, now) {
     return { ...state, requests: state.requests.map((r) => (r === open ? { ...r, again: now } : r)) };
 }
 
-/** Discord refused the post for it: everything as before. Unless somebody answered it in the meantime. */
+/**
+ * Discord refused the post for it: everything as before. Unless somebody answered it in the meantime. Only the time of this
+ * ⚔️ is taken back and `before` is not put in its place, because that one can name an official who was forgotten since then.
+ */
 function takeBack(state, id, key, before) {
-    const requests = state.requests.flatMap((r) => (r.id !== id || r.closed ? [r] : before ? [before] : []));
+    const asBefore = ({ again, ...r }) => (before.again ? { ...r, again: before.again } : r);
+    const requests = state.requests.flatMap((r) => (r.id !== id || r.closed ? [r] : before ? [asBefore(r)] : []));
     return { ...withoutPost(state, key), requests };
 }
 
@@ -127,12 +136,33 @@ function takeOver(state, welcomes, now) {
     return next;
 }
 
-/** What is old enough goes. The same state when there is nothing to do. */
+/** What is old enough goes. The same state when there is nothing to do. A post that may still show somebody who was forgotten stays until it is written again. */
 function cleanUp(state, now) {
     const requests = state.requests.filter((r) => !r.closed || now - r.closed.at < KEEP_MS);
     const known = new Set(requests.map((r) => r.id));
-    const posts = state.posts.filter((p) => (p.list ? !p.drop || now - p.at < KEEP_MS : p.ids.some((id) => known.has(id))));
+    const posts = state.posts.filter((p) => mayShowForgotten(p) || (p.list ? !p.drop || now - p.at < KEEP_MS : p.ids.some((id) => known.has(id))));
     return requests.length === state.requests.length && posts.length === state.posts.length ? state : { ...state, requests, posts };
+}
+
+/** Not written again yet since somebody on it was forgotten. */
+const mayShowForgotten = (post) => post.done < 0;
+
+/**
+ * `!forget`: their requests go. For what they did as an official, the request of the other member stays as it is, only without
+ * who it was. Every post that shows one of these has to be written again. The same state when nothing is about them.
+ */
+function withoutMember(state, userId) {
+    const touched = new Set();
+    const nameless = (r) => {
+        if (r.by !== userId && r.closed?.by !== userId) return r;
+        touched.add(r.id);
+        const { by, closed, ...rest } = r, { by: closedBy, ...answer } = closed || {};
+        return { ...rest, ...(by && by !== userId ? { by } : {}), ...(closed ? { closed: { ...answer, ...(closedBy && closedBy !== userId ? { by: closedBy } : {}) } } : {}) };
+    };
+    const requests = state.requests.filter((r) => r.userId !== userId || !touched.add(r.id)).map(nameless);
+    if (!touched.size) return state;
+    const deletions = requests.length < state.requests.length ? { deletions: (state.deletions || 0) + 1 } : {};
+    return { ...state, ...deletions, requests, posts: state.posts.map((p) => (p.ids.some((id) => touched.has(id)) ? { ...p, done: -1 } : p)) };
 }
 
 // ── The list of the day ─────────────────────────────────────────────────────
@@ -169,7 +199,7 @@ function posted(state, key, messageId) {
     };
 }
 
-/** How many requests on this post are closed. One that is no longer kept was closed too. */
+/** How many requests on this post are closed. One that is no longer kept was closed too, or its member was forgotten. */
 const doneOn = (state, post) => post.ids.filter((id) => { const r = find(state, id); return !r || r.closed; }).length;
 /** Nobody has waited long enough for the list of this day: there is none. One from before goes too, unless `!waiting` made it for somebody who is still waiting. */
 const nobodyToday = (state, day) => ({ ...state, day, posts: state.posts.flatMap((p) => (doneOn(state, p) < p.ids.length ? p : withoutLists([p]))) });
@@ -194,6 +224,8 @@ const buttons = (request, post) => ({
 
 const ago = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
 const tag = (userId) => `<@${userId}>`;
+/** Who answered, or put somebody on the list. An official who was forgotten since then has no name here any more. */
+const official = (by, start = 'an') => (by ? tag(by) : `${start} official`);
 /**
  * The names too. The app shows "@unknown-user" for a tag of somebody it has not loaded, which is nearly everybody who
  * never writes, and a number for somebody who left. `names` is [username, name in the server], or only the first one.
@@ -201,14 +233,14 @@ const tag = (userId) => `<@${userId}>`;
 const who = (userId, names) => (names ? `${tag(userId)} (${[...names].reverse().map((name) => `\`${String(name).replace(/`/g, "'")}\``).join(' · ')})` : tag(userId));
 const roleOf = (key) => `**${GUILDS[key].roleName}**`;
 /** Since when somebody is on the list. An official who put them there knows more about it. */
-const since = ({ via, by, at }) => (via === 'official' ? `added by ${tag(by)} ${ago(at)}` : `asked ${ago(at)}`);
+const since = ({ via, by, at }) => (via === 'official' ? `added by ${official(by)} ${ago(at)}` : `asked ${ago(at)}`);
 const HANDLED_NOTE = '**Handled** only takes the name off the list.';
 
 /** One line about a request that is closed. */
 function doneLine({ userId, closed }, nameOf) {
     const them = who(userId, nameOf(userId));
-    if (closed.how === 'given') return `✅ ${them}: ${roleOf(closed.guild)}, by ${tag(closed.by)}`;
-    if (closed.how === 'handled') return `☑️ ${them}: handled by ${tag(closed.by)}`;
+    if (closed.how === 'given') return `✅ ${them}: ${roleOf(closed.guild)}, by ${official(closed.by)}`;
+    if (closed.how === 'handled') return `☑️ ${them}: handled by ${official(closed.by)}`;
     if (closed.how === 'left') return `👋 ${them} left the server`;
     return `✅ ${them} has the role ${roleOf(closed.guild)}`;
 }
@@ -216,9 +248,9 @@ function doneLine({ userId, closed }, nameOf) {
 /** The post about one request. `nameOf(userId)`: the names as who() takes them, or null. */
 function askMessage(state, post, nameOf) {
     const request = find(state, post.ids[0]), title = '⚔️ **Guild verification request**';
-    if (!request || request.closed) return { content: request ? `${title}\n${doneLine(request, nameOf)}` : title, components: [], allowedMentions: NO_PINGS };
+    if (!request || request.closed) return { content: `${title}\n${request ? doneLine(request, nameOf) : '🧹 The bot has deleted this request.'}`, components: [], allowedMentions: NO_PINGS };
     const names = nameOf(request.userId), name = names && names[0];
-    const before = !request.again ? '' : request.via === 'official' ? `. ${tag(request.by)} put them on the list ${ago(request.at)}` : ` again. They first asked ${ago(request.at)}`;
+    const before = !request.again ? '' : request.via === 'official' ? `. ${official(request.by, 'An')} put them on the list ${ago(request.at)}` : ` again. They first asked ${ago(request.at)}`;
     const like = name ? `, like \`!newxy @${name}\` and \`!newpxy @${name}\`` : '';
     return {
         content: `${title}\n${who(request.userId, names)} pressed ⚔️ to be verified${before}.\n`
@@ -240,7 +272,7 @@ function listMessage(state, post, nameOf) {
     let lines = [];
     // Lines that follow each other are one part, so lines without buttons cost nothing.
     const flush = () => { if (lines.length) parts.push({ type: TYPE.text, content: lines.join('\n') }); lines = []; };
-    parts.push({ type: TYPE.text, content: open.length ? `### ⚔️ ${open.length === 1 ? '1 member is' : `${open.length} members are`} waiting to be verified` : '### ✅ Everybody on this list has an answer' });
+    parts.push({ type: TYPE.text, content: open.length ? `### ⚔️ ${open.length === 1 ? '1 member is' : `${open.length} members are`} waiting to be verified` : shown.length ? '### ✅ Everybody on this list has an answer' : '### ✅ Nobody is on this list any more' });
     for (const request of shown) {
         if (closed.includes(request)) lines.push(doneLine(request, nameOf));
         if (!rows.includes(request)) continue;
@@ -268,7 +300,7 @@ const text = {
         if (closed.how === 'left') return text.left({ userId });
         if (closed.how === 'verified') return text.hasRole({ userId }, GUILDS[closed.guild]);
         const what = closed.how === 'given' ? `${tag(userId)} has the role ${roleOf(closed.guild)} now` : `${tag(userId)} is off the list`;
-        return closed.by === me ? `ℹ️ You did this already: ${what}.` : `ℹ️ ${tag(closed.by)} was faster: ${what}.`;
+        return closed.by === me ? `ℹ️ You did this already: ${what}.` : `ℹ️ ${official(closed.by, 'An')} was faster: ${what}.`;
     },
     nobody: () => '✅ Nobody is waiting to be verified. `!waiting @user` puts somebody on the list.',
     listIsIn: (url) => `📋 [Here is the list](${url}).`,
@@ -292,6 +324,6 @@ const text = {
 
 module.exports = {
     LIST_HOUR, FRESH_MS, AGAIN_MS, KEEP_MS, MAX_PARTS, MAX_TEXT, ROWS, DONE_LINES, COMPONENTS_V2, ACTIONS, NO_PINGS,
-    emptyState, find, waiting, openOf, newestOf, newId, add, heldBack, handledLately, setOver, ask, takeBack, close, takeOver, cleanUp,
+    emptyState, find, waiting, openOf, newestOf, newId, add, heldBack, handledLately, setOver, ask, takeBack, close, takeOver, cleanUp, mayShowForgotten, withoutMember,
     dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, render, text,
 };
