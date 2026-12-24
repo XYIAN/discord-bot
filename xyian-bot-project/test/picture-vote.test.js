@@ -3727,7 +3727,7 @@ test('the message about a vote: what they picked, until when, that the result co
     const shown = { ...v, ballots: { ...v.ballots, 3: { ...v.ballots[3], hidden: true } } };
     const picture = P.voteLetter(shown, '1', { url: VOTE_URL, off: false }), b = body(picture);
     assert.deepStrictEqual([b.embeds.length, b.embeds[0].title, b.embeds[0].color], [1, '🖼️ Best cake?', ACCENTS.gold]);
-    assert.strictEqual(b.embeds[0].description, `You voted for **Berry**.\nYou can change it until <t:${(T0 + 7 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.`);
+    assert.strictEqual(b.embeds[0].description, `You voted for **Berry**.\nYou can change it until <t:${(T0 + 7 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!`);
     assert.deepStrictEqual(buttons(b).map((x) => [x.style, x.label, x.url || x.custom_id]), [[5, 'See the vote', VOTE_URL], [2, 'No more vote messages', 'pv:dm:off']]);
     pingsNobody(picture);
     assert.doesNotMatch(letterText(picture), /votes?\b.*\d%|\d+ votes|🟨|test/i);
@@ -3758,6 +3758,44 @@ test('the message with the result: who won, the numbers as on the public result,
         pingsNobody(payload);
     }
 });
+/** How a private message with a result can end. */
+const THANKED = [
+    '💜 Thank you for voting! People who join in, like you, are what makes this server so much fun.',
+    '💜 Thanks for being part of this community! Every vote helps make it a better place.',
+    '💜 Thank you for taking part! This server is only as good as the people in it, and we\'re glad you\'re one of them.',
+    '💜 Thanks for having your say! Deciding things together is what makes this community fun.',
+];
+test('every private message ends with a thank-you: under the result one of four, the same for everybody, and it depends on the vote', () => {
+    const at = (id, over = {}) => P.resultLetter(mailing(votes(vote({ id, ...over }), [['1', 1]])), { picture: '1.png' }).embeds[0];
+    const start = T('2027-01-01T18:00:00Z'), found = Array.from({ length: 40 }, (_, i) => at((start + i * 7 * DAY + i * 12345).toString(36)).description.split('\n\n').at(-1));
+    assert.deepStrictEqual([...new Set(found)].sort(), [...THANKED].sort());
+    for (const line of THANKED) assert.ok(found.filter((x) => x === line).length >= 4, `rare: ${line}`);
+    for (const over of [{}, { test: true }, { other: false }, { color: 'red' }]) {
+        const e = at('mjv0a1b2', over);
+        assert.match(e.description, /%\n[🟪🟥⬛]+\n\n💜 [^\n]+$/u, 'after the numbers, with an empty line above it');
+        assert.deepStrictEqual([e.description, e.image.url], [at('mjv0a1b2', over).description, 'attachment://1.png']);
+    }
+    for (const test of [false, true]) for (const off of [false, true]) {
+        const lines = P.voteLetter({ ...votes(vote({ test }), [['1', 'other', 'Plum']]), reworded: [CHOICES] }, '1', { url: VOTE_URL, off }).embeds[0].description.split('\n');
+        assert.deepStrictEqual([lines.length, lines.at(-1), /^🧪 This is a test/.test(lines.at(-2))], [test ? 5 : 4, '💜 Thanks for voting!', test]);
+    }
+});
+test('the thank-you stays through a changed vote, other words and the switch, and everybody reads the same one under a result', async () => {
+    const w = await opened({}, START, pics(3));
+    for (const [id, choice] of [['1001', 0], ['1002', 0], ['1003', 1]]) await w.click(id, choice);
+    await w.advance(20 * SECOND);
+    const thanked = (m, line = '💜 Thanks for voting!') => assert.ok(m.body.embeds[0].description.endsWith(`\n${line}`), m.body.embeds[0].description);
+    await w.click('1003', 2); await (await editing(w)).words('Best pie?'); await w.run(w.now + 5 * MINUTE);
+    for (const m of w.letters(null, 'vote')) thanked(m);
+    const [mine] = w.letters('1001', 'vote');
+    await w.flip(mine).done; thanked(mine);
+    await w.flip(mine).done; thanked(mine);
+    await w.say('close real'); await w.run(w.now + 5 * MINUTE);
+    await w.flip(mine).done; thanked(mine);
+    const results = w.letters(null, 'result'), [line, ...others] = new Set(results.map((m) => m.body.embeds[0].description.split('\n\n').at(-1)));
+    assert.deepStrictEqual([results.length, others, THANKED.includes(line)], [3, [], true], line);
+    await w.flip(results[0]).done; thanked(results[0], line);
+});
 test('private messages of a test vote say that it is a test, others do not', () => {
     for (const test of [true, false]) {
         const v = votes(vote({ test }), [['1', 1]]);
@@ -3783,7 +3821,9 @@ test('the longest words fit into both private messages, also a tie of everything
     let v = vote({ question: 'Q'.repeat(200), choices: WORST_CHOICES, images: SIX, test: true });
     v.reworded = [WORST_CHOICES];
     v = votes(v, [...WORST_CHOICES.map((_, i) => [`${100000000000000000 + i}`, i]), ['200000000000000000', 'other', '*'.repeat(200)]]);
-    for (const payload of [...Object.keys(v.ballots).map((id) => P.voteLetter(v, id, { url: VOTE_URL, off: true })), P.resultLetter(mailing(v), { picture: '1.png' })]) {
+    const everyEnding = ['a', 'b', 'c', 'd'].map((id) => P.resultLetter(mailing({ ...v, id }), { picture: '1.png' }));
+    assert.strictEqual(new Set(everyEnding.map((p) => p.embeds[0].description.split('\n').at(-1))).size, 4);
+    for (const payload of [...Object.keys(v.ballots).map((id) => P.voteLetter(v, id, { url: VOTE_URL, off: true })), ...everyEnding]) {
         const [e] = body(payload).embeds;
         assert.ok(e.title.length <= 256 && e.description.length <= 4096, `${e.title.length} and ${e.description.length}`);
     }
@@ -4327,7 +4367,7 @@ test('what stays in the message about a vote is true however that vote ends: can
         const [m] = w.letters('1001', 'vote'), text = said(m.body), results = w.letters('1001', 'result').length;
         assert.deepStrictEqual([w.state().open.length, results], [0, end === 'close real' || end === 'in time' ? 1 : 0], end);
         // Nothing changes this message any more. So it may promise neither a result nor that there is time until that day.
-        assert.ok(text.endsWith(`You can change it until <t:${(T0 + 2 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.`), `${end}: ${text}`);
+        assert.ok(text.endsWith(`You can change it until <t:${(T0 + 2 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!`), `${end}: ${text}`);
     }
 });
 test('hide while results are still going out: the hidden idea is in no message, sent or not', async () => {
@@ -4473,7 +4513,7 @@ test('the switch under the message about a vote that is over: its last sentence 
             const { description } = m.body.embeds[0];
             assert.ok(description.split('early. ').at(-1).startsWith(says + more) && !/comes? here/.test(description), description);
             assert.deepStrictEqual([m.body.embeds[0].title, m.body.embeds[0].color, description.split('\n').slice(0, 1)], [title, color, first]);
-            assert.strictEqual(description.split('\n').length, isTest ? 3 : 2);
+            assert.deepStrictEqual([description.split('\n').length, description.split('\n').at(-1)], [isTest ? 4 : 3, '💜 Thanks for voting!']);
             assert.deepStrictEqual([switchOf(m).label, linkOf(m.body)], [off ? 'Turn them back on' : 'No more vote messages', linkOf(other.body)]);
         }
     }
@@ -5977,6 +6017,20 @@ for (const version of ['3.47.0', '3.48.0']) {
         await w.press(ADMIN, buttons(ask.body)[0].custom_id, { on: ask }).done; await settle();
         assert.deepStrictEqual([runoffs(w).length, w.vote().color, w.vote().hideNumbers], [1, 'gold', true]);
         assert.match(await w.say('history'), /Better cake\?[^]*Best pie\?/);
+    });
+    if (old.private.length) test(`the private messages that ${version} sent: none is changed only for the thank-you, but it comes along with the next change, and with the result`, async () => {
+        const w = handed(), before = JSON.stringify(w.private.map((m) => m.body)), sent = w.private.length;
+        await w.boot(); await w.run(w.now + 5 * HOUR, 10 * MINUTE);
+        assert.deepStrictEqual([JSON.stringify(w.private.slice(0, sent).map((m) => m.body)) === before, w.privateEdits], [true, []]);
+        await w.click('1001', 1); await w.advance(MINUTE);
+        assert.deepStrictEqual(w.privateEdits.map((e) => e.to), ['1001']);
+        assert.match(said(w.letters('1001', 'vote').at(-1).body), /💜 Thanks for voting!/);
+        const other = w.letters('1002', 'vote').at(-1);
+        await w.say('close real'); await w.run(w.now + 5 * MINUTE);
+        await w.flip(other).done;
+        assert.match(other.body.embeds[0].description, /unless the vote ends early\. Vote messages are switched off\.$/, 'the switch on an old message still finds its sentence');
+        const results = w.letters(null, 'result').filter((m) => linkOf(m.body) === w.link(w.results().at(-1)));
+        assert.ok(results.length >= 3 && results.every((m) => THANKED.includes(m.body.embeds[0].description.split('\n').at(-1))));
     });
     test(`the panel that ${version} drew starts its vote, and that one has a last call`, async () => {
         const w = handed();

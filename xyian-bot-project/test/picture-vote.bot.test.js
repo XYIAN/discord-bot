@@ -549,7 +549,7 @@ test('private messages, through the real discord.js: the vote, a change, the swi
     await until('the press is answered', () => /\/992\//.test(wire.at(-1).route));
     const [words] = wire.at(-1).body.data.embeds;
     assert.deepStrictEqual([words.title, words.color], [raw.embeds[0].title, raw.embeds[0].color]);
-    assert.match(words.description, /^You voted for \*\*Blue\*\*\.\n.*\. Vote messages are on again\.$/);
+    assert.match(words.description, /^You voted for \*\*Blue\*\*\.\n.*\. Vote messages are on again\.\n💜 Thanks for voting!$/);
     assert.deepStrictEqual(state().quiet, [sam]);
 });
 

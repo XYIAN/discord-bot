@@ -547,6 +547,17 @@ const mailingIsOver = (mailing, now) => !mailing.left.length || now - mailing.at
 /** One person less. what: 'sent', 'refused' or 'failed'. */
 const checkOff = (mailing, userId, what) => ({ ...mailing, [what]: mailing[what] + 1, left: mailing.left.filter((id) => id !== userId) });
 
+/** Every private message ends with a short thank-you: the owner's rule. */
+const THANKS = '💜 Thanks for voting!';
+/** Under the result, where it stays for good. The id of the vote says which one, so everybody reads the same, and mostly another one the next time. */
+const RESULT_THANKS = [
+    '💜 Thank you for voting! People who join in, like you, are what makes this server so much fun.',
+    '💜 Thanks for being part of this community! Every vote helps make it a better place.',
+    '💜 Thank you for taking part! This server is only as good as the people in it, and we\'re glad you\'re one of them.',
+    '💜 Thanks for having your say! Deciding things together is what makes this community fun.',
+];
+const thanksFor = ({ id }) => RESULT_THANKS[[...String(id)].reduce((n, c) => n + c.codePointAt(0), 0) % RESULT_THANKS.length];
+
 const letterButtons = ({ label, url, off }) => [{
     type: TYPE.row,
     components: [
@@ -554,10 +565,10 @@ const letterButtons = ({ label, url, off }) => [{
         { type: TYPE.button, style: 2, label: off ? 'Turn them back on' : 'No more vote messages', custom_id: `pv:dm:${off ? 'on' : 'off'}` },
     ],
 }];
-/** What the message about a vote says before its last sentence, which is about the result. */
+/** What the message about a vote says before the sentence about the result, which ends its line. What comes below that line stays. */
 const UNTIL = /(\nYou can change it until <t:\d+:f>, unless the vote ends early\. ).*/;
 /**
- * The switch of a private message the other way round, when that vote is over. Its last sentence would say the opposite of what was just
+ * The switch of a private message the other way round, when that vote is over. The sentence about the result would say the opposite of what was just
  * pressed. A message with a result has no such sentence: only its buttons change, so its picture stays as it is.
  */
 function switched(message, off) {
@@ -577,7 +588,7 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }
@@ -588,7 +599,7 @@ function resultLetter(mailing, { picture }) {
     return {
         embeds: [{
             title: short(title, 250), color: colorOf(mailing).accent,
-            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${reworded ? `\n${REWORDED_NOTE}` : ''}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
+            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${reworded ? `\n${REWORDED_NOTE}` : ''}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}\n\n${thanksFor(mailing)}`,
             ...(picture ? { image: { url: `attachment://${picture}` } } : {}),
         }],
         components: letterButtons({ label: 'See the result', url, off: false }), allowedMentions: NO_PINGS,
