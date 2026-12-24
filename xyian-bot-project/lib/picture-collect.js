@@ -14,6 +14,7 @@
 //     file: the name of the picture on the message to the officials. No messageId: whether that message arrived is not known yet
 //     picked: 1 is the first one that was picked. The vote has them in that order
 //     replaces: { name, picked }, the picture of the same member that this one takes the place of
+//     web: true when the pop-up said that the picture can get on a public web page. Only then a vote with it gets one by itself
 //   tries: how many pictures somebody has sent in
 //   panels: { id, entries }, the setup panels of `!picvote new` that were filled from here, and with which pictures. Such a vote ends the collection
 
@@ -111,11 +112,11 @@ function checkPicture(data) {
  * The collection with a new picture that is on its way to the officials: { collection, entry }. It never takes over what was decided about
  * an earlier one. That one stays until the new one has arrived, see arrived().
  */
-function handIn(collection, { id, by, name, type, now }) {
+function handIn(collection, { id, by, name, type, now, web }) {
     const old = collection.entries.find((e) => e.by === by);
     // Nobody has decided about the old one yet? Then what that one took the place of may still be news.
     const before = old && (!old.picked && old.replaces && old.replaces.picked ? old.replaces : { name: old.name, picked: Boolean(old.picked) });
-    const entry = { id, by, name, file: `picture.${type}`, at: now, ...(before ? { replaces: before } : {}) };
+    const entry = { id, by, name, file: `picture.${type}`, at: now, ...(before ? { replaces: before } : {}), ...(web ? { web } : {}) };
     return { entry, collection: { ...collection, entries: [...collection.entries, entry], tries: { ...collection.tries, [by]: triesOf(collection, by) + 1 } } };
 }
 /** It is with the officials: { collection, old }. `old`: the earlier ones of the same member, which go now. */
@@ -156,28 +157,32 @@ const button = (id, what, label, style) => ({ type: TYPE.button, style, label, c
 /**
  * The post with the button. `vote`: the link to the vote that came of it. That is the last change, so the words have to be true after that
  * vote as well. Only a link in the text: a button to a vote is how the bot recognizes the result of that vote in this channel.
+ * `web`, here and below: votes get a web page, so a picture from a member can end up on the public web. Everybody has to read that first.
  */
-function post(collection, { now, vote }) {
+function post(collection, { now, vote, web = false }) {
     const { id, question, closesAt } = collection, title = `## 📮 ${question}`, n = people(collection);
     if (vote) return box(words(`${title}\nThis is closed now. The officials picked some of your pictures for this vote: [go to the vote](${vote})`));
     if (!isOpen(collection, now)) return box(words(`${title}\nThis is closed now. ${n ? `${n} ${n === 1 ? 'person' : 'people'} sent in a picture. Thank you!` : 'Nobody sent in a picture this time.'}`));
     return box(
-        words(`${title}\n**Send in your picture for this vote!** The officials look at every one first, see who sent it, and pick up to ${LIMITS.picks}.\n-# PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. Square ones look best. One picture each, and a new one takes the place of your old one. Open until ${P.stamp(closesAt, 'F')}.`),
+        words(`${title}\n**Send in your picture for this vote!** The officials look at every one first, see who sent it, and pick up to ${LIMITS.picks}.\n-# PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. Square ones look best. One picture each, and a new one takes the place of your old one.${web ? ' The picked ones can also be on a public web page, without your name.' : ''} Open until ${P.stamp(closesAt, 'F')}.`),
         { type: TYPE.row, components: [button(id, 'send', 'Send in a picture', 1)] },
     );
 }
 
-/** The pop-up. The same for everybody: with the last name in it, somebody whose picture was refused would see that it is gone. */
-function modal(collection) {
+/**
+ * The pop-up. The same for everybody: with the last name in it, somebody whose picture was refused would see that it is gone.
+ * With the sentence about the web page it has another id. So one that was opened without that sentence, before a restart, cannot count as read.
+ */
+function modal(collection, { web = false } = {}) {
     const field = (label, description, component) => ({ type: TYPE.label, label, description, component });
     return {
-        custom_id: `pc:${collection.id}:sent`,
+        custom_id: `pc:${collection.id}:${web ? 'told' : 'sent'}`,
         title: 'Send in a picture',
         components: [
             field('Your picture', `PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. If you sent one in before, this one takes its place.`, {
                 type: TYPE.upload, custom_id: 'picture', min_values: 1, max_values: 1, required: true, file_types: ['.png', '.jpg', '.jpeg', '.webp'],
             }),
-            field('Its name', 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
+            field('Its name', web ? 'If picked, the vote and a public web page show it with the picture. Only officials see who sent it.' : 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
             field('Is it yours?', 'Pictures you may not use cannot go into a vote.', {
                 type: TYPE.checkboxes, custom_id: 'mine', min_values: 1, max_values: 1, required: true, options: [{ value: 'yes', label: 'I made it, or I may use it' }],
             }),
@@ -186,10 +191,11 @@ function modal(collection) {
 }
 
 /** The message to the officials, with the picture blurred. Its buttons are how the bot finds it again when Discord's answer got lost. */
-function review({ question }, { id, by, name, file, picked, replaces }) {
+function review({ question }, { id, by, name, file, picked, replaces, web: told }, { web = false } = {}) {
     const instead = replaces ? `\n🔁 It takes the place of ${called(replaces.name)} from the same member${replaces.picked ? ', **which was picked** and is out now' : ''}.` : '';
+    const page = !web ? '' : told ? '\n-# 🔗 In a vote, it is also on the public web page of that vote. The member has read that.' : '\n-# 🔗 The member was not told about web pages. With this picture in a vote, its web page is switched off in the setup.';
     return box(
-        words(`### 📮 ${P.asTyped(name)}\nFrom <@${by}>, for “${question}”${instead}`),
+        words(`### 📮 ${P.asTyped(name)}\nFrom <@${by}>, for “${question}”${instead}${page}`),
         { type: TYPE.gallery, items: [{ media: { url: `attachment://${file}` }, description: name, spoiler: true }] },
         words(picked ? '✅ Picked for the vote.' : '-# Not picked. Click the picture to see it.'),
         { type: TYPE.row, components: [picked ? button(id, 'out', 'Take it out', 2) : button(id, 'pick', 'Put it in the vote', 3), button(id, 'no', 'No', 4)] },

@@ -42,6 +42,7 @@ const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
+const { createVotePages } = require('./lib/vote-page');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2134,6 +2135,12 @@ function setupHeroVote() {
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
 // Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js. Their buttons have ids with `pc:`.
+// The web page of one: lib/vote-page.js and lib/vote-page-desk.js.
+
+/** What makes the web pages, see docs/ENV-AND-CHANNELS.md. Null without both variables: then there are none, and nothing speaks of them. */
+const votePages = createVotePages({ url: process.env.VOTE_PAGES_URL, site: process.env.VOTE_PAGES_SITE });
+if (votePages) console.log(`✅ Picture votes get a web page: ${votePages.site}`);
+else if (process.env.VOTE_PAGES_URL || process.env.VOTE_PAGES_SITE) console.warn('⚠️  Picture votes get no web page: VOTE_PAGES_URL and VOTE_PAGES_SITE have to be there together, and the second one has to start with https://');
 
 const downloadPicture = async (attachment) => {
     const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
@@ -2157,6 +2164,7 @@ const pictureCollect = createPictureCollect({
     download: downloadPicture,
     mayPick: mayStartVotes,
     voteFrom: (panelId) => pictureVote.voteFrom(panelId),
+    web: Boolean(votePages),
 });
 
 const pictureVote = createPictureVote({
@@ -2171,6 +2179,7 @@ const pictureVote = createPictureVote({
     officialIds,
     download: downloadPicture,
     collect: pictureCollect,
+    pages: votePages,
 });
 
 // The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, the rest goes to the picture vote.
@@ -2599,6 +2608,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
+                        (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
                         '`!picvote collect <question>` — Let members send in the pictures'
                     )
                     // A section of its own: the text above may have 4096 characters, and new commands go in there.

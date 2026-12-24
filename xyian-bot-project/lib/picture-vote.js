@@ -26,6 +26,9 @@
 // The pictures of a vote go up as ONE picture, the board, and small beside the choices. A
 // vote without `board` is older than that, or its board could not be made. It looks the
 // way votes did before: two pictures side by side, whose sides a phone cuts off.
+//
+// Where a text takes `page`, that is the link to the web page of the vote, see lib/vote-page-desk.js. It is
+// only ever a link in a text: a button with a link is how the bot recognizes its own results.
 
 const LIMITS = {
     question: 200,
@@ -131,8 +134,11 @@ const COLORS = {
 };
 const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
 
-/** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
-const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color, fromMembers }) => ({
+/**
+ * Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was.
+ * `web`: a web page for it, see wantsPage(). Kept when it is not what that vote would get anyway.
+ */
+const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color, fromMembers, web }) => ({
     ...(other === false ? { other: false } : {}),
     ...(hideNumbers ? { hideNumbers: true } : {}),
     ...(dms === false ? { dms: false } : {}),
@@ -140,7 +146,10 @@ const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color, fromMember
     ...(names ? { names: true } : {}),
     ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
     ...(fromMembers ? { fromMembers: true } : {}),
+    ...(web === Boolean(fromMembers) ? { web } : {}),
 });
+/** Whether a vote gets a web page, when the bot makes them. A test never does. One with pictures from members only when somebody said so, because it puts their pictures on the public web. */
+const wantsPage = ({ test, web, fromMembers }) => !test && (web ?? !fromMembers);
 
 /** Other is always the last row, unless the vote has none. */
 const choiceRows = ({ rows, other }) => (other === false ? rows : rows.slice(0, -1));
@@ -231,8 +240,11 @@ const isPostOf = ({ components }, id) => JSON.stringify(components || []).includ
 // ── The panel of `!picvote new` ─────────────────────────────────────────────
 // A draft becomes a vote with the SAME id, so one panel can never open two.
 
-/** `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.52.0 has neither. */
-const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}) });
+/**
+ * `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.52.0 has neither.
+ * `told`: every member whose picture is in it has read that it can be on a public web page. Then it gets one, unless that is switched off.
+ */
+const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers, told }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}), ...(fromMembers && told ? { web: true, told } : {}) });
 /** The panel shows no board yet, or one that does not fit any more. */
 const needsBoard = (draft) => draft.board !== false && Boolean(boardName(draft)) && draft.board !== boardName(draft);
 const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
@@ -252,10 +264,12 @@ const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sor
 function pick(draft, menu, values, offered) {
     if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
     if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
-    const { other, hideNumbers, dms, lastCall, names, color, ...rest } = draft;
-    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, lastCall, names, color: values[0] }) };
+    const { other, hideNumbers, dms, lastCall, names, color, web, ...rest } = draft, { fromMembers } = draft;
+    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, lastCall, names, web, fromMembers, color: values[0] }) };
     const ticked = (value, before) => (offered && !offered.includes(value) ? before : values.includes(value));
-    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), lastCall: ticked('call', lastCall), names: ticked('names', names), color }) };
+    // Only there when the bot makes web pages. Without them nothing about them is stored.
+    const page = offered && offered.includes('web') ? values.includes('web') : web;
+    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), lastCall: ticked('call', lastCall), names: ticked('names', names), web: page, fromMembers, color }) };
 }
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
@@ -382,11 +396,15 @@ const whoButton = ({ id }) => ({ type: TYPE.button, style: 2, label: 'Who voted?
 /** On everything that says who won or what somebody picked. Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
 const REWORDED_NOTE = 'An official changed the wording after the first votes were in.';
 
+/** The link to the web page of a vote, on its post and its result. A line of its own, so that nobody takes it for the link to the vote. */
+const pageLine = (page) => (page ? `\n🔗 [Web page to share](${page})` : '');
+
 /**
  * The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there
  * `hide` can still take one off). `buttons: false` leaves them out of a preview that has no room for them.
+ * The link to the web page is in the last text, because scripts/swap-vote-pictures.js reads the closing time there.
  */
-function render(vote, { state, buttons: withButtons = true }) {
+function render(vote, { state, buttons: withButtons = true, page }) {
     const { total, rows, ideas } = tally(vote);
     const closed = state === 'closed';
     const secret = Boolean(vote.hideNumbers) && !closed;
@@ -404,8 +422,8 @@ function render(vote, { state, buttons: withButtons = true }) {
         : text(line(r))));
     const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE, vote.reworded && REWORDED_NOTE].filter(Boolean).join(' ');
     const ends = closed
-        ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}${vote.reworded ? `\n-# ${REWORDED_NOTE}` : ''}`
-        : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}${vote.names ? `\n-# ${namesNote(vote)}` : ''}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
+        ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}${pageLine(page)}${vote.reworded ? `\n-# ${REWORDED_NOTE}` : ''}`
+        : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}${pageLine(page)}${vote.names ? `\n-# ${namesNote(vote)}` : ''}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
 
     const buttons = [...vote.choices, ...(own ? ['Other…'] : [])].map((label, i) => ({
         type: TYPE.button,
@@ -460,7 +478,16 @@ const size = (components = []) => components.reduce((n, c) => n + 1 + size(c.com
 /** The vote a draft would become. Its id is not a real one: in the vote channel, the bot looks for its post by the ids of the buttons. */
 const previewOf = (draft, now) => createVote({ ...draft, id: 'preview', now });
 
-function panel(draft, now) {
+/** The entry about the web page. What it says about pictures from members has to be true whether it is ticked or not. */
+const pageOption = (draft) => ({
+    label: 'Make a web page to share', value: 'web', default: wantsPage(draft),
+    description: !draft.fromMembers ? 'Anybody with the link sees the pictures, and later the result. It names no member'
+        : draft.told ? 'Puts the pictures on the public web. The members read that when they sent them in'
+            : 'Puts the pictures on the public web. Not every member was told that, so ask them first',
+});
+
+/** `web`: the bot makes web pages, so there is a choice. */
+function panel(draft, now, { web = false } = {}) {
     const id = (what) => `pv:${draft.id}:${what}`;
     const row = (...components) => ({ type: TYPE.row, components });
     const button = (what, label, style) => ({ type: TYPE.button, style, label, custom_id: id(what) });
@@ -476,7 +503,8 @@ function panel(draft, now) {
             { label: 'Message the voters', description: 'XY Elder sends them their vote, and later the result', value: 'dms', default: dms !== false },
             { label: 'Last call in #general', description: `One line there, 12 hours before it closes, if it is open for ${CALL.minOpen / DAY_MS} days or longer`, value: 'call', default: lastCall !== false },
             { label: 'Show who voted for what', description: `${hideNumbers ? 'To everybody once it closes, and to nobody before' : 'To those who have voted, and once it closes to everybody'}. The post says so`, value: 'names', default: Boolean(names) },
-        ], { min_values: 0, max_values: 5, placeholder: 'Options: none picked' }),
+            ...(web ? [pageOption(draft)] : []),
+        ], { min_values: 0, max_values: web ? 6 : 5, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
     const withPreview = (buttons) => [...render(previewOf(draft, now), { state: 'preview', buttons }).components, ...controls];
@@ -541,7 +569,7 @@ const written = (components = []) => components.reduce((n, c) => n + (c.content 
  * the text: a second button would make this look like the result of the run-off. `spelled`: with the names of the voters in it, if
  * the vote shows them and there is room for all. Otherwise "Who voted?" shows them. `board`: the vote had one.
  */
-function result({ id, question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded, names, who, board, spelled = false }) {
+function result({ id, question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded, names, who, board, spelled = false, page }) {
     const text = (content) => ({ type: TYPE.text, content });
     const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
@@ -551,7 +579,7 @@ function result({ id, question, closedAt, total, rows, ideas, url, pictures = []
         ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.alt || p.label) } }))
         : inPairs(pictures.map((p) => picture(p.name, p.alt || p.label)));
     const words = [
-        text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
+        text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}${pageLine(page)}`),
         ...shown,
         text(standings({ rows, other, color })),
         ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
@@ -571,7 +599,7 @@ function result({ id, question, closedAt, total, rows, ideas, url, pictures = []
     };
 }
 
-const resultPayload = (vote, url, pictures) => result({ ...summary(vote, vote.closesAt), url, pictures, test: vote.test });
+const resultPayload = (vote, url, pictures, page) => result({ ...summary(vote, vote.closesAt), url, pictures, test: vote.test, page });
 
 /** Whether a message, as Discord's API returns it, has a button to `url`. It is how the bot knows what it has already sent. */
 const leadsTo = (message, url) => JSON.stringify(message.components || []).includes(`"url":"${url}"`);
@@ -810,10 +838,10 @@ const callDue = (vote, now) => getsCall(vote) && !hasCall(vote) && now >= vote.c
 const callMissed = (vote, now) => Boolean(getsCall(vote) && !hasCall(vote) && vote.call && vote.call.triedAt && !vote.call.missed && now > vote.closesAt - CALL.notAfter && now < vote.closesAt);
 
 /** Other words than the daily reset has, which can stand right above it. */
-const callText = (vote, url) => (vote.call.for < vote.closesAt
+const callText = (vote, url, page) => (vote.call.for < vote.closesAt
     ? `⏰ **More time:** “${vote.question}” stays open until ${stamp(vote.closesAt, 'F')}. [Go to the vote](${url})`
-    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`);
-const callMessage = (vote, url) => ({ content: callText(vote, url), flags: NO_EMBEDS, allowedMentions: NO_PINGS });
+    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`) + (page ? ` · 🔗 [web page to share](${page})` : '');
+const callMessage = (vote, url, page) => ({ content: callText(vote, url, page), flags: NO_EMBEDS, allowedMentions: NO_PINGS });
 /** Whether a message, as Discord's API returns it, is that line. The bot's answers to commands can have the same link in them. */
 const isCallOf = ({ content }, url) => /^⏰ \*\*/.test(content) && content.includes(`](${url})`);
 
@@ -931,7 +959,8 @@ const text = {
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
     /** For a panel in #general: the command is already typed there, so "type it elsewhere" would not say what to do. */
     notTriedInGeneral: () => '❌ A test vote does not go in #general. Type `!picvote new` with the pictures in #beta-testing and try it there. **Start the vote** works from here.',
-    started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.`,
+    /** `page`: it gets a web page, which is made after the post. */
+    started: (vote, url, page = false) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.${page ? '\n🔗 It gets a public web page to share. The link shows up on the post as soon as the page is there. `!picvote page remove` takes the page down.' : ''}`,
     /** Discord answered the post with an error, so it may be up or not, see LATE. For officials, whatever they just tried to do with that vote. */
     unsure: (vote) => `⏳ Discord did not say if the ${vote.test ? 'test ' : ''}vote got through. The bot keeps looking for it in <#${vote.channelId}>, which can take ${LATE.ms / 60000} minutes. If it is there, it works like any other vote. If it never shows up, you can start it again after that. \`!picvote cancel ${word(vote)}\` removes it right away.`,
     /** The same for everybody, who can ask with `!picvote`. Also true in the second before a post is up. */
@@ -1037,7 +1066,7 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, NO_PINGS, ERRANDS, LATE, CALL, RUNOFF, BOARD_WITH_OTHER, isBoard, parseStart, defaultWords, picturesFit, roomForBoard, boardName, needsBoard, emptyState, createVote, isPostOf, cast, hideIdea, tally, summary, openForReset,
+    LIMITS, NO_PINGS, ERRANDS, LATE, wantsPage, CALL, RUNOFF, BOARD_WITH_OTHER, isBoard, parseStart, defaultWords, picturesFit, roomForBoard, boardName, needsBoard, emptyState, createVote, isPostOf, cast, hideIdea, tally, summary, openForReset,
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
     reword, addDays, rewordModal, editPanel, changesOf, callDue, callMissed, hasCall, callText, callMessage, isCallOf, callResult,
     createOffer, offerIsOver, createRunoff, offerMessage, isOfferOf,
