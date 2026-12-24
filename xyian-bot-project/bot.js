@@ -2113,7 +2113,8 @@ function setupHeroVote() {
 
 // ── Picture vote ────────────────────────────────────────────────────────────
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
-// up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js.
+// up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
+// the last call in #general and the question after a tie in lib/picture-vote-errands.js.
 
 const pictureVote = createPictureVote({
     client,
@@ -2124,6 +2125,8 @@ const pictureVote = createPictureVote({
     report: (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } }),
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     mayStart: ({ user, member }) => isOwner(user) || isAdmin(member),          // the same as `needs` for `!picvote start`
+    generalId: () => postTargets().general,
+    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
     download: async (attachment) => {
         const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
         if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
@@ -2502,8 +2505,9 @@ client.on('messageCreate', async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!picvote new` + pictures — Set up a picture vote with buttons and menus\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n\n' +
+                        '`!picvote new` + pictures — Set up a picture vote\n' +
+                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote edit` — New words or more days for the open vote\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +

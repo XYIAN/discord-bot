@@ -15,16 +15,22 @@
 // the vote instead of opening another one.
 //
 // PRIVATE MESSAGES (letters) are the least important thing here. They have a queue of
-// their own, which nothing waits for: not a click, not a closing, not a result.
+// their own, which nothing waits for: not a click, not a closing, not a result. The last
+// call in #general and the question to the officials after a tie have another one, in
+// lib/picture-vote-errands.js. An open vote is changed the way a click is taken: checked
+// and saved before the first `await`, and never once its time is up.
 
 const crypto = require('crypto');
 const path = require('path');
 const P = require('./picture-vote');
+const { createErrands } = require('./picture-vote-errands');
 const { idAt } = require('./hero-vote');
 
-const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', hide: 'moderator', history: null };
+const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', edit: 'admin', hide: 'moderator', history: null };
 /** What the parts of a panel are, by the last word of their custom id. */
 const PANEL = { edit: 'button', start: 'button', test: 'button', drop: 'button', days: 'menu', color: 'menu', options: 'menu', words: 'box' };
+/** The same for the answer to `!picvote edit`, whose ids name the vote. */
+const EDIT = { reword: 'button', rewords: 'box', more: 'menu' };
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const PAST_KEPT = 200;
 const OTHER_TILE = path.join(__dirname, '..', 'assets', 'picture-vote-other.png');
@@ -61,16 +67,18 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string} deps.channelId      where real votes go
- * @param {object} deps.state          as loaded: { open, past, drafts, mailings, quiet }; the last three are only there once they were needed
+ * @param {object} deps.state          as loaded: { open, past, drafts, mailings, quiet, offers, fixes }; all but the first two are only there once they were needed
  * @param {(state: object) => boolean} deps.save       false when the write failed
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(attachment: object) => Promise<Buffer>} deps.download
  * @param {(channel: object) => boolean} deps.isGeneral
  * @param {(interaction: object) => boolean} [deps.mayStart]   asked again on every use of a panel: a role can be taken away in the meantime
+ * @param {() => string|null} [deps.generalId]    where the last call goes
+ * @param {() => (string|null)[]} [deps.officialIds]   where the officials are asked after a tie, see lib/picture-vote-errands.js
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -96,9 +104,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const draftOf = (id) => drafts().find((d) => d.id === id && !isOver(d)) || null;
     const withoutDraft = (id) => (drafts().length ? { ...state, drafts: drafts().filter((d) => d.id !== id) } : state);
 
-    /** The post is up. One save for both: from now on the panel leads to this vote. */
+    /** The post is up. One save for both: from now on the panel, or the button of an offer, leads to this vote. */
     function posted(id, messageId) {
-        mustCommit({ ...withoutDraft(id), open: withVote({ ...find(id), messageId }).open });
+        const vote = { ...find(id), messageId };
+        mustCommit({ ...withoutDraft(id), open: withVote(vote).open, ...errands.atStart(vote) });
         return find(id);
     }
 
@@ -158,8 +167,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function endGone(id) {
         const vote = find(id);
         if (!vote) return;
-        mustCommit(without(id));
+        mustCommit({ ...without(id), ...errands.atEnd(vote) });
         edits.delete(id);
+        errands.run();
         await tell(`${nameOf(vote)} was deleted, so it ends without a result.`);
     }
 
@@ -211,7 +221,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const message = await client.rest.get(`/channels/${where}/messages/${messageId}`);
         return Promise.all(names.map(async (name) => {
             const media = P.mediaOf(message, name);
-            if (!media) throw new Error('a picture is no longer there');
+            if (!media) throw Object.assign(new Error('a picture is no longer there'), { missing: true });
             return { attachment: await twice(() => download(media)), name };
         }));
     }
@@ -261,10 +271,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId, pictures: vote.result.pictures };
         const rest = without(id);
-        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done) });
+        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done), ...errands.atClose(find(id), done, newId) });
         edits.delete(id);
         notes.delete(id);                                                       // the result does not wait because of the messages about the votes
         writeSoon(0);
+        errands.run();
         await tell(`${nameOf(vote)}: closed with ${P.count(done.total)}, result posted in <#${vote.channelId}>.`);
         return true;
     }
@@ -346,7 +357,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
         const vote = find(id), off = isQuiet(userId);                           // again: getting here can have taken a while
         if (!vote || now() >= vote.closesAt || (off && !there)) return;
-        const { n } = vote.ballots[userId];
+        const { n } = vote.ballots[userId], { changes } = vote;
         const letter = P.voteLetter(vote, userId, { url, off });
         const messageId = there || (await dm.send({ ...letter, nonce: nonceOf(id, userId, 'vote'), enforceNonce: true })).id;
         if (there) {
@@ -355,8 +366,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             note.edits = now() - note.editedAt >= LETTER_EDIT_MOST_MS ? 1 : note.edits + 1;
             note.editedAt = now();
         }
-        // The vote it shows, not the newest one. And once more if the switch was pressed meanwhile.
-        if (find(id)) keep(withVote(P.setLetter(find(id), userId, { n: isQuiet(userId) === off ? n : 0, channelId: dm.id, messageId })));
+        // The vote it shows, not the newest one. And once more if the switch was pressed or the vote was changed meanwhile.
+        const still = isQuiet(userId) === off && find(id) && find(id).changes === changes;
+        if (find(id)) keep(withVote(P.setLetter(find(id), userId, { n: still ? n : 0, channelId: dm.id, messageId })));
     }
 
     /** They deleted the message, or take none. No second one: they would get a ping for something they did not want. */
@@ -462,6 +474,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     let turn = Promise.resolve();
     const inTurn = (fn) => { const run = turn.then(fn); turn = run.catch(() => {}); return run; };
 
+    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId, officialIds, now });
+
     async function step(id) {
         let vote = find(id);
         if (vote && !vote.messageId) {
@@ -480,6 +494,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** Call every minute: it costs nothing unless something is due. Never throws. After an error that vote waits 1 minute, then longer, up to an hour. */
     function tick() {
         writeSoon(0);
+        errands.run();
         return inTurn(lookAfterVotes);
     }
 
@@ -530,7 +545,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     function newId() {
-        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings()].map((x) => x.id));
+        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers()].map((x) => x.id));
         let t = now();
         while (taken.has(t.toString(36))) t++;
         return t.toString(36);
@@ -636,11 +651,22 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (posted) {
                 const channel = await client.channels.fetch(posted.channelId).catch(unlessGone);
                 if (channel) await channel.messages.delete(posted.messageId).catch(unlessGone);
-                mustCommit(without(posted.id));
+                mustCommit({ ...without(posted.id), ...errands.atEnd(find(posted.id)) });
                 edits.delete(posted.id);
+                errands.run();
             }
             if (!vote.test) await tell(`${nameOf(vote)} was cancelled by <@${message.author.id}> with ${P.count(P.tally(vote).total)}.`);
             return P.text.cancelled(vote);
+        },
+        /** It ends nothing and removes nothing, so unlike for close and cancel there is nothing to ask with only one vote open. */
+        async edit(message, rest) {
+            const word = rest.trim().toLowerCase();
+            const [first, second] = word === 'real' ? [real()] : word === 'test' ? [testVote()] : [real(), testVote()].filter(Boolean);
+            if (second) return P.text.edit.which();
+            if (!first) return word === 'test' ? P.text.noTestOpen() : testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen();
+            const vote = first.messageId ? first : await settle(first.id);
+            if (!vote) return P.text.noneOpen();
+            return now() < vote.closesAt ? P.editPanel(vote, { url: urlOf(vote) }) : P.text.edit.over();
         },
         async hide(message, rest) {
             const userId = (/^(?:<@!?)?(\d+)>?$/.exec(rest.trim()) || [])[1];
@@ -821,6 +847,70 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
     }
 
+    // ── `!picvote edit` ─────────────────────────────────────────────────────
+
+    /** Any official can use it. Everything up to the save happens before the first `await`, so a closing is either before or after it. */
+    async function change(i, id, part, seenChanges) {
+        if (!mayStart(i)) return whisper(i, P.text.onlyOfficials());
+        const vote = find(id);
+        if (!vote || now() >= vote.closesAt) return i.update({ content: P.text.edit.over(), components: [], allowedMentions: P.NO_PINGS });
+        if (part === 'reword') return i.showModal(P.rewordModal(vote));
+        const typed = part === 'rewords' && { question: i.fields.getTextInputValue('question'), choices: i.fields.getTextInputValue('choices') };
+        const answer = (shown, done) => i.update(P.editPanel(shown, { url: urlOf(shown), done })).catch((e) => console.warn(`⚠️  Picture vote: could not answer a change: ${e.message}`));
+        const { why, stale, vote: changed } = part === 'more' ? P.addDays(vote, Number(i.values[0]), { seen: seenChanges, now: now() })
+            : P.reword(vote, { ...typed, seen: seenChanges, now: now() });
+        if (stale) await answer(vote);                                          // it was refused because the panel shows something old
+        if (why) return whisper(i, why);
+        if (!commit(withVote(changed))) return whisper(i, typed ? P.text.edit.refused(P.text.notSaved(), typed) : P.text.notSaved());
+        touch(id);
+        writeSoon(0);
+        errands.run();
+        const line = `✏️ ${nameOf(vote)} was changed by <@${i.user.id}>, with ${P.count(P.tally(vote).total)} in.\n${P.changesOf(vote, changed)}`;
+        await answer(changed, part === 'more' ? P.text.edit.savedDays(changed) : P.text.edit.saved());
+        await tell(line);
+    }
+
+    // ── "Vote again" after a tie ────────────────────────────────────────────
+
+    async function voteAgain(i, id) {
+        if (!mayStart(i)) return whisper(i, P.text.onlyOfficials());
+        const run = { id }, inTime = Boolean(errands.offerOf(id));            // one that is in use does not run out, so this comes first
+        starting.add(run);
+        await seen(i);
+        const answer = await inTurn(() => runOff(i, id, inTime)).catch((e) => {
+            console.error(`❌ Picture vote: a run-off could not start: ${e.message}`);
+            return P.text.failed(e);
+        });
+        starting.delete(run);
+        await whisper(i, answer);
+    }
+
+    /** In turn, like launch(), so of two officials pressing at once the second one finds the vote of the first. Returns the answer. */
+    async function runOff(i, id, inTime) {
+        const before = find(id);
+        const mine = before && !before.messageId ? await settle(id) : before;
+        const old = state.past.find((p) => p.id === id);
+        if (mine || old) return P.text.runoff.already(mine ? urlOf(mine) : old.url);
+        const offer = inTime && errands.offerOf(id);
+        if (!offer) return P.text.runoff.over();
+        const already = state.open.find((v) => v.test === Boolean(offer.test));
+        if (already) return P.text.runoff.waits(already, urlOf(already), offer);
+        // Discord's answer to that message can have been lost, but here it is.
+        const asked = { channelId: i.channelId, messageId: i.message.id };
+        errands.setOffer(id, { asked });
+        let files;
+        try { files = await copies(offer, offer.images); }
+        catch (e) {
+            if (!isGone(e) && !e.missing) throw e;
+            errands.endOffer(id, P.text.runoff.noPictures());
+            errands.run();
+            return P.text.runoff.noPictures();
+        }
+        const vote = await open(P.createRunoff({ ...offer, asked }, { by: i.user.id, now: now() }), files);
+        errands.run();
+        return P.text.started(vote, urlOf(vote));
+    }
+
     // ── Buttons and the text box ────────────────────────────────────────────
 
     /** What a click does, and the answer only that person sees. No `await` in here. */
@@ -844,8 +934,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         try {
             const kind = i.isButton() ? 'button' : i.isModalSubmit() ? 'box' : i.isStringSelectMenu() ? 'menu' : null;
             if (!kind || !i.customId.startsWith('pv:')) return;
-            const [, draftId, part] = /^pv:([a-z0-9]+):([a-z]+)$/.exec(i.customId) || [];
-            if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, draftId, part);
+            const [, named, part, seenChanges] = /^pv:([a-z0-9]+):([a-z]+)(?::(\d+))?$/.exec(i.customId) || [];
+            if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, named, part);
+            if (Object.hasOwn(EDIT, part) && EDIT[part] === kind) return await change(i, named, part, Number(seenChanges));
+            if (part === 'again' && kind === 'button') return await voteAgain(i, named);
             if (kind === 'menu') return;                                        // a vote has none
             if (i.customId === 'pv:dm:off' || i.customId === 'pv:dm:on') return await flip(i, i.customId === 'pv:dm:off');
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];
