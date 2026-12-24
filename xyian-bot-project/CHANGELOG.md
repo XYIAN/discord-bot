@@ -9,6 +9,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 Small repairs.
 
 - Arch AI could forget a fact when another one starts with the same words, like the note on when Twinborn runes unlock. Now it keeps both.
+- On the two days a year when the clocks change, the daily reset could name the wrong hour for the next reset. Now it names the right one.
 
 ## [3.48.1] - 2026-12-23
 
