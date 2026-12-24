@@ -1,6 +1,6 @@
 ---
 name: picture-vote
-description: "Run a picture vote in the Arch 2 Addicts Discord from idea to result: get the pictures ready, try it in #beta-testing, set it up with !picvote, get Kyle's yes, start it in #community-votes, post the intro, and close it. Use when Kyle wants members to vote on pictures (a new server icon, hero art, a banner), says picvote, picture vote, image poll or \"let the server decide\", or wants to end, cancel, moderate or look back at one. Not for the monthly hero polls (!herovote)."
+description: "Run a picture vote in the Arch 2 Addicts Discord from idea to result: get the pictures ready, try it in #beta-testing, set it up with !picvote, get Kyle's yes, start it in #community-votes, post the intro, and close it, or let members send in the pictures first. Use when Kyle wants members to vote on pictures or to send some in (a new server icon, hero art, a banner), says picvote, picture vote, image poll or \"let the server decide\", or wants to end, cancel, moderate or look back at one. Not for the monthly hero polls (!herovote)."
 ---
 
 # Run a picture vote
@@ -23,6 +23,25 @@ never promise members that it does.
 
 Each one is shown small beside its bar, and large in pairs. Of 3 or 5, the last one gets
 a tile for Other beside it. 3 or 5 **without** Other are only shown small.
+
+### Or members send them in
+
+**Before the first real one: a normal member, without any official role, has to send in a
+picture.** Nobody knows yet whether Discord lets members do that from `#community-votes`,
+where they may not write. If it fails, set `CONFIG.channels.pictureCollect` in `bot.js` to
+`#general`. Do not announce it before that.
+
+1. With Kyle's yes to the question and the days: `!picvote collect New server icon? | 5 days`.
+   It posts in `#community-votes` **at once**, and one can run at a time. `!picvote collect`
+   shows where it stands, `!picvote collect close` ends it early.
+2. Every picture comes to `#leadership-roundtable`, blurred: click it to see it. **Put it in
+   the vote** picks it, 2 to 6 in all, in the order in which they get into the vote. **No**
+   deletes it. The member is not told. A new picture from the same member has to be picked
+   again, and the message says so.
+3. `!picvote new` **without a picture** and without words opens the panel with the picked
+   ones, their names and the question. Go on with step 3 below. Names can still be changed.
+4. Once that vote has started, the messages go away and the bot forgets who sent what.
+   Without a vote that happens 7 days after the end, so save a picture you want to keep.
 
 ## 2. Try it in #beta-testing
 
