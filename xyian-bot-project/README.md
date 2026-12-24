@@ -31,7 +31,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
-- **Picture votes** — Officials start a vote with pictures (`!picvote`). Members press a button under them, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other or hide the numbers until it closes, and `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good
+- **Picture votes** — Officials start a vote with pictures (`!picvote`). Members press a button under them, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other or hide the numbers until it closes, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -135,9 +135,10 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!usage [days]` | Moderator+ | What the AI has cost, from real token counts |
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
 | `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
-| `!picvote new [<question> \| <choice> \| <choice>]` | Officials / Admin | Set up a picture vote with buttons and menus: the words, 1 to 14 days, the color, with or without "Other", numbers hidden until it closes, with or without private messages to the voters. Attach the pictures as for `start`. Only the person who opened it can use it, for 24 hours; the newest 5 are kept |
+| `!picvote new [<question> \| <choice> \| <choice>]` | Officials / Admin | Set up a picture vote with buttons and menus: the words, 1 to 14 days, the color, with or without "Other", numbers hidden until it closes, with or without private messages to the voters, with or without a last call in #general. Attach the pictures as for `start`. Only the person who opened it can use it, for 24 hours; the newest 5 are kept |
 | `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most |
 | `!picvote preview …` / `test …` | Officials / Admin | Same text as `start`. `preview` only shows it; `test` runs a working vote in the channel you type it in. The switch under its private messages is the real one, for every vote |
+| `!picvote edit` | Officials / Admin | Change the words of the open vote, or give it 1, 2, 3 or 7 more days (never more than 14 from now). The number and the order of the choices stay, because every vote stays with its choice. If somebody has voted already, the post says that the wording was changed. Each change is a line in #debug-logs. With a test vote open too, add `real` or `test` |
 | `!picvote close real` / `cancel real` | Officials / Admin | End the real vote now with a result, or remove it without one. Nobody gets a private message about a removed vote, so tell the voters if it matters. `test` instead of `real` means the test vote. Use `cancel`, do not delete the post by hand: the bot needs up to an hour to notice |
 | `!picvote hide @user` | Moderator+ | Take that member's typed ideas off the open vote and off every past result; the answer names those results. Their votes still count. In the channel of a test vote it takes the idea off that one first and names what is left |
 | `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
@@ -271,6 +272,8 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
 | #community-votes | The hero vote and picture votes, with their results. Only the bot posts there |
+| #general | Among others: the daily reset, and one line 12 hours before a picture vote of 2 days or more closes. That line becomes the result |
+| #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel

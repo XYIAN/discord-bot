@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.0] - 2026-12-23
+### A second round when a picture vote ends in a tie
+- 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.
+- ⏰ **Last call:** 12 hours before a picture vote closes, #general gets one line with a link to it. No ping. Once the vote is over, the same line says who won. The vote that is open right now gets one too.
+- 🛡️ **Officials:** `!picvote edit` changes the words of an open vote, or gives it 1, 2, 3 or 7 more days. Every vote stays with its choice. If the words change after people have voted, the post says so.
+- 🛡️ After a tie, the question with the button comes to you in #leadership-roundtable. It works for 7 days.
+- 🛡️ The options in `!picvote new` have **Last call in #general**. Untick it for a vote without one.
+
 ## [3.48.0] - 2026-12-23
 ### XY Elder tells you how your vote went
 - 📬 **Vote in a picture vote, and XY Elder sends you a private message** with what you picked and until when you can change it. Change your vote, and the same message changes with it. No second ping.
