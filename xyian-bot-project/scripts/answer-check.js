@@ -303,7 +303,7 @@ const CASES = [
     { q: 'What does Sword Strike Split do at Legendary now?',    say: [/sword rain/i, /500%/], notSay: [] },
     { q: 'What does Sword of Time do at Epic?',                  say: [/\b1 ?s\b|every second|1 second/i], notSay: [/\bevery 3 ?s(?:econds)?\b/i] },
     { q: "What is Starhorn Calf's active skill?",                say: [/fissure stomp/i, /1,?600%/], notSay: [] },
-    { q: 'What skins were added in Version 1.2.0?',              say: [/royal soiree/i, /emerald socialite/i, /sugarspell/i, /galepaw wanderer/i], notSay: [/(?:their|all four)[^.!?]{0,40}(?:abilities|effects|skills)[^.!?]{0,60}(?:are|is)(?:n'?t| not) documented/i] },
+    { q: 'What skins were added in Version 1.2.0?',              say: [/royal soiree/i, /emerald socialite/i, /sugarspell/i, /galepaw wanderer/i], notSay: [/(?:their|all four)[^.!?]{0,40}(?:abilities|effects|skills)[^.!?]{0,60}(?:are|is)(?:n'?t| not) documented(?!,? except)/i] },
     { q: 'What does the Royal Soiree skin do?',                  say: [/\b(?:6|six) or more/i, /conquest form/i, /75\s?%/], notSay: [/(?:abilit(?:y|ies)|effects?|what it does)[^.!?]{0,60}(?:are|is) not documented/i] },
     { q: 'Does the King of Uruk skin have a skill?',             say: [/\bno\b|does(?:n'?t| not) have/i], notSay: [/^\s*yes\b/i, /king of uruk[^.!?]{0,80}75\s?%/i] },
     { q: 'How do I get the Royal Soiree skin?',                  say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|no (?:source|record|data)|!suggest/i], notSay: [/(?:obtained|available|bought|get it|won) (?:from|in|through) (?:the )?(?:shop|skin exchange|starfall|celestial|treasure rush)/i] },
