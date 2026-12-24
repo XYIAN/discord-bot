@@ -17,11 +17,10 @@ are linked below. Read the page again before you build on a limit.
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way | `whisper` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
-| **A time that everybody sees in their own time zone,** with "in 18 hours": `<t:1798804800:F>` and `<t:1798804800:R>`. Works in text and in the description of an embed, not in its title or footer | Lane reminder, votes | `lib/lane-reminder.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
 | **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
-| **Times on everybody's own clock:** `<t:seconds:t>` | The daily reset, when a vote closes | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` |
+| **Times on everybody's own clock:** `<t:seconds:t>`, with the date `:F`, and "in 18 hours" `:R`. Works in text and in the description of an embed, not in its title or footer | The daily reset, when a vote closes, when lanes lock | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` and `lib/lane-reminder.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
 Commands are typed with `!`. There are no slash commands. The full list is in the

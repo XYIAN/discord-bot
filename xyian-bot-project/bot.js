@@ -2756,6 +2756,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
+                        '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
@@ -2768,8 +2769,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote' })
-                    .addFields({ name: '⚔️ Lane reminder (XYIAN OFFICIAL / ProjectXY Official / Admin)', value: '`!lanes` — Is it on, and when does the next one go out\n`!lanes preview` — See the post\n`!lanes on` / `off` — Owner only' })
+                        '`!herovote on` / `off` — The automatic hero vote\n' +
+                        '`!lanes on` / `off` — The lane reminder on Thursdays' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });

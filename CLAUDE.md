@@ -220,7 +220,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   other week it posts nothing and leaves one line in #debug-logs. Never make it work out a
   date beyond those. It keeps its message ids in `data/lane-reminder.json`, not in
   `rotating-posts.json`, because it saves before it sends: after a restart it finds its own
-  post by the time stamp of the lock in the embed, so keep that stamp in the text.
+  post by the time stamp of the lock in the embed, so keep that stamp in the text. The file has
+  nothing about members, not even who turned it on, so it is in `NO_MEMBER_DATA` for `!forget`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with

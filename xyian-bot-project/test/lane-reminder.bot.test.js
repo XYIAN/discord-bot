@@ -5,7 +5,8 @@
 //
 // Same approach as hero-vote.bot.test.js: the login is a no-op, state lives in memory, and
 // channels record what is sent. The reminder itself is tested in lane-reminder.test.js; this
-// checks who may do what, that it is wired to both guild channels, and that a start posts it.
+// checks who may do what, that it is wired to both guild channels, that a start posts it, and
+// that a start posts nothing as long as nobody has turned it on.
 process.env.OPENAI_API_KEY = '';
 process.env.DISCORD_TOKEN = 'test';
 process.env.OWNER_ID = 'owner';
@@ -55,8 +56,25 @@ async function say(from, text, { channel = CROSS, held = [] } = {}) {
 }
 const ADMIN = { held: ['ProjectXY Official'] };
 
+/** A start of the bot. It may take a while until everything it does by itself is done, so wait for `done()`, and then a little longer. */
+const ready = client.listeners('clientReady')[0];
+async function start(done) {
+    sent.length = 0;
+    ready.call(client);
+    for (let i = 0; i < 400 && !done(); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(done(), 'the bot did not get that far');
+    await new Promise((r) => setTimeout(r, 50));
+}
+
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+
+test('a start while nobody has turned it on, on a Thursday when a post would be due: nothing in the guild channels, no word about it, nothing saved', async () => {
+    await start(() => sent.some((p) => /Bot deployed/.test(p.content || '')));
+    assert.deepStrictEqual(sent.filter((p) => [GVG, PXY].includes(p.to)), []);
+    assert.doesNotMatch(JSON.stringify(sent), /\blanes?\b/i);
+    assert.strictEqual(saved['lane-reminder'], undefined);
+});
 
 test('a member is refused, with a line in #debug-logs, and nothing changes', async () => {
     for (const word of ['', ' on', ' off', ' preview']) {
@@ -89,12 +107,9 @@ test('the owner turns it on; the command itself posts nothing', async () => {
 });
 test('a start posts the reminder that is due, once per guild, with no ping; and says which channel it may not read back', async () => {
     channels[PXY].may = everything.filter((p) => p !== 'ReadMessageHistory');
-    sent.length = 0;
-    client.emit('clientReady');
     const posts = () => sent.filter((p) => p.embeds && /lanes lock soon/.test(p.embeds[0].title));
     const alert = () => sent.find((p) => p.to === DEBUG && /Post channel degraded/.test(p.content || ''));
-    for (let i = 0; i < 400 && !(posts().length >= 2 && alert()); i++) await new Promise((r) => setTimeout(r, 5));
-    await new Promise((r) => setTimeout(r, 50));
+    await start(() => posts().length >= 2 && alert());
     assert.deepStrictEqual(posts().map((p) => p.to), [GVG, PXY]);
     assert.ok(posts().every((p) => p.allowedMentions.parse.length === 0 && p.enforceNonce));
     assert.deepStrictEqual(Object.keys(saved['lane-reminder'].posts).sort(), [GVG, PXY]);
@@ -106,15 +121,20 @@ test('it saves nothing about members, and never writes the knowledge base', asyn
     assert.strictEqual(saved.knowledge, undefined);
     assert.deepStrictEqual(Object.keys(saved['lane-reminder']).sort(), ['enabledAt', 'posts']);
     for (const slot of Object.values(saved['lane-reminder'].posts)) assert.deepStrictEqual(Object.keys(slot).sort(), ['lock', 'messageId', 'old', 'triedAt']);
+    assert.doesNotMatch(JSON.stringify(saved['lane-reminder']), /owner|ben|ana/, 'not even who turned it on: `!forget` counts on that');
+    assert.ok(require('../lib/forget-member').NO_MEMBER_DATA['lane-reminder']);
 });
 test('the owner turns it off', async () => {
     assert.match((await say('owner', '!lanes off')).reply.content, /is \*\*off\*\*\. No new ones go out/);
     assert.strictEqual(saved['lane-reminder'].enabledAt, null);
 });
-test('!help names it in a field of its own, so that it takes no room from the rest, and still fits in an embed', async () => {
+test('!help has one short line for officials and one with the owner\'s commands, and still fits in an embed', async () => {
     const { title, description, fields, footer } = (await say('ana', '!help')).reply.embeds[0].data;
-    assert.match(fields.find((f) => /Lane reminder/.test(f.name)).value, /!lanes preview/);
-    assert.match(description, /Door Opener → Recruiter → Roundtable Steward → Marshal/);
+    const linesOf = (text) => text.split('\n').filter((line) => /\blanes?\b/i.test(line));
+    const officials = description.slice(description.indexOf('**XYIAN OFFICIAL / ProjectXY Official / Admin:**'));
+    assert.deepStrictEqual(linesOf(description), ['`!lanes` — The next lane reminder (`!lanes preview` shows the post)']);
+    assert.deepStrictEqual(linesOf(officials), linesOf(description), 'under the roles that may use it');
+    assert.deepStrictEqual(fields.filter((f) => linesOf(`${f.name}\n${f.value}`).length).map((f) => [f.name, linesOf(f.value)]), [['Owner only', ['`!lanes on` / `off` — The lane reminder on Thursdays']]]);
     assert.ok(description.length <= 4096, `${description.length} characters`);
     assert.ok(fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
     const all = title.length + description.length + footer.text.length + fields.reduce((sum, f) => sum + f.name.length + f.value.length, 0);
