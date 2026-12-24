@@ -161,7 +161,7 @@ function summary(round, { url, resultId = null }) {
     const { id, startedAt, closesAt, questions, players } = round;
     const howMany = (n, right) => (Object.keys(players).length < COUNTS_FROM ? null : Object.values(players).filter((p) => p.answers[n] === right).length);
     return {
-        id, startedAt, closedAt: closesAt, url, resultId,
+        id, startedAt, closedAt: closesAt, url, resultId, ...(round.forgotten ? { forgotten: round.forgotten } : {}),
         questions: questions.map((q, n) => ({ id: q.id, text: q.text, answer: q.answers[q.right], right: howMany(n, q.right) })),
         players: Object.entries(players).map(([userId, p]) => ({ id: userId, name: p.name, right: rightOf(round, p.answers), all: p.answers.length === questions.length })),
     };
@@ -180,17 +180,24 @@ function standings({ players }) {
 
 /** The first place, as in standings(). Null when nobody had a question right. */
 const winners = (entry) => { const [first] = standings(entry); return first && first.right ? first : null; };
+/**
+ * Did enough people play for a win to count? With those who were forgotten while it was open, or it would cost the winner the win.
+ * Somebody who then plays again is in it twice: better one too many than one too few.
+ */
+const isBigEnough = ({ players, forgotten = 0 }, minPlayers) => players.length + forgotten >= minPlayers;
 
 /**
  * The counts for the badges after this round: { [userId]: { name, rounds, perfect, wins } }.
  *   rounds    all questions answered. Who stops after one has not played the round
  *   perfect   every question right
  *   wins      first place, alone or shared, when enough people played for it to mean something
- * Somebody who is not counted keeps what they have, and still is one of those who played.
+ * Somebody who is not counted keeps what they have, and still is one of those who played. But they take the win from nobody:
+ * after `!forget` they can play the same quiz again, and know the answers by then.
  */
 function countUp(players, entry, cfg, isCounted = () => true) {
-    const next = { ...players }, first = entry.players.length >= cfg.minPlayersForWin && winners(entry), won = first ? first.ids : [];
-    for (const p of entry.players.filter(({ id }) => isCounted(id))) {
+    const next = { ...players }, counted = entry.players.filter(({ id }) => isCounted(id));
+    const first = isBigEnough(entry, cfg.minPlayersForWin) && winners({ players: counted }), won = first ? first.ids : [];
+    for (const p of counted) {
         const old = Object.hasOwn(players, p.id) ? players[p.id] : { rounds: 0, perfect: 0, wins: 0 };
         next[p.id] = { name: p.name, rounds: old.rounds + (p.all ? 1 : 0), perfect: old.perfect + (p.right === entry.questions.length ? 1 : 0), wins: old.wins + (won.includes(p.id) ? 1 : 0) };
     }
@@ -216,6 +223,7 @@ function newsOf(unlocked, waiting, at) {
 /**
  * For `!forget`: the state without this member, or the very same one when nothing of theirs is in it. Of a closed quiz it stays how many
  * they had right, without who it was: or the number of players, the places and the winners of the others would not be true any more.
+ * Of an open one only that somebody was taken out (`forgotten`, a number): see isBigEnough().
  */
 function withoutMember(state, id) {
     const { open, past, players = {}, news = [] } = state;
@@ -223,7 +231,7 @@ function withoutMember(state, id) {
     if (!has(players) && !open.some((r) => has(r.players)) && !past.some((e) => e.players.some((p) => p.id === id)) && !news.some((x) => x.userId === id)) return state;
     return {
         ...state,
-        open: open.map((r) => (has(r.players) ? { ...r, players: omit(r.players) } : r)),
+        open: open.map((r) => (has(r.players) ? { ...r, players: omit(r.players), forgotten: (r.forgotten || 0) + 1 } : r)),
         past: past.map((e) => ({ ...e, players: e.players.map((p) => (p.id === id ? { right: p.right, all: p.all } : p)) })),
         players: omit(players),
         news: news.filter((x) => x.userId !== id),
@@ -333,7 +341,7 @@ function headline(entry) {
  * `minPlayers`: with fewer, the winner is named but the win does not count for the badge, and that has to stand there.
  */
 function result(entry, { test = false, note, minPlayers = 0 } = {}) {
-    const played = entry.players.length, tooFew = played < minPlayers && winners(entry) !== null;
+    const played = entry.players.length, tooFew = !isBigEnough(entry, minPlayers) && winners(entry) !== null;
     return container([
         words(`## 🏆 Quiz result\n${headline(entry)}\n-# ${people(played)} played · closed ${stamp(entry.closedAt, 'D')}${tooFew ? `\n-# A win counts for the badge when at least ${minPlayers} people play.` : ''}${test ? `\n-# ${TEST_NOTE}` : ''}`),
         ...(played ? [{ type: TYPE.separator }, words(ranking(entry).join('\n'))] : []),

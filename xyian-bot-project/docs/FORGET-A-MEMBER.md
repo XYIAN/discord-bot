@@ -42,7 +42,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
-| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. `!quiz` then says "and 1 more" or "1 person" in place of the name |
+| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. In an open one, that somebody was taken out, as a number. `!quiz` then says "and 1 more" or "1 person" in place of the name |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -103,7 +103,9 @@ deletion itself (in UTC) loses their name at the next start.
   message they see says so again. They get no counts and no badges for it, also not when you type
   `back` before that quiz closes. To delete this too, type `real` once more.
 - **They had played the quiz that is open:** they can play it a second time, because the bot does not
-  know any more that they did.
+  know any more that they did. By then they know the answers, so the result can show them in first place.
+  Nobody else loses anything: the win for the badge goes to the best of the others, and it still counts
+  when they were one of only five.
 
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the

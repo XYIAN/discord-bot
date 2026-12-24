@@ -215,6 +215,18 @@ test('one listener for all buttons: a press goes to the feature its id starts wi
     assert.strictEqual(client.listenerCount('interactionCreate'), 1);
     for (const [id, answer] of [['qz:gone:play', /This quiz is closed/], ['pv:gone:0', /^This vote is closed\.$/], ['pv:gone:qz:play', /^This vote is closed\.$/], ['gv:gone:handled:k1', /These buttons are for/]]) assert.match(said((await press('ana', id)).payload), answer, id);
 });
+test('the hero vote is due in the same minute: the quiz comes after both of its polls, not between them', async () => {
+    const { send } = channels[VOTES], { now } = Date, at = Date.parse('2027-10-01T17:00:30Z');      // the 1st, a Friday, and summer time: 10 AM Pacific
+    const on = at - 24 * 60 * 60 * 1000;
+    checkAll(true);
+    Date.now = () => at;
+    channels[VOTES].send = async (p) => { await settled(); return send(p); };                 // as long as Discord needs
+    try {
+        await boot({ achievements: badgeFile(), 'hero-vote': { enabledAt: on, open: null, past: [] }, quiz: { ...quizFile(), enabledAt: on } });
+        for (let i = 0; i < 20 && to(VOTES).length < 3; i++) await settled();
+        assert.deepStrictEqual(to(VOTES).map((p) => p.nonce.replace(/-[a-z0-9]+/, '')), ['hv-pvp', 'hv-pve', 'qz']);
+    } finally { Date.now = now; channels[VOTES].send = send; }
+});
 test('somebody who was forgotten: no count, no badge and no message from the quiz, also at the start, and an answer of theirs is marked', async () => {
     const news = (userId) => ({ userId, lines: ['📚 **Quiz Regular** — Finished 5 quizzes'], at: Date.now() });
     const files = { achievements: badgeFile(), forgotten: { old: { at: '2026-12-23T00:00:00.000Z', marks: [] } }, quiz: { ...quizFile(), players: { ...quizFile().players, new: { name: 'new_name', rounds: 5, perfect: 0, wins: 0 } }, news: [news('old')] } };

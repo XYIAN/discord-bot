@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.59.0] - 2026-12-24
+## [Unreleased]
 ### The Archero quiz
 - 🎯 **A quiz about Archero 2 is coming to #community-votes.** 5 questions, a new round every week, open for 3 days. It is not on yet: the officials check the questions first.
 - 🙈 **Only you see your questions.** Press **Play**, then one of 4 answers. The bot tells you right away if it was right, and why.

@@ -993,6 +993,28 @@ test('forgotten in the middle of a quiz: the answers go, the post counts one les
         assert.deepStrictEqual(w.badgesOf('ana'), back ? { counts: [1, 1, 0], badges: ['flawless'] } : null);
     }
 });
+test('forgotten in the middle of a quiz: nobody else loses their win, when there were five and also when they play again and know the answers', async () => {
+    for (const again of [false, true]) {
+        const w = await friday();
+        for (const [user, right] of [['ana', 4], ['ben', 3], ['cat', 3], ['dan', 1], ['eve', 0]]) await play(w, user, right);
+        assert.ok(await forget(w, 'dan'));
+        assert.ok(!w.disk.includes('dan'));
+        if (again) await play(w, 'dan', 5);
+        w.restart();
+        await w.run(MONDAY + HOUR);
+        const { players } = w.state(), result = words(w.results()[0]);
+        assert.deepStrictEqual(['ana', 'ben', 'cat', 'eve'].map((user) => players[user].wins), [1, 0, 0, 0], `again: ${again}`);
+        assert.strictEqual(players.dan, undefined);
+        assert.match(result, again ? /<@dan> won with \*\*5 of 5\*\*/ : /<@ana> won with \*\*4 of 5\*\*/);
+        for (const said of [result, words(await w.say(''))]) assert.ok(!said.includes('A win counts for the badge when'), 'it does count');
+    }
+    const three = await friday();
+    for (const user of ['ana', 'ben', 'cat']) await play(three, user, 2);
+    await forget(three, 'cat');
+    await three.run(MONDAY);
+    assert.ok(!/had it right/.test(words(three.results()[0])), 'with two of them left, that would show who picked what');
+    assert.ok(words(three.results()[0]).includes('A win counts for the badge when'), 'three were too few before, too');
+});
 test('on the list, and the file was not cleaned: they still get no count and no badge, and nobody is told about them', async () => {
     const w = await friday();
     await five(w);
