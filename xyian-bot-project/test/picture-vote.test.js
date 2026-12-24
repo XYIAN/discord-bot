@@ -4912,6 +4912,35 @@ test('hide on the first result keeps the line about the run-off, and that line n
     const text = said(w.results()[0].body);
     assert.deepStrictEqual([text.includes('Rude'), text.includes(w.link(runoffs(w)[0])), w.disk.includes('Rude')], [false, true, false], text);
 });
+test('hide while the line about the run-off is on its way to the result: the idea stays off, however late that change arrives', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 0); await w.click('1002', 2); await w.idea('1003', 'Rude words');
+    await w.click('1004', 0); await w.click('1005', 2);
+    await w.say('close real');
+    const id = w.results()[0].id, real = w.client.channels.fetch;
+    let go;
+    w.client.channels.fetch = async (where) => {
+        const c = await real(where);
+        return { ...c, messages: { ...c.messages, edit: async (mid, payload) => { if (mid === id && !go) await new Promise((done) => { go = done; }); return c.messages.edit(mid, payload); } } };
+    };
+    await w.press(ADMIN, buttons(inOffice(w)[0].body)[0].custom_id, { on: inOffice(w)[0] }).done;
+    for (let k = 0; k < 5; k++) await settle();
+    assert.ok(go, 'the change is on its way');
+    await w.say('hide 1003', { from: MOD });
+    assert.doesNotMatch(said(w.results()[0].body), /Rude/);
+    go(); for (let k = 0; k < 5; k++) await settle();
+    const text = said(w.results()[0].body);
+    assert.deepStrictEqual([/Rude/.test(text), text.includes(w.link(runoffs(w)[0]))], [false, true], text);
+});
+test('Discord never answers when the first result or the message to the officials is changed: the run-off closes on time all the same', async () => {
+    const w = await tied(), late = [w.results()[0].id, w.offerMessage().id], real = w.client.channels.fetch;
+    w.client.channels.fetch = async (where) => { const c = await real(where); return { ...c, messages: { ...c.messages, edit: (mid, payload) => (late.includes(mid) ? new Promise(() => {}) : c.messages.edit(mid, payload)) } }; };
+    await w.again();
+    await w.click('1001', 1);
+    const end = w.vote().closesAt;
+    await w.run(end, 10 * MINUTE);
+    assert.deepStrictEqual([w.results().length, w.results()[1].at], [2, end]);
+});
 test('the result cannot be changed for a while: the run-off is open all the same, and the line follows; after a day it is left, with one line in the log', async () => {
     const w = await tied(), id = w.results()[0].id;
     w.onEdit = (when, mid) => { if (when === 'before' && mid === id) throw unavailable(); };
@@ -5088,7 +5117,7 @@ test('the box and the panel fit Discord with 6 long choices, and hold the words 
     assert.ok(big.content.length <= 2000, String(big.content.length));
     for (const c of WORST_CHOICES) assert.ok(big.content.includes(c));
     const many = { ...v, ballots: {} };
-    assert.ok(P.changesOf(many, { ...many, question: '👑'.repeat(100), choices: many.choices.map(() => '🍓'.repeat(30)), closesAt: many.closesAt + DAY }).length <= 1800, 'one line to the log');
+    assert.ok(P.changesOf(many, { ...many, question: '👑'.repeat(100), choices: many.choices.map(() => '🍓'.repeat(30)), closesAt: many.closesAt + DAY }).length <= 1500, 'bot.js cuts a line for the log at 1,900 characters');
     fits(P.render({ ...v, reworded: true }, { state: 'open' }), 'the longest vote with that sentence');
     fits(P.render({ ...v, reworded: true, test: true, hideNumbers: true }, { state: 'closed' }), 'closed');
 });

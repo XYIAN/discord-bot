@@ -32,7 +32,7 @@ const P = require('./picture-vote');
  * @param {(vote: object) => string} deps.urlOf
  * @param {(vote: object) => string} deps.nameOf
  * @param {(line: string) => Promise<*>} deps.tell    one line for the log
- * @param {(fn: Function) => Promise<*>} deps.inTurn  not at the same moment as a command or a closing
+ * @param {(fn: Function) => Promise<*>} deps.inTurn  after every command and closing that is under way. Nothing slow in there: the next closing waits for it
  * @param {(id: string) => boolean} deps.inUse        a vote with this id is being posted right now
  * @param {(e: Error) => boolean} deps.isGone
  * @param {(e: Error) => boolean} deps.isClosedOff
@@ -175,11 +175,14 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (content === null) await (await client.channels.fetch(channelId)).messages.delete(messageId);
         else await editMessage({ channelId, messageId }, { content, components: [], allowedMentions: P.NO_PINGS });
     }
-    /** In turn, so that it cannot bring back an idea that `hide` is taking off at this moment. */
-    const redrawResult = (id) => inTurn(async () => {
-        const past = state().past.find((p) => p.id === id);
-        if (past) await editMessage({ channelId: past.channelId, messageId: past.resultId }, P.result(past));
-    });
+    const pastOf = (id) => state().past.find((p) => p.id === id);
+    /** Not in turn, because a closing would have to wait for it. So `hide` can have taken an idea off while this was on its way, and this brought it back. */
+    async function redrawResult(id) {
+        const past = pastOf(id);
+        if (!past) return;
+        await editMessage({ channelId: past.channelId, messageId: past.resultId }, P.result(past));
+        if (await inTurn(() => pastOf(id) !== past)) await redrawResult(id);    // once every command before this one is through
+    }
 
     const fixJob = (fix) => ({
         key: `fix-${fix.id}-${fix.at}`, until: fix.at + P.ERRANDS.ms,
