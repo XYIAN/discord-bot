@@ -1,0 +1,200 @@
+'use strict';
+
+// Drives the REAL handlers in bot.js for `!quiz`: the message handler, the listener for
+// buttons, and the start of the bot. Run:
+//   node xyian-bot-project/test/quiz.bot.test.js
+//
+// Same approach as officials-channel.bot.test.js: the login is a no-op, every file the bot
+// writes stays in memory, and channels record what is sent. The quiz itself is tested in quiz.test.js; this checks who may
+// do what, that bot.js is wired to it, and that its badges reach the member.
+process.env.OPENAI_API_KEY = '';
+process.env.DISCORD_TOKEN = 'test';
+process.env.OWNER_ID = 'owner';
+process.env.PORT = '0';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { Client, Collection, MessagePayload, Options } = require('discord.js');
+const stateStore = require('../lib/state-store');
+const achievements = require('../lib/achievements');
+
+const DEBUG = '1424329611969433703', ROUNDTABLE = '1498069222801277038', VOTES = '1585131714437451866', FEED = '1547116531161497600', GENERAL = 'general-id', LAB = 'lab-id';
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const saved = {}, stored = {};
+const files = { [path.join(__dirname, '..', 'data', 'suggestions.json')]: '[]' };
+const readFile = fs.readFileSync;
+fs.readFileSync = (file, ...rest) => (file in files ? files[file] : readFile(file, ...rest));
+fs.writeFileSync = (file, data) => { files[file] = String(data); };
+stateStore.saveState = (name, value) => { saved[name] = copy(value); return true; };
+stateStore.loadState = (name, defaults) => stored[name] || defaults;
+stored.achievements = { ...achievements.emptyState(), rebuiltAt: '2026-12-22T00:00:00.000Z' };       // before that, new badges are not announced
+// The bot was stopped after a quiz was saved and before its badges were: 'old' has finished 5.
+stored.quiz = { enabledAt: null, open: [], past: [], used: [], players: { old: { name: 'old_name', rounds: 5, perfect: 0, wins: 0 } } };
+
+// The real questions wait for an official (`checked: false`). For these tests somebody has checked them.
+const { QUESTIONS } = require('../lib/quiz-questions');
+const asShipped = QUESTIONS.map((q) => q.checked);
+const checkAll = (yes) => QUESTIONS.forEach((q) => { q.checked = yes; });
+checkAll(false);
+
+let client;
+Client.prototype.login = async function () { client = this; return 'test'; };
+const quiet = {}; for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
+require('../bot.js');
+for (const k of ['log', 'warn', 'error']) console[k] = () => {};
+client.user = { id: '900', username: 'elder', tag: 'elder', bot: true };
+
+const target = { client: { options: Options.createDefault() } };
+const body = (p) => new MessagePayload(target, typeof p === 'string' ? { content: p } : p).resolveBody().body;
+const parts = (list) => (list || []).flatMap((c) => [c, ...parts(c.components)]);
+/** Every word a reader sees. */
+const said = (p) => { const b = body(p); return [b.content, ...(b.embeds || []).map((e) => `${e.title}\n${e.description}`), ...parts(b.components).map((c) => c.content)].filter(Boolean).join('\n'); };
+const buttons = (p) => parts(body(p).components).filter((c) => c.type === 2);
+
+let id = 1;
+const sent = [], edits = [], letters = [];
+const channelNamed = (channelId, name) => ({
+    id: channelId, name, type: 0, guildId: 'g', isThread: () => false,
+    send: async (p) => { sent.push({ to: channelId, payload: p }); return { id: String(++id) }; },
+    messages: { edit: async (messageId, p) => { edits.push({ messageId, payload: p }); } },
+});
+const channels = Object.fromEntries([[DEBUG, 'debug-logs'], [ROUNDTABLE, 'leadership-roundtable'], [VOTES, 'community-votes'], [FEED, 'achievements'], [GENERAL, 'general'], [LAB, 'beta-testing']].map(([c, name]) => [c, channelNamed(c, name)]));
+client.channels.fetch = async (c) => { if (!channels[c]) throw new Error('Unknown Channel'); return channels[c]; };
+const userNamed = (from) => ({ id: from, username: `${from}_name`, bot: false, displayAvatarURL: () => 'https://example.com/a.png', send: async (p) => { letters.push({ to: from, payload: p }); return { id: 'dm' }; } });
+const memberNamed = (from, held = []) => ({ id: from, displayName: from, user: userNamed(from), send: userNamed(from).send, permissions: { has: () => false }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])), add: async () => { throw new Error('the quiz gives no roles'); } } });
+const guild = { id: 'g', channels: { cache: new Collection() }, members: { fetch: async (u) => memberNamed(u) }, roles: { cache: new Collection() } };
+client.guilds.cache.set('g', guild);
+client.users.fetch = async (u) => userNamed(u);
+
+const to = (channel) => sent.filter((m) => m.to === channel).map((m) => m.payload);
+async function say(from, text, { channel = GENERAL, held = [] } = {}) {
+    sent.length = 0;
+    let reply;
+    const member = memberNamed(from, held);
+    const message = {
+        id: String(++id), author: member.user, member, guild, guildId: 'g', channel: channels[channel], content: text, createdTimestamp: Date.now(), webhookId: null, system: false, partial: false, reference: null,
+        attachments: new Collection(), embeds: [], reactions: { cache: new Collection() }, mentions: { repliedUser: null, users: new Collection(), members: new Collection() },
+        reply: async (p) => { reply = p; return { id: 'r' }; },
+    };
+    for (const fn of client.listeners('messageCreate')) await fn(message);
+    return reply;
+}
+/** A button. Returns what the member sees then, and nothing when nobody answered. */
+async function press(from, customId, guildId = 'g') {
+    const answers = [];
+    const answer = (kind) => async (p) => { answers.push({ kind, payload: p }); };
+    const i = { isButton: () => true, isStringSelectMenu: () => false, isModalSubmit: () => false, isRepliable: () => true, inGuild: () => true, customId, guildId, guild, channelId: VOTES, user: userNamed(from), member: memberNamed(from), reply: answer('reply'), update: answer('update') };
+    for (const fn of client.listeners('interactionCreate')) await fn(i);
+    assert.ok(answers.length <= 1, 'answered twice');
+    return answers[0];
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+const ADMIN = { held: ['XYIAN OFFICIAL'] };
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('the start of the bot posts no quiz, and catches up on badges that were not saved, once', async () => {
+    client.emit('clientReady');
+    for (let i = 0; i < 200 && !to(FEED).length; i++) await settled();
+    await settled();
+    assert.strictEqual(to(VOTES).filter((p) => JSON.stringify(body(p)).includes('qz:')).length, 0);
+    const feed = to(FEED).map((p) => said(p));
+    assert.strictEqual(feed.length, 1);
+    assert.match(feed[0], /<@old>\n📚 \*\*Quiz Regular\*\* — Finished 5 quizzes/);
+    assert.strictEqual(saved.achievements.tracks.quiz.users.old.quizRounds, 5);
+});
+test('while there was never a quiz, `!quiz` answers everybody, and nobody sees badges for it', async () => {
+    const reply = await say('ana', '!quiz');
+    assert.match(said(reply), /There is no quiz right now/);
+    assert.deepStrictEqual(reply.allowedMentions, { parse: [], repliedUser: true });
+    for (const command of ['!achievements', '!rank']) assert.doesNotMatch(JSON.stringify(body(await say('ana', command, { channel: LAB }))), /quiz/i, command);
+});
+test('a member is refused the rest, with a line in #debug-logs, and nothing changes', async () => {
+    delete saved.quiz;
+    for (const word of ['on', 'off', 'test', 'start', 'close', 'close real', 'START now @everyone']) {
+        assert.match(said(await say('ana', `!quiz ${word}`)), /owner-only|needs \*\*XYIAN OFFICIAL\*\*/, word);
+        const [log] = to(DEBUG);
+        assert.match(said(log), new RegExp(`Denied.*!quiz ${word.split(' ')[0].toLowerCase()}\``));
+        assert.doesNotMatch(said(log), /everyone/, 'nothing a member typed is repeated');
+        assert.strictEqual(to(VOTES).length, 0);
+    }
+    assert.strictEqual(saved.quiz, undefined);
+});
+test('an official can test in a channel for testing, but not turn it on, and not start it while it is off', async () => {
+    assert.match(said(await say('ben', '!quiz on', { ...ADMIN, channel: LAB })), /owner-only/);
+    assert.match(said(await say('ben', '!quiz start', { ...ADMIN, channel: LAB })), /is off/);
+    assert.match(said(await say('ben', '!quiz test', ADMIN)), /Not here/);
+    assert.match(said(await say('ben', '!quiz test', { ...ADMIN, channel: LAB })), /The test is open until/);
+    assert.match(said(to(LAB)[0]), /🧪 This is a test/);
+    assert.strictEqual(to(VOTES).length, 0);
+    assert.match(said(await say('ben', '!quiz close', { ...ADMIN, channel: LAB })), /Closed/);
+    assert.deepStrictEqual(Object.keys(saved.quiz.players), ['old']);
+});
+test('the owner turns it on without posting, and is told that no question has been checked', async () => {
+    assert.match(said(await say('owner', '!quiz on')), /The quiz is \*\*on\*\*[^]*in <#1585131714437451866>[^]*It cannot start yet\.\*\* It takes more checked questions: 0 of 2 easy/);
+    assert.strictEqual(to(VOTES).length, 0);
+    assert.match(said(await say('ben', '!quiz start', ADMIN)), /Not started/);
+});
+test('started: one post in #community-votes, and the buttons of the real bot answer only the one who presses', async () => {
+    checkAll(true);
+    assert.match(said(await say('ben', '!quiz start', ADMIN)), /The quiz is open until/);
+    const [post] = to(VOTES);
+    assert.strictEqual(to(VOTES).length, 1);
+    assert.ok(post.enforceNonce && post.nonce.length <= 25);
+    assert.deepStrictEqual(post.allowedMentions, { parse: [] });
+    assert.match(said(to(DEBUG)[0]), /\*\*Quiz\*\* — open in/);
+    const [play] = buttons(post);
+    const intro = await press('ana', play.custom_id);
+    assert.deepStrictEqual([intro.kind, intro.payload.flags], ['reply', 64]);
+    assert.match(said(intro.payload), /everybody can see the result/);
+    assert.strictEqual(await press('ana', play.custom_id, 'another-server'), undefined, 'a click from another server is not ours');
+});
+test('played by five, closed by hand: the result is posted without a ping, and a new badge goes to the feed and to the member', async () => {
+    const [{ id: round, questions }] = saved.quiz.open;
+    sent.length = 0;
+    for (const [n, from] of ['ana', 'bea', 'cat', 'dan', 'eve'].entries()) for (const [q, { right }] of questions.entries()) {
+        const { kind, payload } = await press(from, `qz:${round}:${q}:${n ? (right + 1) % 4 : right}`);
+        assert.strictEqual(kind, 'update');
+        assert.match(said(payload), n ? /Not right/ : /Right!/);
+    }
+    letters.length = 0;
+    assert.match(said(await say('ben', '!quiz close real', ADMIN)), /Closed/);
+    await settled();
+    const [result] = to(VOTES);
+    assert.match(said(result), /<@ana> won with \*\*5 of 5\*\* right/);
+    assert.deepStrictEqual(result.allowedMentions, { parse: [] });
+    assert.strictEqual(buttons(edits.at(-1).payload).length, 0, 'the post has no button any more');
+    assert.deepStrictEqual(to(FEED).map((p) => said(p).match(/<@ana>|\*\*[^*]+\*\* — .*/g)), [['<@ana>', '**Flawless** — Had every answer of a quiz right']]);
+    assert.deepStrictEqual(letters.map((l) => l.to), ['ana']);
+    assert.deepStrictEqual(['quizRounds', 'quizPerfect', 'quizWins'].map((s) => saved.achievements.tracks.quiz.users.ana[s]), [1, 1, 1]);
+});
+test('then `!quiz` shows the result to everybody, also in #general, and `!rank` and `!achievements` know the quiz', async () => {
+    assert.match(said(await say('bea', '!quiz')), /<@ana> won with \*\*5 of 5\*\* right[^]*The next quiz starts/);
+    assert.match(JSON.stringify(body(await say('ana', '!rank', { channel: LAB }))), /🎯 Quiz: 1 quiz finished · 1 won · 1\/3 badges/);
+    assert.match(JSON.stringify(body(await say('ana', '!achievements', { channel: LAB }))), /Quiz Champion/);
+});
+test('the quiz only ever writes its own file and the badges, never the knowledge base', () => {
+    assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), []);
+    assert.ok(readFile(path.join(__dirname, '..', '..', '.gitignore'), 'utf8').split('\n').includes('xyian-bot-project/data/quiz.json'));
+});
+test('!help names it, with who may do what, and still fits in an embed', async () => {
+    const help = said(await say('ana', '!help'));
+    assert.match(help, /\*\*Everyone:\*\*[^]*`!quiz` —[^]*Admin[^]*`!quiz test` \/ `start` \/ `close real` —[^]*Owner only:[^]*`!quiz on` \/ `off`/);
+    assert.ok(body(await say('ana', '!help')).embeds[0].description.length <= 4096);
+});
+test('no question counts as checked by accident: `checked` is true or false, nothing else', () => {
+    assert.ok(asShipped.every((v) => v === true || v === false));
+});
+
+(async () => {
+    let passed = 0;
+    for (const [name, fn] of tests) {
+        try { await fn(); passed++; quiet.log(`  ✓ ${name}`); }
+        catch (e) { quiet.error(`  ✗ ${name}\n    ${e.stack.split('\n').slice(0, 12).join('\n    ')}`); process.exitCode = 1; }
+    }
+    quiet.log(`\n${passed}/${tests.length} passed`);
+    process.exit(process.exitCode || 0);                // the health server keeps running otherwise
+})();

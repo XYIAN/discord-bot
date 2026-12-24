@@ -30,7 +30,7 @@ const { dayKey } = require('./schedule');
 const COOLDOWN_MS = 60_000;
 
 /** Every stat the engine knows. A track may restrict which of these it records. */
-const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants', 'thanked', 'recordsHeld']);
+const STATS = Object.freeze(['msgs', 'days', 'streak', 'bestStreak', 'appreciated', 'replies', 'aiQuestions', 'attachments', 'roleGrants', 'thanked', 'recordsHeld', 'quizRounds', 'quizPerfect', 'quizWins']);
 
 const STAT_LABELS = Object.freeze({
     msgs: 'messages',
@@ -44,6 +44,9 @@ const STAT_LABELS = Object.freeze({
     roleGrants: 'members verified or granted access',
     thanked: 'thank-you points',
     recordsHeld: 'different records held',
+    quizRounds: 'quizzes finished',
+    quizPerfect: 'quizzes with every answer right',
+    quizWins: 'quizzes won',
 });
 
 /**
@@ -234,6 +237,17 @@ const CATALOG = Object.freeze({
     'record-holder':    { name: 'Record Holder',    emoji: '🏁', stat: 'recordsHeld', threshold: 1,    description: 'Held a server record' },
     'triple-crown':     { name: 'Triple Crown',     emoji: '🔱', stat: 'recordsHeld', threshold: 3,    description: 'Held 3 different server records' },
     'one-for-the-books':{ name: 'One for the Books',emoji: '📕', stat: 'recordsHeld', threshold: 5,    description: 'Held 5 different server records' },
+
+    // ── 2026-12-23: the quiz ────────────────────────────────────────────────
+    // Counts from the quiz's own file (lib/quiz.js), 0 for everybody at the start. There is no
+    // traffic to measure yet, so there are only three, one for each count, and all of them low
+    // enough to be reached within the first months of a weekly quiz. No higher rungs before
+    // there are numbers: docs/ACHIEVEMENTS.md, "Quiz", says what to measure after the first 4 rounds.
+    // Nothing for a first quiz: everybody who plays would get it at the same moment, with a
+    // post and a private message each.
+    'quiz-regular':     { name: 'Quiz Regular',     emoji: '📚', stat: 'quizRounds',  threshold: 5,    description: 'Finished 5 quizzes' },                             // 5 weeks at the earliest; about half a year for somebody who plays every fifth week
+    'flawless':         { name: 'Flawless',         emoji: '💯', stat: 'quizPerfect', threshold: 1,    description: 'Had every answer of a quiz right' },               // pure guessing: 1 in 1,024
+    'quiz-champion':    { name: 'Quiz Champion',    emoji: '🧠', stat: 'quizWins',    threshold: 3,    description: 'Won 3 quizzes, alone or shared' },                 // 3 weeks at the earliest; a win needs at least 5 players (lib/quiz-config.js)
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -248,6 +262,7 @@ function emptyUser(username) {
         msgs: 0, lastMsgAt: 0,
         days: 0, lastDay: null, streak: 0, bestStreak: 0,
         appreciated: 0, replies: 0, aiQuestions: 0, attachments: 0, roleGrants: 0, thanked: 0, recordsHeld: 0,
+        quizRounds: 0, quizPerfect: 0, quizWins: 0,
         firstAt: null,
         unlocked: {},
     };
@@ -349,10 +364,13 @@ function resolveTrack(trackId, track) {
 }
 
 /** Stats a track must NAME in `stats` to record; everything else is on by default. */
-const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants', 'thanked', 'recordsHeld']);
+const OPT_IN_STATS = Object.freeze(['attachments', 'aiQuestions', 'roleGrants', 'thanked', 'recordsHeld', 'quizRounds', 'quizPerfect', 'quizWins']);
 
 /** Stats that come from live commands, not from channel history — a rebuild must carry them over, not zero them. */
-const UNREPLAYABLE_STATS = Object.freeze(['roleGrants', 'recordsHeld']);
+const UNREPLAYABLE_STATS = Object.freeze(['roleGrants', 'recordsHeld', 'quizRounds', 'quizPerfect', 'quizWins']);
+
+/** What the quiz counts. bot.js leaves them out of `!rank` and `!achievements` until the quiz is turned on. */
+const QUIZ_STATS = Object.freeze(['quizRounds', 'quizPerfect', 'quizWins']);
 
 /**
  * Does this track record a stat? `attachments` is OPT-IN — "how much did you
@@ -557,6 +575,32 @@ function syncRecordsHeld(state, tracks, held, { ts, revokeFor = null } = {}) {
         }
     }
     return { unlocked, revoked, changed };
+}
+
+/**
+ * Bring the quiz counts in line with the quiz's own file, like syncRecordsHeld() above: `counts` is the whole truth,
+ * { userId: { username, quizRounds, quizPerfect, quizWins } }, and the numbers are SET, never added to. So it can run after every quiz
+ * and at every boot, and a restart in between neither doubles nor loses one. Badges are never taken away here.
+ */
+function syncQuiz(state, tracks, counts, { ts }) {
+    const unlocked = [];
+    let changed = false;
+    const nowIso = new Date(ts).toISOString();
+    for (const [trackId, track] of Object.entries(tracks || {})) {
+        if (!QUIZ_STATS.some((stat) => trackRecords(track, stat))) continue;
+        const known = (state.tracks[trackId] && state.tracks[trackId].users) || {};
+        for (const userId of new Set([...Object.keys(known), ...Object.keys(counts)])) {
+            const count = counts[userId] || {};
+            const user = ensureUser(state, trackId, userId, count.username);
+            if (!user.firstAt) user.firstAt = nowIso;
+            for (const stat of QUIZ_STATS) if ((user[stat] || 0) !== (count[stat] || 0)) { user[stat] = count[stat] || 0; changed = true; }
+            for (const a of evaluate(trackId, track, user, nowIso)) {
+                unlocked.push({ trackId, userId, username: user.username, achievement: a });
+                changed = true;
+            }
+        }
+    }
+    return { unlocked, changed };
 }
 
 /**
@@ -858,10 +902,10 @@ function validateTracks(tracks) {
 }
 
 module.exports = {
-    COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS,
+    COOLDOWN_MS, STATS, STAT_LABELS, CATALOG, OPT_IN_STATS, UNREPLAYABLE_STATS, QUIZ_STATS,
     emptyState, emptyUser, ensureUser,
     channelKey, prevDayKey, tracksForChannel, quietAboutThanks, eligibleMessage, resolveTrack,
-    applyMessage, applyAiQuestion, applyRoleGrant, syncRecordsHeld, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
+    applyMessage, applyAiQuestion, applyRoleGrant, syncRecordsHeld, syncQuiz, applyReaction, rebuild, tracksNotReplayed, isReplayed, waitingForRebuild,
     rolesOwed, reconcilePlan, recalibratePlan, applyRecalibration,
     tierStatus, rankView, leaderboard, achievementsView, achievementFields, progressText,
     validateTracks,

@@ -10,11 +10,11 @@ are linked below. Read the page again before you build on a limit.
 |---|---|---|
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
-| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
-| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:`, or with `pc:` for the pictures from members | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
+| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel, the quiz and its result | `render`, `result` and `panel` in `lib/picture-vote.js`, `post` and `result` in `lib/quiz.js` |
+| **Buttons, menus and text boxes** | Picture votes: every id starts with `pv:`, or with `pc:` for the pictures from members. The quiz has buttons only, with `qz:` | `interaction` in `lib/picture-vote-desk.js` and in `lib/quiz-desk.js`. Each has its own listener in `bot.js` and ignores the ids of the other |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". The whole quiz is one such answer that changes with every press | `whisper` in `lib/picture-vote-desk.js` and in `lib/quiz-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
@@ -95,6 +95,8 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
+| let members play a quiz | It runs by itself every Friday, once Kyle has typed `!quiz on`. `!quiz test` in `#beta-testing` shows all of it and changes nothing. `!quiz start` opens a real round in `#community-votes` **at once** |
+| add or correct a quiz question | `lib/quiz-questions.js`; the top of that file has the rules. A new or changed one waits with `checked: false` until an official has read it |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

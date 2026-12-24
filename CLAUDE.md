@@ -192,8 +192,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. The only feature with
-  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`, and those with `pc:` go on to the pictures from members.
+  menus and text boxes. Its ids start with `pv:`, and those with `pc:` go on to the pictures
+  from members. The quiz has an `interactionCreate` listener of its own and ids with `qz:`.
   A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
@@ -262,6 +262,18 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, roles, welcome) lack it so far.
+- **Quiz** (v3.56.0, `lib/quiz.js` rules and texts, `lib/quiz-desk.js` the Discord half,
+  `lib/quiz-questions.js`, day and hour in `lib/quiz-config.js`): off until the owner types
+  `!quiz on`. **`checked: true` means that an official has read that question. Never set it
+  yourself,** and set it back to `false` when you change one. `says` has the exact words from
+  `data/knowledge.json` a question stands on, so a changed fact fails `quiz-questions.test.js`:
+  read the question again before you copy the new words. Only official notices and game screens,
+  and nothing that changes with a season. An open round has its own copy of its questions, so a
+  deploy cannot change it. The first answer counts and is saved before the first `await`. The
+  bot finds a lost post by its Play button (`qz:<id>:play`) and a lost result by the link in its
+  button, so keep both. The result names who played and never what they picked, and the first
+  message after Play promises exactly that. The badge counts are SET from `data/quiz.json`
+  (`syncQuiz`), never counted up.
 - **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
   `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
   `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick

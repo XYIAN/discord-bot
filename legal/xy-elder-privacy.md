@@ -13,13 +13,14 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
 | A picture you send in for a vote, its name, your id, and how many you sent | So the officials can pick some for the vote | Until that vote starts, or 7 days after the last day for sending one in. Picked ones and their names are in the vote for everyone to see, without your id |
+| The quiz: id, username and your answers | To show you how you did, and for the result | Your answers until the quiz closes. After that only how many you had right, for the last 52 quizzes. How many you finished, had all right and won: no end date |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
 It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.
 
 ## Who else gets data
 
-- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones. If the post of a picture vote says so, they can also see who voted for what.
+- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones. If the post of a picture vote says so, they can also see who voted for what. The result of a quiz shows who played and how many answers each one had right, not which ones they picked.
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.
@@ -32,7 +33,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 - **Vote messages:** press "No more vote messages" under one.
 - **Vote ideas, pictures for a vote, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
-- **Counts, badges, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
+- **Counts, badges, quiz results, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
 
 Facts and suggestions in the public code come back until removed there. Old backups and GitHub versions can still contain them. Deleting a message or leaving the server does not remove what the bot saved.
 

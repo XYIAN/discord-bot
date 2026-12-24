@@ -46,6 +46,7 @@ const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, rea
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
+const { createQuiz } = require('./lib/quiz-desk');
 const modRules = require('./lib/moderation');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
@@ -184,6 +185,7 @@ const CONFIG = {
         // Where the button "Send in a picture" goes: #community-votes. Discord does not say whether a member who may not write in
         // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
         pictureCollect: '1585131714437451866',
+        quiz: '1585131714437451866',           // where the weekly quiz and its result go: #community-votes for now
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -673,9 +675,10 @@ function thanksTotal(userId) {
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
 }
 
-/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`. */
+/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`, and the quiz until there is one. */
 function hiddenStats(channel) {
-    return achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) }) ? ['thanked'] : [];
+    const quietThanks = achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) });
+    return [...(quietThanks ? ['thanked'] : []), ...(quiz.isInUse() ? [] : achievements.QUIZ_STATS)];
 }
 
 /**
@@ -2165,7 +2168,7 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
+// Every feature with buttons has its own listener, and each ignores ids that are not its own. The other one is the quiz, below.
 client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
 
 function setupPictureVote() {
@@ -2173,6 +2176,38 @@ function setupPictureVote() {
     pictureVote.tick();
     setInterval(pictureCollect.tick, 60 * 1000);
     pictureCollect.tick();
+}
+
+// ── Quiz ────────────────────────────────────────────────────────────────────
+// 5 questions a week, which only the member who plays can see. The rules are in lib/quiz.js, the
+// Discord half in lib/quiz-desk.js, day and hour in lib/quiz-config.js, the questions in
+// lib/quiz-questions.js. Its buttons have ids with `qz:`. Off until the owner types `!quiz on`.
+
+const quiz = createQuiz({
+    client,
+    channelId: CONFIG.channels.quiz,
+    state: stateStore.loadState('quiz', null),
+    save: (state) => stateStore.saveState('quiz', state),
+    report: reportOnVotes,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+    onCounts: updateQuizBadges,
+});
+
+/** Set every member's quiz counts from the quiz's own file, and announce new badges. Safe to run at any time: it sets, it does not add. */
+async function updateQuizBadges() {
+    const { unlocked, changed } = achievements.syncQuiz(achievementState, TRACKS, quiz.counts(), { ts: Date.now() });
+    if (changed) saveAchievements();
+    if (unlocked.length) await announceUnlocks(await client.channels.fetch(CONFIG.channels.quiz), home.of(client), unlocked);
+}
+
+client.on('interactionCreate', home.only((i) => i.guildId, quiz.interaction));
+
+function setupQuiz() {
+    // First of all: a restart between saving a quiz and saving its badges heals here.
+    updateQuizBadges().catch((e) => console.error(`❌ Quiz: the badges could not be updated: ${e.message}`));
+    setInterval(quiz.tick, 60 * 1000);
+    quiz.tick();
+    console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2521,7 +2556,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'quiz', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2551,7 +2586,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!help` / `!menu` — This message\n' +
                         '`!contributors` — Leaderboard of top contributors\n' +
                         '`!contributions` — Approved contributions + each member\'s tier\n' +
-                        '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
+                        '`!rank` / `!level` — Your rank, contribution tier, badges and perks\n' +
                         '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
                         '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
                         '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
@@ -2559,8 +2594,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
-                        '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
-                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
+                        '`!quiz` — The open quiz, or the last result\n' +
+                        '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks from badges\n' +
+                        '🛡️ Leaders: every member you verify or give access to counts toward Leadership badges\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
                         'Just type your Archero 2 question — no command needed!\n' +
                         '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
@@ -2577,7 +2613,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
                         '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
                         '`!edit <#> <text>` — Fix the text before approval\n' +
-                        '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
+                        '`!approve <#> [category] [key] [| override]` — Approve into a knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
@@ -2601,14 +2637,15 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
-                        '`!picvote collect <question>` — Let members send in the pictures\n\n' +
+                        '`!picvote collect <question>` — Let members send in the pictures\n' +
+                        '`!quiz test` / `start` / `close real` — Try, start or end the quiz\n\n' +
                         '**Owner only:**\n' +
-                        '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
-                        '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
-                        '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
+                        '`!ai status` / `on` / `off` — Switch for the AI answers in #arch-ai\n' +
+                        '`!post-changelog [x.y.z]` — Post a changelog entry (or the current one)\n' +
+                        '`!achievements rebuild [dry]` — Work out every badge and rank again\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote'
+                        '`!herovote on` / `off` · `!quiz on` / `off` — The automatic hero vote and the weekly quiz'
                     )
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
@@ -2674,6 +2711,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
                     else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
+                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -2788,6 +2826,13 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await heroVote.command(argText));
+            }
+            case 'quiz': {
+                const needs = quiz.needs(argText), word = argText.split(/\s/)[0].toLowerCase();
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!quiz ${word}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `quiz ${word}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                const answer = await quiz.command(message, argText);
+                return message.reply({ ...(typeof answer === 'string' ? { content: answer } : answer), allowedMentions: { parse: [], repliedUser: true } });
             }
             case 'picvote':
             case 'picturevote': {
@@ -3911,6 +3956,7 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    setupQuiz();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

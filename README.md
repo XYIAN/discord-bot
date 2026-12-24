@@ -25,6 +25,9 @@ community itself writes and moderators review.
   badges. Thanking a member who helped gives them a point toward the Arch Mentor
   role. One reducer computes all of it, and a rebuild command replays channel
   history through the same code.
+- **A weekly quiz.** Five questions about the game, seen only by the member who
+  plays, with a ranking when it closes. Every question names the fact it stands
+  on, and a test fails when that fact changes.
 - **Server upkeep.** Welcome messages and DMs for new members, reaction-role
   access to the AI, guild verification, a daily reset reminder, recruitment
   posts and moderation commands.
