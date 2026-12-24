@@ -5,9 +5,10 @@
 //
 // The state, in data/newcomers.json:
 //   since    when this began to count. Who joined before was welcomed by an older version
-//   people   { [id]: { at, todo?, post?, wrote? } } for 7 days after they joined, then the id is gone
+//   people   { [id]: { at, todo?, back?, post?, wrote? } } for 7 days after they joined, then the id is gone
 //              at      when they joined
 //              todo    the steps that are not done yet. A restart goes on from there
+//              back    when they joined again after they had left; only while there is a todo
 //              post    their welcome post in #general, for the link in the private message; only while there is a todo
 //              wrote   they wrote something in the server
 //   weeks    { [first day]: { joined, wrote, left } } of the people whose 7 days are over. No ids, no names
@@ -44,6 +45,8 @@ const withPerson = (state, id, person) => ({ ...state, people: { ...state.people
 const todoOf = (state, id) => state.people[id]?.todo || [];
 
 const join = (state, id, at) => withPerson(state, id, { at, todo: STEPS });
+/** They left, which took the role from them, and are here again. What they got already does not come twice. */
+const back = (state, id, at) => withPerson(state, id, { ...state.people[id], back: at, todo: STEPS.filter((s) => s === 'role' || todoOf(state, id).includes(s)) });
 
 /** What is needed for counting them, and nothing else. */
 const onlyCounted = ({ at, wrote: active }) => ({ at, ...(active ? { wrote: true } : {}) });
@@ -59,7 +62,7 @@ function done(state, id, step, more = {}) {
 const stop = (state, id) => (state.people[id] ? withPerson(state, id, onlyCounted(state.people[id])) : state);
 
 /** Too late to welcome them. */
-const isTooLate = (person, now) => now - person.at > LATEST_MS;
+const isTooLate = (person, now) => now - (person.back ?? person.at) > LATEST_MS;
 
 /** Does the line in #cross-server go out for them? Not when enough others joined in the minutes before. */
 function getsHello(state, id) {
@@ -93,7 +96,8 @@ function count(state, id, { left, now }) {
 }
 
 /**
- * The line for the weekly report: { text, joined }. Null as long as nothing was counted in that week.
+ * The line for the weekly report: { text, joined, week }. `week` is its first day, so that the report knows which one it
+ * had already. Null as long as nothing was counted in that week.
  */
 function weekLine(state, now) {
     const from = reportedWeek(now), to = from + WEEK_MS - 1;
@@ -101,7 +105,7 @@ function weekLine(state, now) {
     const { joined, wrote: active, left } = state.weeks[weekKey(from)] || { joined: 0, wrote: 0, left: 0 };
     const day = (t) => dayLabel(Math.floor(t / DAY_MS));
     const numbers = joined ? `${joined} joined. In their first 7 days ${active} of them wrote something, and ${left} left again.` : 'nobody joined.';
-    return { joined, text: `**New members, ${day(Math.max(from, state.since))} to ${day(to)}:** ${numbers}` };
+    return { joined, week: weekKey(from), text: `**New members, ${day(Math.max(from, state.since))} to ${day(to)}:** ${numbers}` };
 }
 
-module.exports = { STEPS, WEEK_MS, LATEST_MS, readState, join, done, stop, todoOf, isTooLate, getsHello, wrote, isOver, count, weekLine };
+module.exports = { STEPS, WEEK_MS, LATEST_MS, readState, join, back, done, stop, todoOf, isTooLate, getsHello, wrote, isOver, count, weekLine };

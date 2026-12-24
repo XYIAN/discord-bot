@@ -39,7 +39,7 @@ test('nothing is missing in the texts', () => {
     for (const w of [post, dm, dmWithoutPost]) assert.doesNotMatch(`${w.title}${w.description}${w.footer}`, /undefined|null|\[object Object\]|NaN/);
 });
 test('the post has three places to go and the rules', () => {
-    assert.deepStrictEqual(channelsIn(post.description), ['crossServer', 'archAi', 'guildRecruit', 'rules']);
+    assert.deepStrictEqual(channelsIn(post.description), ['crossServer', 'archAi', 'rules', 'guildRecruit']);
 });
 test('the private message: where people talk, the AI, the rules, the guilds, the ⚔️', () => {
     assert.deepStrictEqual(channelsIn(dm.description), ['crossServer', 'archAi', 'rules', 'archAi']);
@@ -76,6 +76,13 @@ test('the post in #general is known again by its member, and only by that one', 
     assert.ok(!welcome.isPublicWelcome(message, NEWCOMER.slice(0, -1)));
     assert.ok(!welcome.isPublicWelcome({ embeds: [{ title: '🔄 Daily Reset Reminder!', description: `<@${NEWCOMER}>` }] }, NEWCOMER));
     assert.ok(!welcome.isPublicWelcome({}, NEWCOMER));
+});
+test('a post in #general is known as one of ours, also one from before v3.53.0: the 🤖 under it gives the role', () => {
+    const old = { author: { id: 'elder' }, embeds: [{ title: 'Welcome to Arch 2 Addicts, x!', description: 'Hey <@1>! Glad to have you here.' }] };
+    for (const message of [old, { ...old, embeds: [{ title: post.title }] }]) assert.ok(welcome.isWelcomePost(message, 'elder'));
+    assert.ok(!welcome.isWelcomePost({ ...old, author: { id: 'somebody' } }, 'elder'));
+    assert.ok(!welcome.isWelcomePost({ ...old, embeds: [{ title: dm.title }] }, 'elder'), 'not the private message');
+    assert.ok(!welcome.isWelcomePost({ ...old, embeds: [] }, 'elder'));
 });
 test('so is the line in #cross-server', () => {
     assert.strictEqual(welcome.hello(NEWCOMER), `👋 Say hi to <@${NEWCOMER}>! What is your power, and who is your main hero?`);

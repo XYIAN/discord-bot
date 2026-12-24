@@ -7,16 +7,27 @@
 //
 // NEVER TWICE, AND NOTHING IS LOST: a member is saved before the first step, and every step once it is done. After a
 // restart the open ones are done, and each looks first whether its message is there already. start() also finds who
-// joined while the bot was away.
+// joined while the bot was away. When Discord says no, a step is over; when it says nothing, tick() tries it again.
 
 const { Routes, SnowflakeUtil } = require('discord.js');
 const N = require('./newcomers');
 const W = require('./welcome');
+const { resolveChannel } = require('./channel-post');
 
 /** Unknown Member and Unknown User. */
 const isGone = (e) => e.code === 10007 || e.code === 10013;
-/** Discord said no. Anything else, for example no answer, can still work later. */
-const isNo = (e) => Number.isInteger(e.code);
+/**
+ * Discord understood and refused, and not only for now (too fast, not signed in). Anything else can still work later, and
+ * the message may be there. Not by `code`: no answer in time has one too, the 20 of every AbortError.
+ */
+const isNo = (e) => e.status >= 400 && e.status < 500 && ![401, 429].includes(e.status) && e.code !== 40003;
+
+/** The line for #debug-logs when Discord refuses a step. None for the private message: many people take none. */
+const REFUSED = {
+    role: '⚠️ **Welcome role** — Failed to add ArchAddict for',
+    general: '❌ **Welcome #general failed** — no welcome there for',
+    hello: '❌ **Welcome #cross-server failed** — no line there for',
+};
 
 /**
  * @param {object} deps
@@ -26,18 +37,21 @@ const isNo = (e) => Number.isInteger(e.code);
  * @param {(state: object) => boolean} deps.save
  * @param {(text: string) => Promise<*>} deps.report    a line for #debug-logs
  * @param {string} deps.emoji                           the one that gives AI access
- * @param {{id: () => string, send: Function}} deps.general       #general. `send` gives the message, or null after saying why in the log
- * @param {{id: () => string, send: Function}} deps.crossServer   the same for #cross-server
+ * @param {() => string} deps.generalId
+ * @param {() => string} deps.crossServerId
  * @param {(messageId: string) => void} deps.onPost     the 🤖 under this message has to give the role
  * @param {(messageId: string, info: object) => void} deps.onDm   the ⚔️ under this private message has to work
  * @param {() => number} [deps.now]
  */
-function createNewcomers({ client, server, state: saved, save, report, emoji, general, crossServer, onPost, onDm, now = Date.now }) {
+function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, now = Date.now }) {
     let state = N.readState(saved, now());
     const commit = (next) => { if (next !== state) { state = next; save(state); } };
     const nameOf = (member) => `<@${member.id}> (${member.user.username})`;
     /** Discord makes no second message with the same one within minutes, also when it is slow and discord.js tries again. */
     const once = (member, step) => ({ nonce: `nc-${member.id}-${step}`, enforceNonce: true });
+
+    /** Not with sendToChannel() of bot.js: that turns every error into null, and here a no and a lost answer are not the same. */
+    const send = async (channelId, payload) => (await resolveChannel({ fetchChannel: (id) => client.channels.fetch(id), channelId })).send(payload);
 
     /** Our own message that fits, sent since they joined, as something the 🤖 or ⚔️ can go under. */
     async function findSent(channelId, member, fits) {
@@ -51,23 +65,21 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
     }
 
     /**
-     * One step each: returns { line, more }, a line for #debug-logs and what a later step has to know.
-     * `again`: it may have been done already. A step that throws stays open, and tick() tries it again.
+     * One step each: returns { line, more }, a line for #debug-logs and what a later step has to know, or throws what
+     * Discord threw. `again`: it may have been done already.
      */
     const steps = {
         async role(member) {
             const role = member.guild.roles.cache.find((r) => r.name === 'ArchAddict');
-            try { if (role && !member.roles.cache.has(role.id)) await member.roles.add(role); }
-            catch (e) { return { line: `⚠️ **Welcome role** — Failed to add ArchAddict for ${nameOf(member)}: ${e.message}` }; }
+            if (role && !member.roles.cache.has(role.id)) await member.roles.add(role);
             return {};
         },
 
         async general(member, again) {
             const { title, description, footer } = W.publicWelcome({ memberMention: `<@${member.id}>`, username: member.user.username, emoji });
             const embed = { title, description, color: 0x00ff88, thumbnail: { url: member.user.displayAvatarURL() }, footer: { text: footer }, timestamp: new Date(now()).toISOString() };
-            const sent = (again && await findSent(general.id(), member, (m) => W.isPublicWelcome(m, member.id)))
-                || await general.send({ embeds: [embed], ...once(member, 'g') });
-            if (!sent) return { line: `❌ **Welcome #general failed** — ${nameOf(member)} got no welcome there. The line above says why.` };
+            const sent = (again && await findSent(generalId(), member, (m) => W.isPublicWelcome(m, member.id)))
+                || await send(generalId(), { embeds: [embed], ...once(member, 'g') });
             onPost(sent.id);
             const problem = await sent.react(emoji).then(() => '', (e) => ` — ⚠️ the ${emoji} under it is missing (${e.message}), so they have to add it themselves for AI access`);
             return { more: { post: sent.id }, line: `👋 **Welcome #general** — ${nameOf(member)} — msg \`${sent.id}\`${problem}` };
@@ -75,20 +87,18 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
 
         async hello(member, again) {
             if (!N.getsHello(state, member.id)) return {};
-            if (again && await findSent(crossServer.id(), member, (m) => W.isHello(m, member.id))) return {};
-            await crossServer.send({ content: W.hello(member.id), allowedMentions: { users: [member.id] }, ...once(member, 'h') });
+            if (again && await findSent(crossServerId(), member, (m) => W.isHello(m, member.id))) return {};
+            await send(crossServerId(), { content: W.hello(member.id), allowedMentions: { users: [member.id] }, ...once(member, 'h') });
             return {};
         },
 
         async dm(member, again) {
             const { post } = state.people[member.id], guildId = member.guild.id;
-            const { title, description, footer } = W.dmWelcome({ username: member.user.username, emoji, guildId, postUrl: post && `https://discord.com/channels/${guildId}/${general.id()}/${post}` });
-            try {
-                const sent = (again && await findSent((await member.user.createDM()).id, member, (m) => W.isDmWelcome(m, client.user.id)))
-                    || await member.user.send({ embeds: [{ title, description, color: 0x5a017a, footer: { text: footer } }], ...once(member, 'd') });
-                onDm(sent.id, { userId: member.id, username: member.user.username });
-                await sent.react('⚔️');            // last: one that the member adds works as well
-            } catch (e) { if (!isNo(e)) throw e; }   // they do not take private messages
+            const { title, description, footer } = W.dmWelcome({ username: member.user.username, emoji, guildId, postUrl: post && `https://discord.com/channels/${guildId}/${generalId()}/${post}` });
+            const sent = (again && await findSent((await member.user.createDM()).id, member, (m) => W.isDmWelcome(m, client.user.id)))
+                || await member.user.send({ embeds: [{ title, description, color: 0x5a017a, footer: { text: footer } }], ...once(member, 'd') });
+            onDm(sent.id, { userId: member.id, username: member.user.username });
+            await sent.react('⚔️');                // last: one that the member adds works as well
             return {};
         },
     };
@@ -105,22 +115,25 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
                     commit(N.done(state, member.id, step, more));
                     if (line) await report(line);
                 } catch (e) {
-                    console.error(`❌ Welcome, step "${step}" for ${member.user.username} (tried again within the hour): ${e.message}`);
+                    // They left already: nobody is asked to say hi to them. The steps stay open in case they come back.
+                    if (isGone(e)) return console.log(`👋 ${member.user.username} left before the welcome, step "${step}"`);
+                    if (!isNo(e)) { console.error(`❌ Welcome, step "${step}" for ${member.user.username} (tried again within the hour): ${e.message}`); continue; }
+                    commit(N.done(state, member.id, step));
+                    if (REFUSED[step]) await report(`${REFUSED[step]} ${nameOf(member)}: ${e.message}`);
                 }
             }
         } finally { busy.delete(member.id); }
     }
 
-    /** Somebody joined. Whoever comes back within 7 days gets the role again, which they lost by leaving, and no second welcome. */
-    async function joined(member) {
+    /**
+     * Somebody joined. Whoever comes back within 7 days gets the role again, which they lost by leaving, and no second
+     * welcome. `again`: an older version of the bot may have welcomed them, or this one before it could save it.
+     */
+    async function arrived(member, again) {
         if (member.user.bot) return;
-        if (state.people[member.id]) {
-            const { line } = await steps.role(member);
-            if (line) await report(line);
-            return;
-        }
-        commit(N.join(state, member.id, member.joinedTimestamp || now()));
-        await welcome(member, false);
+        const at = member.joinedTimestamp || now(), known = Boolean(state.people[member.id]);
+        commit(known ? N.back(state, member.id, at) : N.join(state, member.id, at));
+        await welcome(member, again || known);
     }
 
     /** Somebody wrote in the server. Discord also writes a message in their name when they join: that is none of theirs. */
@@ -138,7 +151,6 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
                 const member = await server().members.fetch({ user: id, force: true }).catch((e) => { if (isGone(e)) return null; throw e; });
                 if (over) commit(N.count(state, id, { left: !member, now: now() }));
                 else if (member) await welcome(member, true);
-                else commit(N.stop(state, id));
             } catch (e) {
                 console.warn(`⚠️  New member ${id}: ${e.message}. Tried again within the hour`);
                 // The privacy page says 7 days. Whoever Discord cannot be asked about counts as still here.
@@ -165,13 +177,20 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
         save(state);                                 // `since` has to survive the next restart
         if (!server()) return;
         await tick();
-        const missed = (await everybody())
-            .filter((m) => m.joinedTimestamp >= state.since && !N.isTooLate({ at: m.joinedTimestamp }, now()) && !state.people[m.id])
-            .sort((a, b) => a.joinedTimestamp - b.joinedTimestamp);
-        for (const member of missed) await joined(member);
+        const isMissed = ({ id, joinedTimestamp: at }) => (state.people[id]
+            ? at > (state.people[id].back ?? state.people[id].at)      // left and came back
+            : at >= state.since && !N.isTooLate({ at }, now()));
+        const missed = (await everybody()).filter(isMissed).sort((a, b) => a.joinedTimestamp - b.joinedTimestamp);
+        for (const member of missed) await arrived(member, true);
     }
 
-    return { joined, wrote, tick, start, weekLine: () => N.weekLine(state, now()) };
+    /** The line for the weekly report. A bot that was away counts first whose 7 days ended in the meantime. */
+    async function weekLine() {
+        await tick();
+        return N.weekLine(state, now());
+    }
+
+    return { joined: (member) => arrived(member, false), wrote, tick, start, weekLine };
 }
 
 module.exports = { createNewcomers };

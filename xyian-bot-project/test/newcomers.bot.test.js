@@ -11,7 +11,7 @@ process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
-const { Client, Status } = require('discord.js');
+const { Client, Status, DiscordAPIError } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const intake = require('../lib/arch-ai-intake');
 const { hello } = require('../lib/welcome');
@@ -64,8 +64,8 @@ async function discord(t, d) {
     await new Promise((r) => setTimeout(r, 25));
 }
 const joins = (id, user = {}) => discord('GUILD_MEMBER_ADD', { guild_id: SERVER, ...memberData(id), user: { ...memberData(id).user, ...user } });
-const says = (id, content, { channelId = CROSS, type = 0 } = {}) => discord('MESSAGE_CREATE', { id: String(nextId++), channel_id: channelId, guild_id: SERVER, type, content, author: { id, username: `m${id}` }, member: { roles: roles[id] || [] },
-    timestamp: new Date().toISOString(), attachments: [], embeds: [], mentions: [], mention_roles: [] });
+const says = (id, content, { channelId = CROSS, type = 0, ...more } = {}) => discord('MESSAGE_CREATE', { id: String(nextId++), channel_id: channelId, guild_id: SERVER, type, content, author: { id, username: `m${id}` }, member: { roles: roles[id] || [] },
+    timestamp: new Date().toISOString(), attachments: [], embeds: [], mentions: [], mention_roles: [], ...more });
 const taps = (userId, messageId, channelId) => discord('MESSAGE_REACTION_ADD', { user_id: userId, channel_id: channelId, message_id: messageId, guild_id: SERVER, emoji: { id: null, name: '🤖' }, type: 0, burst: false, member: { user: { id: userId, username: `m${userId}` }, roles: roles[userId] || [] } });
 const newestIn = (channelId) => Object.values(messages).filter((m) => m.channel_id === channelId).at(-1);
 
@@ -103,6 +103,36 @@ test('the message Discord writes when somebody joins is not theirs; the first on
     assert.ok(!saved.newcomers.people['31'].wrote);
     await says('31', 'hi all, 12M and Thor');
     assert.strictEqual(saved.newcomers.people['31'].wrote, true);
+});
+test('the post got through but the answer was lost: nobody is told it failed, and the 🤖 a member adds there works at once', async () => {
+    first = (call, body) => {
+        if (call !== `POST /channels/${GENERAL}/messages`) return;
+        messages['7100'] = { id: '7100', channel_id: GENERAL, type: 0, content: '', author: elder, embeds: JSON.parse(JSON.stringify(body.embeds)) };
+        throw new DOMException('This operation was aborted', 'AbortError');
+    };
+    await joins('33');
+    assert.deepStrictEqual(saved.newcomers.people['33'].todo, ['general'], 'tried again within the hour');
+    assert.doesNotMatch(sentTo(DEBUG).map(words).join(), /failed/);
+    assert.ok(logged.some((l) => /step "general" for m33 \(tried again within the hour\)/.test(l)));
+    await taps('33', '7100', GENERAL);
+    assert.strictEqual(gotRole('33', AI), 1);
+});
+test('no answer in time for the private message is not a member who takes none', async () => {
+    first = (call) => { if (call === `POST /channels/${chatOf('34')}/messages`) throw new DOMException('This operation was aborted', 'AbortError'); };
+    await joins('34');
+    assert.deepStrictEqual(saved.newcomers.people['34'].todo, ['dm']);
+});
+test('somebody who joined and left at once: no post, no ping, no line', async () => {
+    first = (call) => { if (call.includes(`/members/35/roles/${ADDICT}`)) throw new DiscordAPIError({ message: 'Unknown Member', code: 10007 }, 10007, 404, 'PUT', '', {}); };
+    await joins('35');
+    assert.deepStrictEqual([GENERAL, CROSS, DEBUG, chatOf('35')].flatMap(sentTo), []);
+    assert.ok('35' in saved.newcomers.people, 'they count as joined');
+});
+test('Discord refuses the post: one line with the reason, and not tried again', async () => {
+    first = (call) => { if (call === `POST /channels/${GENERAL}/messages`) throw new DiscordAPIError({ message: 'Missing Access', code: 50001 }, 50001, 403, 'POST', '', {}); };
+    await joins('36');
+    assert.match(sentTo(DEBUG).map(words).join(), /Welcome #general failed\*\* — no welcome there for <@36> \(m36\): Missing Access/);
+    assert.deepStrictEqual(Object.keys(saved.newcomers.people['36']), ['at']);
 });
 test('a bot that joins gets nothing', async () => {
     await joins('32', { bot: true });
@@ -158,11 +188,12 @@ test('a typed 🤖 in #community-ai-discussion gives the role, with a short answ
     assert.strictEqual(answer.content, intake.robotAnswer('given', 'AI Enabled'));
     assert.deepStrictEqual(answer.allowed_mentions, { parse: [], replied_user: false });
 });
-test('typed again by somebody who has it, or with words around it, or in another channel', async () => {
+test('no answer for somebody who has it, for one that is an answer to another member, with words around it, or in another channel', async () => {
     roles['47'] = [AI];
     await says('47', '🤖', { channelId: DISCUSSION });
-    assert.deepStrictEqual(sentTo(DISCUSSION).map(words), [intake.robotAnswer('had', 'AI Enabled')]);
-    asked.length = 0;
+    const ben = { id: '77', username: 'm77' };
+    await says('48', '🤖', { channelId: DISCUSSION, type: 19, mentions: [ben], message_reference: { message_id: '7200', channel_id: DISCUSSION, guild_id: SERVER },
+        referenced_message: { id: '7200', channel_id: DISCUSSION, type: 0, content: 'look at this', author: ben, attachments: [], embeds: [], mentions: [], mention_roles: [], timestamp: new Date().toISOString() } });
     await says('48', 'the 🤖 is great', { channelId: DISCUSSION });
     await says('48', '🤖', { channelId: CROSS });
     await says('47', '🤖', { channelId: ARCH_AI });
@@ -179,10 +210,10 @@ test('Discord does not let the bot give the role: the member hears whom to ask',
     assert.deepStrictEqual(sentTo(DISCUSSION).map(words), [intake.robotAnswer('failed', 'AI Enabled')]);
     assert.ok(logged.some((l) => /❌ AI role for m50.*Missing Permissions/.test(l)));
 });
-test('!help says how to get access, and still fits', async () => {
+test('!help names a way to get access that always works, and still fits', async () => {
     await says('48', '!help');
     const help = words(sentTo(CROSS)[0]);
-    assert.match(help, /No access yet\? Tap the 🤖 under the answer/);
+    assert.match(help, /No access\? Type 🤖 in #community-ai-discussion/);
     assert.ok(help.length <= 4096, `${help.length} characters`);
 });
 test('500 newer messages with a 🤖 do not push out the pinned ones', async () => {

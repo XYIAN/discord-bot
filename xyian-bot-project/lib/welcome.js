@@ -10,7 +10,8 @@
  * here, something else has to go.
  *
  * What both of them say is written once: the guilds in lib/guild-requirements.js, and how to
- * get AI access in aiLine(). Who gets what and when is in lib/newcomers.js.
+ * get AI access in aiLine(). The post names no power minimum of its own, so it takes the text
+ * about applying that has them. Who gets what and when is in lib/newcomers.js.
  *
  * CHANNELS is what these texts point at. bot.js's CONFIG.channels is where the bot
  * sends things. They overlap, but a channel can be worth showing without the bot
@@ -36,25 +37,28 @@ function ch(key) {
 }
 
 /** The AI, and the one place where a newcomer gets access: the 🤖 under their welcome post. `under` is how that post is called here. */
-const aiLine = (emoji, under) => `🧠 Ask our AI about the game in ${ch('archAi')}. For access, tap ${emoji} under ${under}.`;
+const aiLine = (emoji, under) => `🧠 **Ask our AI:** ${ch('archAi')}. For access, tap ${emoji} under ${under}.`;
 
 /** The post in #general. The bot puts the 🤖 under it. */
 function publicWelcome({ memberMention, username, emoji }) {
     return {
         title: `Welcome to Arch 2 Addicts, ${username}!`,
         description:
-            `Hi ${memberMention}, good to have you here!\n\n` +
-            `💬 Meet everybody in ${ch('crossServer')}.\n` +
+            `Glad you're here, ${memberMention}!\n\n` +
+            `💬 **Chat:** ${ch('crossServer')}\n` +
             `${aiLine(emoji, 'this post')}\n` +
-            `${guildReqs.recruitPointer(ch('guildRecruit'))}\n` +
-            `📜 Please read the ${ch('rules')}.\n\n` +
-            guildReqs.SHARED.applications,
+            `📜 **Rules:** ${ch('rules')}\n` +
+            `🏰 **Guilds:** ${ch('guildRecruit')}\n` +
+            guildReqs.applications({ withPower: true }),
         footer: 'Arch 2 Addicts',
     };
 }
 
-/** Is this message, as Discord's API returns it, the post in #general for this member? */
-const isPublicWelcome = (message, userId) => (message.embeds || []).some((e) => (e.title || '').startsWith('Welcome to Arch 2 Addicts, ') && (e.description || '').includes(`<@${userId}>`));
+const hasPostTitle = (message) => Boolean(message.embeds?.[0]?.title?.startsWith('Welcome to Arch 2 Addicts, '));
+/** Is this message a post in #general for a new member, from this version or an older one? The 🤖 under it gives the role. */
+const isWelcomePost = (message, botId) => message.author?.id === botId && hasPostTitle(message);
+/** Is it the one for this member? */
+const isPublicWelcome = (message, userId) => hasPostTitle(message) && Boolean(message.embeds[0].description?.includes(`<@${userId}>`));
 
 /**
  * The title of the join DM, the same since it first offered the ⚔️ (v3.7.0). Older ones are
@@ -76,11 +80,11 @@ function dmWelcome({ username, emoji, guildId, postUrl }) {
     return {
         title: DM_TITLE,
         description:
-            `Hi ${username}, good to have you here! This is all you need on your first day:\n\n` +
-            `💬 Meet everybody in ${ch('crossServer')}. Tell us your power and your main hero.\n` +
+            `Glad you're here, ${username}! This is all you need on your first day:\n\n` +
+            `💬 **Chat:** ${ch('crossServer')}. Tell us your power and your main hero.\n` +
             `${aiLine(emoji, postUrl ? `[your welcome post](${postUrl})` : `the pinned message in ${ch('communityAi')}`)}\n` +
-            `📜 Please read the ${ch('rules')}.\n` +
-            `❓ Type \`!help\` in ${ch('archAi')} to see all commands.\n\n` +
+            `📜 **Rules:** ${ch('rules')}. Please read them.\n` +
+            `❓ **All commands:** type \`!help\` in ${ch('archAi')}.\n\n` +
             `${guildReqs.recruitPointer(`https://discord.com/channels/${guildId}/${CHANNELS.guildRecruit.id}`)}\n` +
             `${guildReqs.guildsInShort()}\n\n` +
             '⚔️ **Are you in one of them already?** Tap ⚔️ under this message. An official checks it and gives you your role.\n\n' +
@@ -93,4 +97,4 @@ function dmWelcome({ username, emoji, guildId, postUrl }) {
 const hello = (userId) => `👋 Say hi to <@${userId}>! What is your power, and who is your main hero?`;
 const isHello = (message, userId) => String(message.content || '').startsWith(`👋 Say hi to <@${userId}>!`);
 
-module.exports = { CHANNELS, publicWelcome, isPublicWelcome, dmWelcome, isDmWelcome, hello, isHello };
+module.exports = { CHANNELS, publicWelcome, isWelcomePost, isPublicWelcome, dmWelcome, isDmWelcome, hello, isHello };

@@ -282,8 +282,11 @@ async function checkPostTargets() {
         extra: {
             // The daily reset reads what was posted since the last one before
             // it cleans up; without history that check fails closed and the
-            // resets pile up.
+            // resets pile up. There and in #cross-server the bot also looks, after a
+            // restart, whether a new member was welcomed already. Without the right
+            // Discord shows an empty list, no error, and they would be pinged twice.
             general: ['ReadMessageHistory'],
+            crossServer: ['ReadMessageHistory'],
             // The weekly knowledge backup is posted to #debug-logs as a file.
             admin: ['AttachFiles'],
         },
@@ -1487,7 +1490,7 @@ async function memberPostedSinceOurs(channelId, previousId) {
  * Before the first ready there is no guild in the cache and nothing can be
  * posted; those lines reach Railway's log only.
  *
- * @param {'general'|'recruit'|'admin'|'officials'|'crossServer'} target
+ * @param {'general'|'recruit'|'admin'|'officials'} target
  * @param {string|null} trackingKey  a lib/rotating-post.js key, or null for a permanent post
  */
 async function sendToChannel(target, trackingKey, content) {
@@ -2001,6 +2004,8 @@ function collectDatedFacts(kb) {
 }
 
 async function postWeeklyKnowledgeReport(force = false) {
+    // It may ask Discord who left. The backup never fails with it.
+    const newMembers = await newcomers.weekLine().catch((e) => { console.error(`❌ Weekly report without the line about new members: ${e.message}`); return null; });
     const now = new Date();
     const state = stateStore.loadState(SYNC_REPORT_STORE, {});
     const ledger = readLedgerFile();
@@ -2015,9 +2020,7 @@ async function postWeeklyKnowledgeReport(force = false) {
     const pending = ledger.records.filter(s => s.status === 'pending');
     const approvedThisWeek = ledger.records.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
 
-    const newMembers = newcomers.weekLine();
-
-    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0 || newMembers?.joined > 0 })) {
+    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0, newMembers })) {
         console.log('🧠 Weekly knowledge report skipped: nothing new, and the suggestions ledger has not changed since its last backup');
         return;
     }
@@ -2060,7 +2063,7 @@ async function postWeeklyKnowledgeReport(force = false) {
         console.error('❌ Weekly knowledge report and backups could not be posted; tried again next Sunday, or now with `!syncreport`');
         return;
     }
-    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime() }));
+    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime(), newMembers }));
     console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending, backed up: ${attached.join(' + ') || 'nothing'}`);
 }
 
@@ -2241,11 +2244,10 @@ async function offerAiAccess(message) {
     notice.react(emoji).catch((e) => console.error(`❌ No ${emoji} under the AI access notice ${notice.id}: ${e.message}`));
 }
 
-/** Somebody typed the 🤖 instead of adding it as a reaction. */
+/** Somebody without the role typed the 🤖 instead of adding it as a reaction. */
 async function answerTypedRobot(message) {
     const { roleName } = CONFIG.reactionRole;
     const reply = (content) => message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
-    if (hasAIAccess(message.member)) return reply(archAiIntake.robotAnswer('had', roleName));
     try { await giveAiRole(message.member, `typed the emoji in #${message.channel.name}`); }
     catch (e) {
         console.error(`❌ AI role for ${message.author.username}, who typed the emoji: ${e.message}`);
@@ -2353,13 +2355,13 @@ async function answerVerification(message, user) {
 }
 
 /**
- * Is this the notice about AI access, without its id among the tracked ones? The bot can have been stopped
- * between posting it and saving that, or 500 newer ones pushed it out.
+ * Is this the notice about AI access or a welcome post, without its id among the tracked ones? The bot can have been
+ * stopped between posting it and saving that, Discord's answer with the id can be lost, or 500 newer ones pushed it out.
  */
-async function isAccessNotice(message) {
+async function offersAiRole(message) {
     if (!message.guildId) return false;
-    const whole = message.partial ? await message.fetch().catch(() => null) : message;
-    return Boolean(whole) && archAiIntake.isAccessNotice(whole, client.user?.id);
+    const whole = message.partial ? await message.fetch().catch(() => null) : message, me = client.user?.id;
+    return Boolean(whole) && (archAiIntake.isAccessNotice(whole, me) || welcomeCopy.isWelcomePost(whole, me));
 }
 
 client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (reaction, user) => {
@@ -2376,7 +2378,7 @@ client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (react
     }
 
     if (reaction.emoji.name !== '🤖') return;
-    if (!reactionRoleMessages.has(reaction.message.id) && !await isAccessNotice(reaction.message)) {
+    if (!reactionRoleMessages.has(reaction.message.id) && !await offersAiRole(reaction.message)) {
         // Used to be a bare `return`. The silence is why nobody noticed that
         // every welcome stopped granting the role after a deploy — a member
         // reacted, nothing happened, and no log line existed to explain it.
@@ -2411,8 +2413,8 @@ const newcomers = createNewcomers({
     save: (state) => stateStore.saveState('newcomers', state),
     report: (text) => sendToAdmin({ content: text }),
     emoji: CONFIG.reactionRole.emoji,
-    general: { id: () => postTargets().general, send: (payload) => sendToGeneral(payload) },
-    crossServer: { id: () => postTargets().crossServer, send: (payload) => sendToChannel('crossServer', null, payload) },
+    generalId: () => postTargets().general,
+    crossServerId: () => postTargets().crossServer,
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
 });
@@ -2490,8 +2492,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
 
-    // The AI role for a 🤖 that was typed. In #arch-ai only for somebody who does not have it: there a lone emoji gets no answer.
-    if (archAiIntake.isTypedRobot(message.content) && (message.channel.id === CONFIG.channels.archAiDiscussion || (isAIChannel && !hasAIAccess(message.member)))) return answerTypedRobot(message);
+    // The AI role for a 🤖 that was typed instead of tapped
+    if ((isAIChannel || message.channel.id === CONFIG.channels.archAiDiscussion)
+        && archAiIntake.asksForAccess({ ...intakeFacts(message, client.user?.id), hasAccess: hasAIAccess(message.member) })) return answerTypedRobot(message);
 
     // Outside arch-ai / DMs: only respond to commands
     if (!isAIChannel && !isDM && !isCommand) return;
@@ -2529,7 +2532,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
-                        'Just ask about Archero 2. No access yet? Tap the 🤖 under the answer\n' +
+                        'Just ask about Archero 2. No access? Type 🤖 in #community-ai-discussion\n' +
                         '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
                         '`!suggest <text>` — Suggest a correction or new info\n\n' +
                         '**🎓 Arch Scholar** (5 approved suggestions):\n' +

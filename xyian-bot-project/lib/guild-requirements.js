@@ -63,19 +63,30 @@ const SHARED = Object.freeze({
      * player is pointed at PXY, never turned away flatly.
      */
     powerException: 'Less power? ProjectXY makes exceptions for players who are active every day, in the game and on our Discord. XYIAN does not.',
-    /**
-     * What happens to somebody who applies. It names no guild as open or full, on purpose: the ad and
-     * both welcomes once said "currently full", then "both recruiting", and each went on saying it when it
-     * was wrong. These sentences stay true. The ad, both welcomes and the prompt of Arch AI render them;
-     * knowledge.json has no copy. Test: guild-requirements.test.js.
-     */
-    applications: 'Both guilds take applications. If one is full, you go on the waitlist. If the game says you don\'t meet the server conditions, your server is out of our range.',
     donations: 2,
     monsterInvasion: 2,
     monsterInvasionAlias: 'MI',
     research: true,
     discordActive: true,
 });
+
+/**
+ * What happens to somebody who applies (Kyle's words, 23 December 2026). Only XYIAN OFFICIAL has a
+ * waitlist, ProjectXY has none. It says of no guild that it is open or full, on purpose: the ad and both
+ * welcomes once said "currently full", then "both recruiting", and each went on saying it when it was
+ * wrong. The ad, both welcomes and the prompt of Arch AI render these sentences; knowledge.json has no
+ * copy. Test: guild-requirements.test.js.
+ *
+ * "Right away" is only true for somebody who has ProjectXY's power minimum. So nobody may read this
+ * without the minimums: `withPower` adds them where the text around it does not name them.
+ */
+function applications({ withPower = false } = {}) {
+    const { xyian, projectxy } = GUILDS;
+    const [first, second] = withPower ? [` (${xyian.power} power)`, ` (${projectxy.power})`] : ['', ''];
+    return `${xyian.name}${first} and ${projectxy.name}${second} both take applications. ` +
+        'If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. ' +
+        'If the game says you don\'t meet the server conditions, your server is out of our range. Then you can\'t join, but you\'re welcome here.';
+}
 
 /** "**8M+** for XYIAN OFFICIAL · **4M+** for ProjectXY" */
 function powerSummary(separator) {
@@ -117,7 +128,7 @@ function guildsInShort() {
     return [
         ...Object.values(GUILDS).map((g) => `${g.badge} **${g.name}** (${g.short}): ${g.power} power, Guild ID \`${g.id}\``),
         SHARED.powerException,
-        SHARED.applications,
+        applications(),
     ].join('\n');
 }
 
@@ -128,7 +139,7 @@ function guildsInShort() {
  * reliably resolve there).
  */
 function recruitPointer(ref) {
-    return `🏰 Want to join a guild? Write your power in ${ref}.`;
+    return `🏰 **Want to join a guild?** Write your power in ${ref}.`;
 }
 
 /** "**Apply in game → search Guild ID `213797` (XYIAN OFFICIAL, 8M+) or `214890` (ProjectXY, 4M+). Welcome to the family!**" */
@@ -142,7 +153,7 @@ function recruitmentAd() {
     return {
         title: '🏰 XYIAN Family — Guild Recruitment',
         description:
-            `**One community, two guilds.** ${SHARED.applications}\n\n` +
+            `**One community, two guilds.** ${applications()}\n\n` +
             guildLines() + '\n\n' +
             '✨ **What we offer:**\n• Active daily community\n• Expert strategies and guides (+ our Arch AI)\n• Guild events and challenges\n• Supportive and friendly environment\n\n' +
             '🎯 **Requirements:**\n' + recruitmentBullets() + '\n\n' +
@@ -151,4 +162,4 @@ function recruitmentAd() {
     };
 }
 
-module.exports = { GUILDS, SHARED, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd };
+module.exports = { GUILDS, SHARED, applications, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd };

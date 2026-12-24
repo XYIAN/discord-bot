@@ -7,13 +7,17 @@
 // Discord that can stop at any moment. The real bot.js is in newcomers.bot.test.js.
 
 const assert = require('assert');
-const { SnowflakeUtil } = require('discord.js');
+const { SnowflakeUtil, DiscordAPIError } = require('discord.js');
 const N = require('../lib/newcomers');
 const { createNewcomers } = require('../lib/newcomers-desk');
-const { hello, dmWelcome } = require('../lib/welcome');
+const { hello, publicWelcome, dmWelcome } = require('../lib/welcome');
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const at = (iso) => Date.parse(iso);
+/** Discord refuses, as discord.js throws it. */
+const no = (message, code, status) => new DiscordAPIError({ message, code }, code, status, 'POST', 'https://discord.com/api', {});
+/** No answer in time, as discord.js throws it after its last try. It has a `code` as well: 20. */
+const noAnswer = () => new DOMException('This operation was aborted', 'AbortError');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -32,7 +36,7 @@ test('the report on a Sunday is about the week that ended 7 days before, from Su
         ['before', '2027-01-02T23:59:59Z', true], ['a', '2027-01-03T00:00:00Z', true], ['b', '2027-01-06T12:00:00Z', true, true], ['c', '2027-01-09T23:59:59Z'], ['after', '2027-01-10T00:00:00Z', true],
     ]);
     const sunday = at('2027-01-17T18:00:00Z');          // 10 AM in Los Angeles
-    assert.deepStrictEqual(N.weekLine(state, sunday), { joined: 3, text: '**New members, 3 January to 9 January:** 3 joined. In their first 7 days 2 of them wrote something, and 1 left again.' });
+    assert.deepStrictEqual(N.weekLine(state, sunday), { joined: 3, week: '2027-01-03', text: '**New members, 3 January to 9 January:** 3 joined. In their first 7 days 2 of them wrote something, and 1 left again.' });
     for (const later of [HOUR, 6 * DAY]) assert.deepStrictEqual(N.weekLine(state, sunday + later), N.weekLine(state, sunday), '!syncreport in between says the same');
 });
 test('everybody in that week has had their 7 days when it is reported', () => {
@@ -46,7 +50,7 @@ test('nothing is said about a week before the counting began, and the first one 
     const state = counted('2026-12-24T20:00:00Z', [['a', '2026-12-25T00:00:00Z']]);
     assert.strictEqual(N.weekLine(state, at('2026-12-27T18:00:00Z')), null);
     assert.match(N.weekLine(state, at('2027-01-03T18:00:00Z')).text, /^\*\*New members, 24 December to 26 December:\*\* 1 joined/);
-    assert.deepStrictEqual(N.weekLine(state, at('2027-01-10T18:00:00Z')), { joined: 0, text: '**New members, 27 December to 2 January:** nobody joined.' });
+    assert.deepStrictEqual(N.weekLine(state, at('2027-01-10T18:00:00Z')), { joined: 0, week: '2026-12-27', text: '**New members, 27 December to 2 January:** nobody joined.' });
 });
 test('counted means forgotten: no id is left, and old weeks go', () => {
     const state = counted('2026-12-01T00:00:00Z', [['member-one', '2026-12-08T00:00:00Z', true], ['member-two', '2027-01-04T00:00:00Z', true]]);
@@ -108,14 +112,14 @@ function world() {
             return {
                 id, joinedTimestamp: p.joined, guild,
                 user: { id, username: `${id}_name`, bot: p.bot, displayAvatarURL: () => 'https://example.com/a.png', send: send(`dm-${id}`), createDM: () => call(`open dm-${id}`, () => ({ id: `dm-${id}` })) },
-                roles: { cache: { has: (role) => w.roles.has(`${id} ${role}`) }, add: (role) => call('role', () => { w.roles.add(`${id} ${role.id}`); }) },
+                roles: { cache: { has: (role) => w.roles.has(`${id} ${role}`) }, add: (role) => call('role', () => { if (!w.members.has(id)) throw no('Unknown Member', 10007, 404); w.roles.add(`${id} ${role.id}`); }) },
             };
         };
         const guild = {
             id: 'our-server', roles: { cache: new Map([['r', { id: 'r', name: 'ArchAddict' }]]) },
             members: {
                 fetch: ({ user }) => call('members', () => {
-                    if (!w.members.has(user)) throw Object.assign(new Error('Unknown Member'), { code: 10007 });
+                    if (!w.members.has(user)) throw no('Unknown Member', 10007, 404);
                     return memberOf(user);
                 }),
                 list: ({ limit, after }) => call('members', () => new Map([...w.members.keys()].sort().filter((id) => !after || id > after).slice(0, limit).map((id) => [id, memberOf(id)]))),
@@ -130,13 +134,11 @@ function world() {
             }),
             put: (route) => call(`react ${route}`, () => { const [, , channelId, , id, , e] = route.split('/'); const m = w.channels[channelId].find((x) => x.id === id); if (!m.reactions.includes(decodeURIComponent(e))) m.reactions.push(decodeURIComponent(e)); }),
         };
-        const nullOnError = (promise) => promise.catch(() => null);                // as sendToChannel() in bot.js
         const desk = createNewcomers({
-            client: { user: { id: ELDER }, rest }, server: () => guild, state: JSON.parse(JSON.stringify(w.saved)), now: () => w.now, emoji: '🤖',
+            client: { user: { id: ELDER }, rest, channels: { fetch: async (id) => ({ send: send(id) }) } }, server: () => guild, state: JSON.parse(JSON.stringify(w.saved)), now: () => w.now, emoji: '🤖',
             save: (state) => { does('save', () => { w.saved = JSON.parse(JSON.stringify(state)); }); return true; },
             report: (line) => call('line', () => { w.lines.push(line); }),
-            general: { id: () => GENERAL, send: (body) => nullOnError(send(GENERAL)(body)) },
-            crossServer: { id: () => CROSS, send: (body) => nullOnError(send(CROSS)(body)) },
+            generalId: () => GENERAL, crossServerId: () => CROSS,
             onPost: (id) => { does('track', () => { w.tracked.add(id); }); },
             onDm: (id, info) => { does('note', () => { w.dms.set(id, info); }); },
         });
@@ -154,7 +156,7 @@ const settle = async () => { for (let i = 0; i < 60; i++) await null; await new 
 const quietly = async (fn) => { const real = [console.error, console.warn]; const said = []; console.error = console.warn = (...a) => said.push(a.join(' ')); try { await fn(); } finally { [console.error, console.warn] = real; } return said; };
 
 /** Everything a new member has to have, exactly once. */
-function assertWelcomed(w, id, where = '') {
+function assertWelcomed(w, id, where = '', { linked = true } = {}) {
     const [post, ...posts] = w.in(GENERAL).filter((m) => m.embeds[0].description.includes(`<@${id}>`));
     const [line, ...lines] = w.in(CROSS).filter((m) => m.content.includes(`<@${id}>`));
     const [dm, ...dms] = w.in(`dm-${id}`);
@@ -165,7 +167,7 @@ function assertWelcomed(w, id, where = '') {
     assert.ok(w.tracked.has(post.id), `${where}: the 🤖 gives the role`);
     assert.deepStrictEqual(dm.reactions, ['⚔️'], `${where}: ⚔️ under the private message`);
     assert.ok(w.dms.has(dm.id), `${where}: the ⚔️ is known`);
-    assert.ok(dm.embeds[0].description.includes(`/our-server/${GENERAL}/${post.id})`), `${where}: the private message leads to the post`);
+    if (linked) assert.ok(dm.embeds[0].description.includes(`/our-server/${GENERAL}/${post.id})`), `${where}: the private message leads to the post`);
     assert.deepStrictEqual(Object.keys(w.saved.people[id]), ['at'], `${where}: only what is counted stays`);
 }
 
@@ -286,30 +288,126 @@ test('whoever comes back within 7 days gets the role again and no second welcome
 });
 test('no private messages: Discord says no, and that is the end of it', async () => {
     const w = world(), bot = w.run();
-    w.refuse = (what) => (what === 'send dm-ana' ? Object.assign(new Error('Cannot send messages to this user'), { code: 50007 }) : null);
+    w.refuse = (what) => (what === 'send dm-ana' ? no('Cannot send messages to this user', 50007, 403) : null);
     const said = await quietly(() => bot.joins('ana'));
     assert.deepStrictEqual([said, Object.keys(w.saved.people.ana)], [[], ['at']]);
 });
-test('no answer from Discord for the private message: tried again, and only if it is not there', async () => {
-    for (const arrived of [false, true]) {
+test('no answer from Discord: each message is tried again, and only if it is not there', async () => {
+    const link = `https://discord.com/channels/our-server/${GENERAL}/m1`;
+    const lost = {                                         // what Discord got, although the bot never heard of it
+        dm: ['dm-ana', { embeds: [dmWelcome({ username: 'ana_name', emoji: '🤖', guildId: 'our-server', postUrl: link })] }],
+        general: [GENERAL, { embeds: [publicWelcome({ memberMention: '<@ana>', username: 'ana_name', emoji: '🤖' })] }],
+        hello: [CROSS, { content: hello('ana') }],
+    };
+    for (const [step, [channelId, body]] of Object.entries(lost)) for (const arrived of [false, true]) for (const error of [noAnswer(), new Error('other side closed'), no('Too many', 0, 429), no('Oops', 0, 500)]) {
+        const where = `${step}, ${error.name} ${error.status || ''}, arrived: ${arrived}`;
         const w = world(), bot = w.run();
-        w.refuse = (what) => { if (what !== 'send dm-ana') return null; if (arrived) w.post('dm-ana', ELDER, { embeds: [dmWelcome({ username: 'ana_name', emoji: '🤖', guildId: 'our-server', postUrl: `https://discord.com/channels/our-server/${GENERAL}/m1` })] }); return new Error('other side closed'); };
+        w.refuse = (what) => { if (what !== `send ${channelId}`) return null; if (arrived) w.post(channelId, ELDER, body); return error; };
         const said = await quietly(() => bot.joins('ana'));
-        assert.match(said.join(), /step "dm" for ana_name/);
+        assert.match(said.join(), new RegExp(`step "${step}" for ana_name`), where);
+        assert.deepStrictEqual(w.saved.people.ana.todo, [step], `${where}: the others are done`);
+        assert.doesNotMatch(w.lines.join(), /failed/, `${where}: nobody knows that yet`);
         w.refuse = () => null;
         w.now += HOUR;
         await bot.tick();
-        assertWelcomed(w, 'ana', `arrived: ${arrived}`);
+        if (step === 'general') assert.match(w.in('dm-ana')[0].embeds[0].description, /under the pinned message in/, where);
+        assertWelcomed(w, 'ana', where, { linked: step !== 'general' });
         const calls = w.calls;
         await bot.tick();
         assert.strictEqual(w.calls, calls, 'an hour with nothing to do asks Discord nothing');
     }
 });
+test('no answer for the role: tried again; Discord says no: one line, and that is the end of it', async () => {
+    const w = world(), bot = w.run();
+    w.refuse = (what) => (what === 'role' ? noAnswer() : null);
+    await quietly(() => bot.joins('ana'));
+    assert.deepStrictEqual([w.saved.people.ana.todo, w.in(CROSS).length], [['role'], 1]);
+    w.refuse = () => null;
+    await bot.tick();
+    assertWelcomed(w, 'ana');
+    w.refuse = (what) => (what === 'role' ? no('Missing Permissions', 50013, 403) : null);
+    await bot.joins('ben');
+    assert.match(w.lines.at(-2), /Welcome role.*<@ben> \(ben_name\): Missing Permissions/);
+    assert.deepStrictEqual(Object.keys(w.saved.people.ben), ['at']);
+});
+test('they left before the welcome: nobody is asked to say hi to them, and if they come back they get it', async () => {
+    const w = world(), bot = w.run();
+    const real = console.log; console.log = () => {};
+    try {
+        w.refuse = (what) => { if (what === 'role') w.members.delete('ana'); return null; };
+        await bot.joins('ana');
+        await bot.tick();
+        assert.deepStrictEqual([w.in(GENERAL), w.in(CROSS), w.in('dm-ana'), w.lines], [[], [], [], []]);
+    } finally { console.log = real; }
+    w.refuse = () => null;
+    w.now += HOUR;
+    await bot.joins('ana');
+    assertWelcomed(w, 'ana');
+    assert.strictEqual(w.saved.people.ana.at, START, 'and counts once');
+});
+test('they left before the welcome and stay away: joined once, left once', async () => {
+    const w = world(), bot = w.run();
+    const real = console.log; console.log = () => {};
+    try {
+        w.refuse = (what) => { if (what === 'role') w.members.delete('ana'); return null; };
+        await bot.joins('ana');
+        w.now += 2 * DAY; await bot.tick();
+        const calls = w.calls;
+        await bot.tick();
+        assert.strictEqual(w.calls, calls, 'after a day Discord is not asked every hour any more');
+        w.now = START + 7 * DAY; await bot.tick();
+    } finally { console.log = real; }
+    assert.deepStrictEqual([w.saved.people, w.saved.weeks], [{}, { '2027-01-03': { joined: 1, wrote: 0, left: 1 } }]);
+});
+test('an older version welcomed them, or this one could not save it: a start sends nothing twice', async () => {
+    const w = world();
+    await w.run().start();
+    w.members.set('ana', { joined: w.now += MINUTE });
+    // Word for word as v3.51.0 sent them. That version had no line in #cross-server.
+    w.post(GENERAL, ELDER, { embeds: [{ title: 'Welcome to Arch 2 Addicts, ana_name!', description: 'Hey <@ana>! Glad to have you here.\n\n**Find your way around:**' }] });
+    w.post('dm-ana', ELDER, { embeds: [{ title: 'Welcome to Arch 2 Addicts!', description: 'Hey ana_name, thanks for joining — seriously.' }] });
+    w.now += HOUR;
+    await w.run().start();
+    assert.deepStrictEqual([GENERAL, CROSS, 'dm-ana'].map((c) => w.in(c).length), [1, 1, 1]);
+    assert.ok(w.tracked.has(w.in(GENERAL)[0].id) && w.roles.has('ana r'));
+
+    const v = world();
+    await v.run().start();
+    const before = JSON.stringify(v.saved);
+    v.now += MINUTE;
+    await v.run().joins('ana');
+    v.saved = JSON.parse(before);                          // the disk was full
+    v.now += HOUR;
+    await v.run().start();
+    assertWelcomed(v, 'ana');
+});
+test('whoever left and came back while the bot was away gets the role again, and nothing else', async () => {
+    const w = world();
+    await w.run().joins('ana');
+    w.roles.clear();
+    w.members.set('ana', { joined: w.now += 2 * DAY });
+    w.now += 2 * DAY;                                      // too late for a welcome, not for the role
+    await w.run().start();
+    assertWelcomed(w, 'ana');
+    assert.strictEqual(w.saved.people.ana.at, START);
+});
+test('the role for somebody who came back gets no answer: tried again, also when they joined days ago', async () => {
+    const w = world(), bot = w.run();
+    await bot.joins('ana');
+    w.roles.clear(); w.now += 3 * DAY;
+    w.refuse = (what) => (what === 'role' ? noAnswer() : null);
+    await quietly(() => bot.joins('ana'));
+    w.refuse = () => null;
+    w.now += HOUR;
+    await w.run().tick();
+    assertWelcomed(w, 'ana');
+});
 test('#general cannot be written in: one line says so, the rest goes on, and the 🤖 is the pinned one', async () => {
     const w = world(), bot = w.run();
-    w.refuse = (what) => (what === `send ${GENERAL}` ? Object.assign(new Error('Missing Access'), { code: 50001 }) : null);
+    w.refuse = (what) => (what === `send ${GENERAL}` ? no('Missing Access', 50001, 403) : null);
     await bot.joins('ana');
-    assert.match(w.lines.join(), /Welcome #general failed/);
+    assert.match(w.lines.join(), /Welcome #general failed\*\* — no welcome there for <@ana> \(ana_name\): Missing Access/);
+    assert.deepStrictEqual(Object.keys(w.saved.people.ana), ['at'], 'not tried again');
     assert.strictEqual(w.in(CROSS).length, 1);
     assert.match(w.in('dm-ana')[0].embeds[0].description, /under the pinned message in/);
 });
@@ -341,7 +439,18 @@ test('from joining to the report: who wrote, who left, and then no id any more',
     assert.deepStrictEqual(w.saved.people, {});
     assert.deepStrictEqual(w.saved.weeks, { '2027-01-03': { joined: 3, wrote: 1, left: 1 } });
     w.now = at('2027-01-17T18:00:00Z');
-    assert.deepStrictEqual(w.run().weekLine(), { joined: 3, text: '**New members, 5 January to 9 January:** 3 joined. In their first 7 days 1 of them wrote something, and 1 left again.' });
+    assert.deepStrictEqual(await w.run().weekLine(), { joined: 3, week: '2027-01-03', text: '**New members, 5 January to 9 January:** 3 joined. In their first 7 days 1 of them wrote something, and 1 left again.' });
+});
+test('a report during the start counts first whose 7 days ended while the bot was away', async () => {
+    const w = world(), bot = w.run();
+    w.now = at('2027-01-09T12:00:00Z');
+    await bot.joins('ana'); await bot.joins('ben');
+    bot.wrote({ guildId: 'our-server', author: { id: 'ana' }, system: false });
+    w.now = at('2027-01-17T18:00:00Z');
+    const later = w.run(), started = later.start();
+    assert.match((await later.weekLine()).text, /2 joined\. In their first 7 days 1 of them wrote something, and 0 left again\.$/);
+    await started;
+    assert.deepStrictEqual(w.saved.weeks, { '2027-01-03': { joined: 2, wrote: 1, left: 0 } }, 'and nobody counts twice');
 });
 test('Discord cannot say whether somebody is still here: asked again, but the id goes after a day', async () => {
     const w = world(), bot = w.run();

@@ -14,7 +14,7 @@ const path = require('path');
 const {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isNoticeDue, recentNotices, decide, accessGateText, isAccessNotice, isTypedRobot, robotAnswer, accessGivenDm,
+    isNoticeDue, recentNotices, decide, accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 } = require('../lib/arch-ai-intake');
 const welcome = require('../lib/welcome');
 
@@ -323,11 +323,15 @@ test('a notice is known again by its author and its first words, also one from b
     assert.ok(!isAccessNotice({ author: { id: 'elder' }, embeds: [] }, 'elder'));
 });
 test('a typed 🤖 is only that, and nothing with words', () => {
-    for (const yes of ['🤖', ' 🤖 ', '🤖🤖', '🤖 🤖\n', ':robot:', '🤖\uFE0F']) assert.ok(isTypedRobot(yes), yes);
-    for (const no of ['', ' ', undefined, 'robot', '🤖 please', 'react with 🤖', '🤖👍', '👍']) assert.ok(!isTypedRobot(no), String(no));
+    const asks = (content, more) => asksForAccess({ content, authorId: 'ana', repliedUser: null, hasAccess: false, ...more });
+    for (const yes of ['🤖', ' 🤖 ', '🤖🤖', '🤖 🤖\n', ':robot:', '🤖\uFE0F']) assert.ok(asks(yes), yes);
+    for (const no of ['', ' ', undefined, 'robot', '🤖 please', 'react with 🤖', '🤖👍', '👍']) assert.ok(!asks(no), String(no));
+    for (const repliedUser of [{ id: 'elder', bot: true }, { id: 'ana', bot: false }]) assert.ok(asks('🤖', { repliedUser }), 'an answer to the bot, or to what they wrote themselves');
+    assert.ok(!asks('🤖', { hasAccess: true }), 'whoever has access asks for nothing');
+    assert.ok(!asks('🤖', { repliedUser: { id: 'ben', bot: false } }), 'that one is for ben');
 });
 test('every answer to it names the way on, and the private message ends with a thank-you', () => {
-    for (const how of ['given', 'had']) assert.ok(robotAnswer(how, 'AI Enabled').includes(`<#${welcome.CHANNELS.archAi.id}>`), how);
+    assert.ok(robotAnswer('given', 'AI Enabled').includes(`<#${welcome.CHANNELS.archAi.id}>`));
     assert.match(robotAnswer('failed', 'AI Enabled'), /ask an official/);
     assert.match(accessGivenDm('AI Enabled'), /AI Enabled[\s\S]*💜 Thank you[^\n]*$/);
 });

@@ -14,7 +14,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { GUILDS, SHARED, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd } = require('../lib/guild-requirements');
+const { GUILDS, SHARED, applications, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd } = require('../lib/guild-requirements');
 const { publicWelcome, dmWelcome } = require('../lib/welcome');
 const { buildTextPrompt, buildVisionPrompt } = require('../lib/prompt');
 const { renderKnowledge, PRODUCTION_OPTIONS } = require('../lib/knowledge-render');
@@ -106,6 +106,9 @@ test('applyLine() sends applicants to BOTH guild ids with the right floor beside
 });
 
 console.log('applying: the same words everywhere, and no "open" or "full"');
+// Kyle's words, 23 December 2026. The minimums are added where the text around does not name them.
+const TEXT = "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here.";
+const TEXT_WITH_POWER = TEXT.replace('XYIAN OFFICIAL', `XYIAN OFFICIAL (${GUILDS.xyian.power} power)`).replace('ProjectXY', `ProjectXY (${GUILDS.projectxy.power})`);
 /** Everything that says how to get into a guild, as members read it and as Arch AI is told it. */
 const SURFACES = {
     'the recruitment ad': recruitmentAd().description,
@@ -116,13 +119,24 @@ const SURFACES = {
 };
 test('it says what is true whether or not a guild is full', () => {
     // An 11M player heard on 21 December 2026 that XYIAN is full. The ad of the next day still said "both recruiting".
-    for (const part of [/both guilds take applications/i, /if one is full, you go on the waitlist/i, /server conditions, your server is out of our range/i]) assert.match(SHARED.applications, part);
+    assert.strictEqual(applications(), TEXT);
+    assert.strictEqual(applications({ withPower: true }), TEXT_WITH_POWER);
 });
 test('the ad, both welcomes and both prompts say it word for word, once', () => {
-    for (const [where, text] of Object.entries(SURFACES)) assert.strictEqual(text.split(SHARED.applications).length, 2, where);
+    for (const [where, text] of Object.entries(SURFACES)) assert.strictEqual(text.split(TEXT).length + text.split(TEXT_WITH_POWER).length, 3, where);
 });
-/** A claim about how it is right now. "never say that one is full, open or recruiting" and "If one is full" are none. */
-const STATUS = /\bboth (?:are |now )?(?:recruiting|open|full)\b|\b(?:currently|now|still|again) (?:recruiting|open|full)\b|\b(?:XYIAN(?: OFFICIAL)?|ProjectXY|P?XY) is (?:recruiting|open|full)\b|\bnow recruiting\b/i;
+test('"right away" is only true from a certain power, so nobody reads it without the minimums', () => {
+    for (const [where, text] of Object.entries(SURFACES)) for (const g of Object.values(GUILDS)) assert.ok(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), '').includes(g.power), `${where}: ${g.name}`);
+    for (const prompt of ['the prompt for a question', 'the prompt for a screenshot']) assert.ok(SURFACES[prompt].includes(`"Right away" is only for players with ${GUILDS.projectxy.power} power`), prompt);
+});
+/** Only XYIAN OFFICIAL has a waitlist. */
+const WRONG_WAITLIST = /\bif one is full\b|\bthe waitlist\b|\bboth (?:guilds )?have a waitlist\b|\b(?:ProjectXY|PXY)(?:'s| has a) waitlist\b/i;
+test('neither they nor the changelog say that ProjectXY has a waitlist too', () => {
+    for (const [where, text] of Object.entries({ ...SURFACES, 'the changelog': read('CHANGELOG.md') })) assert.doesNotMatch(text, WRONG_WAITLIST, where);
+    assert.match('Both guilds take applications. If one is full, you go on the waitlist.', WRONG_WAITLIST, 'the search has to find it');
+});
+/** A claim about how it is right now. "never say that one is full, open or recruiting" and "If XYIAN is full" are none. */
+const STATUS = /\bboth (?:are |now )?(?:recruiting|open|full)\b|\b(?:currently|now|still|again) (?:recruiting|open|full)\b|(?<!\bif )\b(?:XYIAN(?: OFFICIAL)?|ProjectXY|P?XY) is (?:recruiting|open|full)\b|\bnow recruiting\b/i;
 test('none of them claims that a guild is open or full', () => {
     for (const [where, text] of Object.entries(SURFACES)) assert.doesNotMatch(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), ''), STATUS, where);
     assert.doesNotMatch(JSON.stringify(KNOWLEDGE.guild), STATUS);

@@ -248,12 +248,16 @@ const isAccessNotice = (message, botId) => message.author?.id === botId && Boole
 /** Only a 🤖, or more of them. Not every device turns `:robot:` into one. */
 const isTypedRobot = (content) => /^\s*(?:(?:🤖|:robot:)\uFE0F?\s*)+$/u.test(String(content || ''));
 
-/** What somebody hears who typed it: 'given', 'had' or 'failed'. */
+/**
+ * Is this message a 🤖 that asks for the role? Takes what decide() takes. From somebody who has access, or as an
+ * answer to another member, it is a lone emoji like any other and gets no answer.
+ */
+const asksForAccess = ({ content, authorId, repliedUser, hasAccess }) => !hasAccess && isTypedRobot(content) && !isMemberToMemberReply(repliedUser, authorId);
+
+/** What somebody hears who typed it: 'given' or 'failed'. */
 function robotAnswer(how, roleName) {
-    const ask = `Ask me anything about Archero 2 in <#${welcome.CHANNELS.archAi.id}>.`;
     return {
-        given: `🤖 Done, you have the **${roleName}** role now! ${ask}`,
-        had: `🤖 You have access to the AI already. ${ask}`,
+        given: `🤖 Done, you have the **${roleName}** role now! Ask me anything about Archero 2 in <#${welcome.CHANNELS.archAi.id}>.`,
         failed: `😕 Sorry, I could not give you the **${roleName}** role. Please ask an official for it.`,
     }[how];
 }
@@ -267,5 +271,5 @@ module.exports = {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
     isImage, extractImageUrls, isNoticeDue, recentNotices, decide,
-    accessGateText, isAccessNotice, isTypedRobot, robotAnswer, accessGivenDm,
+    accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 };

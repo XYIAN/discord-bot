@@ -265,8 +265,10 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 5. **Tap 🤖** → AI Enabled role + confirmation DM
 6. **Tap ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent
 
-Bots get nothing. Somebody who comes back within 7 days gets the ArchAddict role again, without a second welcome. After a
-restart the bot goes on where it stopped, and welcomes who joined in the last 24 hours while it was away.
+Bots get nothing. Somebody who has left again before the welcome gets none, and nobody is asked to say hi to them. Somebody
+who comes back within 7 days gets the ArchAddict role again, without a second welcome. After a restart the bot goes on where
+it stopped, and welcomes who joined in the last 24 hours while it was away. When Discord does not answer, it tries again
+within the hour.
 
 The texts are in `lib/welcome.js`, who gets what in `lib/newcomers.js`. That module also counts, without names: the
 weekly report in #debug-logs says how many joined in a week, how many of them wrote something in their first 7 days, and

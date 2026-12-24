@@ -101,9 +101,11 @@ function visionRules(categoryList) {
  * one that says why there are two guilds ("XYIAN OFFICIAL filled up"): that was in August 2026.
  */
 const JOINING_NOTE = '\n\n--- JOINING OUR GUILDS ---\n' +
-    `${guildReqs.SHARED.applications}\n` +
+    `${guildReqs.applications({ withPower: true })}\n` +
     'These lines decide what you say about applying to XYIAN OFFICIAL (XY) or ProjectXY (PXY), about a free place there, and about somebody the game did not let in. ' +
-    'You do not know whether a guild is full at the moment, so never say that one is full, open or recruiting, and never promise a place. ' +
+    'Only XYIAN OFFICIAL has a waitlist, ProjectXY has none. ' +
+    `"Right away" is only for players with ${guildReqs.GUILDS.projectxy.power} power: somebody with less who is active every day can ask for an exception in #guild-recruit-chat. ` +
+    'You do not know whether a guild is full at the moment, so never say that one is full, open or recruiting, and never promise a place in XYIAN OFFICIAL. ' +
     'What a guild asks of its members is in the facts above. Do not bring this up when the question has nothing to do with joining.';
 
 /**

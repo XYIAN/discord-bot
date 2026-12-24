@@ -114,6 +114,16 @@ test('quiet Sunday, but people joined: the report goes out with the line about t
     assert.match(words(posts[0]), /^\*\*New members, .*:\*\* 5 joined\. In their first 7 days 3 of them wrote something, and 1 left again\.$/m);
     states['sync-report-state'].lastWeeklyReportAt = daysAgo(7);
 });
+test('a report by hand on Wednesday does not cost the week that Sunday is about', async () => {
+    states['sync-report-state'].newMembersWeek = 'the week before';
+    ahead = 7 * DAY;
+    states['sync-report-state'].lastWeeklyReportAt = daysAgo(4);
+    const first = await sundayRun(), second = await sundayRun();
+    ahead = 0;
+    assert.deepStrictEqual([first.length, second.length], [1, 0], 'once');
+    assert.match(words(first[0]), /5 joined\./);
+    states['sync-report-state'].lastWeeklyReportAt = daysAgo(7);
+});
 test('quiet Sunday, ledger changed: the report goes out for the ledger alone', async () => {
     ledgerFile = RAW.replace('talent cards', 'talent cards and weapons');
     const [post] = await sundayRun();
