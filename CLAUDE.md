@@ -252,6 +252,17 @@ a message box unless Kyle asked for that post; add new traps to the list.
   announces. Taking one back with `!removerecord` is one of the two things that can
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
+- **`!forget`** (`lib/forget-member.js` rules and texts, `lib/forget-member-desk.js` the
+  steps; `docs/FORGET-A-MEMBER.md`): what is saved about one member, and how it goes. Owner
+  only, only in #debug-logs. **Every file the bot writes is in one of two lists there:**
+  `PLACES`, how it is read and cleaned, or `NO_MEMBER_DATA`, why there is nothing to do. The
+  test reads the code and fails for a new file that is in neither. A new FIELD with an id
+  in a file that is already in `PLACES` it cannot see, so add that to the place and to
+  `test/fixtures/forget-member.js` yourself; the command only notices at run time, and
+  says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
+  counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
+  rest. Seeds and restored backups are cleaned at every start (`keepForgotten`). A record
+  in the ledger is never taken out, only emptied, or the merge brings it back.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

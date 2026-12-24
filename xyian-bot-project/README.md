@@ -150,6 +150,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
+| `!forget @user` | Owner only, in #debug-logs | What the bot has saved about somebody. Changes nothing. `!forget @user real` deletes it, `!forget @user back` counts them again from zero. For somebody who left, the number of the account. [How it works](docs/FORGET-A-MEMBER.md) |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 

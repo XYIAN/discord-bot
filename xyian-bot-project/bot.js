@@ -13,6 +13,7 @@
  *   - !rank / !leaderboard for activity progress
  *   - Welcome message for new members
  *   - Thumbs-up/down feedback on Q&A replies
+ *   - !forget: what is saved about one member, and how it goes (owner)
  *   - Deploy notification → #debug-logs on startup
  *   - Auto-delete stale scheduled messages when no user activity
  *   - Debug/errors → #debug-logs
@@ -34,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
-const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs, earnedTierNames, NAMELESS } = require('./lib/contributions');
 const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
@@ -46,6 +47,8 @@ const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
 const modRules = require('./lib/moderation');
+const forgetMember = require('./lib/forget-member');
+const { createForgetDesk } = require('./lib/forget-member-desk');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
@@ -616,6 +619,23 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     return { ok: true, locator: `${category}.${finalKey}` };
 }
 
+// ── Members who are not counted ─────────────────────────────────────────────
+// `!forget` (lib/forget-member.js) keeps this list. Everything that counts members goes past it.
+
+let forgottenList = stateStore.loadState(forgetMember.LIST_STORE, {});
+function saveForgottenList(next) {
+    if (!stateStore.saveState(forgetMember.LIST_STORE, next)) return false;
+    forgottenList = next;
+    return true;
+}
+const isForgotten = (userId) => forgetMember.isOut(forgottenList, userId, Date.now());
+/** Also when they are counted again: what was there before stays gone. */
+const wasForgotten = (userId) => Object.hasOwn(forgottenList, userId);
+/** The event, or null when whoever did it is not counted. */
+const counted = (evt) => forgetMember.countable(evt, forgottenList);
+/** Facts or the ledger without what a merge with seeds/ or a restored backup brought back about them. */
+const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgottenList, parseContributors(process.env.CONTRIBUTORS).people);
+
 // ── Community achievements ──────────────────────────────────────────────────
 // Replaces the activity XP ladder, which had 0/0/0/0 holders after five months
 // (thresholds ~10× the real traffic; points lost before the volume mounted; no
@@ -760,7 +780,8 @@ function noteForRebuild(evt) { for (const list of liveDuringRebuild) list.push(e
 
 async function recordMessageActivity(message) {
     if (!achievements.eligibleMessage({ authorBot: message.author.bot, webhookId: message.webhookId, system: message.system, guildId: message.guildId, content: message.content })) return;
-    const evt = messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) });
+    const evt = counted(messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) }));
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -769,7 +790,8 @@ async function recordMessageActivity(message) {
 }
 
 async function recordAiQuestion(message) {
-    const evt = { type: 'aiQuestion', messageId: message.id, userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() };
+    const evt = counted({ type: 'aiQuestion', messageId: message.id, userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() });
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyAiQuestion(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -777,6 +799,7 @@ async function recordAiQuestion(message) {
 }
 
 async function recordRoleGrant(message) {
+    if (isForgotten(message.author.id)) return;
     const { unlocked, changed } = achievements.applyRoleGrant(achievementState, TRACKS, { userId: message.author.id, username: message.author.username, ts: Date.now() });
     if (changed) saveAchievements();
     await announceUnlocks(message.channel, message.guild, unlocked);
@@ -788,10 +811,11 @@ async function recordReactionActivity(reaction, user) {
     if (m.partial) await m.fetch();
     if (!m.guild || !m.author) return;
     if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) return;
-    const evt = {
+    const evt = counted({
         type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: user.id,
         channelId: m.channel.id, parentId: threadParentId(m.channel), ts: Date.now(),
-    };
+    });
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyReaction(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -846,7 +870,7 @@ async function rebuildAchievements(guild, { dryRun = false, hide = [] } = {}) {
     try { walk = await collectHistory(guild, channelsFor(guild, Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }); }
     finally { liveDuringRebuild.delete(live); }
     const { fetched, skipped } = walk;
-    const events = withLive(walk.events, live);
+    const events = withLive(walk.events, live).map(counted).filter(Boolean);       // after the walk: somebody can be forgotten while it runs
     const next = achievements.rebuild(achievementState, TRACKS, events, new Date().toISOString());
     next.perkUse = achievementState.perkUse || {};
     const summarize = (hidden = []) => Object.entries(TRACKS).map(([trackId, t]) => {
@@ -879,7 +903,8 @@ let monthlyAwardRunning = false;
 
 /** Rank a month from history. `winner` is null when nobody clears the bar. */
 async function computeMonthlyAward(guild, month) {
-    const { events, fetched, skipped } = await collectHistory(guild, channelsFor(guild, [TRACKS.community]), { since: monthlyAward.fetchFrom(month), keepMessages: true });
+    const { events: all, fetched, skipped } = await collectHistory(guild, channelsFor(guild, [TRACKS.community]), { since: monthlyAward.fetchFrom(month), keepMessages: true });
+    const events = all.map(counted).filter(Boolean);
     const rows = monthlyAward.rankMonth(events, month, TRACKS.community);
     const excluded = monthlyAward.restingWinners(monthlyAwardState, month);
     excluded.add(guild.ownerId);
@@ -1284,12 +1309,15 @@ async function restoreSuggestionsLedger() {
     catch (e) { console.error(`❌ Could not read archived ledger: ${e.message}`); return 0; }
 
     const contributors = parseContributors(process.env.CONTRIBUTORS);
-    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id));
+    // Nothing live confirms the key of somebody who was forgotten, and that is right: no need to ask Discord about it.
+    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id).filter((id) => !wasForgotten(id)));
 
     // From here to the save nothing may wait: a !suggest in between would be lost.
     const live = loadSuggestions();
     const plan = restorePlan({ live, archived, contributors, knowledge, accounts, tiers: CONFIG.roleTiers });
-    if (plan.restored > 0 && !saveSuggestions(plan.records)) {
+    const records = keepForgotten('suggestions', plan.records);
+    plan.raised = plan.raised.filter(({ key }) => !wasForgotten(contributors.people.get(key).id));
+    if ((plan.restored > 0 || records !== plan.records) && !saveSuggestions(records)) {
         console.error('❌ Archived contributions could not be restored: the ledger was not saved. The next boot tries again.');
         return 0;
     }
@@ -2122,11 +2150,19 @@ function setupHeroVote() {
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
 
+const loadedVotes = stateStore.loadState('picture-vote', null);
+/** The very object lib/picture-vote-desk.js works with: `!forget` changes it in place. */
+let pictureVotes = loadedVotes && Array.isArray(loadedVotes.open) && Array.isArray(loadedVotes.past) ? loadedVotes : { open: [], past: [] };
+
 const pictureVote = createPictureVote({
     client,
     channelId: CONFIG.channels.communityVotes,
-    state: stateStore.loadState('picture-vote', null),
-    save: (state) => stateStore.saveState('picture-vote', state),
+    state: pictureVotes,
+    save: (state) => {
+        if (!stateStore.saveState('picture-vote', forgetMember.keepOutOfVotes(state, forgottenList))) return false;
+        pictureVotes = state;
+        return true;
+    },
     // What an official has to act on goes where every official can see it.
     report: (text, { act } = {}) => (act ? sendToOfficials : sendToAdmin)({ content: clip(text), allowedMentions: { parse: [] } }),
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
@@ -2380,7 +2416,8 @@ client.on('guildMemberAdd', async (member) => {
 const SERVER_RECORDS_STORE = 'server-records';
 
 /** Set every member's record badges from the ledger. Safe to run at any time: it sets, it does not add. */
-function syncRecordBadges(held, { revokeFor } = {}) {
+function syncRecordBadges(all, { revokeFor } = {}) {
+    const held = Object.fromEntries(Object.entries(all).filter(([id]) => !isForgotten(id)));
     const { unlocked, revoked, changed } = achievements.syncRecordsHeld(achievementState, TRACKS, held, { ts: Date.now(), revokeFor });
     if (changed) saveAchievements();
     return { unlocked, revoked };
@@ -2416,6 +2453,78 @@ const spamTracker = new Map();
 // Railway redeploys often and "once a day" would mean "once a deploy" in memory.
 const ACCESS_NOTICE_STORE = 'access-notices';
 const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
+
+// ── Forgetting one member ───────────────────────────────────────────────────
+// `!forget`: what is saved about somebody, and how it goes. Every file and every text is in
+// lib/forget-member.js, the order of the steps in lib/forget-member-desk.js. A file that is
+// also in memory needs both changed here: the memory after the file, and only when it was saved.
+
+/** Everybody who holds on to `object` sees the new content. */
+function fill(object, content) {
+    for (const key of Object.keys(object)) if (!(key in content)) delete object[key];
+    return Object.assign(object, content);
+}
+/** Save it, and then change the memory. */
+const savedThen = (store, change) => (next) => {
+    if (!stateStore.saveState(store, next)) return false;
+    change(next);
+    return true;
+};
+
+/** The Discord roles somebody holds: `mine` were given by the bot for what is in the files, `ask` can also have been given by hand. */
+async function forgettableRoles(message, userId, files) {
+    const member = await message.guild.members.fetch(userId).catch((e) => {
+        if (e.code === 10007) return null;                                      // Unknown Member: they left, and their roles with them
+        throw Object.assign(e, { discord: true });
+    });
+    if (!member) return { mine: [], ask: [] };
+    const ranks = CONFIG.roleTiers.filter((t) => t.threshold > 0);              // not AI Enabled: they asked for that one with 🤖
+    const [lastWinner] = monthlyAward.pastWinners(monthlyAwardState, 1);
+    const earned = new Set([
+        ...achievements.rolesOwed(achievementState, TRACKS, userId),
+        ...earnedTierNames(ranks, approvedCountFor(files.suggestions, userId)),
+        ...(lastWinner && lastWinner.userId === userId ? [monthlyAward.AWARD_ROLE] : []),
+    ]);
+    const possible = new Set([...achievementTracks.ACHIEVEMENT_ROLES.map((r) => r.name), ...Object.values(TRACKS).flatMap((t) => (t.tiers || []).map((x) => x.role)), ...ranks.map((t) => t.name)]);
+    const held = [...member.roles.cache.values()];
+    return { member, mine: held.filter((r) => earned.has(r.name)), ask: held.filter((r) => possible.has(r.name) && !earned.has(r.name)) };
+}
+
+/** `!picvote hide`, which also takes the idea off the posts. First for a test vote: that command stops there, so that trying it out changes nothing real. */
+async function hideTypedIdeas(userId) {
+    const tests = pictureVotes.open.filter((v) => v.test && v.ballots[userId] && v.ballots[userId].text && !v.ballots[userId].hidden);
+    for (const channelId of [...tests.map((v) => v.channelId), 'none']) await pictureVote.command({ channel: { id: channelId }, reply: async () => null }, `hide ${userId}`);
+}
+
+const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS_DIR, name), 'utf8'));
+
+const forgetDesk = createForgetDesk({
+    channelId: CONFIG.channels.debugLogs, dataDir: DATA_DIR,
+    list: () => forgottenList, saveList: saveForgottenList,
+    held: {
+        achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
+        'picture-vote': () => pictureVotes, 'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
+    },
+    save: {
+        achievements: savedThen('achievements', (next) => { achievementState = next; }),
+        'monthly-award': savedThen('monthly-award', (next) => fill(monthlyAwardState, next)),
+        knowledge: savedThen('knowledge', (next) => { knowledge = next; }),
+        suggestions: saveSuggestions,
+        'server-records': recordDesk.replace,
+        'picture-vote': savedThen('picture-vote', (next) => fill(pictureVotes, next)),
+        'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
+        'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
+    },
+    saveState: stateStore.saveState,
+    memory: [conversationHistory, visionCooldown, suggestCooldown, processedMembers],
+    seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
+    people: () => parseContributors(process.env.CONTRIBUTORS).people,
+    ownerId: configuredOwnerId,
+    fetchUser: (id) => client.users.fetch(id, { force: true }),
+    rolesOf: forgettableRoles,
+    hideIdeas: hideTypedIdeas,
+    isBusy: () => monthlyAwardRunning,
+});
 
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
@@ -2522,7 +2631,7 @@ client.on('messageCreate', async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote'
                     )
-                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
+                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
             }
@@ -2544,7 +2653,7 @@ client.on('messageCreate', async (message) => {
 
             case 'contributors': {
                 const allSuggestions = loadSuggestions();
-                const approved = allSuggestions.filter(s => s.status === 'approved');
+                const approved = allSuggestions.filter(s => s.status === 'approved' && s.by !== NAMELESS);
                 if (!approved.length) return message.reply('No approved contributions yet. Be the first — use `!suggest`!');
                 const counts = {};
                 approved.forEach(s => {
@@ -3175,6 +3284,11 @@ client.on('messageCreate', async (message) => {
             case 'records': return recordDesk.list(message, argText);
             case 'removerecord': return recordDesk.remove(message, argText);
 
+            case 'forget': {
+                if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!forget\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                return forgetDesk.command(message, argText);
+            }
+
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
                 // The weekly knowledge report + dated backups, on demand. Exists
@@ -3506,7 +3620,9 @@ client.on('messageCreate', async (message) => {
         accessNotices[message.author.id] = Date.now();
         try { await message.reply({ embeds: [embed] }); }
         catch (e) { delete accessNotices[message.author.id]; throw e; }     // they never saw it
-        stateStore.saveState(ACCESS_NOTICE_STORE, archAiIntake.recentNotices(accessNotices, Date.now()));
+        // Of somebody who is not counted, only in memory.
+        const recent = Object.entries(archAiIntake.recentNotices(accessNotices, Date.now())).filter(([id]) => !isForgotten(id));
+        stateStore.saveState(ACCESS_NOTICE_STORE, Object.fromEntries(recent));
         return;
     }
 
@@ -3729,6 +3845,8 @@ client.once('clientReady', async () => {
     // Kept in its own try/catch: a seed problem must not stop the bot booting.
     try {
         restoreCuratedFacts();
+        const kept = keepForgotten('knowledge', knowledge);
+        if (kept !== knowledge) { knowledge = kept; saveKnowledge(); }
     } catch (e) {
         console.error('⚠️  Could not merge curated seeds:', e.message);
     }
@@ -3788,6 +3906,8 @@ client.once('clientReady', async () => {
             console.log(`⚠️  Could not post to changelog: ${e.message}`);
         }
     }
+
+    if (forgetMember.isUnfinished(forgottenList)) console.error('⚠️ A `!forget … real` was stopped before it was done. Type the same command again to finish it.');
 
     // An unset OWNER_ID silently disables every owner-only command, and the
     // only symptom is a flat "owner-only" refusal aimed at the person who IS

@@ -27,13 +27,17 @@ It also keeps small helper lists, for example who switched off vote messages and
 
 ## Removing or correcting data
 
-**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges and rank go with it. Some things you can do yourself or get done faster:
+**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges, records and the roles the bot gave you for them go with it. This works for people who left, too.
+
+- **What stays:** accepted facts, opinions and suggestions, without your name. A pick in an open vote, until the vote closes. If you switched off vote messages, that too.
+- **After that the bot does not count you any more.** For this it keeps your id and the date on a list, and nothing else. If you want to be counted again, tell an official. You then start at zero.
+
+Some things you can do yourself or get done faster:
 
 - **Vote messages:** press "No more vote messages" under one.
-- **Vote ideas, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
-- **Counts, badges, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
+- **One vote idea, fact, opinion or record:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
 
-Facts and suggestions in the public code come back until removed there. Old backups and GitHub versions can still contain them. Deleting a message or leaving the server does not remove what the bot saved.
+Not reached by this: the bot's posts and private messages, backups in a staff channel, logs, and the public code on GitHub with its older versions. Names in there have to be taken out by hand. As long as something of yours is in there, the bot's settings also keep your id and username, to know whose it is. Deleting a message or leaving the server does not remove what the bot saved.
 
 ## Contact
 

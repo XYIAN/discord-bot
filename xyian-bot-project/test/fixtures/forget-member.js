@@ -1,0 +1,68 @@
+'use strict';
+
+// One full made-up set of the files the bot writes about members, for test/forget-member.test.js
+// and test/forget-member.bot.test.js. ANA is the one who is forgotten. She has had two usernames.
+// CAL is an official.
+const ID = (n) => String(n).repeat(18);
+const ANA = ID(1), BEN = ID(2), CAL = ID(3);
+
+const user = (username, more = {}) => ({ username, msgs: 0, days: 0, unlocked: {}, ...more });
+const vote = (id, more) => ({ id, question: `Vote ${id}?`, choices: ['Thor', 'Wukong'], images: ['1.png', '2.png'], startedAt: 1000, closesAt: 9e15, channelId: '5', messageId: `m${id}`, test: false, ballots: {}, ...more });
+/** A full made-up set. Everything of BEN and CAL has to come out as it went in. */
+const SAMPLES = () => ({
+    achievements: {
+        version: 1, rebuiltAt: '2026-12-01T00:00:00.000Z',
+        tracks: {
+            community: { users: { [ANA]: user('ana_name', { msgs: 812, days: 40, unlocked: { 'first-words': 'x', regular: 'x' }, appreciatedIds: ['900'] }), [BEN]: user('ben_name', { msgs: 5 }) } },
+            strategy: { users: { [ANA]: user('ana_old', { msgs: 20, days: 7 }) } },
+        },
+        perkUse: { [ANA]: { cheer: '2026-12-20' }, [BEN]: { cheer: '2026-12-21' } },
+        thanksToday: { '2026-12-23': [`${ANA}>${BEN}`, `${BEN}>${ANA}`, `${BEN}>${CAL}`] },
+    },
+    'monthly-award': { months: { '2026-10': { userId: ANA, username: 'ana_old', posts: 21, at: 'a' }, '2026-11': { userId: BEN, username: 'ben_name', posts: 30, at: 'b' }, '2026-09': { userId: null, at: 'c' } } },
+    suggestions: [
+        { id: 1, text: 'accepted one', by: 'ana_name', userId: ANA, at: '2026-03-01T00:00:00.000Z', status: 'approved', reviewed_by: 'cal_name', approvedBy: CAL, approvedByName: 'cal_name', screenshot_url: 'https://cdn.invalid/1.png' },
+        { id: 2, text: 'waiting one', by: 'ana_name', userId: ANA, at: '2026-03-02T00:00:00.000Z', status: 'pending', source: 'vision', proposed_category: 'runes' },
+        { id: 3, text: 'turned down one', by: 'ana_old', userId: ANA, at: '2026-03-03T00:00:00.000Z', status: 'rejected', reason: 'ana_name is wrong here', reviewed_by: 'cal_name' },
+        { id: 4, text: 'one of ben', by: 'ben_name', userId: BEN, at: '2026-03-04T00:00:00.000Z', status: 'approved', reviewed_by: 'ana_name', approvedBy: ANA, approvedByName: 'ana_name', edited_by: 'ana_name (at approval)' },
+        { id: 5, text: `ask <@${ANA}> about it, ana_name knows`, by: 'ben_name', userId: BEN, at: '2026-03-05T00:00:00.000Z', status: 'pending' },
+        { id: 6, text: 'from the archive', by: 'ana_name', userId: ANA, at: '2026-03-06T00:00:00.000Z', status: 'approved', approvedVia: 'fact_sync', restoredFromArchive: true, archiveId: 60 },
+    ],
+    knowledge: {
+        runes: { frost: { text: 'cold', added_by: 'ana_name (via suggestion)', added_at: '2026-03-01' }, fire: { text: 'hot', added_by: 'ben_name' } },
+        game_modes: { arena: { best: 'x', all_star_added_by: 'ana_old' } }, privilege_cards: { community_added_by: 'ana_name', a: 1 },
+        custom_facts: [{ text: 'fact of ana', added_by: 'ana_name', added_at: '2026-04-01' }, { text: 'thanks to Ana_Name for this', added_by: 'ben_name' }, { text: 'fact of another one', added_by: 'ana_name2' }],
+        opinions: [{ text: 'opinion of ana', added_by: 'ana_old', added_at: '2026-04-02' }],
+        _custom_facts_repairs: [{ match_text: 'ana_name old', text: 'ana_name new' }],
+    },
+    'server-records': {
+        version: 1, entries: [
+            { id: 1, type: 'tower', value: 4000, userId: BEN, username: 'ben_name', link: 'l1', channelId: '5', at: 1, status: 'approved', reviewedBy: ANA, reviewedByName: 'ana_name', reviewedAt: 2 },
+            { id: 2, type: 'tower', value: 4100, userId: ANA, username: 'ana_name', link: 'l2', channelId: '5', at: 3, status: 'approved', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 4 },
+            { id: 3, type: 'tide', value: 1e12, userId: ANA, username: 'ana_name', link: 'l3', channelId: '5', at: 5, status: 'pending' },
+            { id: 4, type: 'tide', value: 1e11, userId: ANA, username: 'ana_name', link: 'l4', channelId: '5', at: 5, status: 'rejected', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 6, reason: 'blurred' },
+            { id: 5, type: 'tide', value: 1e10, userId: BEN, username: 'ben_name', link: 'l5', channelId: '5', at: 7, status: 'removed', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 8, removedBy: ANA, removedByName: 'ana_name', removedAt: 9 },
+        ],
+    },
+    'picture-vote': {
+        open: [
+            vote('a', { by: ANA, ballots: { [ANA]: { choice: 'other', at: 5, n: 1, text: 'a cat with a hat' }, [BEN]: { choice: 1, at: 6, n: 2 } }, letters: { [ANA]: { n: 1, channelId: '880', messageId: '881' }, [BEN]: { n: 0, at: 6 } } }),
+            vote('b', { test: true, names: true, by: CAL, ballots: { [ANA]: { choice: 0, at: 5, n: 1 } } }),
+        ],
+        past: [
+            { id: 'p1', question: 'Old?', startedAt: 1, closedAt: 2, total: 2, rows: [], ideas: [{ userId: ANA, text: 'my idea' }, { userId: BEN, text: 'his idea' }], url: 'u', channelId: '5', resultId: '6', pictures: [] },
+            { id: 'p2', question: 'With names?', startedAt: 1, closedAt: 2, total: 3, rows: [], ideas: [], names: true, who: [[ANA, BEN], [CAL]] },
+        ],
+        trials: [{ id: 't1', names: true, who: [[ANA], []], startedAt: 1 }],
+        drafts: [{ id: 'd1', by: ANA, at: 1 }, { id: 'd2', by: CAL, at: 1 }],
+        mailings: [{ id: 'm1', left: [ANA, BEN], voters: 3, sent: 1, refused: 0, failed: 0, at: 1 }],
+        quiet: [ANA, BEN],
+        fixes: [{ id: 'offer-x', channelId: '5', messageId: '6', content: `✅ <@${ANA}> started the run-off`, at: 1 }],
+    },
+    'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
+    'access-notices': { [ANA]: 1, [BEN]: 2 },
+    feedback: [{ question: `is <@${ANA}> right?`, answer: 'yes', emoji: '👍' }, { question: 'what is a rune?', answer: 'a rune', emoji: '👎' }],
+    activity: { [ANA]: { points: 64, lastPointAt: 1, username: 'ana_name' }, [BEN]: { points: 3, lastPointAt: 1, username: 'ben_name' } },
+});
+
+module.exports = { ID, ANA, BEN, CAL, vote, SAMPLES };

@@ -318,5 +318,11 @@ itself. To repair it:
 4. Take the role from the stranger with `!role @user remove Arch Scholar`. The bot never
    takes one away.
 
+**Somebody who asked to be forgotten** (`!forget`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md))
+keeps their key in `CONTRIBUTORS` until nothing of theirs is in `seeds/` any more. The bot
+needs it to know them again: at every start it takes the id and the name out of whatever
+`seeds/` or a restored backup brought back. The record itself stays in the live ledger,
+with `a member` in place of the name, and counts for nobody.
+
 The history of this repo was deliberately not rewritten. Usernames stay where they are
 public credit: `knowledge.json`, the changelog and these docs.
