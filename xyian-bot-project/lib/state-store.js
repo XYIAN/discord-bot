@@ -20,8 +20,8 @@
  * synchronously, so there's nothing to flush" — keeping that true means no new
  * shutdown ordering to get wrong.
  *
- * Deliberately ATOMIC. The six existing load/save pairs in bot.js all write
- * straight over the target, so a SIGKILL mid-write truncates the file and the
+ * Deliberately ATOMIC. The older load/save pairs in bot.js write straight
+ * over the target, so a SIGKILL mid-write truncates the file and the
  * next load silently swallows it into defaults — which is how a store gets
  * wiped. tmp-file + rename means a reader sees either the old file or the new
  * one, never half of one.

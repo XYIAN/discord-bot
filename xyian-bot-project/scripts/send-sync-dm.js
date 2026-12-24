@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Send the "your contributions have been synced" DM to a specific user (retroactive).
- * Use when someone was credited in a past sync but never got the DM.
+ * Use when someone was credited in a past sync but never got the DM. Counts what
+ * seeds/suggestions.json credits them with; CONTRIBUTORS says who they are.
  *
  * Usage: node scripts/send-sync-dm.js <username>
  * Example: node scripts/send-sync-dm.js fails_8743
@@ -11,10 +12,8 @@ const path = require('path');
 const envDir = path.join(__dirname, '..');
 require('dotenv').config({ quiet: true, path: path.join(envDir, '.env') });
 require('dotenv').config({ quiet: true, path: path.join(envDir, '.env.local'), override: true });
-const fs = require('fs');
 const https = require('https');
-
-const SUGGESTIONS_PATH = path.join(__dirname, '..', 'data', 'suggestions.json');
+const { loadArchive } = require('../lib/ledger-archive');
 
 const TIER_THRESHOLDS = [
     { name: 'Arch Scholar', threshold: 5 },
@@ -59,19 +58,14 @@ function discordRequest(method, apiPath, body) {
     });
 }
 
-function loadJSON(filepath) {
-    try { return JSON.parse(fs.readFileSync(filepath, 'utf8')); } catch { return null; }
-}
-
 (async () => {
-    const suggestions = loadJSON(SUGGESTIONS_PATH) || [];
-    const approved = suggestions.filter(s => s.status === 'approved' && (s.by || '').toLowerCase() === username.toLowerCase());
-    if (!approved.length) {
-        console.error(`❌ No approved suggestions found for user "${username}" in suggestions.json`);
-        process.exit(1);
-    }
+    const { records, people, problem } = loadArchive();
+    if (problem) throw new Error(problem);
+    const [key, person] = [...people].find(([, p]) => p.by === username.toLowerCase()) || [];
+    const approved = records.filter(s => key && s.status === 'approved' && s.contributor === key);
+    if (!approved.length) throw new Error(key ? `${key} has no approved contribution in seeds/suggestions.json` : `CONTRIBUTORS has nobody called "${username}"`);
 
-    const userId = approved[0].userId;
+    const userId = person.id;
     const totalApproved = approved.length;
     const nextTier = TIER_THRESHOLDS.find(t => t.threshold > totalApproved);
     const progressLine = nextTier
@@ -101,4 +95,4 @@ function loadJSON(filepath) {
         console.error(`❌ Could not send DM to ${username}:`, e.message || e);
         process.exit(1);
     }
-})();
+})().catch(e => { console.error(`❌ ${e.message}`); process.exit(1); });

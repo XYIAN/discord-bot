@@ -4,15 +4,20 @@
  *
  * Pulls custom facts from the live bot's #arch-ai channel (!addfact messages),
  * compares against the local knowledge.json, and adds any new ones.
- * Also credits contributors in suggestions.json so their approved count
- * is accurate for the role tier system (Arch Scholar @ 5, Arch Sage @ 15).
+ * Also credits contributors in seeds/suggestions.json so their approved count
+ * is accurate for the role tier system (Arch Scholar @ 5, Arch Sage @ 15). That
+ * file is public and names them by key; the bot adds the credit to the live
+ * ledger at its next boot. Who a key is comes from CONTRIBUTORS (lib/contributors.js).
+ *
+ * Stops before it writes anything when a contributor has no key yet, or when
+ * CONTRIBUTORS or OWNER_ID is missing.
  *
  * Required after any knowledge-base update: update CHANGELOG.md, commit, push,
  * and deploy (or restart the bot) so it posts release notes to #changelog.
  *
  * Usage:
  *   node scripts/sync-facts.js           # Dry run — shows what would be added/credited
- *   node scripts/sync-facts.js --apply   # Write to knowledge.json + suggestions.json
+ *   node scripts/sync-facts.js --apply   # Write to knowledge.json + seeds/suggestions.json
  *   node scripts/sync-facts.js --notify  # Apply + post sync summary + DM contributors
  */
 
@@ -25,10 +30,10 @@ const https = require('https');
 
 const KNOWLEDGE_PATH = path.join(__dirname, '..', 'data', 'knowledge.json');
 const SEEDS_KNOWLEDGE_PATH = path.join(__dirname, '..', 'seeds', 'knowledge.json');
-const SUGGESTIONS_PATH = path.join(__dirname, '..', 'data', 'suggestions.json');
+const { ARCHIVE_PATH, loadArchive, keyOf, nameOf, refusals, planCredits } = require('../lib/ledger-archive');
 const ARCH_AI_CHANNEL = '1424322391160393790';
 const DEBUG_CHANNEL = '1424329611969433703';
-const OWNER_ID = process.env.OWNER_ID || '528059607826825226';
+const OWNER_ID = process.env.OWNER_ID;
 
 /** Approved suggestion rows already represented in structured knowledge (verbatim text differs from `damage_terminology` keys). */
 const SKIP_APPROVED_SUGGESTION_IDS = new Set([30, 31, 32, 33]);
@@ -283,9 +288,9 @@ function isAlreadySynced(text, existingTexts) {
     const newFacts = allContributions.filter(c => !isAlreadySynced(c.text, existingTexts));
 
     // ── Check approved suggestions not yet in knowledge ──
-    console.log('🔍 Checking suggestions.json for approved items not in knowledge...');
-    const suggestions = loadJSON(SUGGESTIONS_PATH) || [];
-    const approvedSuggestions = suggestions.filter(s => s.status === 'approved');
+    console.log('🔍 Checking seeds/suggestions.json for approved items not in knowledge...');
+    const archive = loadArchive();
+    const approvedSuggestions = archive.records.filter(s => s.status === 'approved');
     const newFromSuggestions = approvedSuggestions.filter(s =>
         !SKIP_APPROVED_SUGGESTION_IDS.has(s.id) &&
         !isAlreadySynced(s.text, existingTexts) &&
@@ -293,16 +298,14 @@ function isAlreadySynced(text, existingTexts) {
     );
 
     // ── Credit tracking ──
-    // Ensure ALL !addfact contributions have a matching entry in suggestions.json
-    // This is how the tier system counts approved contributions
-    const existingSuggestionTexts = suggestions.map(s =>
-        (s.text || '').toLowerCase().substring(0, 40)
-    );
-
-    const uncreditedContributions = allContributions.filter(c => {
-        const norm = c.text.toLowerCase().substring(0, 40);
-        return !existingSuggestionTexts.some(t => t.includes(norm) || norm.includes(t));
-    });
+    // Every !addfact contribution needs a matching entry in seeds/suggestions.json:
+    // this is how the tier system counts approved contributions.
+    const commands = messages
+        .filter(m => /^\s*!(addfact|suggest|opinion)\s/i.test(m.content || ''))
+        .map(m => ({ text: m.content.replace(/^\s*!\w+\s+/, '').trim(), userId: m.author.id }));
+    const { uncredited: uncreditedContributions, add: credits, strangers, wrong } = planCredits({ archive, contributions: allContributions, messages: commands });
+    const blocked = refusals({ archive, strangers, wrong });
+    if (!OWNER_ID) blocked.push('OWNER_ID is not set, and the owner is not to get a DM');
 
     // ── Report ──
     console.log('');
@@ -325,17 +328,21 @@ function isAlreadySynced(text, existingTexts) {
     });
     // Also count existing approved suggestions per user
     const existingApprovedByUser = {};
-    suggestions.filter(s => s.status === 'approved').forEach(s => {
-        const key = s.by || 'unknown';
-        existingApprovedByUser[key] = (existingApprovedByUser[key] || 0) + 1;
-    });
+    for (const [username, data] of Object.entries(creditByUser)) {
+        data.key = keyOf(archive.people, data.userId);
+        existingApprovedByUser[username] = approvedSuggestions.filter(s => data.key && s.contributor === data.key).length;
+    }
 
     for (const [username, data] of Object.entries(creditByUser)) {
         const existing = existingApprovedByUser[username] || 0;
         const newCount = existing + data.uncredited;
         const tier = TIER_THRESHOLDS.filter(t => t.threshold <= newCount).pop();
         const nextTier = TIER_THRESHOLDS.find(t => t.threshold > newCount);
-        console.log(`   ${username} (${data.userId}): ${data.total} total contributions, ${existing} already credited, ${data.uncredited} to credit → ${newCount} total approved`);
+        if (!data.key) {
+            console.log(`   ${username} (${archive.problem ? 'key unknown' : 'not in CONTRIBUTORS'}): ${data.total} total contributions, ${data.uncredited} to credit`);
+            continue;
+        }
+        console.log(`   ${username} (${data.key}): ${data.total} total contributions, ${existing} already credited, ${data.uncredited} to credit → ${newCount} total approved`);
         if (tier) console.log(`      Current tier: ${tier.name}`);
         if (nextTier) console.log(`      Next tier: ${nextTier.name} (${nextTier.threshold - newCount} more needed)`);
     }
@@ -356,11 +363,18 @@ function isAlreadySynced(text, existingTexts) {
     }
 
     if (uncreditedContributions.length > 0) {
-        console.log('🎖️  Contributions to credit in suggestions.json:');
+        console.log('🎖️  Contributions to credit in seeds/suggestions.json:');
         uncreditedContributions.forEach((c, i) => {
             console.log(`   ${i + 1}. [${c.username}] ${c.text.substring(0, 80)}...`);
         });
         console.log('');
+    }
+
+    if (blocked.length > 0) {
+        console.log(applyMode ? '❌ Nothing was written:' : '⚠️  --apply would refuse to write:');
+        blocked.forEach(b => console.log(`   • ${b}`));
+        console.log('');
+        if (applyMode) { process.exitCode = 1; return; }
     }
 
     if (!applyMode) {
@@ -385,22 +399,10 @@ function isAlreadySynced(text, existingTexts) {
         console.log(`✅ Added ${newFacts.length} facts to knowledge.json`);
     }
 
-    // ── Apply: credit uncredited contributions in suggestions.json ──
-    if (uncreditedContributions.length > 0) {
-        let nextId = suggestions.length > 0 ? Math.max(...suggestions.map(s => s.id || 0)) + 1 : 1;
-        for (const c of uncreditedContributions) {
-            suggestions.push({
-                id: nextId++,
-                text: c.text.substring(0, 200),
-                by: c.username,
-                userId: c.userId,
-                at: new Date(c.date).toISOString(),
-                status: 'approved',
-                approvedVia: 'fact_sync',
-            });
-        }
-        saveJSON(SUGGESTIONS_PATH, suggestions);
-        console.log(`✅ Credited ${uncreditedContributions.length} contributions in suggestions.json`);
+    // ── Apply: credit uncredited contributions in seeds/suggestions.json ──
+    if (credits.length > 0) {
+        saveJSON(ARCHIVE_PATH, archive.records.concat(credits));
+        console.log(`✅ Credited ${credits.length} contributions in seeds/suggestions.json`);
     }
 
     // Also add new suggestion entries if any. Approved-via-Discord rows that
@@ -414,7 +416,7 @@ function isAlreadySynced(text, existingTexts) {
                 category: s.approved_category || null,
                 key: s.approved_key || null,
                 text: s.text,
-                by: s.by,
+                by: nameOf(archive.people, s.contributor),
                 suggestionId: s.id,
                 source: s.source || (s.approvedVia === 'fact_sync' ? 'addfact' : 'suggestion'),
                 addedAt: s.at ? s.at.split('T')[0] : new Date().toISOString().split('T')[0],
@@ -512,8 +514,8 @@ function isAlreadySynced(text, existingTexts) {
     }
 
     console.log('\n🎯 Next steps:');
-    console.log('   1. Review the changes: git diff data/');
+    console.log('   1. Review the changes: git diff data/ seeds/');
     console.log('   2. Update CHANGELOG.md with a patch entry');
     console.log('   3. Commit and push');
     console.log('   4. Deploy (or restart the bot) so it posts release notes to #changelog — required for every knowledge-base update (same as DMs/notify).');
-})();
+})().catch(e => { console.error(`❌ ${e.message}`); process.exit(1); });

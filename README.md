@@ -41,7 +41,7 @@ xyian-bot-project/
 ├── lib/            logic extracted from bot.js so it can be tested
 ├── test/           offline tests for lib/, discovered by test/run-all.js
 ├── data/           live state; a mounted volume in production
-├── seeds/          committed snapshot that rehydrates an empty volume
+├── seeds/          committed snapshot that rehydrates an empty volume; contributors by key, no ids
 ├── scripts/        maintenance tools: fact sync, audits, answer checks
 └── docs/           release guide, knowledge playbook, persona, env reference
 ```
@@ -86,7 +86,8 @@ and feature flags are described in
 [docs/ENV-AND-CHANNELS.md](xyian-bot-project/docs/ENV-AND-CHANNELS.md).
 
 Without `OPENAI_API_KEY` the bot starts with Q&A switched off; everything else
-works.
+works. Without `CONTRIBUTORS` it does not credit the contributions in
+`seeds/suggestions.json` to anybody: this repo names contributors by key only.
 
 ## Tests and CI
 

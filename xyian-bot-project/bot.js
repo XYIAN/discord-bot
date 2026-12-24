@@ -25,7 +25,7 @@
  *
  * Env (required): DISCORD_TOKEN. Every post goes out with the bot token; there
  *   are no channel webhooks (removed in v3.39.0, see lib/channel-post.js).
- * Env (optional): OPENAI_API_KEY, OWNER_ID, PORT
+ * Env (optional): OPENAI_API_KEY, OWNER_ID, CONTRIBUTORS, PORT
  * See docs/ENV-AND-CHANNELS.md for the full list.
  */
 
@@ -34,7 +34,8 @@ const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
-const { reconcilePlan, backfillApprovers, approvedCountFor, mergeLedgers, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
@@ -60,6 +61,7 @@ const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const schedule = require('./lib/schedule');
+const weeklyBackup = require('./lib/weekly-backup');
 const dailyReset = require('./lib/daily-reset');
 const archAiIntake = require('./lib/arch-ai-intake');
 const { intakeFacts } = require('./lib/history');
@@ -325,18 +327,18 @@ const SEEDS_DIR = path.join(__dirname, 'seeds');
 // authoritative snapshot of knowledge.json under seeds/ (outside any mount
 // path) and copy it in when the live file is missing. Idempotent and
 // non-destructive — never overwrites an existing target. Other data files
-// (suggestions/activity/feedback) already treat "missing" as empty, so they
-// don't need seeding.
+// (activity/feedback) already treat "missing" as empty, so they don't need
+// seeding.
 function seedDataFiles() {
     if (!fs.existsSync(DATA_DIR)) {
         try { fs.mkdirSync(DATA_DIR, { recursive: true }); }
         catch (e) { console.error('❌ Could not create data dir:', e.message); return; }
     }
     if (!fs.existsSync(SEEDS_DIR)) return;
-    // suggestions.json is the contribution ledger — it MUST be seeded too.
-    // Treating "missing" as empty silently wiped every member's earned rank
-    // when the volume was first attached.
-    const seedables = ['knowledge.json', 'suggestions.json'];
+    // Not suggestions.json, the contribution ledger: its seed has keys instead of
+    // member ids, and a raw copy would leave records that count for nobody and that
+    // no later merge repairs. restoreSuggestionsLedger() rebuilds it at ready.
+    const seedables = ['knowledge.json'];
     for (const filename of seedables) {
         const target = path.join(DATA_DIR, filename);
         const seed = path.join(SEEDS_DIR, filename);
@@ -465,17 +467,39 @@ const suggestCooldown = new Map();
 const SUGGEST_COOLDOWN_MS = 60 * 1000;
 const SUGGEST_DAILY_MAX = 5;
 
+/** The ledger as it is on disk. A file that is not there is an empty ledger; one that cannot be used is not. */
+function readLedgerFile() {
+    try { return weeklyBackup.readLedger(fs.readFileSync(SUGGESTIONS_PATH, 'utf8')); }
+    catch (e) { return weeklyBackup.readLedger(null, e); }
+}
+
 function loadSuggestions() {
-    try { return JSON.parse(fs.readFileSync(SUGGESTIONS_PATH, 'utf8')); } catch { return []; }
+    const ledger = readLedgerFile();
+    if (ledger.damaged || ledger.unreadable) console.error(`❌ The suggestions ledger cannot be used: ${ledger.problem}`);
+    return ledger.records;
 }
 
 function saveSuggestions(suggestions) {
     // Returns whether the write landed. !suggest and !approve used to reply
     // "saved" / "approved" regardless — and this ledger is what ranks are
     // computed from, so a swallowed failure silently cost someone a role.
-    try { fs.writeFileSync(SUGGESTIONS_PATH, JSON.stringify(suggestions, null, 2)); return true; }
-    catch (e) { console.error(`❌ saveSuggestions failed: ${e.message}`); return false; }
+    const problem = saveProblem(readLedgerFile(), suggestions);
+    if (problem) { console.error(`❌ The suggestions ledger was not saved: ${problem}`); return false; }
+    return stateStore.saveState('suggestions', suggestions);
 }
+const NOT_SAVED = '❌ Could not save that, so nothing was changed. Try again in a minute, or tell an admin (it is logged).';
+
+// A damaged ledger is set aside while this file loads, before the login: members can
+// write as soon as the bot is connected, and `ready` needs a while to get to the ledger.
+// Nothing reaches #debug-logs that early, so restoreSuggestionsLedger() says it.
+let ledgerSetAside = null;
+function setDamagedLedgerAside() {
+    if (!readLedgerFile().damaged) return;
+    const name = `suggestions.damaged-${Date.now()}.json`;
+    try { fs.renameSync(SUGGESTIONS_PATH, path.join(DATA_DIR, name)); ledgerSetAside = name; }
+    catch (e) { console.error(`❌ The suggestions ledger is damaged and could not be set aside: ${e.message}`); }
+}
+setDamagedLedgerAside();
 
 // Generate the next suggestion ID. Always max(id) + 1 — never length + 1,
 // because deletes/edits would otherwise cause ID collisions across the
@@ -1232,23 +1256,49 @@ async function reconcileContributorRoles(guild, { dryRun = false, reason = 'sche
 // silently reset to zero and their earned ranks became unreachable. seeds/
 // lives outside the mount, so it survives. Merge is additive only (live wins,
 // nothing is overwritten or removed), making this safe on every boot.
-function restoreSuggestionsLedger() {
+//
+// The seed is public and has keys instead of ids. CONTRIBUTORS says who they are; what
+// it cannot say, or says wrong, is held back and reported here on every boot.
+async function restoreSuggestionsLedger() {
+    setDamagedLedgerAside();                                        // again, in case the first try failed
+    if (ledgerSetAside) {
+        console.error(`❌ The suggestions ledger was damaged. It is kept as data/${ledgerSetAside}; restore the last weekly backup (docs/FACT-SYNC.md).`);
+        ledgerSetAside = null;
+    }
+    const { damaged, unreadable, problem } = readLedgerFile();
+    if (damaged || unreadable) {
+        console.error(`❌ The suggestions ledger: ${problem}. Nothing was restored, and nothing is saved to it until it can be read. Check the data volume, then restart.`);
+        return 0;
+    }
+
     const seedPath = path.join(SEEDS_DIR, 'suggestions.json');
     if (!fs.existsSync(seedPath)) return 0;
     let archived;
     try { archived = JSON.parse(fs.readFileSync(seedPath, 'utf8')); }
     catch (e) { console.error(`❌ Could not read archived ledger: ${e.message}`); return 0; }
 
+    const contributors = parseContributors(process.env.CONTRIBUTORS);
+    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id));
+
+    // From here to the save nothing may wait: a !suggest in between would be lost.
     const live = loadSuggestions();
-    const { records, restored } = mergeLedgers(live, archived);
-    if (restored > 0) {
-        saveSuggestions(records);
-        console.error(
-            `🛟 Restored ${restored} contribution record(s) missing from the live ledger ` +
-            `(had ${live.length}, now ${records.length}) — volume had shadowed them.`
-        );
+    const plan = restorePlan({ live, archived, contributors, knowledge, accounts, tiers: CONFIG.roleTiers });
+    if (plan.restored > 0 && !saveSuggestions(plan.records)) {
+        console.error('❌ Archived contributions could not be restored: the ledger was not saved. The next boot tries again.');
+        return 0;
     }
-    return restored;
+    for (const line of restoreReport(plan, live.length)) console.error(line);
+    return plan.restored;
+}
+
+/** id → the username Discord shows now, or null when Discord knows no such account. An id it could not look up is left out. */
+async function accountNames(ids) {
+    const names = new Map();
+    for (const id of ids) {
+        try { names.set(id, (await client.users.fetch(id)).username); }
+        catch (e) { if (e.code === 10013) names.set(id, null); }          // Unknown User
+    }
+    return names;
 }
 
 // Merge curated facts (patch notes, audited history) from seeds/ into the live
@@ -1296,8 +1346,7 @@ function backfillApproverAttribution() {
     const suggestions = loadSuggestions();
     const ownerId = process.env.OWNER_ID || '';
     const { records, changed } = backfillApprovers(suggestions, { ownerId, ownerName: 'XYIAN' });
-    if (changed > 0) {
-        saveSuggestions(records);
+    if (changed > 0 && saveSuggestions(records)) {
         console.log(`📝 Backfilled approver attribution on ${changed} record(s)`);
     }
     return changed;
@@ -1785,8 +1834,7 @@ function queueVisionCandidates(candidates, screenshotUrls, message) {
         suggestions.push(entry);
         queued.push(entry);
     }
-    saveSuggestions(suggestions);
-    return queued;
+    return saveSuggestions(suggestions) ? queued : [];
 }
 
 // ── Scheduled messages ──────────────────────────────────────────────────────
@@ -1923,18 +1971,12 @@ async function sendGuildRecruitment() {
 
 // ── Weekly knowledge sync report ────────────────────────────────────────────
 // Read-only: summarizes what the knowledge base gained this week and posts a
-// digest + full-knowledge backup to #debug-logs. Never writes
-// knowledge/suggestions — ingestion stays the job of scripts/sync-facts.js.
+// digest to #debug-logs with two dated backups, the full knowledge base and the
+// suggestions ledger. When it is due and what counts as saved: lib/weekly-backup.js.
+// How to restore from them: docs/FACT-SYNC.md. Never writes knowledge/suggestions;
+// ingestion stays the job of scripts/sync-facts.js.
 
-const SYNC_REPORT_PATH = path.join(__dirname, 'data', 'sync-report-state.json');
-
-function loadSyncReportState() {
-    try { return JSON.parse(fs.readFileSync(SYNC_REPORT_PATH, 'utf8')); } catch { return {}; }
-}
-
-function saveSyncReportState(data) {
-    try { fs.writeFileSync(SYNC_REPORT_PATH, JSON.stringify(data, null, 2)); } catch { /* best effort */ }
-}
+const SYNC_REPORT_STORE = 'sync-report-state';
 
 // Collect every knowledge entry carrying an added_at date, from both the
 // custom_facts/opinions arrays and the structured category objects.
@@ -1952,13 +1994,9 @@ function collectDatedFacts(kb) {
 
 async function postWeeklyKnowledgeReport(force = false) {
     const now = new Date();
-    const state = loadSyncReportState();
-
-    // Don't post twice in the same week (guards redeploy re-arms / double fires).
-    if (!force && state.lastWeeklyReportAt) {
-        const daysSince = (now - new Date(state.lastWeeklyReportAt)) / 86_400_000;
-        if (daysSince < 6) return;
-    }
+    const state = stateStore.loadState(SYNC_REPORT_STORE, {});
+    const ledger = readLedgerFile();
+    if (!ledger.ok) console.error(`❌ Weekly backup: the suggestions ledger cannot be saved, ${ledger.problem}`);
 
     const weekAgoDate = new Date(now.getTime() - 7 * 86_400_000).toISOString().split('T')[0]; // YYYY-MM-DD
     const weekAgoIso = new Date(now.getTime() - 7 * 86_400_000).toISOString();
@@ -1966,13 +2004,11 @@ async function postWeeklyKnowledgeReport(force = false) {
     const dated = collectDatedFacts(knowledge);
     const newFacts = dated.filter(f => f.added_at && f.added_at >= weekAgoDate);
 
-    const suggestions = loadSuggestions();
-    const pending = suggestions.filter(s => s.status === 'pending');
-    const approvedThisWeek = suggestions.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
+    const pending = ledger.records.filter(s => s.status === 'pending');
+    const approvedThisWeek = ledger.records.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
 
-    // Nothing new and nothing waiting → skip quietly.
-    if (!force && newFacts.length === 0 && pending.length === 0) {
-        console.log('🧠 Weekly knowledge report skipped — nothing new this week');
+    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0 })) {
+        console.log('🧠 Weekly knowledge report skipped: nothing new, and the suggestions ledger has not changed since its last backup');
         return;
     }
 
@@ -1984,7 +2020,13 @@ async function postWeeklyKnowledgeReport(force = false) {
         .map(([name, n]) => `${name} (${n})`)
         .join(', ') || 'none';
 
-    const embed = new EmbedBuilder()
+    const day = now.toISOString().split('T')[0];
+    const files = {
+        knowledge: { attachment: Buffer.from(JSON.stringify(knowledge, null, 2), 'utf8'), name: `knowledge-${day}.json` },
+        ...(ledger.ok ? { ledger: { attachment: Buffer.from(ledger.raw, 'utf8'), name: `suggestions-${day}.json` } } : {}),
+    };
+    const available = Object.keys(files);
+    const report = (attached) => new EmbedBuilder()
         .setTitle('🧠 Weekly Knowledge Sync')
         .setColor(0x5865f2)
         .setDescription([
@@ -1994,55 +2036,29 @@ async function postWeeklyKnowledgeReport(force = false) {
             `**Total dated facts:** ${dated.length}`,
             `**Contributors this week:** ${topContribs}`,
             '',
-            'Full knowledge base attached as a dated backup.',
+            weeklyBackup.backupNote({ attached, available, problem: ledger.problem, records: ledger.records.length }),
         ].join('\n'))
         .setTimestamp()
         .setFooter({ text: 'Automatic weekly knowledge sync' });
 
-    const backup = {
-        attachment: Buffer.from(JSON.stringify(knowledge, null, 2), 'utf8'),
-        name: `knowledge-${now.toISOString().split('T')[0]}.json`,
-    };
-
-    // Post digest + backup; fall back to embed-only if the file send fails.
-    let sent = await sendToAdmin({ embeds: [embed], files: [backup] });
-    if (!sent) sent = await sendToAdmin({ embeds: [embed] });
-    if (sent) {
-        saveSyncReportState({ lastWeeklyReportAt: now.toISOString() });
-        console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending`);
-    } else {
-        console.log('⚠️  Weekly knowledge report failed to send; will retry next run');
+    let attached = null;
+    for (const names of weeklyBackup.attempts(available)) {
+        if (await sendToAdmin({ embeds: [report(names)], files: names.map((n) => files[n]) })) { attached = names; break; }
     }
-}
-
-// Next Sunday 10:00 AM America/Los_Angeles, DST-safe (probes the two UTC
-// hours that map to LA 10:00). Mirrors setupDailyResetMessaging's approach.
-function nextWeeklyReportTime(now) {
-    const fmt = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false,
-    });
-    for (let dayOffset = 0; dayOffset <= 8; dayOffset++) {
-        for (const utcHour of [17, 18]) { // LA 10:00 = 17:00 UTC (PDT) or 18:00 UTC (PST)
-            const c = new Date(now);
-            c.setUTCDate(c.getUTCDate() + dayOffset);
-            c.setUTCHours(utcHour, 0, 0, 0);
-            if (c <= now) continue;
-            const parts = fmt.formatToParts(c);
-            const weekday = parts.find(p => p.type === 'weekday')?.value;
-            const hour = parts.find(p => p.type === 'hour')?.value;
-            if (weekday === 'Sun' && hour === '10') return c;
-        }
+    if (!attached) {
+        console.error('❌ Weekly knowledge report and backups could not be posted; tried again next Sunday, or now with `!syncreport`');
+        return;
     }
-    return new Date(now.getTime() + 7 * 86_400_000); // fallback: 7 days out
+    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime() }));
+    console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending, backed up: ${attached.join(' + ') || 'nothing'}`);
 }
 
 function setupWeeklyKnowledgeReport() {
     // scheduleNext, not schedule — see setupDailyResetMessaging; a local
     // `schedule` shadows the module imported at the top of this file.
     const scheduleNext = () => {
-        const now = new Date();
-        const next = nextWeeklyReportTime(now);
-        const ms = Math.max(0, next.getTime() - now.getTime());
+        const next = new Date(weeklyBackup.nextSlot(Date.now()));
+        const ms = Math.max(0, next.getTime() - Date.now());
         console.log(`🧠 Next weekly knowledge report: ${next.toISOString()} (~${Math.round(ms / 3_600_000)}h)`);
         setTimeout(() => {
             postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));
@@ -2050,6 +2066,14 @@ function setupWeeklyKnowledgeReport() {
         }, ms);
     };
     scheduleNext();
+
+    // A bot that was down or restarting on Sunday morning would leave a changed
+    // ledger unsaved for another week.
+    const state = stateStore.loadState(SYNC_REPORT_STORE, {});
+    if (weeklyBackup.isOverdue({ state, ledger: readLedgerFile(), now: Date.now() })) {
+        console.log('🧠 The suggestions ledger has no recent backup: posting the weekly report now');
+        postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));
+    }
 }
 
 // ── Discord client ──────────────────────────────────────────────────────────
@@ -3138,12 +3162,12 @@ client.on('messageCreate', async (message) => {
 
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
-                // The weekly knowledge report + dated backup, on demand. Exists
+                // The weekly knowledge report + dated backups, on demand. Exists
                 // so a fact sync into the repo can use a backup that includes
-                // TODAY's approvals instead of waiting for Saturday's timer.
-                await message.reply('🧠 Generating knowledge report + backup…');
+                // TODAY's approvals instead of waiting for Sunday's timer.
+                await message.reply('🧠 Generating knowledge report + backups…');
                 // force=true: the weekly guard skips silently within 6 days of
-                // the Saturday run, which is exactly when a manual sync is
+                // the Sunday run, which is exactly when a manual sync is
                 // wanted. First version omitted this and no-opped after the
                 // "Generating…" reply.
                 await postWeeklyKnowledgeReport(true);
@@ -3188,7 +3212,7 @@ client.on('messageCreate', async (message) => {
                 editTarget.text = newText;
                 editTarget.edited_by = message.author.username;
                 editTarget.edited_at = new Date().toISOString();
-                saveSuggestions(editSugs);
+                if (!saveSuggestions(editSugs)) return message.reply(NOT_SAVED);
                 return message.reply(
                     `✏️ Suggestion #${editId} updated.\n` +
                     `**Was:** ${editTarget.original_text.substring(0, 180)}\n` +
@@ -3299,7 +3323,7 @@ client.on('messageCreate', async (message) => {
                 rejTarget.reason = reason;
                 rejTarget.reviewed_by = message.author.username;
                 rejTarget.reviewed_at = new Date().toISOString();
-                saveSuggestions(rejSuggestions);
+                if (!saveSuggestions(rejSuggestions)) return message.reply(NOT_SAVED);
 
                 // DM the contributor about the rejection
                 if (rejTarget.userId) {
@@ -3789,13 +3813,13 @@ client.once('clientReady', async () => {
     // sure every earned role is actually held. Runs at boot and daily, so a
     // missed grant can never become permanent again.
     try {
-        const restored = restoreSuggestionsLedger();
+        const restored = await restoreSuggestionsLedger();
         // restoreCuratedFacts() already ran at the top of boot, before the fact
         // count and deploy notice — see the comment there.
         backfillApproverAttribution();
-        const ledgerSize = loadSuggestions().length;
+        const { records: { length: ledgerSize }, unreadable, damaged } = readLedgerFile();
         console.log(`📒 Contribution ledger: ${ledgerSize} record(s)${restored ? ` (${restored} restored this boot)` : ''}`);
-        if (ledgerSize === 0) {
+        if (ledgerSize === 0 && !unreadable && !damaged) {
             console.error('❌ Contribution ledger is EMPTY — contributor ranks cannot be computed. Check the data volume.');
         }
         const guild = client.guilds.cache.first();

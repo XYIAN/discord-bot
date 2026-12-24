@@ -226,17 +226,35 @@ a message box unless Kyle asked for that post; add new traps to the list.
   fortnight. Module-level variables holding message ids or clocks WILL be lost,
   and have been: reaction-role ids (the 🤖 stopped granting AI access after
   every deploy) and the recruitment counter (the ad effectively never posted).
-- **`data/` is a mounted Railway volume.** `seeds/` rehydrates
-  `knowledge.json` and `suggestions.json` on first mount. New runtime state
-  files need a `.gitignore` entry and no seed — missing means empty.
+- **The weekly report in #debug-logs is the only backup** of the live knowledge base
+  and the live suggestions ledger (`lib/weekly-backup.js`; restoring:
+  `xyian-bot-project/docs/FACT-SYNC.md`). A changed ledger is always due, and only a post that carried
+  the file counts. Type `!syncreport` before a change to how either is merged at boot.
+- **`data/` is a mounted Railway volume.** `seeds/knowledge.json` is copied there on
+  first mount. `seeds/suggestions.json` never is: it names contributors by key, and
+  `restoreSuggestionsLedger()` puts the ids back from `CONTRIBUTORS` and adds what the
+  live ledger lacks. New runtime state files need a `.gitignore` entry and no seed —
+  missing means empty.
+- **No member id in this repo, anywhere.** It is public. Contributors are `c1`, `c2`, …
+  in `seeds/suggestions.json`; who they are is in `CONTRIBUTORS` (Railway and the
+  `.env`). `test/no-member-ids.test.js` fails on every 17 to 20 digit number that is not
+  a listed server, channel, role or message. The history was deliberately not rewritten.
+  Rules, and what the check for swapped keys cannot see:
+  `xyian-bot-project/docs/FACT-SYNC.md`, last section.
 
 ## Gotchas
 
 - `OWNER_ID` gates every owner-only command. It was unset in production for a
   long time, which disabled them for everyone with a message that read like a
   permissions error.
-- The six older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
-  suggestions, activity, sync-report) write straight over their target — a
+- **A new contributor needs a key before the push.** `sync-facts.js --apply` stops and
+  names the free one. Add it to `CONTRIBUTORS` in Railway as well as in the `.env`, or
+  the next boot holds the new records back (an ❌ line in #debug-logs names the key).
+- **A missing ledger is not an empty one.** Scripts read it through
+  `lib/ledger-archive.js`, which throws. `loadSuggestions()` in bot.js still returns `[]`
+  for a damaged file; the boot sets such a file aside before anything is saved.
+- The four older `load*/save*` pairs in bot.js (knowledge, usage, feedback,
+  activity) write straight over their target — a
   SIGKILL mid-write truncates the file and the next load silently swallows it
   into defaults. Use `lib/state-store.js` for anything new.
 - **A `--repair` is not live until `seeds/knowledge.json._repairs` names it.**

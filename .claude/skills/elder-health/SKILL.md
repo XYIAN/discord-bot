@@ -85,8 +85,8 @@ node "$MAIN/xyian-bot-project/scripts/achievements-report.js" > "$SCRATCH/achiev
 - **`Awaiting review`** is written on Sundays. Count any `New suggestion` or `New vision
   candidates` line after it too, in both channels. Moderators clear the queue with
   `!suggestions`, and server records with `!records pending`.
-- **`NOT recorded`** compares with the main checkout's copy, so a suggestion still
-  waiting in the live queue shows up here as well.
+- **`NOT recorded`** compares with `seeds/suggestions.json` in the main checkout, so a
+  suggestion still waiting in the live queue shows up here as well.
 - **Badges:** compare with the calibration snapshot in
   [`ACHIEVEMENTS.md`](../../../xyian-bot-project/docs/ACHIEVEMENTS.md). Look for a
   rung nobody holds after months, or a top rung that just got its first holder.
