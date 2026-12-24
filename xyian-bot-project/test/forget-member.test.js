@@ -417,7 +417,7 @@ test('the first answer: every place, what stays, what goes, and what is not reac
     assert.match(text, /which go too: \*\*Arch Adept\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/);
     assert.match(text, /\*\*Stays:\*\*[\s\S]*their pick in 2 open votes \(goes away when the vote closes, but one of them shows until then who voted for what\), their wish to get no messages about votes/);
     assert.match(text, /What they did as an official stays, without the name\./);
-    assert.match(text, /\*\*Not reached:\*\* other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
+    assert.match(text, /\*\*Not reached:\*\* other posts in channels, the web pages of votes, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
     const nobody = shown({ who: { id: ANA, names: [] }, found: [], roles: { mine: [], ask: [] }, memory: 0, publicCode: { facts: 0, suggestions: 0 } });
     assert.match(nobody, /Saved about this account[\s\S]*Nothing that can be deleted[\s\S]*\*\*Not reached:\*\*[^\n]*\(nothing of theirs in the facts and suggestions there; its changelog, docs and tests were not searched\)\./);
 });

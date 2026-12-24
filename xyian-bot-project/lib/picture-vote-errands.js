@@ -41,9 +41,10 @@ const P = require('./picture-vote');
  * @param {(e: Error) => boolean} deps.isNo          Discord said no, so nothing was posted
  * @param {() => (string|null)[]} [deps.officialIds]  where the officials are asked: the first channel, or the next one if Discord says no to it.
  *                                                    The order of sendToOfficials(), which cannot be used: it does not tell a no from a lost answer
+ * @param {(id: string) => string|undefined} [deps.pageOf]   the link to the web page of a vote, see lib/vote-page-desk.js
  * @param {() => number} deps.now
  */
-function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], now }) {
+function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], pageOf = () => undefined, now }) {
     const list = (key) => (Array.isArray(state()[key]) ? state()[key].filter((x) => x && Number.isFinite(x.at)) : []);
     const offers = () => list('offers');
     const fixes = () => list('fixes');
@@ -139,7 +140,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         const vote = openVote(id), channelId = generalId();                     // only now: it can have ended, or have more days
         if (!vote || !P.callDue(vote, now())) return;
         setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined });   // with more days it can be missed a second time
-        const payload = P.callMessage(openVote(id), urlOf(vote));
+        const payload = P.callMessage(openVote(id), urlOf(vote), pageOf(id));
         const sent = await (await client.channels.fetch(channelId)).send({ ...payload, nonce: `pv-${id}-c`, enforceNonce: true });
         if (openVote(id)) return setCall(id, { messageId: sent.id, text: payload.content });
         // The vote ended while this was on its way, and what the line has to say now is waiting for it.
@@ -159,9 +160,11 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         return true;
     }
 
-    /** After `!picvote edit`: other words or more days. */
+    /** What the line has to say now. */
+    const callNow = (vote) => P.callText(vote, urlOf(vote), pageOf(vote.id));
+    /** After `!picvote edit`: other words or more days. Or the link to the web page is another one. */
     async function changeCall(id) {
-        const vote = openVote(id), payload = P.callMessage(vote, urlOf(vote));
+        const vote = openVote(id), payload = P.callMessage(vote, urlOf(vote), pageOf(id));
         const over = await editMessage(vote.call, payload).then(() => false, (e) => { if (!isGone(e)) throw e; return true; });
         if (openVote(id)) setCall(id, over ? { over } : { text: payload.content });
     }
@@ -174,8 +177,8 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (call && call.triedAt && !P.hasCall(vote) && now() < vote.closesAt - P.CALL.before) {
             return [{ key, until: vote.changedAt + P.ERRANDS.ms, run: () => lookForCall(id), end: () => forgetCall(id), line: line('may still have the old closing time') }];
         }
-        if (!P.hasCall(vote) || call.over || now() >= vote.closesAt || P.callText(vote, urlOf(vote)) === call.text) return [];
-        return [{ key, until: (vote.changedAt || call.triedAt) + P.ERRANDS.ms, run: () => changeCall(id), end: () => setCall(id, { text: P.callText(openVote(id), urlOf(openVote(id))) }), line: line('could not be changed and stays as it is') }];
+        if (!P.hasCall(vote) || call.over || now() >= vote.closesAt || callNow(vote) === call.text) return [];
+        return [{ key, until: Math.max(vote.changedAt || 0, call.triedAt) + P.ERRANDS.ms, run: () => changeCall(id), end: () => setCall(id, { text: callNow(openVote(id)) }), line: line('could not be changed and stays as it is') }];
     }
 
     // ── Messages that have to change ────────────────────────────────────────
@@ -196,9 +199,12 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     async function redrawResult(id) {
         const past = pastOf(id);
         if (!past) return;
-        await editMessage({ channelId: past.channelId, messageId: past.resultId }, P.result(past));
+        await editMessage({ channelId: past.channelId, messageId: past.resultId }, P.result({ ...past, page: pageOf(id) }));
         if (await inTurn(() => pastOf(id) !== past)) await redrawResult(id);    // once every command before this one is through
     }
+
+    /** What goes into the save that changes the link to the web page of a vote: its result is drawn again. Nothing while it has none. */
+    const redrawing = (id) => comfort('a result keeps the old link to its web page', () => (pastOf(id) ? withFixes(resultFix(pastOf(id))) : {}));
 
     const fixJob = (fix) => ({
         key: `fix-${fix.id}-${fix.at}`, until: fix.at + P.ERRANDS.ms,
@@ -306,7 +312,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         }
     }
 
-    return { run, atClose, atEnd, atStart, latePosts, offers, offerOf, setOffer, endOffer };
+    return { run, atClose, atEnd, atStart, latePosts, redrawing, offers, offerOf, setOffer, endOffer };
 }
 
 module.exports = { createErrands };

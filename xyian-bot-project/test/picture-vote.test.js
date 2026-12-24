@@ -725,9 +725,10 @@ const killed = () => new Error('SIGKILL');
 /** Discord's no to a private message, by its number. */
 const no = (code, status = 403) => Object.assign(new Error(`no, ${code}`), { code, status });
 
-function world({ at = T0 } = {}) {
+/** `pages`: what makes the web pages of votes. Without it there are none, as in the bot without its two variables. See vote-page.test.js. */
+function world({ at = T0, pages = null } = {}) {
     const w = {
-        now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
+        now: at, pages, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
         dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         private: [], privateEdits: [], privateCalls: [], onPrivate: null, closedTo: new Map(),
         generalId: 'general', saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general', 'office']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
@@ -866,7 +867,7 @@ function world({ at = T0 } = {}) {
         w.dead = false;
         w.desk = createPictureVote({
             client, channelId: 'votes', generalId: () => w.generalId, state: JSON.parse(w.disk),
-            officialIds: () => ['office', 'admin'],
+            officialIds: () => ['office', 'admin'], pages: w.pages,
             save: (s) => {
                 if (w.dead) return false;
                 w.saves++;
@@ -910,14 +911,14 @@ function world({ at = T0 } = {}) {
     w.run = async (until, every = MINUTE) => { while (w.now < until) { await w.advance(Math.min(until, w.now + every) - w.now); await w.desk.tick(); await settle(); } return w; };
 
     /** `!picvote <argText>` typed by someone. Returns the text of the answer; the payload is w.lastReply. */
-    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, mentions = [] } = {}) => {
+    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, referenceBy = '1001', mentions = [] } = {}) => {
         const before = w.replies.length;
         const message = {
             id: snowflake(w.now, ++seq), content: `!picvote ${argText}`, author: { id: from, username: `user${from}`, bot: false }, member: { id: from, user: { id: from } },
             guildId: 'g', guild: { id: 'g' }, channelId: where, channel: channel(where),
             attachments: new Collection(files.map((f) => [f.id, f])),
             reference: reference ? { messageId: 'ref' } : null,
-            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', attachments: new Collection(reference.map((f) => [f.id, f])) }; },
+            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', author: { id: referenceBy }, attachments: new Collection(reference.map((f) => [f.id, f])) }; },
             mentions: { users: new Collection(mentions.map((id) => [id, { id }])), members: new Collection(mentions.map((id) => [id, { id }])), repliedUser: null },
             reply: async (payload) => {
                 alive();
@@ -7351,7 +7352,10 @@ test('the new texts are short, plain, and without em dashes, internal ids or a w
     for (const t of texts) { assert.doesNotMatch(t, /—|mjsecret|draft|undefined|null|NaN|@everyone|colour/i, t); assert.ok(t.length <= 600, t); }
 });
 
-(async () => {
+// vote-page.test.js plays in the same world.
+module.exports = { world, opened, panelled, editing, tied, tiedVote, offerFor, handedOver, late, vote, votes, worst, fits, fitsPlain, pic, pics, body, all, buttons, media, linkOf, said, heard, quietly, settle, chosen, menuOf, idOf, words, unavailable, refused, unknownMessage, snowflake, START, T0, WORST_QUESTION, WORST_CHOICES, SIX, EACH, OLD };
+
+if (require.main === module) (async () => {
     process.exitCode = 1;                                // a test that waits forever ends the process without a word, and that must not look like a pass
     let failed = 0;
     for (const [name, fn] of tests) {
