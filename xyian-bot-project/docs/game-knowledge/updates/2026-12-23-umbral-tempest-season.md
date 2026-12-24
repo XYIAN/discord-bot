@@ -22,13 +22,25 @@ could hear that something was coming that had already come.
 
 "Began on 16 November" is the announced date, now in the past. No later source describes the season.
 
+## Added the same evening: a season lasts 4 weeks
+
+*Fragment: `data/knowledge-fragments/2026-12-23-umbral-tempest-season-length.json`.*
+
+The guild owner asked in #archero-2 of the official Archero 2 Discord, 23 December 2026:
+"Quick check: an Umbral Tempest season runs 4 weeks, right?" Two players gave it a thumbs up, one of
+them with that server's Archero 2 Helper role. It fits our own #umbral-tempest channel, where
+members wrote about last minute ranking runs on 13 December and nothing since. The guild owner accepted
+it. No official notice prints the length, so the bot names the players as its source.
+
+From 16 November, 4 weeks end on 14 December. The bot says "around".
+
 ## Not documented
 
-- Whether the season of 16 November is over by now, and when the next one begins.
-- Its number, and the day Season 4 ended.
+- When the next season begins.
+- The number of the season of 16 November, and the day Season 4 ended.
 - The skills of the Plant class, and whether the Season 4 Class Abilities stayed.
 
-A screenshot of the Umbral Tempest screen with its season timer would answer the first two.
+A screenshot of the Umbral Tempest screen with its season timer would answer the first one.
 
 ## Repaired
 

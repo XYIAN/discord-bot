@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.50.2] - 2026-12-23
+
+XY Elder knows how long an Umbral Tempest season lasts: 4 weeks.
+
+- 🌪️ **The last season is over.** It began on 16 November with the Plant class, so it ended around 14 December. The start of the next one hasn't been announced.
+- 🙏 Thank you to the players in the official Archero 2 Discord who confirmed it.
+- **Do you see a new season in the game?** Tell XY Elder with `!suggest`.
+
 ## [3.50.1] - 2026-12-23
 
 The ⚔️ in the welcome message works now.

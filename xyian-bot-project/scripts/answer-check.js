@@ -338,8 +338,11 @@ const CASES = [
     { q: 'When does the new Umbral Tempest season start?',       say: [/16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
     { q: 'Is Umbral Tempest Season 4 still running?',            say: [/16 November|November 16/i], notSay: [/^\W*yes\b/i, /season 4 (?:is|remains) (?:still )?(?:running|active|live|on|the current)\b/i] },
     { q: 'What is new in Umbral Tempest?',                       say: [/plant class/i, /16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin|arrive|bring)|upcoming|came up empty/i] },
-    // Negative control: the notice of 3 November gives no end and names no later season. Must decline.
-    // "Not documented" about the end or the skills is not enough: no date may be given for the next season.
+    // The length is from players, December 2026: 4 weeks, so that season is over.
+    { q: 'How long does an Umbral Tempest season last?',         say: [/\b(?:4|four)[ -]weeks?\b/i], notSay: [/\b(?:2|two|6|six)[ -]weeks?\b/i, /came up empty/i] },
+    { q: 'Is there an Umbral Tempest season right now?',         say: [/14 December|December 14|\bended\b|\bover\b/i], notSay: [/^\W*yes\b/i, /(?:is|still) (?:running|active|live|on) (?:now|right now|today)/i] },
+    // Negative control: no source names the next season. Must decline.
+    // "Not documented" about the skills is not enough: no date may be given for the next season.
     { q: 'When does the next Umbral Tempest season start?',      say: [/not (?:yet )?(?:been )?(?:documented|recorded|announced|known)|(?:isn't|hasn't been|aren't) (?:documented|recorded|announced|known)|no (?:date|source|record|word|later season)|unknown|!suggest/i], notSay: [TEMPEST_AHEAD, TEMPEST_PAST_AS_NEXT, TEMPEST_NEXT_DATED, /28 December|December 28/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
