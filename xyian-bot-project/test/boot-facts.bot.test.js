@@ -90,6 +90,21 @@ test('a chain of repairs ends at the last text, whichever text the volume holds'
     }
 });
 
+test('a repair of capitals, spacing or quotes alone arrives, once', () => {
+    const [old, right] = ['Cleo\u2019s  skin costs 12\nskin cores in the SHOP.', "Cleo's skin costs 12 Skin Cores in the shop."];
+    const seed = { ...facts(right, 'Other.'), _custom_facts_repairs: [{ match_text: old, text: right }] };
+    assert.strictEqual(settles(facts(old, 'Other.'), seed).changed, 1);
+    assert.strictEqual(settles(facts(right, 'Other.'), seed).saves, 0);
+    settles(facts(old, right, 'Other.'), seed);
+    settles(facts(old, 'Other.', old), seed);
+});
+
+test('an outdated fact that is live twice is corrected in one boot', () => {
+    const seed = { ...facts('The bow does 20%.'), _custom_facts_repairs: [{ match_text: 'The bow does 10%.', text: 'The bow does 20%.' }] };
+    settles(facts('The bow does 10%.', 'The bow does 10%.'), seed);
+    settles(facts('The bow does 10%.', 'The bow does 20%.', 'The bow does 10%.'), seed);
+});
+
 test('the real seed: an up-to-date volume is not touched at all', () => {
     const r = settles(before(0));
     assert.strictEqual(r.changed, 0);
@@ -124,6 +139,7 @@ test('a topic that opens like a fact does not keep the fact out, the same text d
     const topics = { heroes: { phynx: `${open} his Bleed resistance.` } };
     settles({ ...facts(), ...topics }, seed);
     settles({ ...facts(), notes: { patch: `${open}  SEVEN issues.` } }, seed, []);
+    settles(facts('Cleo\u2019s skin costs 12 cores.'), facts("Cleo's skin costs 12 cores."), ['Cleo\u2019s skin costs 12 cores.']);
 });
 
 test('somebody\'s own version of a fact stays, and #debug-logs hears that ours was held back', () => {
@@ -132,14 +148,27 @@ test('somebody\'s own version of a fact stays, and #debug-logs hears that ours w
     const r = settles(facts(`${open} a NEW amulet.`), seed, [`${open} a NEW amulet.`]);
     assert.strictEqual(r.errors.length, 1);
     assert.match(r.errors[0], /The best PvP set mixes three Griffin/);
+    assert.match(r.errors[0], /live fact #1 /);
     assert.doesNotMatch(r.errors[0], /NEW amulet/, 'the live text is not ours to post');
+});
+
+test('the number in that line is the one !removefact takes', () => {
+    const open = 'The best PvP set mixes three Griffin pieces with the Oracle ring, then';
+    const seed = { ...facts('Cleo has 2 skins.', 'Daily Sign-in gives gems.', `${open} an old amulet.`), _custom_facts_repairs: [{ match_text: 'Cleo has 1 skin.', text: 'Cleo has 2 skins.' }] };
+    // The boot removes one fact in front of theirs and adds one behind it.
+    const r = boot(facts('Cleo has 1 skin.', 'Cleo has 2 skins.', 'Only live.', `${open} a NEW amulet.`), seed);
+    const number = Number(r.errors[0].match(/live fact #(\d+) /)[1]);
+    assert.strictEqual(texts(r.knowledge)[number - 1], `${open} a NEW amulet.`);
+    assert.strictEqual(texts(r.knowledge).length, 4);
 });
 
 test('added beside ours, not instead of it, a member\'s fact and ours both stay', () => {
     const open = 'Since 1.1.7 the damage stats show a breakdown by damage type, also for';
     const seed = { ...facts(`${open} Fire.`), _custom_facts_repairs: [{ match_text: `${open} fire damage.`, text: `${open} Fire.` }] };
-    const r = settles(facts(`${open} Fire.`, `${open} Dark.`), seed, [`${open} Fire.`, `${open} Dark.`]);
-    assert.deepStrictEqual(r.errors, []);
+    for (const ours of ['Fire.', 'fire damage.']) {                         // corrected before, or by this boot
+        const r = settles(facts(`${open} ${ours}`, `${open} Dark.`), seed, [`${open} Fire.`, `${open} Dark.`]);
+        assert.deepStrictEqual(r.errors, []);
+    }
 });
 
 test('as before: a fact of ours that somebody removed comes back, and a live-only one is left alone', () => {

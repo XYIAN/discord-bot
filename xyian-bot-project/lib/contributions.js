@@ -280,7 +280,8 @@ function restoreReport(plan, had) {
  * opens like a live fact is added, unless that live fact is no text of ours: then
  * somebody wrote their own version, and ours beside it would contradict it. It is held
  * back, and the caller has to say so.
- * @returns {{knowledge:object, added:number, heldBack:Array}}
+ * @returns {{knowledge:object, added:number, heldBack:Array<{fact:object, liveNumber:number}>}}
+ *          liveNumber: which fact is in the way, counted as !removefact counts
  */
 function mergeCustomFacts(liveKb, seedKb) {
     const live = liveKb && typeof liveKb === 'object' ? liveKb : {};
@@ -297,13 +298,15 @@ function mergeCustomFacts(liveKb, seedKb) {
     walk(liveKnowledge);
 
     const ours = new Set(seedFacts.map((f) => wholeText(f.text)));
-    const ownVersions = new Set(liveFacts.filter((f) => f && !ours.has(wholeText(f.text))).map((f) => normalizeText(f.text)));
+    const ownVersions = new Map(liveFacts.flatMap((f, i) => (f && !ours.has(wholeText(f.text)) ? [[normalizeText(f.text), i + 1]] : [])));
     const additions = [];
     const heldBack = [];
     for (const rec of seedFacts) {
         const t = wholeText(rec.text);
         if (!t || seen.has(t)) continue;
-        (ownVersions.has(normalizeText(t)) ? heldBack : additions).push(rec);
+        const liveNumber = ownVersions.get(normalizeText(t));
+        if (liveNumber) heldBack.push({ fact: rec, liveNumber });
+        else additions.push(rec);
         seen.add(t);
     }
     if (additions.length === 0) return { knowledge: live, added: 0, heldBack };
@@ -339,21 +342,24 @@ function applyCustomFactRepairs(liveKb, seedKb) {
     for (const r of repairs) {
         const from = wholeText(r && r.match_text);
         const to = wholeText(r && r.text);
-        if (!from || !to || from === to) continue;
-        const idx = facts.findIndex((f) => f && wholeText(f.text) === from);
-        if (idx === -1) continue;
-        const alreadyLive = facts.some((f, i) => i !== idx && f && wholeText(f.text) === to);
-        if (alreadyLive) {
-            facts.splice(idx, 1);
-            removed++;
-        } else {
-            facts[idx] = {
-                ...facts[idx],
-                text: r.text,
-                ...(r.reason ? { repair_reason: r.reason } : {}),
-                ...(r.repaired_at ? { repaired_at: r.repaired_at } : {}),
-            };
-            repaired++;
+        if (!from || !to) continue;
+        // A repair of capitals or spacing alone still matches its own result: that is no stale entry.
+        const nextStale = () => facts.findIndex((f) => f && wholeText(f.text) === from && f.text !== r.text);
+        // Until none is left: a member can have sent the same fact twice.
+        for (let idx = nextStale(); idx !== -1; idx = nextStale()) {
+            const alreadyLive = facts.some((f, i) => i !== idx && f && wholeText(f.text) === to);
+            if (alreadyLive) {
+                facts.splice(idx, 1);
+                removed++;
+            } else {
+                facts[idx] = {
+                    ...facts[idx],
+                    text: r.text,
+                    ...(r.reason ? { repair_reason: r.reason } : {}),
+                    ...(r.repaired_at ? { repaired_at: r.repaired_at } : {}),
+                };
+                repaired++;
+            }
         }
     }
     if (repaired === 0 && removed === 0) return { knowledge: live, repaired: 0, removed: 0 };

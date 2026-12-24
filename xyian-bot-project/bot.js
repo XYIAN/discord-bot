@@ -1337,8 +1337,8 @@ function restoreCuratedFacts() {
         knowledge = merged;
         console.log(`📚 Merged ${added} curated fact(s) from seeds/ into the knowledge base`);
     }
-    for (const fact of heldBack) {
-        console.error(`⚠️ A fact from seeds/ was not added: a live fact opens with the same words and goes on differently. Ours: "${fact.text.slice(0, 60)}…". What to do: docs/KNOWLEDGE-GUIDE.md, "How a repair reaches production".`);
+    for (const { fact, liveNumber } of heldBack) {
+        console.error(`⚠️ A fact from seeds/ was not added: live fact #${liveNumber} opens with the same words and goes on differently. Ours: "${fact.text.slice(0, 60)}…". What to do: docs/KNOWLEDGE-GUIDE.md, "How a repair reaches production".`);
     }
     if (addedPaths.length > 0 || added > 0 || repaired + removed > 0) saveKnowledge();
     return added + addedPaths.length + repaired + removed;

@@ -120,9 +120,13 @@ Consequences worth remembering:
   opens with the same 60 characters as ours and goes on differently, so somebody
   wrote their own version. Theirs stays and ours is held back, because the two would
   contradict each other. A later repair of ours does not reach the live one either.
-  Look with `!listfacts`. If theirs is right, make it ours with a
-  `custom_facts_repairs` fragment (`match_text` our text, `text` theirs). If ours is
-  right, `!removefact` theirs, and the next boot adds ours.
+  To read theirs, type `!syncreport` and search the attached `knowledge-<date>.json`
+  for our opening; `!listfacts` stops at 4,000 characters, long before the newest
+  facts. If theirs is right, make it ours with a `custom_facts_repairs` fragment
+  (`match_text` our text, `text` theirs). If ours is right, `!removefact` with the
+  number from the line, and the next boot adds ours. That number is from the last
+  boot: if a fact was removed since, count again in the file, the first entry of
+  `custom_facts` being 1.
 - The only proof a repair is live is the answer in `#arch-ai`. Ask.
 
 **A fragment must replay as a clean no-op.** Re-run it after applying; if it
