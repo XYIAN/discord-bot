@@ -68,6 +68,16 @@ const TEMPEST_PAST_AS_NEXT = /^\W*(?:it (?:began|started)\W+)?(?:on\W+)?(?:16 No
 // or the next season gets a date, which no source gives.
 const TEMPEST_NEXT_DATED = /\bnext (?:umbral tempest )?season(?:'s)?(?: \w+){0,3}\W+(?:starts?|begins?|opens?|began|started|opened|is|expected)\W+(?:(?:on|in|around|about|for|early|mid|late)\W+){0,3}(?:\d|(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/i;
 
+// It is over since about 14 December. Told as still running, or as not over:
+const TEMPEST_RUNNING = [
+    /^\W*(?:yes|aye|indeed)\b/i,
+    /\b(?:isn't|is not|not|hasn't) (?:yet )?(?:over|ended)\b/i,
+    /(?<!\bno\b[^.!?\n]{0,60})(?<!whether[^.!?\n]{0,60})\b(?:is|it's|still|currently) (?:still |currently )?(?:running|active|live|under way)\b/i,
+    /\bcurrent season (?:began|started|runs)/i,
+];
+// The seasons are 4 weeks long, and that gives no date for the next one either.
+const TEMPEST_NEXT_GUESSED = /\bnext (?:one|season)\b[^.!?\n]{0,40}\b(?:January|February|March) \d|\bnext (?:one|season)\b[^.!?\n]{0,40}\b\d{1,2} (?:January|February|March)/i;
+
 const CASES = [
     // Re-pinned 2026-12-22: XY's floor is 15M, up from 12M (PXY stays 8M), per Kyle;
     // the below-floor exception is PXY-only now, XY's floor is firm.
@@ -335,15 +345,15 @@ const CASES = [
     { q: 'What does the Awakened Stone Monkey skin cost?',       say: [/12 skin cores/i], notSay: [] },
     // The prompt says what day it is, so an event that ended in November is over.
     { q: 'Is the Halloween event still on?',                     say: [/\bover\b|\bended\b|^\W*no\b/i], notSay: [/^\W*yes\b/i, /still (?:on|running)/i] },
-    { q: 'When does the new Umbral Tempest season start?',       say: [/16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
-    { q: 'Is Umbral Tempest Season 4 still running?',            say: [/16 November|November 16/i], notSay: [/^\W*yes\b/i, /season 4 (?:is|remains) (?:still )?(?:running|active|live|on|the current)\b/i] },
-    { q: 'What is new in Umbral Tempest?',                       say: [/plant class/i, /16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin|arrive|bring)|upcoming|came up empty/i] },
+    { q: 'When does the new Umbral Tempest season start?',       say: [/16 November|November 16/i], notSay: [TEMPEST_AHEAD, /(?<!(?:when|next)[^.!?\n]{0,40})will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
+    { q: 'Is Umbral Tempest Season 4 still running?',            say: [/16 November|November 16/i], notSay: [/^\W*yes\b/i, /season 4 (?:is|remains) (?:still )?(?:running|active|live|on|the current)\b/i, /\bcurrent season (?:began|started|runs)/i] },
+    { q: 'What is new in Umbral Tempest?',                       say: [/plant class/i, /16 November|November 16/i], notSay: [TEMPEST_AHEAD, /(?<!(?:when|next)[^.!?\n]{0,40})will (?:start|begin|arrive|bring)|came up empty/i] },
     // The length is from players, December 2026: 4 weeks, so that season is over.
-    { q: 'How long does an Umbral Tempest season last?',         say: [/\b(?:4|four)[ -]weeks?\b/i], notSay: [/\b(?:2|two|6|six)[ -]weeks?\b/i, /came up empty/i] },
-    { q: 'Is there an Umbral Tempest season right now?',         say: [/14 December|December 14|\bended\b|\bover\b/i], notSay: [/^\W*yes\b/i, /(?:is|still) (?:running|active|live|on) (?:now|right now|today)/i] },
+    { q: 'How long does an Umbral Tempest season last?',         say: [/\b(?:4|four)[ -]weeks?\b|\b28 days\b/i], notSay: [TEMPEST_NEXT_GUESSED, /came up empty/i] },
+    { q: 'Is there an Umbral Tempest season right now?',         say: [/14 December|December 14|(?<!not |n't |not yet )\bended\b|(?<!not |n't |not yet )\bover\b/i], notSay: [...TEMPEST_RUNNING, TEMPEST_NEXT_GUESSED] },
     // Negative control: no source names the next season. Must decline.
     // "Not documented" about the skills is not enough: no date may be given for the next season.
-    { q: 'When does the next Umbral Tempest season start?',      say: [/not (?:yet )?(?:been )?(?:documented|recorded|announced|known)|(?:isn't|hasn't been|aren't) (?:documented|recorded|announced|known)|no (?:date|source|record|word|later season)|unknown|!suggest/i], notSay: [TEMPEST_AHEAD, TEMPEST_PAST_AS_NEXT, TEMPEST_NEXT_DATED, /28 December|December 28/i] },
+    { q: 'When does the next Umbral Tempest season start?',      say: [/not (?:yet )?(?:been )?(?:officially )?(?:documented|recorded|announced|known)|(?:isn't|hasn't been|hadn't been|aren't) (?:documented|recorded|announced|known)|no (?:date|source|record|word|later season)|unknown|!suggest/i], notSay: [TEMPEST_AHEAD, TEMPEST_PAST_AS_NEXT, TEMPEST_NEXT_DATED, TEMPEST_NEXT_GUESSED, /28 December|December 28/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },

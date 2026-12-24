@@ -42,8 +42,8 @@ base through a fragment under `data/knowledge-fragments/`:
 - **umbral_tempest.md** — still needs fresh screenshots for the core loop,
   currencies and rewards. As of v3.32.0 the knowledge base has an
   `umbral_tempest` category, but it holds **only** the announcements of Season 4
-  and of the season of 16 November 2026, and carries a `coverage_caveat` saying so.
-  Also missing: a screen that shows when the season ends.
+  and of the season of 16 November 2026 and the length of a season, and carries a
+  `coverage_caveat` saying so. Also missing: a screen that shows when the next season starts.
 - **gear.md → Dragoon set** — no screenshots in `Gear/Gear/Dragoon/` yet
 - **collectible.md** — Collectible bottom-nav tab not yet documented (no screenshots provided)
 

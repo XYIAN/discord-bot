@@ -1,6 +1,6 @@
 # Umbral Tempest: dates that were over, 23 December 2026
 
-*No new source and no new game fact. The bot's own entries, read again on 23 December 2026
+*No new source, except for the length of a season (added the same evening, below). The bot's own entries, read again on 23 December 2026
 against the sources already in this repo. Fragment:
 `data/knowledge-fragments/2026-12-23-umbral-tempest-season.json`.*
 
