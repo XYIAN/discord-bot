@@ -22,13 +22,14 @@ fs.mkdirSync(path.join(tmp, 'main'));
 execFileSync('tar', ['-x', '-C', path.join(tmp, 'main')], { input: execFileSync('git', ['archive', MAIN, 'xyian-bot-project'], { cwd: REPO, maxBuffer: 1e9 }) });
 
 let runs = 0;
-/** One life of the bot. `after`: an earlier run whose files and whose Discord it finds. */
+/** One life of the bot. `after`: an earlier run whose files and whose Discord it finds. `notes`: 'own' is CHANGELOG.md as it stands here, 'released' with a number for the section on top. */
 function live(code, scene, from, { to = null, after = null, on = false, latency = 0, notes = MAIN } = {}) {
     const root = path.join(tmp, `run-${++runs}`), bot = path.join(root, 'bot'), out = path.join(root, 'out.json'), world = path.join(root, 'world.json');
     fs.mkdirSync(path.join(bot, 'data'), { recursive: true });
     fs.symlinkSync(path.join(path.dirname(require.resolve('discord.js')), '..', '..'), path.join(root, 'node_modules'));
     for (const f of ['bot.js', 'lib', 'assets', 'seeds']) fs.cpSync(path.join(code, f), path.join(bot, f), { recursive: true });
-    fs.copyFileSync(path.join(notes === MAIN ? mainCode : HERE, 'CHANGELOG.md'), path.join(bot, 'CHANGELOG.md'));
+    const changelog = fs.readFileSync(path.join(notes === MAIN ? mainCode : HERE, 'CHANGELOG.md'), 'utf8');
+    fs.writeFileSync(path.join(bot, 'CHANGELOG.md'), notes === 'released' ? changelog.replace('## [Unreleased]', '## [3.56.0] - 2026-12-24') : changelog);
     if (after) { fs.cpSync(path.join(after.root, 'bot', 'data'), path.join(bot, 'data'), { recursive: true }); fs.copyFileSync(path.join(after.root, 'world.json'), world); }
     else fs.copyFileSync(path.join(code, 'data', 'knowledge.json'), path.join(bot, 'data', 'knowledge.json'));
     const job = path.join(root, 'job.json');
@@ -71,16 +72,17 @@ const START = '2026-12-20T12:00:00Z', RELEASE = '2026-12-24T09:05:00Z', END = '2
 (async () => {
     // Four days on main from nothing, and the same four days with all six: a picture vote, pictures from members, new members, requests, a hero vote.
     const [before, beforeSix, ...slow] = await Promise.all([live(mainCode, 'prepare', START), live(HERE, 'prepare', START), live(mainCode, 'prepare', START, { latency: 270 }), live(HERE, 'prepare', START, { latency: 270 })]);
-    const [liveMain, liveSix, released, slowMain, slowSix] = await Promise.all([
-        live(mainCode, 'days', RELEASE, { to: END, after: before }), live(HERE, 'days', RELEASE, { to: END, after: before }), live(HERE, 'days', RELEASE, { to: END, after: before, notes: 'own' }),
+    const [liveMain, liveSix, waiting, released, slowMain, slowSix] = await Promise.all([
+        live(mainCode, 'days', RELEASE, { to: END, after: before }), live(HERE, 'days', RELEASE, { to: END, after: before }), live(HERE, 'days', RELEASE, { to: END, after: before, notes: 'own' }), live(HERE, 'days', RELEASE, { to: END, after: before, notes: 'released' }),
         live(mainCode, 'days', RELEASE, { to: END, after: before, latency: 270 }), live(HERE, 'days', RELEASE, { to: END, after: before, latency: 270 }),
     ]);
     const [all, allSlow, spam, forgot] = await Promise.all([live(HERE, 'everything', RELEASE, { to: '2027-01-08T12:00:00Z', after: before, on: true }), live(HERE, 'everything', RELEASE, { to: '2027-01-08T12:00:00Z', after: before, on: true, latency: 270 }),
         live(HERE, 'spamOnArrival', RELEASE, { after: before, on: true, latency: 250 }), live(HERE, 'forgetOne', RELEASE, { after: before, on: true })]);
     const outage = await live(HERE, 'beforeTheOutage', RELEASE, { after: before, on: true, latency: 270 });
     const [late, october, twoNotes] = await Promise.all([live(HERE, 'idle', '2027-01-01T18:30:00Z', { to: '2027-01-01T18:45:00Z', after: outage, on: true, latency: 270 }), live(HERE, 'idle', '2027-10-01T16:50:00Z', { to: '2027-10-01T17:05:00Z', after: outage, on: true, latency: 270 }),
-        live(HERE, 'notes', RELEASE, { after: before, notes: 'own' })]);
-    const notesAgain = await live(HERE, 'idle', '2026-12-24T12:05:00Z', { to: '2026-12-24T12:06:00Z', after: twoNotes, notes: 'own' });
+        live(HERE, 'notes', RELEASE, { after: before, notes: 'released' })]);
+    const notesAgain = await live(HERE, 'idle', '2026-12-24T12:05:00Z', { to: '2026-12-24T12:06:00Z', after: twoNotes, notes: 'released' });
+    const trapOn = await live(HERE, 'idle', RELEASE, { to: '2026-12-24T12:00:00Z', after: await live(mainCode, 'wroteBefore', '2026-12-24T08:00:00Z', { after: before }), on: true });
     const [again, back] = await Promise.all([live(HERE, 'forgetAgain', '2026-12-24T11:30:00Z', { after: forgot, on: true }), live(mainCode, 'idle', '2027-01-08T12:05:00Z', { to: '2027-01-10T12:00:00Z', after: all })]);
 
     console.log('Nobody types a new command');
@@ -118,10 +120,14 @@ const START = '2026-12-20T12:00:00Z', RELEASE = '2026-12-24T09:05:00Z', END = '2
         assert.deepStrictEqual(only.map((l) => l.k), only.map(() => 'log'));
         assert.deepStrictEqual(only.map((l) => l.line.replace(/ (off|healthy).*/s, ' $1')).sort(), ['ℹ️  Event list is off', 'ℹ️  Lane reminder is off', 'ℹ️  Quiz is off', 'ℹ️  Trap channel is off', '✅ Post channels healthy'].sort());
     });
-    test('with its own notes the release adds the post in #changelog and the number in #debug-logs, once, and only the notes on top', () => {
+    test('while its notes have no number they are not posted: not one request more or less than with the notes of main', () => {
+        assert.deepStrictEqual(waiting.asked.map(line), liveSix.asked.map(line));
+    });
+    test('with a number for the notes on top the release adds the post in #changelog and the number in #debug-logs, once, and only for those', () => {
         const mine = (a) => a.call === `POST /channels/${channel('changelog')}/messages` || (a.body?.content || '').startsWith('🚀 **Bot deployed!**') || isHelp(a);
         assert.deepStrictEqual(numbered(released.asked.filter((a) => !mine(a))).map(line), numbered(liveMain.asked.filter((a) => !mine(a))).map(line));
-        assert.deepStrictEqual(posts(released, 'changelog').map((a) => a.body.embeds[0].title), ['📦 XYIAN Bot v3.61.1']);
+        assert.deepStrictEqual(posts(released, 'changelog').map((a) => a.body.embeds[0].title), ['📦 XYIAN Bot v3.56.0']);
+        assert.doesNotMatch(line(posts(released, 'changelog')), /do-not-post-here/, 'the notes below it wait');
     });
 
     console.log('All six switched on');
@@ -191,20 +197,28 @@ const START = '2026-12-20T12:00:00Z', RELEASE = '2026-12-24T09:05:00Z', END = '2
         assert.strictEqual(posts(late, 'leadership-roundtable').length, 1);
         assert.match(text(late), /Lane reminder\*\*: not posted/);
     });
-    test('known: when the 1st is a Friday in summer, the quiz stands between the two polls of the hero vote (branch feat/quiz)', () => {
-        assert.deepStrictEqual(posts(october, 'community-votes').map((a) => a.body.nonce.replace(/-[a-z0-9]+/, '')), ['hv-pvp', 'qz', 'hv-pve']);
+    test('when the 1st is a Friday in summer, the quiz comes after both polls of the hero vote', () => {
+        assert.deepStrictEqual(posts(october, 'community-votes').map((a) => a.body.nonce.replace(/-[a-z0-9]+/, '')), ['hv-pvp', 'hv-pve', 'qz']);
     });
     test('known: after `!post-changelog` for older notes, the next start posts the newest ones a second time (main)', () => {
-        assert.deepStrictEqual(posts(notesAgain, 'changelog').map((a) => a.body.embeds[0].title), ['📦 XYIAN Bot v3.61.1']);
+        assert.deepStrictEqual(posts(notesAgain, 'changelog').map((a) => a.body.embeds[0].title), ['📦 XYIAN Bot v3.56.0']);
     });
     test('back to main with everything that was used: it starts, and goes on with what it knows', () => {
         assert.deepStrictEqual(back.problems, []);
         assert.deepStrictEqual(back.logs.filter((l) => l.k !== 'log' && !/CONTRIBUTORS/.test(l.line)).map((l) => l.line), []);
         assert.match(text(back), /Hero vote results/);
     });
-    test('known: who writes in the trap seconds after joining still gets the welcome (branch feat/trap-channel)', () => {
-        assert.strictEqual(spam.result.hello.length, 1);
-        assert.strictEqual(spam.result.dms.length, 2);
+    test('who writes in the trap seconds after joining gets no more of the welcome, only the message about the mute', () => {
+        assert.strictEqual(spam.result.hello.length, 0);
+        assert.strictEqual(spam.result.dms.length, 1);
+        assert.doesNotMatch(spam.result.dms[0], /Welcome/);
+    });
+    test('who wrote in the trap channel before the trap was there is not muted: the message goes, and nobody is told', () => {
+        const trap = channel('do-not-post-here'), calls = trapOn.asked.map((a) => a.call);
+        assert.strictEqual(calls.filter((c) => c.startsWith(`DELETE /channels/${trap}/messages`)).length, 1);
+        assert.deepStrictEqual(calls.filter((c) => /^PATCH \/guilds\/10\/members/.test(c)), []);
+        assert.strictEqual(posts(trapOn, 'leadership-roundtable').length, 0);
+        assert.deepStrictEqual(trapOn.problems, []);
     });
     test('it costs little: requires, start and memory', () => {
         console.log(`      main: loaded ${liveMain.loaded.toFixed(0)} ms, ${(liveMain.rss / 1048576).toFixed(0)} MB, ${liveMain.timers.length} timers · all six: ${liveSix.loaded.toFixed(0)} ms, ${(liveSix.rss / 1048576).toFixed(0)} MB, ${liveSix.timers.length} timers`);

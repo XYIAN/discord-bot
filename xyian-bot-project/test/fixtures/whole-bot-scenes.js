@@ -207,6 +207,7 @@ async function forgetOne(w) {
 /** A spam account writes in the trap while its welcome is still going out. */
 async function spamOnArrival(w) {
     const spammer = ID(340);
+    await w.pass(MIN);                                              // the trap is on from the first look at its notice, a second after the start
     w.world.members[spammer] = { username: 'quick_spammer', roles: [], joined: new Date(w.now()).toISOString() };
     w.arrive(spammer);
     await w.pass(100);
@@ -225,12 +226,17 @@ async function beforeTheOutage(w) {
     }
     await w.to('2026-12-31T17:30:00Z');
 }
-/** The notes of a release with several features: only the ones on top go out by themselves. */
+/** Somebody writes in the trap channel while it is not on yet. */
+async function wroteBefore(w) {
+    await w.write(REGULARS[0], 'do-not-post-here', 'What is this channel for?', { pass: 5 * MIN });
+    return w.messages('do-not-post-here').length;
+}
+/** The notes of a release, and older ones by hand. */
 async function notes(w) {
     const titles = () => w.messages('changelog').map((m) => m.embeds[0].title);
     await w.pass(MIN);
     const start = titles();
-    await w.say(OWNER, 'debug-logs', '!post-changelog 3.59.0');
+    await w.say(OWNER, 'debug-logs', '!post-changelog 3.54.0');
     return { start, then: titles() };
 }
 const files = (w) => { const fs = require('fs'); return Object.fromEntries(fs.readdirSync(w.at('data')).filter((f) => f.endsWith('.json')).map((f) => [f, fs.readFileSync(w.at('data', f), 'utf8')])); };
@@ -242,4 +248,4 @@ async function forgetAgain(w) {
     return { after, later: await look(w), left: Object.entries(files(w)).filter(([, text]) => text.includes(ANA) || text.includes(ANA_NAME)).map(([f]) => f) };
 }
 
-module.exports = { beforeTheOutage, notes, spamOnArrival, ANA, ANA_NAME, wordsOf, forgetOne, forgetAgain, giveawayOf, giveaway, play, everything, ID, CONTRIBUTORS, ROLES, MEMBERS, CHANNELS, OWNER, OFFICIAL, OFFICIAL_2, MOD, REGULARS, DAY, HOUR, MIN, roleId, ours, idsOn, has, chatter, prepare, days, idle: async () => null };
+module.exports = { beforeTheOutage, notes, spamOnArrival, wroteBefore, ANA, ANA_NAME, wordsOf, forgetOne, forgetAgain, giveawayOf, giveaway, play, everything, ID, CONTRIBUTORS, ROLES, MEMBERS, CHANNELS, OWNER, OFFICIAL, OFFICIAL_2, MOD, REGULARS, DAY, HOUR, MIN, roleId, ours, idsOn, has, chatter, prepare, days, idle: async () => null };

@@ -72,6 +72,11 @@ async function advance(until) {
     await settle();
 }
 
+// A picture is drawn in a real process, which takes as long as this computer needs. Our clock stands still meanwhile.
+let drawing = 0;
+const children = require('child_process'), { execFile } = children;
+children.execFile = (...a) => { drawing++; const end = a.pop(); return execFile(...a, (...answer) => { drawing--; end(...answer); }); };
+
 // ── what is written down ────────────────────────────────────────────────────
 
 const asked = [], logs = [], problems = [], prompts = [];
@@ -266,7 +271,7 @@ const w = {
     pass: (ms) => advance(clock + ms),
     /** Until it is true. For what happens in another process, like the drawing of a board. */
     async until(what, isTrue) {
-        for (let i = 0; i < 1500; i++) { if (isTrue()) return; await settle(1); await new Promise((r) => realTimeout(r, 4)); if (i % 20 === 19) await advance(clock + 100); }
+        for (let i = 0; i < 1500; i++) { if (isTrue()) return; await settle(1); await new Promise((r) => realTimeout(r, 4)); if (drawing) i = 0; else if (i % 20 === 19) await advance(clock + 100); }
         throw new Error(`never happened: ${what}\n${logs.slice(-15).map((l) => l.line).join('\n')}`);
     },
     async write(from, channelName, content, { attachments = 0, replyTo = null, mentions = [], pass = 1000 } = {}) {
@@ -326,7 +331,7 @@ const w = {
         const quiz = require(at('lib', 'quiz-desk.js')), { createQuiz } = quiz;
         quiz.createQuiz = (deps) => createQuiz({ ...deps, questions: require(at('lib', 'quiz-questions.js')).QUESTIONS.map((q) => ({ ...q, checked: true })) });
         const here = inChannel(w.channel('do-not-post-here'));
-        if (!here.length) here.push({ ...asMessage(w.channel('do-not-post-here'), ELDER, clone(require(at('lib', 'trap-channel.js')).notice())), pinned: true });
+        if (!here.some((m) => m.author.id === ELDER)) here.push({ ...asMessage(w.channel('do-not-post-here'), ELDER, clone(require(at('lib', 'trap-channel.js')).notice())), pinned: true });
     }
     const t0 = process.hrtime.bigint();
     require(at('bot.js'));
