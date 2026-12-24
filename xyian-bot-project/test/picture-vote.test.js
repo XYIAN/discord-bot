@@ -4899,7 +4899,7 @@ test('the other vote is open longer than the button works: the answer says so an
     w.now += HOUR;
     await w.say('start Best pie? | A | B', { files: [pic()] });
     const text = heard(await w.again());
-    assert.ok(/open longer than this button works/.test(text) && text.includes(`<t:${end / 1000}:F>`) && /`!picvote close real`[^]*`!picvote new`/.test(text) && !/keeps working/.test(text), text);
+    assert.ok(/only works until [^]* open for longer/.test(text) && text.includes(`<t:${end / 1000}:F>`) && /`!picvote close real`[^]*`!picvote new`/.test(text) && !/keeps working/.test(text), text);
     await w.run(end + HOUR, HOUR);
     assert.match(w.offerMessage().body.content, /⌛ The 7 days are over, so there is no run-off\.$/);
     assert.doesNotMatch(w.offerMessage().body.content, /Nobody/);
@@ -5396,6 +5396,8 @@ test('edit: saved before the handler first waits; when it cannot be saved it say
     w.saveWorks = false;
     const j = await quietly(() => panel.days(1));
     assert.deepStrictEqual([heard(j), j.updates.length], [P.text.notSaved(), 0]);
+    const k = await quietly(() => panel.words('Lost?'));
+    assert.ok(heard(k).startsWith(P.text.notSaved()) && heard(k).includes('```\nLost?\n```') && w.vote().question === 'Q2', heard(k));
     w.saveWorks = true;
     await w.click('1001', 0);
     assert.strictEqual(w.vote().closesAt, T0 + 8 * DAY, 'nor with the next thing that is saved');

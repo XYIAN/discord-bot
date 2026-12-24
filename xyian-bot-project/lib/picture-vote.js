@@ -877,7 +877,7 @@ const text = {
         waits: (vote, url, offer) => {
             const until = offer.at + RUNOFF.ms;
             const then = vote.closesAt < until ? `This button keeps working until ${stamp(until, 'F')}.`
-                : `It is open longer than this button works, which is until ${stamp(until, 'F')}. End it early with \`!picvote close ${word(vote)}\`, or set up a second vote later with \`!picvote new\` and the pictures.`;
+                : `This button only works until ${stamp(until, 'F')}, and that vote is open for longer. End that one early with \`!picvote close ${word(vote)}\`, or set up a second vote later with \`!picvote new\` and the pictures.`;
             return `🖼️ Another ${vote.test ? 'test ' : ''}vote is open right now, and that one has to close first: ${url}\n${then}`;
         },
         /** Somebody may have pressed it while another vote was open. */
