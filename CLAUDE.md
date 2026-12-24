@@ -205,7 +205,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   lost is found again. Only a 4xx means that Discord refused something. After any other error
   nobody knows, so keep the request and its post, and let `settle()` look for it. The one
   `interactionCreate` listener passes a press on by how its id starts. Member ids are in
-  `data/open-requests.json` as `userId`, `by` and `closed.by`.
+  `data/open-requests.json` as `userId`, `by` and `closed.by`. A `by` can be missing, after that
+  official was forgotten: every text about one goes through `official()`. A post stays in the state as
+  long as its requests, also when nothing on it can change any more, because `!forget` has to write it
+  again. `done: -1` on a post means that this is still to be done, and nothing may drop it before.
 - **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
   posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
   when they close. Off until the owner types `!herovote on`. The daily reset links
@@ -238,7 +241,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   say that it is open, that it failed, or that somebody should start it again now. A press on one of
   its buttons proves that the post is there (`arrived()`). Whoever cancels it meanwhile also ends its
   setup or its offer, because `fixes` then has an order to delete the post with that id: **no second
-  post may ever get the id of a cancelled vote.** The bot recognizes a
+  post may ever get the id of a cancelled vote** (`latePosts()`, which `newId()` leaves out). The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
   `await`, like a click, and refused once the time is up. Ballots hold the POSITION of a
@@ -326,7 +329,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   ended 7 days before, so the first one comes 8 to 14 days after the release. A week in which somebody
   joined makes the Sunday report due until it was in one (`newMembersWeek` in the state of the report).
   Only a bot that is away at that very moment can still miss a week. There is no
-  listener for somebody leaving: whoever is gone after the 7 days counts as left.
+  listener for somebody leaving: whoever is gone after the 7 days counts as left. Whoever is forgotten
+  before that is counted at that moment. Their row is gone then, so `start()` would take them for
+  somebody it has missed: `wasForgotten()` prevents that. A row with `uncounted` is somebody on that
+  list who joined again: the welcome like for anybody, no number, and never a `wrote`.
 - **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
   `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
   `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick
@@ -379,6 +385,23 @@ a message box unless Kyle asked for that post; add new traps to the list.
   announces. Taking one back with `!removerecord` is one of the two things that can
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
+- **`!forget`** (`lib/forget-member.js` rules and texts, `lib/forget-member-desk.js` the
+  steps; `docs/FORGET-A-MEMBER.md`): what is saved about one member, and how it goes. Owner
+  only, only in #debug-logs. **Every file the bot writes is in one of two lists there:**
+  `PLACES`, how it is read and cleaned, or `NO_MEMBER_DATA`, why there is nothing to do. The
+  test reads the code and fails for a new file that is in neither. A new FIELD with an id
+  in a file that is already in `PLACES` it cannot see, so add that to the place and to
+  `test/fixtures/forget-member.js` yourself; the command only notices at run time, and
+  says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
+  counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
+  rest, also right before a role is given after an `await`. A desk that keeps its state in memory
+  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
+  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  `replace`, or its next save brings the member back. The ledger is cleaned whenever it
+  is read (`loadSuggestions`), and both the ledger and the facts at every start
+  (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the
+  deletion used, hashed. Never by the username in `CONTRIBUTORS`: somebody else may have it by
+  now. A record in the ledger is never taken out, only emptied, or the merge brings it back.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

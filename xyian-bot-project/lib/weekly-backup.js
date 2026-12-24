@@ -133,7 +133,7 @@ function readBackup(raw) {
     if (ledger.ok) {
         if (!ledger.records.some((r) => r.userId)) return { problem: 'it is a ledger that names nobody, so not a backup of the live one' };
         const approved = ledger.records.filter((r) => r.status === 'approved').length;
-        return { file: 'suggestions.json', size: `${ledger.records.length} records, ${approved} of them approved`, next: `No restart needed. !contributions must now say "${approved} approved contributions total"; then type !reconcile dry.` };
+        return { file: 'suggestions.json', size: `${ledger.records.length} records, ${approved} of them approved`, next: `No restart needed. !contributions must now say "${approved} approved contributions total"; then type !reconcile dry. If anybody was ever deleted with !forget, restart all the same: that takes them out of the file again.` };
     }
     let facts = null;
     try { facts = JSON.parse(raw).custom_facts; } catch { /* not JSON, or null */ }

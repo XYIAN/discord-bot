@@ -457,7 +457,16 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         }
     }
 
-    return { tick, command, interaction, withLine, forPanel, outdated };
+    /** For `!forget`. In turn, so that a picture on its way has arrived or is lost by then. Throws when it could not be saved. */
+    async function removeMember(userId) {
+        await inTurn(() => {
+            const { collection } = state;
+            if (collection && JSON.stringify(collection).includes(`"${userId}"`)) change(C.withoutMember(collection, userId), ...collection.entries.filter((e) => e.by === userId).map((e) => about(e)));
+        });
+        runChores();
+    }
+
+    return { tick, command, interaction, withLine, forPanel, outdated, removeMember, state: () => state, replace: commit };
 }
 
 module.exports = { createPictureCollect };

@@ -17,6 +17,10 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🖼️ Sometimes the post of a new picture vote shows up a little late, because Discord was slow. Its buttons work now, and your vote counts.
 - 🛡️ **Officials:** if Discord does not say whether a new vote got through, the bot tells you so and keeps looking for it for 10 minutes. No other vote can start in that time, so you don't end up with two posts. `!picvote cancel real` removes it right away.
 
+## [3.55.0] - 2026-12-24
+### Want the bot to forget you? Ask an official
+- 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.
+
 ## [3.54.0] - 2026-12-24
 ### A warmer, shorter welcome
 - 👋 **New here?** The welcome in #general and the private message are much shorter now: where to talk, how to use the AI, the rules, the guilds. That is all you need on your first day.

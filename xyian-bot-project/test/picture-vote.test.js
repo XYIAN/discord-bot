@@ -7214,6 +7214,42 @@ test('Start on a setup, nobody knows, and it is cancelled: the setup is over, so
     await w.run(T0 + 30 * MINUTE);
     assert.deepStrictEqual([w.posts(), w.deleted.length, w.sends], [[], 1, 1]);
 });
+test('a Start that waits behind the cancel: it posts nothing, and the setup says that it is over instead of keeping its buttons', async () => {
+    const w = late(await panelled(), 2 * MINUTE);
+    await quietly(() => w.use('start'));
+    const cancel = w.say('cancel real'), start = w.reach('start');
+    await cancel; await start.done; await settle();
+    overWith(w, /setup is over/);
+    assert.deepStrictEqual([w.sends, w.state().open, w.state().drafts], [1, [], []]);
+});
+test('a Start that waits while the setup is thrown away: the panel goes on saying that, and not that the setup ran out', async () => {
+    const w = await panelled();
+    w.now += SECOND;
+    const before = w.say('test Q? | A | B', { channel: 'lab', files: [pic()] }), start = w.reach('start'), drop = w.reach('drop');
+    await Promise.all([before, start.done, drop.done]); await settle();
+    overWith(w, /thrown away/i);
+    assert.strictEqual(w.vote(), undefined);
+});
+test('a vote is cancelled while nobody knows, and another one starts in the same millisecond: it gets another id, or its post would be deleted', async () => {
+    const w = late(world(), 2 * MINUTE);
+    await quietly(() => w.say(START, { files: [pic()] }));
+    const { id } = w.vote();
+    await w.say('cancel real');
+    await w.say(START, { files: [pic()] });
+    assert.notStrictEqual(w.vote().id, id);
+    const { messageId } = w.vote();
+    await w.run(T0 + 30 * MINUTE);
+    assert.deepStrictEqual([w.posts().map((m) => m.id), w.vote().messageId, w.deleted.length], [[messageId], messageId, 1]);
+});
+test('Discord fails before anything was sent: that is a plain no, and nobody has to wait for a post that cannot come', async () => {
+    const w = await tied(), { fetch } = w.client.channels, sends = w.sends;
+    w.client.channels.fetch = async (id) => { if (id === 'votes') throw gateway(); return fetch(id); };
+    assert.match(heard(await quietly(() => w.again())), /^❌ That did not work/);
+    assert.deepStrictEqual([w.sends - sends, w.state().open, w.state().offers.length], [0, [], 1]);
+    w.client.channels.fetch = fetch;
+    assert.match(heard(await w.again()), /✅ The vote is open until/);
+    assert.strictEqual(runoffs(w).length, 1);
+});
 test('Try it here, and nobody knows: the same for a test vote, and the real one can start meanwhile', async () => {
     for (const ms of [2 * MINUTE, null]) {
         const w = late(await panelled('new', pics(3), { channel: 'lab' }), ms);

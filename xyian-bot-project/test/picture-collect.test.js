@@ -1206,6 +1206,31 @@ test('the terms say that everybody can see such a picture, and that it has to be
     const line = fs.readFileSync(page, 'utf8').split('\n').find((l) => l.startsWith('- **What you share.**')) || '';
     for (const part of [/picture you send in for a vote/, /without your username/, /you made or may use/]) assert.match(line, part);
 });
+test('`!forget`: what one member sent in goes, from the officials too, also a picture that is on its way. Nothing of anybody else, and no vote starts with it', async () => {
+    const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Odin', true]]);
+    await w.say('new');
+    const panel = w.last, [{ id }] = w.votes().drafts, box = await w.box('2002'), file = upload();
+    w.saves = false;
+    await assert.rejects(w.collect.removeMember('2002'), /could not save/);
+    w.saves = true;
+    assert.deepStrictEqual([w.about('Loki').length, w.entry('Loki').by], [1, '2002'], 'not saved, so nothing has happened');
+
+    let arrive;
+    w.cdn.set(file.raw.url, file.data);
+    w.onCall = (what, where) => (what === 'send' && where === 'office' ? new Promise((done) => { arrive = done; }) : undefined);
+    const i = w.press('2002', box.custom_id, { fields: filledIn(box, { name: 'Hela', file }) });
+    await settle();
+    const removing = w.collect.removeMember('2002');
+    await settle();
+    w.onCall = null; arrive();
+    await Promise.all([i.done, removing]); await settle();
+    assert.deepStrictEqual(['Loki', 'Hela', 'Thor', 'Odin'].map((name) => w.about(name).length), [0, 0, 1, 1]);
+    assert.ok(!w.disk.collect.includes('2002'));
+    assert.deepStrictEqual([w.state().collection.tries, w.state().chores], [{ 1001: 1, 3003: 1 }, []]);
+    assert.strictEqual(await w.click(ADMIN, `pv:${id}:start`, { on: panel }), C.text.outdated());
+    await w.collect.removeMember('9999');
+    assert.strictEqual(w.state().collection.entries.length, 2);
+});
 test('the state file is ignored by git, and holds nothing about anybody once it is over', () => {
     const ignored = fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8');
     assert.ok(ignored.split('\n').includes('xyian-bot-project/data/picture-collect.json'));

@@ -5,16 +5,21 @@
 //
 // The state, in data/newcomers.json:
 //   since    when this began to count. Who joined before was welcomed by an older version
-//   people   { [id]: { at, todo?, back?, post?, wrote? } } for 7 days after they joined, then the id is gone
+//   people   { [id]: { at, todo?, back?, post?, wrote?, uncounted? } } for 7 days after they joined, then the id is gone
 //              at      when they joined
 //              todo    the steps that are not done yet. A restart goes on from there
 //              back    when they joined again after they had left; only while there is a todo
 //              post    their welcome post in #general, for the link in the private message; only while there is a todo
 //              wrote   they wrote something in the server
+//              uncounted   they are on the list of who is not counted (`!forget`), so they are in no number, and there is
+//                      never a `wrote`. The row is only there so that the welcome comes once
 //   weeks    { [first day]: { joined, wrote, left } } of the people whose 7 days are over. No ids, no names
 //
 // A week starts on Sunday, midnight UTC. The report on a Sunday is about the week that ended 7 days before: everybody
 // in it has had their 7 days. It is read from `weeks` and changes nothing, so the same report twice says the same.
+//
+// Whoever is forgotten before their 7 days are over is counted at that moment: they joined, they wrote something by then
+// or not, they are still here or not. The row goes with it, so nobody is counted twice and nobody is missing.
 
 const { dayLabel } = require('./event-calendar');
 
@@ -44,12 +49,12 @@ function readState(saved, now) {
 const withPerson = (state, id, person) => ({ ...state, people: { ...state.people, [id]: person } });
 const todoOf = (state, id) => state.people[id]?.todo || [];
 
-const join = (state, id, at) => withPerson(state, id, { at, todo: STEPS });
+const join = (state, id, at, { uncounted } = {}) => withPerson(state, id, { at, todo: STEPS, ...(uncounted ? { uncounted: true } : {}) });
 /** They left, which took the role from them, and are here again. What they got already does not come twice. */
 const back = (state, id, at) => withPerson(state, id, { ...state.people[id], back: at, todo: STEPS.filter((s) => s === 'role' || todoOf(state, id).includes(s)) });
 
 /** What is needed for counting them, and nothing else. */
-const onlyCounted = ({ at, wrote: active }) => ({ at, ...(active ? { wrote: true } : {}) });
+const onlyCounted = ({ at, wrote: active, uncounted }) => ({ at, ...(active ? { wrote: true } : {}), ...(uncounted ? { uncounted: true } : {}) });
 
 /** `step` is done. `more` is what a later step needs to know. */
 function done(state, id, step, more = {}) {
@@ -73,7 +78,7 @@ function getsHello(state, id) {
 /** The state after they wrote something, or the same one when that changes nothing. */
 function wrote(state, id, now) {
     const person = state.people[id];
-    return !person || person.wrote || isOver(person, now) ? state : withPerson(state, id, { ...person, wrote: true });
+    return !person || person.wrote || person.uncounted || isOver(person, now) ? state : withPerson(state, id, { ...person, wrote: true });
 }
 
 /** Their 7 days are over, so they have to be counted, and their id has to go. */
@@ -85,15 +90,21 @@ const weekKey = (t) => new Date(weekStart(t)).toISOString().slice(0, 10);
 /** The week the report is about: the newest one in which everybody's 7 days are over. */
 const reportedWeek = (now) => weekStart(now) - 2 * WEEK_MS;
 
+/** Their row turned into a number. A damaged row, or one that is not counted, only goes. */
+function addUp(state, id, left) {
+    const person = state.people[id], people = without(state.people, id);
+    if (!Number.isFinite(person?.at) || person.uncounted) return { ...state, people };
+    const key = weekKey(person.at), week = state.weeks[key] || { joined: 0, wrote: 0, left: 0 };
+    return { ...state, people, weeks: { ...state.weeks, [key]: { joined: week.joined + 1, wrote: week.wrote + (person.wrote ? 1 : 0), left: week.left + (left ? 1 : 0) } } };
+}
 /** Count somebody, and forget who it was. `left`: they are not in the server any more. */
 function count(state, id, { left, now }) {
-    const person = state.people[id];
-    if (!person) return state;
-    const key = weekKey(person.at), week = state.weeks[key] || { joined: 0, wrote: 0, left: 0 };
-    const weeks = { ...state.weeks, [key]: { joined: week.joined + 1, wrote: week.wrote + (person.wrote ? 1 : 0), left: week.left + (left ? 1 : 0) } };
-    const oldest = weekKey(reportedWeek(now));
-    return { ...state, people: without(state.people, id), weeks: Object.fromEntries(Object.entries(weeks).filter(([k]) => k >= oldest)) };
+    if (!state.people[id]) return state;
+    const next = addUp(state, id, left), oldest = weekKey(reportedWeek(now));
+    return { ...next, weeks: Object.fromEntries(Object.entries(next.weeks).filter(([k]) => k >= oldest)) };
 }
+/** `!forget`, for a state as it is in the file: the desk has asked Discord by then whether they left, so here they are still in the server. */
+const withoutMember = (state, id) => (isObject(state?.people) && Object.hasOwn(state.people, id) ? addUp({ ...state, weeks: isObject(state.weeks) ? state.weeks : {} }, id, false) : state);
 
 /**
  * The line for the weekly report: { text, joined, week }. `week` is its first day, so that the report knows which one it
@@ -108,4 +119,4 @@ function weekLine(state, now) {
     return { joined, week: weekKey(from), text: `**New members, ${day(Math.max(from, state.since))} to ${day(to)}:** ${numbers}` };
 }
 
-module.exports = { STEPS, WEEK_MS, LATEST_MS, readState, join, back, done, stop, todoOf, isTooLate, getsHello, wrote, isOver, count, weekLine };
+module.exports = { STEPS, WEEK_MS, LATEST_MS, readState, join, back, done, stop, todoOf, isTooLate, getsHello, wrote, isOver, count, withoutMember, weekLine };

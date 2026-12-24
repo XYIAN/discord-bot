@@ -107,6 +107,76 @@ test('closed requests are kept for 30 days and then gone, with everything about 
     assert.ok(!JSON.stringify(later).includes('"71"'), 'the official who answered it, too');
 });
 
+// ── Forgetting somebody ─────────────────────────────────────────────────────
+
+/** 1 waits, 2 was answered by 71, 3 was put on the list by 71 and waits, 4 was put there by 71 and handled by 72. */
+function busyDay() {
+    let s = closed(asked({ 1: 30, 2: 20 }), '2');
+    s = R.add(s, { userId: '3', at: NOW - 9 * HOUR, now: NOW, via: 'official', by: '71' });
+    s = closed(R.add(s, { userId: '4', at: NOW - 8 * HOUR, now: NOW, via: 'official', by: '71' }), '4', { how: 'handled', by: '72' });
+    s = { ...s, day: '2026-12-23', adopted: 5 };
+    const post = (key, users, more) => ({ key, ids: users.map((u) => idOf(s, u)), channelId: '5', messageId: `m${key}`, at: NOW, done: users.filter((u) => R.newestOf(s, u).closed).length, ...more });
+    return { ...s, posts: [post('own1', ['1']), post('own2', ['2']), post('list', ['1', '2', '3', '4'], { list: true, day: '2026-12-23' }), post('own4', ['4'])] };
+}
+const nameless = (r) => { const { by, ...rest } = r; return rest; };
+test('forgotten: their requests go, open and answered, and everything about the others stays', () => {
+    const s = busyDay();
+    for (const [userId, posts] of [['1', ['own1', 'list']], ['2', ['own2', 'list']]]) {
+        const after = R.withoutMember(s, userId);
+        assert.deepStrictEqual(after.requests, s.requests.filter((r) => r.userId !== userId));
+        assert.deepStrictEqual([after.day, after.adopted], ['2026-12-23', 5], 'or the list would come twice, and the old requests would be taken over again');
+        assert.deepStrictEqual(after.posts.filter((p) => R.isStale(after, p)).map((p) => p.key), posts, 'only the posts that show them are written again');
+        assert.strictEqual(R.withoutMember(after, userId), after, 'nothing to do the second time');
+    }
+    assert.strictEqual(R.withoutMember(s, '9'), s);
+});
+test('an official is forgotten: the requests of the others are as useful as before, only without who it was', () => {
+    const s = busyDay(), after = R.withoutMember(s, '71');
+    const [one, two, three, four] = s.requests;
+    assert.deepStrictEqual(after.requests, [one, { ...two, closed: nameless(two.closed) }, nameless(three), nameless(four)]);
+    assert.deepStrictEqual(R.waiting(after).map((r) => r.id), R.waiting(s).map((r) => r.id), 'the same people wait, in the same order');
+    for (const [userId, now] of [['1', NOW], ['2', NOW], ['3', NOW + HOUR], ['4', NOW + HOUR]]) assert.strictEqual(R.heldBack(after, userId, { now }), R.heldBack(s, userId, { now }), userId);
+    assert.deepStrictEqual(R.handledLately(after, NOW).map((r) => r.id), R.handledLately(s, NOW).map((r) => r.id));
+    assert.deepStrictEqual(after.posts.filter((p) => R.isStale(after, p)).map((p) => p.key), ['own2', 'list', 'own4']);
+    assert.ok(!JSON.stringify(after).includes('"71"'));
+    assert.strictEqual(R.withoutMember(s, '72').requests[3].by, '71', 'the other official stays');
+});
+test('Discord refuses the post for a second ⚔️, and the official who put them on the list was forgotten in between: the request is as before, and the name stays away', () => {
+    for (const more of [{}, { again: NOW - 8 * DAY }]) {
+        const put = R.add(R.emptyState(), { userId: '1', at: NOW - 9 * DAY, now: NOW, via: 'official', by: '71', ...more }), before = put.requests[0];
+        const { state, post } = withPost(R.ask(put, '1', NOW)), refused = (s) => R.takeBack(s, before.id, post.key, before);
+        assert.deepStrictEqual(refused(state).requests, [before]);
+        assert.deepStrictEqual(refused(R.withoutMember(state, '71')).requests, [nameless(before)]);
+        assert.deepStrictEqual(refused(R.withoutMember(state, '1')).requests, [], 'the member was forgotten: there is no request to go back to');
+    }
+});
+test('what officials read then: no name, no tag, and no sentence with a hole in it', () => {
+    const s = busyDay(), list = s.posts[2], text = (state, key) => textOf(R.render(state, state.posts.find((p) => p.key === key), names));
+    const gone = R.withoutMember(s, '1');
+    assert.strictEqual(text(gone, 'own1'), '⚔️ **Guild verification request**\n🧹 The bot has deleted this request.');
+    assert.deepStrictEqual(R.render(gone, gone.posts[0], names).components, [], 'no buttons');
+    assert.ok(!/<@1>|m1`/.test(text(gone, 'list')));
+    assert.match(text(gone, 'list'), /^### ⚔️ 1 member is waiting to be verified/);
+    const after = R.withoutMember(s, '71');
+    assert.match(text(after, 'own2'), /: \*\*XYIAN Guild Verified\*\*, by an official$/);
+    assert.match(text(after, 'list'), /<@3> \(`m3`\) · added by an official <t:\d+:R>/);
+    assert.match(textOf(R.render(R.withoutMember(s, '72'), list, names)), /☑️ <@4> \(`m4`\): handled by an official/);
+    const pressed = R.ask(after, '3', NOW), { state, post } = withPost(pressed, { ids: [idOf(pressed, '3')] });
+    assert.match(textOf(R.render(state, post, names)), /pressed ⚔️ to be verified\. An official put them on the list <t:\d+:R>\./);
+    assert.strictEqual(R.text.tooLate({ userId: '2', closed: after.requests[1].closed }, '72'), 'ℹ️ An official was faster: <@2> has the role **XYIAN Guild Verified** now.');
+    assert.match(R.text.putOn({ added: [], there: [after.requests[2]], verified: [], problems: [] }), /<@3> \(added by an official <t:\d+:R>\)/);
+    const nobody = ['1', '2', '3', '4'].reduce(R.withoutMember, s);
+    assert.strictEqual(text(nobody, 'list'), '### ✅ Nobody is on this list any more');
+    for (const state of [gone, after, nobody]) for (const p of state.posts) assert.doesNotMatch(JSON.stringify(R.render(state, p, names)), /undefined|null|<@>/);
+});
+test('a post that could not be written again yet is not lost, however old its request is', () => {
+    const s = R.withoutMember(busyDay(), '1'), cleaned = R.cleanUp(s, NOW + 31 * DAY);
+    assert.deepStrictEqual(cleaned.posts.map((p) => p.key), ['own1', 'list']);
+    const written = R.setPost(s, 'own1', { done: 1 });
+    assert.ok(!R.isStale(written, written.posts[0]));
+    assert.ok(!R.cleanUp(written, NOW).posts.some((p) => p.key === 'own1'), 'and then it goes');
+});
+
 // ── The list of the day ─────────────────────────────────────────────────────
 
 /** Every quarter of an hour of a time, and when the list is due the first time. */

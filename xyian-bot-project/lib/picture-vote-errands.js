@@ -95,6 +95,8 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
             ...(offers().some((o) => o.id === vote.id) ? { offers: offers().filter((o) => o.id !== vote.id) } : {}),
         };
     });
+    /** The ids of these posts, which nothing else may have. */
+    const latePosts = () => fixes().flatMap((f) => (f.post ? [f.post] : []));
     const latePost = (vote) => ({ id: `post-${vote.id}`, post: vote.id, channelId: vote.channelId, messageId: null, since: vote.startedAt, content: null, ...about(vote) });
     const resultFix = (past) => ({ id: `result-${past.id}`, result: past.id, ...about(past) });
 
@@ -313,7 +315,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         }
     }
 
-    return { run, atClose, atEnd, atStart, redraw, offers, offerOf, setOffer, endOffer };
+    return { run, atClose, atEnd, atStart, latePosts, redraw, offers, offerOf, setOffer, endOffer };
 }
 
 module.exports = { createErrands };
