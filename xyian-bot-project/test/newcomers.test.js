@@ -107,7 +107,7 @@ const never = new Promise(() => {});
  * plug at the fifth thing the bot does: before it happens, or after it, but before the bot hears of it.
  */
 function world() {
-    const w = { now: START, saved: null, channels: { [GENERAL]: [], [CROSS]: [] }, members: new Map(), roles: new Set(), lines: [], tracked: new Set(), dms: new Map(), log: [], refuse: () => null, calls: 0, forgotten: {}, waits: null };
+    const w = { now: START, saved: null, channels: { [GENERAL]: [], [CROSS]: [] }, members: new Map(), roles: new Set(), lines: [], tracked: new Set(), dms: new Map(), log: [], refuse: () => null, calls: 0, forgotten: {}, waits: null, caught: new Set() };
     let nextId = 1;
     const post = (channelId, authorId, body) => { const m = { id: `m${nextId++}`, author: { id: authorId }, channelId, at: w.now, reactions: [], embeds: [], ...body }; (w.channels[channelId] ??= []).push(m); return m; };
     w.post = post;
@@ -166,7 +166,7 @@ function world() {
             generalId: () => GENERAL, crossServerId: () => CROSS,
             onPost: (id) => { does('track', () => { w.tracked.add(id); }); },
             onDm: (id, info) => { does('note', () => { w.dms.set(id, info); }); },
-            isCounted: (id) => !w.forgotten[id], wasForgotten: (id, joined) => joined <= w.forgotten[id],
+            isCaught: (id) => w.caught.has(id), isCounted: (id) => !w.forgotten[id], wasForgotten: (id, joined) => joined <= w.forgotten[id],
         });
         return {
             ...desk,
@@ -382,6 +382,26 @@ test('they left before the welcome: nobody is asked to say hi to them, and if th
     await bot.joins('ana');
     assertWelcomed(w, 'ana');
     assert.strictEqual(w.saved.people.ana.at, START, 'and counts once');
+});
+test('they write in the trap channel before the welcome is done: nobody is asked to say hi to a spam bot. An official lets them go, and the rest comes', async () => {
+    const w = world(), bot = w.run();
+    w.refuse = (what) => { if (what === `send ${GENERAL}`) w.caught.add('ana'); return null; };
+    await bot.joins('ana');
+    w.now += HOUR; await bot.tick();
+    assert.deepStrictEqual([w.in(GENERAL).length, w.in(CROSS), w.in('dm-ana'), w.roles.has('ana r')], [1, [], [], true]);
+    w.caught.clear();
+    w.now += HOUR; await bot.tick();
+    assertWelcomed(w, 'ana');
+});
+test('nobody decides about them for a day: no welcome after that, and they are still counted', async () => {
+    const w = world(), bot = w.run();
+    w.caught.add('ana');
+    await bot.joins('ana');
+    assert.deepStrictEqual([w.roles.has('ana r'), w.in(GENERAL)], [true, []], 'the role is theirs, whatever an official decides later');
+    w.now += 25 * HOUR; await bot.tick();
+    w.caught.clear();
+    w.now = START + 7 * DAY; await bot.tick();
+    assert.deepStrictEqual([w.in(GENERAL), w.in(CROSS), w.in('dm-ana'), w.saved.weeks], [[], [], [], { '2027-01-03': { joined: 1, wrote: 0, left: 0 } }]);
 });
 test('they left before the welcome and stay away: joined once, left once', async () => {
     const w = world(), bot = w.run();

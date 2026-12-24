@@ -17,7 +17,8 @@ Known traps, in any server, are listed in
 [`discord-trap-channels.csv`](discord-trap-channels.csv). For any Chrome work
 on Discord:
 
-1. **Check that list before opening a server.** Add a row when you find a new one.
+1. **Check that list before opening a server.** Add a row when you find a new one. Our own
+   server is on it as well.
 2. **Read-only unless Kyle asked for a post.** Never click into or type in a
    message box. Never use the keyboard to move around: open channels by URL.
 3. **Read the channel's topic, pinned posts and first messages before doing

@@ -27,7 +27,8 @@ community itself writes and moderators review.
   history through the same code.
 - **Server upkeep.** Short welcomes for new members, AI access with one tap,
   guild verification, a daily reset reminder, a weekly reminder before guild war
-  lanes lock, recruitment posts and moderation commands.
+  lanes lock, recruitment posts and moderation commands. A trap channel for spam
+  bots: whoever writes there is muted, and an official decides with one button.
 - **Releases that announce themselves.** On boot the bot reads `CHANGELOG.md`
   and posts new release notes to `#changelog`, once per version.
 

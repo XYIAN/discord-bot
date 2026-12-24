@@ -46,6 +46,7 @@ const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { createVotePages } = require('./lib/vote-page');
 const { createEventList } = require('./lib/event-list-desk');
+const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -196,6 +197,7 @@ const CONFIG = {
         // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
         lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
         lanesProjectxy: '1539266485648760844', // #official-projectxy-guild
+        trap: '1585748042173259980',           // do-not-post-here. Whoever writes there is muted, see lib/trap-channel.js. null: off
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
@@ -661,7 +663,7 @@ const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgott
 
 const TRACKS = achievementTracks.buildTracks({
     strategy: [...CONFIG.strategyChannelIds],
-    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit],
+    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit, CONFIG.channels.trap],
     crossServer: CONFIG.channels.crossServer,
     clips: CONFIG.channels.clips,
     dabCorner: CONFIG.channels.dabCorner,
@@ -1213,6 +1215,26 @@ async function logModAction({ action, actor, target, detail, reason }) {
         console.error(`❌ Failed to log moderation action: ${e.message}`);
     }
 }
+
+/** What `!ban` does once it is allowed, and the button under a post about the trap channel: tell them, ban, log. `by` is a user. */
+async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
+    const { id, user: { tag } } = target;
+    // Before they are told, or somebody who can still write here has read that they are banned.
+    if (!target.bannable) throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 });
+    try {
+        await target.send(
+            `🔨 You have been banned from **${guild.name}**.\n\n**Reason:** ${reason}`);
+    } catch { /* DMs closed */ }
+    await guild.bans.create(id, { reason: `${reason} — by ${by.tag}`, deleteMessageSeconds });
+    await logModAction({ action: 'Ban', actor: `<@${by.id}>`, target: `${tag} (\`${id}\`)`, reason });
+}
+
+/** The same for `!untimeout`. The trap channel saves who did it, so `!forget` has to know that it is on its way. */
+const liftTimeout = ({ target, by, reason }) => trapChannel.doneBy(by.id, (async () => {
+    await target.timeout(null, `${reason} — by ${by.tag}`);
+    trapChannel.lifted(target.id, by.id);
+    await logModAction({ action: 'Timeout lifted', actor: `<@${by.id}>`, target: `<@${target.id}>`, reason });
+})());
 
 /** Resolve `!cmd @user reason` into a member + reason, replying on failure. */
 async function resolveModTarget(message, argText) {
@@ -2252,9 +2274,6 @@ const pictureVote = createPictureVote({
     pages: votePages,
 });
 
-// The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, the rest goes to the picture vote.
-client.on('interactionCreate', home.only((i) => i.guildId, (i) => (String(i.customId).startsWith('gv:') ? requestDesk : pictureVote).interaction(i)));
-
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
@@ -2278,6 +2297,36 @@ function setupEventList() {
     eventList.tick();
     console.log(eventList.isOn() ? '✅ Event list is on' : 'ℹ️  Event list is off until the owner types !events on');
 }
+
+// ── Trap channel ────────────────────────────────────────────────────────────
+// Whoever writes there is muted, and the officials decide with two buttons. The rules are in
+// lib/trap-channel.js, the Discord half in lib/trap-channel-desk.js. Off without an id in CONFIG.channels.
+
+const trapChannel = createTrapChannel({
+    client,
+    channelId: CONFIG.channels.trap,
+    state: stateStore.loadState('trap-channel', null),
+    save: (state) => stateStore.saveState('trap-channel', state),
+    guild: () => home.of(client),
+    ask: sendToOfficials,
+    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
+    log: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+    // Everybody whom `!timeout` refuses to touch, every official, and administrators, whom Discord lets nobody mute.
+    isProtected: (userId, member) => {
+        const { ownerId, members: { me } } = home.of(client);
+        return isModerator(member) || Boolean(member?.permissions.has('Administrator')) || !modRules.canTargetMember({
+            actorId: client.user.id, targetId: userId, ownerId: configuredOwnerId(), guildOwnerId: ownerId, targetIsBot: false, actorIsOwner: true,
+            targetTopRole: member ? member.roles.highest.position : 0, botTopRole: me ? me.roles.highest.position : Infinity,
+        }).ok;
+    },
+    may: (member, action) => modRules.canRunAction(modActorContext(member), action),
+    guard: (i, action, target) => modGuard({ member: i.member, author: i.user, guild: i.guild }, action, target),
+    ban: banMember,
+    unmute: liftTimeout,
+    whoMay: { ban: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**', untimeout: MOD_ROLES_TEXT },
+    // Not isFromBefore() of lib/forget-member.js: an entry without a time, repaired by hand, must not let anybody write in the trap.
+    wasForgotten: (userId, at) => at <= Date.parse(forgottenList[userId]?.at),
+});
 
 // ── Reaction-role system ────────────────────────────────────────────────────
 
@@ -2414,6 +2463,18 @@ function setupOpenRequests() {
     requestDesk.tick();
 }
 
+// ── Buttons, menus and text boxes ───────────────────────────────────────────
+// The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
+// (`pc:`) are heard by the picture vote, which passes them on.
+
+const DESKS = {
+    'pv:': pictureVote,
+    'pc:': pictureVote,
+    'gv:': requestDesk,
+    'tc:': trapChannel,
+};
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
+
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
@@ -2542,6 +2603,7 @@ const newcomers = createNewcomers({
     crossServerId: () => postTargets().crossServer,
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
+    isCaught: (userId) => trapChannel.isCaught(userId),
     isCounted: (userId) => !isForgotten(userId),
     wasForgotten: (userId, at) => forgetMember.isFromBefore(forgottenList, userId, at),
 });
@@ -2652,7 +2714,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2665,6 +2727,7 @@ const forgetDesk = createForgetDesk({
         'picture-collect': pictureCollect.replace,
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
+        'trap-channel': trapChannel.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2678,11 +2741,13 @@ const forgetDesk = createForgetDesk({
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
+    dropCases: trapChannel.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
 
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
+    if (trapChannel.message(message)) return;                  // first: what is written there counts for nothing and gets no answer
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -3293,11 +3358,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'untimeout', resolved.target);
                 if (denied) return message.reply(denied);
-                await resolved.target.timeout(null, `${resolved.reason} — by ${message.author.tag}`);
-                await logModAction({
-                    action: 'Timeout lifted', actor: `<@${message.author.id}>`,
-                    target: `<@${resolved.target.id}>`, reason: resolved.reason,
-                });
+                await liftTimeout({ target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Lifted the timeout on ${resolved.target.user.tag}.`);
             }
 
@@ -3329,17 +3390,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'ban', resolved.target);
                 if (denied) return message.reply(denied);
-                const tag = resolved.target.user.tag;
-                const id = resolved.target.id;
-                try {
-                    await resolved.target.send(
-                        `🔨 You have been banned from **${message.guild.name}**.\n\n**Reason:** ${resolved.reason}`);
-                } catch { /* DMs closed */ }
-                await message.guild.bans.create(id, { reason: `${resolved.reason} — by ${message.author.tag}` });
-                await logModAction({
-                    action: 'Ban', actor: `<@${message.author.id}>`,
-                    target: `${tag} (\`${id}\`)`, reason: resolved.reason,
-                });
+                const { tag } = resolved.target.user;
+                await banMember({ guild: message.guild, target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Banned ${tag}.`);
             }
 
@@ -4126,6 +4178,7 @@ client.once('clientReady', async () => {
     setupEventList();
     setupNewcomers();
     setupOpenRequests();
+    trapChannel.start();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

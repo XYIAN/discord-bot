@@ -36,6 +36,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
 - **Picture votes** — Officials start a vote with pictures (`!picvote`). The bot puts them together into one large picture, so that a phone cuts nothing off. Members press a button under it, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote. A real vote also gets a web page to share with people outside Discord: its pictures, and in the end the winner and the numbers, never who voted or what somebody typed
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
+- **Trap channel** — A channel where nobody should write, for spam bots and hacked accounts. Whoever does is muted for 7 days, their messages of the last hour are deleted everywhere, and the officials get a post with "Ban" and "Let them write again". Officials, the owner and other bots are never muted. Members who slipped keep all roles and badges. Off until the channel exists
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
 - **Feedback** — Thumbs-up/down reactions on Q&A answers, logged for review
@@ -201,6 +202,8 @@ The bot sends personal DMs to users on key events:
 | Tier → Arch Sage | Special message: "There are no more tiers. You've reached the top." |
 | Vote in a picture vote | What they picked, until when they can change it, a link to the vote. The same message changes along with their vote. It ends with a short thank-you |
 | Picture vote closes | The result, to everybody who voted: who won, the numbers, a thank-you, the winning picture, a link. "No more vote messages" under both switches them off for good |
+| Write in the trap channel | That they are muted, that an official will look at it, what to do if it was a slip or if somebody else uses their account, and a thank-you |
+| "Let them write again" | That they can write again and still have all roles and badges, and a thank-you |
 
 All DMs fail gracefully if the user has DMs disabled.
 
@@ -297,7 +300,8 @@ how many left again. It is about the week that ended 7 days before, because only
 | #achievements | Every badge and rank-up as it happens |
 | #community-votes | The hero vote and picture votes, with their results, and the button to send in a picture for one. Only the bot posts there |
 | #general | Among others: the daily reset, and one line 12 hours before a picture vote of 2 days or more closes. That line becomes the result |
-| #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days. And the pictures that members send in, until their vote starts |
+| #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days. And the pictures that members send in, until their vote starts. "Ban" and "Let them write again" after somebody wrote in the trap channel |
+| #do-not-post-here (not created yet) | The trap channel, with a pinned notice. Never write there |
 | #changelog | Auto-posted release notes (deduped by version) |
 
 ## Changelog Channel

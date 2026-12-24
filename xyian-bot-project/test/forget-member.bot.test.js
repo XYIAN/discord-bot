@@ -33,6 +33,11 @@ process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 const at = (...p) => path.join(root, 'bot', ...p);
 for (const dir of ['data', 'seeds']) fs.mkdirSync(at(dir), { recursive: true });
 for (const item of ['bot.js', 'CHANGELOG.md', 'lib', 'assets']) fs.cpSync(path.join(HOME, item), at(item), { recursive: true });
+// The trap channel is switched off here: this small Discord has no such channel, and no muted members. With the
+// trap on, test/trap-channel.test.js has somebody who is forgotten in every state of a case.
+const withTrap = fs.readFileSync(at('bot.js'), 'utf8'), noTrap = withTrap.replace(/^( +trap: )'\d{17,20}',/m, '$1null,');
+assert.match(noTrap, /^ +trap: null,/m, 'the trap channel has to be off in this copy');
+fs.writeFileSync(at('bot.js'), noTrap);
 fs.symlinkSync(path.join(require.resolve('discord.js'), '..', '..', '..'), path.join(root, 'node_modules'));
 process.chdir(root);                                                 // so that no .env is read
 
@@ -63,8 +68,13 @@ const payload = (p) => (typeof p === 'string' ? { content: p } : p);
 const channelNamed = (id, name) => ({
     id, name, type: 0, guildId: 'g', guild: { id: 'g' }, isTextBased: () => true, isThread: () => false, sendTyping: async () => {}, permissionsFor: () => null,
     send: async (p) => { sent.push({ to: id, ...payload(p) }); return { id: 'sent', channelId: id, guildId: 'g', react: async () => {} }; },
-    messages: { fetch: async ({ before } = {}) => (id === TALK && !before ? history() : new Collection()), edit: async (mid, p) => { if (failEdits) throw Object.assign(new Error('503'), { status: 503 }); edited.push({ id: mid, ...payload(p) }); return { id: mid }; }, delete: async (mid) => { removed.push(mid); } },
+    messages: { fetch: async ({ before, message: one } = {}) => (one ? { embeds: [{ toJSON: () => trapEmbed(one) }] } : id === TALK && !before ? history() : new Collection()), edit: async (mid, p) => { if (failEdits) throw Object.assign(new Error('503'), { status: 503 }); edited.push({ id: mid, ...payload(p) }); return { id: mid }; }, delete: async (mid) => { removed.push(mid); } },
 });
+/** The posts about the trap channel in the made-up files. */
+const trapEmbed = (id) => {
+    const [who, by] = { 95: [ANA, CAL], 96: [CAL, ANA], 98: [ANA] }[id];
+    return { type: 'rich', title: '🪤 Somebody wrote in the trap channel', description: `**${members[who].user.username}** · <@${who}>`, fields: [{ name: 'What they wrote', value: `words of ${members[who].user.username}` }, { name: 'What I did', value: '🔇 Muted' }, ...(by ? [{ name: 'Decided', value: `✅ They can write again, thanks to <@${by}>.` }] : [])] };
+};
 const channels = new Collection([[DEBUG, 'debug-logs'], [TALK, 'cross-talk'], [LAB, 'bot-lab'], [ARCH_AI, 'arch-ai'], [GENERAL, 'general']].map(([id, name]) => [id, channelNamed(id, name)]));
 const START = Date.parse('2026-11-02T10:00:00Z');
 const TIERS = ['AI Enabled', 'Arch Scholar', 'Arch Sage', 'Arch Tactician', 'Arch Mentor', 'Member of the Month', 'XYIAN Guild Verified', 'XYIAN OFFICIAL'];
@@ -184,7 +194,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
@@ -217,7 +227,7 @@ test('!help names the command, and is within every limit Discord has for an embe
 });
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);
-    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
+    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Trap channel', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /which go too: \*\*Member of the Month\*\*, \*\*Arch Tactician\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/, 'two accepted suggestions are not enough for Arch Scholar, so somebody gave it to her');
     assert.match(text, /public code on GitHub \(1 fact and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)/);
     assert.match(text, /Delete these by hand: `suggestions\.before-restore-1\.json`/);
@@ -244,6 +254,7 @@ test('one file that cannot be saved and a post that cannot be changed: the answe
     assert.match(text, /\*\*Still there:\*\*\n• \*\*Member of the Month:\*\*[^\n]*\n• \*\*Picture votes:\*\* 1 typed idea\n/);
     assert.match(text, /on a post that could not be changed/);
     assert.match(text, /⚠️ 4 posts about requests for a guild role could not be changed yet, so they may still show somebody who was forgotten\. The bot tries that again by itself\./);
+    assert.match(text, /⚠️ 2 posts about the trap channel could not be changed yet, so they may still show somebody who was forgotten\./);
     assert.match(text, /\*\*Deleted:\*\*\n• \*\*Badges and counts[\s\S]*• \*\*Picture votes:\*\* 2 typed ideas \(not all of it, see above\), what/);
     assert.match(text, /Until this is finished, the list it keeps for that has their username too/);
     assert.match(await forget(`<@${ANA}>`), /was not finished\. Type it again/);
@@ -263,6 +274,13 @@ test('that start has written the posts of the officials again, without her', () 
     assert.match(post('82'), /XYIAN Guild Verified\*\*, by an official/);
     assert.match(post('85'), /added by an official/);
     for (const id of ['81', '83']) assert.match(post(id), /The bot has deleted this request/);
+    // Also with the trap channel switched off, as it is here.
+    const [mine, decided] = ['95', '96'].map((id) => edited.filter((p) => p.id === id).map((p) => p.embeds[0]));
+    assert.deepStrictEqual([mine.length, decided.length], [1, 1]);
+    assert.match(mine[0].description, /has deleted who it was/);
+    assert.deepStrictEqual(mine[0].fields.map((f) => f.name), ['What I did', 'Decided']);
+    assert.match(decided[0].description, /cal_name/);
+    assert.match(decided[0].fields.at(-1).value, /thanks to an official\./);
 });
 test('typing it again finishes it, and the answer comes from the files', async () => {
     edited.length = 0;
@@ -288,6 +306,8 @@ test('her number is only left where the answer says so, and everybody else is as
     assert.strictEqual(file('suggestions').length, JSON.parse(before['suggestions.json']).length, 'no record is lost');
     const { requests } = file('open-requests'), was = JSON.parse(before['open-requests.json']).requests;
     assert.deepStrictEqual(requests.map((r) => [r.id, r.at, r.again, r.via, r.by]), was.filter((r) => r.userId === BEN).map((r) => [r.id, r.at, r.again, r.via, undefined]));
+    const { cases } = file('trap-channel'), [, decided, open] = JSON.parse(before['trap-channel.json']).cases;
+    assert.deepStrictEqual(cases, [{ ...decided, end: { ...decided.end, by: 'removed' } }, open], 'the case that is still open is as it was, and nothing is left of hers');
     const { people, weeks } = file('newcomers'), old = JSON.parse(before['newcomers.json']), sum = (all, key) => Object.values(all).reduce((n, w) => n + w[key], 0);
     assert.deepStrictEqual(people, Object.fromEntries([BEN, CAL].map((id) => [id, old.people[id]])));
     assert.deepStrictEqual(['joined', 'wrote', 'left'].map((key) => sum(weeks, key) - sum(old.weeks, key)), [1, 1, 0], 'she is one of those who joined this week, and nobody can say who');
@@ -594,7 +614,7 @@ test('what is only in memory: counted when looking, and gone afterwards', async 
     const { createForgetDesk } = require('../lib/forget-member-desk');
     const memory = [new Map([[STRANGER, ['a question']], [BEN, []]]), new Set([STRANGER])], answers = [];
     const m = { channel: { id: DEBUG, send: async (p) => answers.push(p.content) }, reply: async (p) => answers.push(p.content) };
-    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropRequests: async () => 0, isBusy: () => false });
+    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropCases: async () => 0, dropRequests: async () => 0, isBusy: () => false });
     await desk.command(m, STRANGER);
     assert.match(answers.join('\n'), /Until the next restart/);
     assert.ok(memory.every((x) => x.has(STRANGER)), 'looking changes nothing');
@@ -850,6 +870,58 @@ test('the two files cannot be saved: the answer names them, and the next try fin
     try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `open-requests\.json`, `newcomers\.json`\.[\s\S]*Still there:\*\*\n• \*\*Requests for a guild role:\*\* 1 waiting for an answer\n• \*\*New members:/); } finally { store().saveState = saveState; }
     assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
     assert.deepStrictEqual([holding(ANA), Object.values(file('newcomers').weeks)], [['forgotten.json'], [{ joined: 1, wrote: 0, left: 0 }]]);
+});
+test('she wrote in the trap channel and nobody has decided yet: both answers say so, she stays muted, and it goes after the decision', async () => {
+    const at = Date.now() - HOUR, kase = { id: `${ANA}-${at.toString(36)}`, userId: ANA, at, until: at + 7 * 24 * HOUR, muted: at, deleted: 1, places: ['5'], problems: {}, swept: true, told: true, done: true, post: { channelId: LEAD, messageId: '98' } };
+    await setHer({ 'trap-channel': { cases: [kase] } });
+    const lifted = [];
+    members[ANA].timeout = async (until) => { lifted.push(until); };
+    members[ANA].roles.highest = { position: 1 };
+    guild.members.me = { roles: { highest: { position: 9 } } };
+    const press = async (action) => {
+        const answers = [], tell = async (p) => { answers.push(p.content); };
+        for (const fn of client.listeners('interactionCreate')) await fn({ customId: `tc:${action}:${kase.id}`, user: members[CAL].user, member: members[CAL], guild, guildId: 'g', channelId: LEAD, message: { id: '98' }, isButton: () => true, reply: tell, editReply: tell, deferReply: async () => {}, deferUpdate: async () => {} });
+        return answers.join();
+    };
+    Object.assign(members[CAL].roles, { highest: { position: 5 } });
+    members[CAL].roles.cache.set('XYIAN OFFICIAL', roles.get('XYIAN OFFICIAL'));
+    try {
+        const decide = /⚠️ They wrote in the trap channel, and no official has decided about that yet/;
+        const first = await forget(`<@${ANA}>`);
+        assert.match(first, decide);
+        assert.ok(!/Trap channel:\*\*/.test(first), 'not among what gets deleted');
+        const last = await forget(`<@${ANA}> real`);
+        assert.match(last, /^⚠️ \*\*Not finished[\s\S]*Still there:\*\*\n• \*\*Trap channel:\*\* 1 case that nobody has decided yet\n/);
+        assert.match(last, decide);
+        assert.ok(!/in a place this command does not know/.test(last));
+        assert.deepStrictEqual([file('trap-channel').cases, lifted, file('newcomers').people], [[kase], [], {}], 'everything else is gone');
+
+        assert.match(await press('free'), /can write again/);
+        await inTime(() => file('trap-channel').cases[0].shown);
+        assert.deepStrictEqual(lifted, [null]);
+        assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*Trap channel:\*\* 1 case that is over/);
+        assert.deepStrictEqual([file('trap-channel').cases, holding(ANA)], [[], ['forgotten.json']]);
+        assert.match(edited.at(-1).embeds[0].description, /has deleted who it was/);
+        assert.match(await press('yes'), /The bot has deleted this case/, 'an old question does nothing any more');
+        assert.deepStrictEqual(file('trap-channel').cases, []);
+    } finally { guild.members.me = null; members[CAL].roles.cache.delete('XYIAN OFFICIAL'); }
+});
+test('the file of the trap channel cannot be saved: the answer names it, and the next try finishes it', async () => {
+    const [kase] = SAMPLES()['trap-channel'].cases;
+    await setHer({ 'trap-channel': { cases: [kase] } });
+    const { saveState } = store();
+    store().saveState = (name, value) => name !== 'trap-channel' && saveState(name, value);
+    try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `trap-channel\.json`\.[\s\S]*Still there:\*\*\n• \*\*Trap channel:\*\* 1 case that is over\n/); } finally { store().saveState = saveState; }
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([file('trap-channel').cases, holding(ANA)], [[], ['forgotten.json']]);
+});
+test('the file of the trap channel is put back from an old copy while the bot runs: it goes on with what it knows, without her', async () => {
+    const [mine, , open] = SAMPLES()['trap-channel'].cases;
+    await setHer({ 'trap-channel': { cases: [mine, open] } });
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    write('trap-channel', { cases: [mine] });
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual(file('trap-channel').cases, [open], 'somebody else is still muted, and the officials still have to decide');
 });
 test('every file in data/ is one that lib/forget-member.js knows', () => {
     const F = require('../lib/forget-member');

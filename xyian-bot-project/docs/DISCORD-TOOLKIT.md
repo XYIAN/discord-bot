@@ -12,17 +12,18 @@ are linked below. Read the page again before you build on a limit.
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `render` in `lib/open-requests.js` |
 | **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
-| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js` and `lib/open-requests-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts |
+| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:`. Officials: the post about somebody who wrote in the trap channel, `tc:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js`, `lib/open-requests-desk.js` and `lib/trap-channel-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts (`DESKS`) |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
 | **A web page with a preview,** for people outside Discord. The bot sends the facts and the pictures to a program of its own, which is not in this repo | The link "Web page to share" of a picture vote | `lib/vote-page.js`, `lib/vote-page-desk.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way | `whisper` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js` |
-| **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js` and `lib/trap-channel-desk.js` |
+| **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Events of the server,** the kind that is in no voice channel | "Events" at the top of the channel list, once Kyle has typed `!events on`: the dated entries of the game calendar | `lib/event-list.js`, `lib/event-list-desk.js` |
 | **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
 | **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
 | **Times on everybody's own clock:** `<t:seconds:t>`, with the date `:F`, and "in 18 hours" `:R`. Works in text and in the description of an embed, not in its title or footer | The daily reset, when a vote closes, when lanes lock | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` and `lib/lane-reminder.js` |
+| **Muting, banning and deleting messages** | `!timeout`, `!ban` and the trap channel, where nobody should write | `bot.js`, `lib/moderation.js`, `lib/trap-channel-desk.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
 Commands are typed with `!`. There are no slash commands. The full list is in the
@@ -135,4 +136,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | look at the official Archero 2 server | skill `official-discord` |
 | stop the AI answers at once | `!ai off` |
 | ship a change to the bot | skill `elder-release` |
+| catch spam bots | The trap channel. `node xyian-bot-project/scripts/create-trap-channel.js --below <channel>` shows the plan and makes it with `--apply`, then its id goes into `CONFIG.channels.trap`. Never type in it to try it out |
+| let somebody write again, or ban them, after they wrote in the trap channel | The buttons under the post in `#leadership-roundtable` |
+| switch the trap channel off without a release | Unpin the notice in it, then restart the bot in Railway. Pinned again, it is on within an hour, and nobody is muted for what they wrote in between |
 | know whether the bot is healthy | skill `elder-health` |

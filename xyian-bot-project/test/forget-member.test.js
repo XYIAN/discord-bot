@@ -14,7 +14,7 @@ const F = require('../lib/forget-member');
 const { NAMELESS, restorePlan, saveProblem, mergeLedgers, mergeCustomFacts, backfillApprovers, contributorTotals } = require('../lib/contributions');
 const { parseContributors } = require('../lib/contributors');
 const { readLedger } = require('../lib/weekly-backup');
-const { ID, ANA, BEN, CAL, vote, SAMPLES } = require('./fixtures/forget-member');
+const { ID, ANA, BEN, CAL, DAN, vote, SAMPLES } = require('./fixtures/forget-member');
 
 let passed = 0;
 function test(name, fn) {
@@ -91,7 +91,7 @@ test('what it finds, place by place', () => {
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
-        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 },
+        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
@@ -113,6 +113,7 @@ test('a corner of a known file that this does not know is noticed, and what stay
     assert.ok(F.hasStray('server-records', { entries: [{ id: 9, userId: BEN, witness: [ANA] }] }, ana));
     assert.ok(F.hasStray('open-requests', { requests: [{ id: 'r9', userId: BEN, at: 1, seenBy: [ANA] }], posts: [] }, ana));
     assert.ok(F.hasStray('newcomers', { people: { [BEN]: { at: 1, invitedBy: ANA } }, weeks: {} }, ana));
+    assert.ok(F.hasStray('trap-channel', { cases: [{ ...files['trap-channel'].cases[2], seenBy: [ANA] }] }, ana));
     assert.ok(F.hasStray('achievements', { ...files.achievements, gifts: { [`${ANA}>${BEN}`]: 1 } }, ana));
 });
 test('looking and cleaning change nothing they were given', () => assert.deepStrictEqual(files, SAMPLES()));
@@ -219,6 +220,14 @@ test('a new member: the row goes, they stay in the numbers of their week, and th
     assert.deepStrictEqual(items({ at: 1 }), ['when they joined, and that they have not written anything yet (they stay in the numbers of that week, which have no names)']);
     assert.deepStrictEqual(items({ at: 1, uncounted: true, todo: ['role', 'general'] }), ['when they joined', 'the rest of their welcome: the ArchAddict role, the post in #general']);
     assert.deepStrictEqual(items({ at: 1 }, BEN), []);
+});
+test('the trap channel: what is over goes, what they decided as an official stays without them, and nothing else changes', () => {
+    const T = require('../lib/trap-channel'), [mine, decided, open] = files['trap-channel'].cases, { cases } = cleaned['trap-channel'];
+    assert.deepStrictEqual(cases, T.withoutMember({ cases: [mine, decided, open] }, ANA).cases);
+    assert.deepStrictEqual([cases[0].userId, cases[0].post, cases[1].userId, cases[1].end], [undefined, mine.post, CAL, { ...decided.end, by: 'removed' }], 'where their post is stays, until it is written again');
+    assert.strictEqual(cases[2], open);
+    const [{ items }] = F.look({ 'trap-channel': files['trap-channel'] }, ana);
+    assert.deepStrictEqual(items.map((i) => i.text), ['1 case that is over', '1 case they decided as an official']);
 });
 test('from before they were forgotten: that stays so when they are counted again, and without a date it is everything', () => {
     const at = '2026-12-23T00:00:00.000Z', t = Date.parse(at);
@@ -406,7 +415,7 @@ test('facts without a name do not make the boot distrust CONTRIBUTORS', () => {
 
 const publicCode = { key: 'c1', facts: 5, suggestions: 2 };
 const shown = (more = {}) => F.text.show({ who: ana, shared: [], found: F.look(files, ana), unread: [], strays: [], roles: { mine: ['Arch Adept'], ask: ['Arch Scholar'] }, memory: 1, setups: 0, publicCode, copies: [], entry: undefined, ...more }).join('\n');
-const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, posts: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
+const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, posts: 0, trapPosts: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
 
 test('the first answer: every place, what stays, what goes, and what is not reached', () => {
     const text = shown();
@@ -461,6 +470,37 @@ test('they wait for a guild role: the first answer says what happens to that, an
     const { requests, ...rest } = files['open-requests'], closed = { ...rest, requests: requests.filter((r) => r.id !== 'r3') };
     assert.ok(!waits.test(shown({ found: F.look({ 'open-requests': closed }, ana) })));
     assert.ok(!/as an official stays/.test(shown({ found: F.look({ newcomers: files.newcomers }, ana) })));
+});
+test('the trap channel: a case that nobody has decided yet, or whose post does not say so yet, is left alone and counts as not finished', () => {
+    const [mine, , open] = files['trap-channel'].cases, { shown: _, ...closing } = mine, dan = { id: DAN, names: ['dan_name'] };
+    for (const [data, who, key, text] of [[{ cases: [open] }, dan, 'open', '1 case that nobody has decided yet'], [{ cases: [closing] }, ana, 'closing', '1 case that is over, but its post does not say so yet']]) {
+        assert.strictEqual(F.clean('trap-channel', data, who), data);
+        assert.strictEqual(F.hasStray('trap-channel', data, who), false);
+        const after = F.look({ 'trap-channel': data }, who);
+        assert.deepStrictEqual(after[0].items.map((i) => [i.key, i.text, Boolean(i.stays)]), [[key, text, false]]);
+        assert.match(doneWith({ before: after, after }), new RegExp(`^⚠️ \\*\\*Not finished[\\s\\S]*Still there:\\*\\*\\n• \\*\\*Trap channel:\\*\\* ${text}\\n`));
+    }
+    const tagged = { cases: [{ ...open, said: { text: `hi <@${ANA}>`, notes: [] } }] };
+    assert.strictEqual(F.clean('trap-channel', tagged, ana).cases[0].said.text, `hi ${NAMELESS}`, 'a tag of them in what somebody else wrote');
+    assert.deepStrictEqual(counts(F.look({ 'trap-channel': tagged }, ana)), { 'trap-channel': { tags: 1 } });
+});
+test('nobody has decided about them in the trap channel: both answers say to decide it first, and none says that it is deleted', () => {
+    const decide = /⚠️ They wrote in the trap channel, and no official has decided about that yet\. This command does not touch that, and no mute either\. Decide it first, with the buttons under the post for the officials\. Then type `!forget @user real`\./;
+    const found = F.look({ 'trap-channel': files['trap-channel'] }, { id: DAN, names: ['dan_name'] });
+    const first = shown({ found, memory: 0 }), last = doneWith({ before: found, after: found });
+    for (const answer of [first, last]) assert.match(answer, decide);
+    assert.match(first, /• Nothing that can be deleted\./);
+    assert.ok(!/deletes this/.test(first), first);
+    assert.match(last, /^⚠️ \*\*Not finished/);
+    assert.ok(!/\*\*Deleted:/.test(last), last);
+    const more = shown({ found: [...F.look({ activity: files.activity }, ana), ...found] });
+    assert.match(more, /Old activity points[\s\S]*deletes this[\s\S]*no official has decided/);
+    assert.ok(!/nobody has decided/.test(more), 'it is not among what gets deleted');
+    for (const answer of [shown(), doneWith()]) assert.ok(!decide.test(answer));
+});
+test('a post about the trap channel that could not be written again: said on its own', () => {
+    assert.match(doneWith({ trapPosts: 2 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 2 posts about the trap channel could not be changed yet, so they may still show somebody who was forgotten\. The bot tries that again by itself\./);
+    assert.ok(!/could not be changed yet/.test(doneWith()));
 });
 test('posts for the officials that Discord did not let the bot write again: said, with how many, and it is finished all the same', () => {
     assert.match(doneWith({ posts: 1 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 1 post about requests for a guild role could not be changed yet, so it may still show somebody who was forgotten\. The bot tries that again by itself\./);

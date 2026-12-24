@@ -21,6 +21,7 @@ const { withoutMember } = require('./picture-collect');
 const { draftIsOver } = require('./picture-vote');
 const requests = require('./open-requests');
 const newcomers = require('./newcomers');
+const trap = require('./trap-channel');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -92,7 +93,7 @@ function named(data, who, where) {
 // ── The places ──────────────────────────────────────────────────────────────
 // look(data, who): items { key, n, text }, and `stays: true` for what is left on purpose, `byName: true` for
 // what was found by a username alone, `official: true` for what stays without their name because it is about somebody
-// else. clean(data, who): the new content. Neither changes `data`.
+// else, `undecided: true` for what an official has to decide before it can go. clean(data, who): the new content. Neither changes `data`.
 
 /** In the place of whoever gave a thank-you. Two who are forgotten must not look like one: ben gets one point a day from each. */
 const giverOf = (id) => markOf(id, '');
@@ -357,6 +358,25 @@ const newcomersPlace = {
     clean: (data, { id }) => newcomers.withoutMember(data, id),
 };
 
+// Who wrote in the trap channel, until 30 days after it ended. removeMember() in lib/trap-channel-desk.js comes first: what
+// it is doing about them ends, and the posts are written again. A case that is not over stays, whatever happens: it is
+// what keeps a spam bot muted, and what the buttons of the officials are about.
+const trapPlace = {
+    title: 'Trap channel',
+    look({ cases }, who) {
+        const { id } = who, theirs = cases.filter((k) => k.userId === id), decided = cases.filter((k) => k.end && k.end.by === id).length;
+        const open = theirs.filter((k) => !k.end).length, over = theirs.filter(trap.isOver).length, closing = theirs.length - open - over;
+        return [
+            { key: 'open', n: open, undecided: true, text: `${count(open, 'case')} that nobody has decided yet` },
+            { key: 'closing', n: closing, text: `${count(closing, 'case')} that ${closing === 1 ? 'is' : 'are'} over, but ${closing === 1 ? 'its post does' : 'their posts do'} not say so yet` },
+            { key: 'over', n: over, text: `${count(over, 'case')} that ${over === 1 ? 'is' : 'are'} over` },
+            { key: 'decided', n: decided, official: true, text: `${count(decided, 'case')} they decided as an official` },
+            tags(cases, who),
+        ];
+    },
+    clean: (data, who) => untagged(trap.withoutMember(data, who.id), who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -367,6 +387,7 @@ const PLACES = {
     'picture-collect': collectPlace,
     'open-requests': requestsPlace,
     newcomers: newcomersPlace,
+    'trap-channel': trapPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -414,8 +435,11 @@ function clean(store, data, who) {
     return JSON.stringify(next) === JSON.stringify(data) ? data : next;
 }
 
-/** Where their id may still be after cleaning, see picturePlace. */
-const MAY_STAY = { 'picture-vote': /^(?:open\.\d+\.(?:ballots|letters)\.ID|quiet\.\d+|(?:past|trials)\.\d+\.ideas\.\d+\.userId)$/ };
+/** Where their id may still be after cleaning, see picturePlace and trapPlace. */
+const MAY_STAY = {
+    'picture-vote': /^(?:open\.\d+\.(?:ballots|letters)\.ID|quiet\.\d+|(?:past|trials)\.\d+\.ideas\.\d+\.userId)$/,
+    'trap-channel': /^cases\.\d+\.(?:id|userId)$/,
+};
 /** Is the id somewhere in a file that clean() does not reach? Then the bot saves something this file knows nothing about. */
 function hasStray(store, data, who) {
     const holds = (value, at) => {
@@ -601,15 +625,17 @@ const text = {
 
     /** They have an open request for a guild role. */
     waits: (found) => (found.some((p) => p.store === 'open-requests' && p.items.some((i) => i.key === 'open')) ? ['⚠️ They are waiting for a guild role right now. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`.'] : []),
-    /** `n`: from removeMember() in lib/open-requests-desk.js. Not "them": it can be a post about somebody who was forgotten before. */
-    posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
+    /** They have an open case in the trap channel. Without it nobody would look at them any more, so `!forget` leaves it alone. */
+    undecided: (found) => (found.some((p) => p.items.some((i) => i.undecided)) ? ['⚠️ They wrote in the trap channel, and no official has decided about that yet. This command does not touch that, and no mute either. Decide it first, with the buttons under the post for the officials. Then type `!forget @user real`.'] : []),
+    /** `n`: from removeMember() in the desk that wrote the posts. Not "them": it can be a post about somebody who was forgotten before. */
+    posts: (n, about = 'requests for a guild role') => (n ? [`⚠️ ${count(n, 'post')} about ${about} could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
 
     strays: (stores) => (stores.length ? [`❌ The number of their account is in ${stores.map(fileName).join(', ')}, in a place this command does not know. It needs a look at the code.`] : []),
 
     show({ who, shared, found, unread, strays, roles, memory, setups, publicCode, copies, entry }) {
         const [name] = [...who.names, ...shared];
         const byName = only(found, (i) => i.byName).flatMap((p) => p.items.map((i) => i.text));
-        const goes = only(found, (i) => !i.stays), stays = only(found, (i) => i.stays), deletes = goes.length > 0 || memory > 0;
+        const goes = only(found, (i) => !i.stays && !i.undecided), stays = only(found, (i) => i.stays), deletes = goes.length > 0 || memory > 0;
         const counted = !entry || entry.back;
         return [
             `🔎 **Saved about ${name ? plain(name) : 'this account'}.** Nothing was changed.`,
@@ -621,7 +647,7 @@ const text = {
             '',
             ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board, and the one before takes the place again.'] : []),
             ...(only(goes, (i) => i.official).length ? ['What they did as an official stays, without the name.'] : []),
-            ...text.waits(found), ...text.setups(setups), ...text.roles(roles),
+            ...text.waits(found), ...text.undecided(found), ...text.setups(setups), ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
             '',
@@ -629,7 +655,7 @@ const text = {
         ];
     },
 
-    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, posts, shared, publicCode, copies }) {
+    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, posts, trapPosts, shared, publicCode, copies }) {
         const deleted = gone(before, after), left = only(after, (i) => !i.stays), stays = only(after, (i) => i.stays);
         const finished = isFinished({ after, unread, failed, strays, listFailed });
         return [
@@ -639,11 +665,12 @@ const text = {
             ...text.unread(unread),
             ...(left.length ? ['**Still there:**', ...bullets(left)] : []),
             ...(left.some((p) => p.items.some((i) => i.key === 'ideas')) ? ['An idea that is still there is on a post that could not be changed.'] : []),
+            ...text.undecided(left),
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
             ...(only(deleted, (i) => i.official).length ? ['What they did as an official is still there, without the name.'] : []),
-            ...text.posts(posts), ...text.setups(setups),
+            ...text.posts(posts), ...text.posts(trapPosts, 'the trap channel'), ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),
