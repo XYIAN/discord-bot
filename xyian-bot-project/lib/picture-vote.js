@@ -22,6 +22,10 @@
 // A vote can show who voted for what (`names`). That is chosen before it starts and said
 // on its post, and never changed later: people have voted by then. Only of such a vote is
 // it kept, in `who`, once it is closed. No text may tell its voters that it is a secret.
+//
+// The pictures of a vote go up as ONE picture, the board, and small beside the choices. A
+// vote without `board` is older than that, or its board could not be made. It looks the
+// way votes did before: two pictures side by side, whose sides a phone cuts off.
 
 const LIMITS = {
     question: 200,
@@ -35,6 +39,8 @@ const LIMITS = {
     imageBytes: 8 * 1024 * 1024,
     totalBytes: 24 * 1024 * 1024,     // Discord refuses a whole message above 25 MB
 };
+/** How large the board may be: whatever these pictures leave of the 25 MB, without the last bit, which the words of the post need. */
+const roomForBoard = (files) => LIMITS.totalBytes + 900 * 1024 - files.reduce((sum, f) => sum + f.attachment.length, 0);
 /** On the post itself. The rest is counted: "and 3 more". Discord allows 4,000 characters for the whole message. */
 const IDEAS_SHOWN = 8;
 const IDEAS_CHARS = 1800;
@@ -184,9 +190,9 @@ const picturesFit = (pictures, choices) => pictures === 1 || pictures === choice
 const emptyState = () => ({ open: [], past: [] });
 
 /**
- * Every picture has to be the same size, or the vote is not fair. Discord makes the first of three bigger and cuts four
- * to a wide strip, but two square ones side by side stay whole. So the pictures go up in pairs, and an odd one gets a tile for Other
- * beside it. The desk attaches the tile under this name. Without Other nothing fits beside the odd one, so then every
+ * For a vote without a board. Every picture has to be the same size, or the vote is not fair. Discord makes the first of three bigger and cuts four
+ * to a wide strip, but two square ones side by side stay whole on a computer. (A phone cuts an eighth off the left and the right of each. That is
+ * why there are boards.) So the pictures go up in pairs, and an odd one gets a tile for Other beside it. The desk attaches the tile under this name. Without Other nothing fits beside the odd one, so then every
  * picture is only shown small, next to its choice.
  */
 const OTHER_TILE = 'other.png';
@@ -194,10 +200,19 @@ const isOdd = (images, choices) => images.length === choices.length && images.le
 const picture = (name, label) => ({ media: { url: `attachment://${name}` }, description: label });
 const inPairs = (pictures) => pictures.flatMap((_, i) => (i % 2 ? [] : [{ type: TYPE.gallery, items: pictures.slice(i, i + 2) }]));
 
-function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
+/** The two names of a board, which lib/vote-board.js draws. In a setup, Other can be switched off, and then an odd number of pictures takes another board. */
+const BOARD = 'board.webp', BOARD_WITH_OTHER = 'board-other.webp';
+const isBoard = (name) => name === BOARD || name === BOARD_WITH_OTHER;
+/** The name of the board that fits these pictures, or null when there is only one picture. */
+const boardName = ({ images, choices, other }) => (images.length !== choices.length ? null : isOdd(images, choices) && other !== false ? BOARD_WITH_OTHER : BOARD);
+/** Without a description: Discord would print "ALT" over the pictures, and the rows below name each of them. */
+const boardOf = ({ board }) => ({ type: TYPE.gallery, items: [{ media: { url: `attachment://${board}` } }] });
+
+/** `board`: the name of the one that was made for it, or nothing. */
+function createVote({ id, question, choices, days, images, board, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
     const options = optionsOf(more);
     return {
-        id, question, choices, days, images, ...(isOdd(images, choices) && options.other !== false ? { tile: OTHER_TILE } : {}), ...options, guildId, channelId, test: Boolean(test), by, ...(runoffOf ? { runoffOf } : {}),
+        id, question, choices, days, images, ...(board ? { board } : isOdd(images, choices) && options.other !== false ? { tile: OTHER_TILE } : {}), ...options, guildId, channelId, test: Boolean(test), by, ...(runoffOf ? { runoffOf } : {}),
         startedAt: now, closesAt: now + days * DAY_MS, messageId: null, ballots: {},
     };
 }
@@ -205,7 +220,10 @@ function createVote({ id, question, choices, days, images, guildId, channelId, t
 // ── The panel of `!picvote new` ─────────────────────────────────────────────
 // A draft becomes a vote with the SAME id, so one panel can never open two.
 
-const createDraft = ({ id, question, choices, days, images, by, now, fromMembers }) => ({ id, question, choices, days, images, by, at: now, ...(fromMembers ? { fromMembers } : {}) });
+/** `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.52.0 has neither. */
+const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}) });
+/** The panel shows no board yet, or one that does not fit any more. */
+const needsBoard = (draft) => draft.board !== false && Boolean(boardName(draft)) && draft.board !== boardName(draft);
 const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
 /** Without the oldest ones that are too many. `inUse(id)`: that one has to stay. */
 function newestDrafts(drafts, inUse) {
@@ -304,7 +322,7 @@ function votersOf(vote) {
  */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
-    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.names ? { who: votersOf(vote) } : {}), ...(vote.reworded ? { reworded: true } : {}), ...optionsOf(vote) };
+    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.names ? { who: votersOf(vote) } : {}), ...(vote.reworded ? { reworded: true } : {}), ...(vote.board ? { board: true } : {}), ...optionsOf(vote) };
 }
 
 /** The open vote for the daily reset to mention, or null. A test vote is not mentioned. Never throws: a broken file must not stop the reset. */
@@ -397,7 +415,7 @@ function render(vote, { state, buttons: withButtons = true }) {
             accent_color: accent,
             components: [
                 text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}`),
-                ...(!own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
+                ...(vote.board ? [boardOf(vote)] : !own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
                 ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),
                 { type: TYPE.separator },
@@ -510,14 +528,15 @@ const written = (components = []) => components.reduce((n, c) => n + (c.content 
  * The result, from a summary with its `url` and `pictures` ([{ name, label }], attached to this message).
  * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf(). `runoff` is only a link in
  * the text: a second button would make this look like the result of the run-off. `spelled`: with the names of the voters in it, if
- * the vote shows them and there is room for all. Otherwise "Who voted?" shows them.
+ * the vote shows them and there is room for all. Otherwise "Who voted?" shows them. `board`: the vote had one.
  */
-function result({ id, question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded, names, who, spelled = false }) {
+function result({ id, question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded, names, who, board, spelled = false }) {
     const text = (content) => ({ type: TYPE.text, content });
     const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
-    // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
-    const shown = pictures.length > 1 && pictures.length % 2
+    // One picture is shown large. Tied ones are all small, because a phone cuts off the sides of two next to each other, and of three or five the
+    // last would come out bigger. The results of votes from before there were boards keep their pairs.
+    const shown = pictures.length > 1 && (board || pictures.length % 2)
         ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.alt || p.label) } }))
         : inPairs(pictures.map((p) => picture(p.name, p.alt || p.label)));
     const words = [
@@ -996,11 +1015,13 @@ const text = {
     empty: () => '❌ That was empty, so nothing changed. Press **Other…** and type your idea.',
     voteClosed: () => 'This vote is closed.',
     unknown: () => '❌ That choice is not part of this vote.',
+    /** For the officials' log. */
+    noBoard: (why) => `its pictures could not be put together into one: ${why}. So they are shown one by one, and a phone may cut off their sides.`,
     notSaved: () => '❌ That could not be saved, so it does not count. Please try again in a minute.',
 };
 
 module.exports = {
-    LIMITS, NO_PINGS, ERRANDS, CALL, RUNOFF, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
+    LIMITS, NO_PINGS, ERRANDS, CALL, RUNOFF, BOARD_WITH_OTHER, isBoard, parseStart, defaultWords, picturesFit, roomForBoard, boardName, needsBoard, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
     reword, addDays, rewordModal, editPanel, changesOf, callDue, callMissed, hasCall, callText, callMessage, isCallOf, callResult,
     createOffer, offerIsOver, createRunoff, offerMessage, isOfferOf,

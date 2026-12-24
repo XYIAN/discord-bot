@@ -365,6 +365,7 @@ function filledIn(modal, { name, file, ticked = true }) {
 
 function world({ at = T0, voteState = null, collectState = null } = {}) {
     const w = {
+        boards: [],
         now: at, disk: { vote: JSON.stringify(voteState), collect: JSON.stringify(collectState) }, saves: true, messages: [], replies: [], reports: [], cdn: new Map(), downloads: [], scans: new Map(),
         allowed: (id) => [ADMIN, ADMIN2].includes(id), dead: false, calls: 0, breakAt: null, onCall: null, log: [], timers: [],
     };
@@ -424,7 +425,7 @@ function world({ at = T0, voteState = null, collectState = null } = {}) {
         w.dead = false; w.timers = [];
         const officials = () => ['office', 'admin'], may = (i) => w.allowed(i.user.id);
         const collect = w.collect = createPictureCollect({ client: w.client, channelId: 'votes', officialIds: officials, state: JSON.parse(w.disk.collect), save: save('collect'), report, download, mayPick: may, voteFrom: (id) => w.desk.voteFrom(id), now: () => w.now });
-        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
+        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, makeBoard: async (pictures, { tile }) => { w.boards.push(pictures); return Buffer.from(`one picture of ${pictures.length}${tile ? ' and Other' : ''}`); }, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
         return w;
     };
     w.tick = async () => { await Promise.all([w.desk.tick(), w.collect.tick()]); await settle(); };
@@ -656,7 +657,9 @@ test('`!picvote new` without a picture: the picked ones with their names and the
     await w.say('new');
     const panel = w.last, [draft] = w.votes().drafts;
     assert.deepStrictEqual([draft.question, draft.choices, draft.images, draft.days, draft.by, draft.fromMembers], ['New server icon?', ['Loki', LINK, 'Thor'], ['1.jpg', '2.png', '3.png'], 7, ADMIN, true]);
-    assert.deepStrictEqual(panel.files.map((f) => f.name), ['1.jpg', '2.png', '3.png', 'other.png']);
+    assert.deepStrictEqual(panel.files.map((f) => f.name), ['1.jpg', '2.png', '3.png', 'board-other.webp']);
+    assert.ok(w.boards.length === 1 && w.boards[0].every((b, k) => b.equals(panel.files[k].bytes)), 'one picture of them all, made of the clean ones');
+    assert.strictEqual(String(panel.files[3].bytes), 'one picture of 3 and Other');
     assert.ok(['Loki', LINK, 'Thor'].every((name, k) => panel.files[k].bytes.equals(cleanPicture(files[name]).data)), 'each picture with its own name');
     assert.doesNotMatch(text(panel), LIVE);
     assert.strictEqual(w.in('office').length, 4, 'nothing goes before the vote has started');
@@ -1201,6 +1204,31 @@ test('the terms say that everybody can see such a picture, and that it has to be
     const page = path.join(__dirname, '..', '..', 'legal', 'xy-elder-terms.md');
     const line = fs.readFileSync(page, 'utf8').split('\n').find((l) => l.startsWith('- **What you share.**')) || '';
     for (const part of [/picture you send in for a vote/, /without your username/, /you made or may use/]) assert.match(line, part);
+});
+test('`!forget`: what one member sent in goes, from the officials too, also a picture that is on its way. Nothing of anybody else, and no vote starts with it', async () => {
+    const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Odin', true]]);
+    await w.say('new');
+    const panel = w.last, [{ id }] = w.votes().drafts, box = await w.box('2002'), file = upload();
+    w.saves = false;
+    await assert.rejects(w.collect.removeMember('2002'), /could not save/);
+    w.saves = true;
+    assert.deepStrictEqual([w.about('Loki').length, w.entry('Loki').by], [1, '2002'], 'not saved, so nothing has happened');
+
+    let arrive;
+    w.cdn.set(file.raw.url, file.data);
+    w.onCall = (what, where) => (what === 'send' && where === 'office' ? new Promise((done) => { arrive = done; }) : undefined);
+    const i = w.press('2002', box.custom_id, { fields: filledIn(box, { name: 'Hela', file }) });
+    await settle();
+    const removing = w.collect.removeMember('2002');
+    await settle();
+    w.onCall = null; arrive();
+    await Promise.all([i.done, removing]); await settle();
+    assert.deepStrictEqual(['Loki', 'Hela', 'Thor', 'Odin'].map((name) => w.about(name).length), [0, 0, 1, 1]);
+    assert.ok(!w.disk.collect.includes('2002'));
+    assert.deepStrictEqual([w.state().collection.tries, w.state().chores], [{ 1001: 1, 3003: 1 }, []]);
+    assert.strictEqual(await w.click(ADMIN, `pv:${id}:start`, { on: panel }), C.text.outdated());
+    await w.collect.removeMember('9999');
+    assert.strictEqual(w.state().collection.entries.length, 2);
 });
 test('the state file is ignored by git, and holds nothing about anybody once it is over', () => {
     const ignored = fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8');

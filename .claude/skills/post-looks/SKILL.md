@@ -36,7 +36,7 @@ const off = (c) => { if (c.custom_id) c.disabled = true; [...(c.components || []
 const names = Object.keys(files), form = new FormData();
 Object.assign(body, { allowed_mentions: { parse: [] }, attachments: names.map((filename, id) => ({ id, filename })) });
 form.append('payload_json', JSON.stringify(body));
-names.forEach((n, i) => form.append(`files[${i}]`, new Blob([require('fs').readFileSync(files[n])], { type: 'image/png' }), n));
+names.forEach((n, i) => form.append(`files[${i}]`, new Blob([require('fs').readFileSync(files[n])], { type: n.endsWith('.webp') ? 'image/webp' : 'image/png' }), n));
 fetch('https://discord.com/api/v10/channels/1429497007814479903/messages', { method: 'POST', headers: { Authorization: `Bot ${process.env.DISCORD_TOKEN}` }, body: form })
     .then(async (r) => { const m = await r.json(); console.log(r.status, m.id || JSON.stringify(m)); });
 ```
@@ -53,8 +53,15 @@ node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/sample.js
   Never `require` `bot.js`: it logs in, and that is a second copy.
 - **Not for Discord's own polls.** `!herovote preview` shows the words of the hero polls,
   as the live bot has them.
-- **A vote with 3 or 5 pictures and Other** also needs `'other.png'` in `files`:
-  `<worktree>/xyian-bot-project/assets/picture-vote-other.png`.
+- **A vote with a picture for each choice** also needs its large picture. Make it first, and give
+  `createVote` its name as `board`: `board-other.webp` for 3 or 5 pictures with Other, or else
+  `board.webp`. The tile is `<worktree>/xyian-bot-project/assets/picture-vote-other.png`, and only
+  the first of the two has it:
+  ```js
+  const fs = require('fs'), { makeBoard } = require('<worktree>/xyian-bot-project/lib/vote-board.js');
+  makeBoard(['<1.png>', '<2.png>', '<3.png>'].map((f) => fs.readFileSync(f)), { tile: fs.readFileSync('<tile>') })
+      .then((b) => fs.writeFileSync('<scratch>/board-other.webp', b));
+  ```
 - Members can see that channel, and one has voted in a test there. So the script writes
   `🧪 Sample, not real.` on top, pings nobody and switches the buttons off.
 - Invent every id. The bot finds its own votes by the ids of their buttons.
@@ -86,9 +93,15 @@ const c = document.querySelector('ol[data-list-id="chat-messages"]').closest('ma
 
 Screenshot, scroll, screenshot. Then set both styles back to `''`.
 
+**This is not a phone.** It shows how words and buttons wrap. The phone app also cuts pictures
+that stand side by side, and a narrow window does not: the pictures of a vote looked whole here
+and lost an eighth on both sides on Kyle's iPhone. So a new kind of post with pictures needs one
+look on a real phone, see the end of this page.
+
 ## 4. What to look for
 
-- **Pictures:** all there, whole, none bigger than the others.
+- **Pictures:** all there, whole, none bigger than the others. A vote has one large picture with
+  all of them. Do they stand in the order of the choices?
 - **Bars and columns:** a full bar exactly as long as an empty one, on one line.
 - **Leftovers:** an internal id, `<@…>`, `<t:…>`, `**`, `undefined`, or garbled
   characters.
@@ -129,9 +142,13 @@ Deleting old samples needs one too.
 
 ## Why our posts look the way they do
 
-- **Pictures in pairs.** In one gallery Discord makes the first of three bigger and cuts
-  four to a wide strip. Two square ones side by side stay whole. So an odd one gets a
-  tile beside it, or all are shown small next to their choice.
+- **All pictures of a vote in one.** In one gallery Discord makes the first of three bigger and cuts
+  four to a wide strip. Two square ones side by side stay whole on a computer, but the phone app shows
+  them as tall tiles and cuts an eighth off the left and the right. One picture is whole
+  everywhere. So the bot puts them together, two in a row, and an odd one gets a tile beside it.
+- **Tied pictures small beside their names,** in the result, for the same reason.
+- **No description on that large picture.** Discord prints "ALT" over a picture that has one. The
+  small ones have theirs.
 - **At most 40 parts in a post,** nested ones included. That is why a picture vote stops
   at six choices.
 - **Buttons of at most 60 characters.** Discord takes 80, but a phone cuts long ones.
@@ -141,6 +158,6 @@ Deleting old samples needs one too.
 
 ## What Chrome cannot show
 
-The real phone app, the notification, emoji as other devices draw them, and whether a
+The real phone app, which cuts pictures that stand side by side, the notification, emoji as other devices draw them, and whether a
 normal member can press a button. Ask Kyle for a look on the phone, and report what
 you did not see.

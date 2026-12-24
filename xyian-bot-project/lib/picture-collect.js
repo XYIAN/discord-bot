@@ -135,6 +135,13 @@ function lost(collection, id) {
 // ── Picking ─────────────────────────────────────────────────────────────────
 
 const without = (collection, id) => ({ ...collection, entries: collection.entries.filter((e) => e.id !== id) });
+/** For `!forget`: without a member, as if they had never sent one in or started it. */
+const withoutMember = (collection, userId) => ({
+    ...collection,
+    by: collection.by === userId ? null : collection.by,
+    entries: collection.entries.filter((e) => e.by !== userId),
+    tries: Object.fromEntries(Object.entries(collection.tries).filter(([id]) => id !== userId)),
+});
 const setPicked = (collection, id, picked) => ({ ...collection, entries: collection.entries.map((e) => (e.id === id ? { ...e, picked } : e)) });
 const pick = (collection, id) => setPicked(collection, id, 1 + Math.max(0, ...picks(collection).map((e) => e.picked)));
 const takeOut = (collection, id) => setPicked(collection, id, undefined);
@@ -299,5 +306,5 @@ const text = {
 
 module.exports = {
     LIMITS, KEEP, parse, emptyState, create, isOpen, picks, waiting, people, closedTo, cleanName, wrongName, checkPicture,
-    handIn, arrived, lost, without, pick, takeOut, pictureOn, isFlagged, post, modal, review, isAbout, text,
+    handIn, arrived, lost, without, withoutMember, pick, takeOut, pictureOn, isFlagged, post, modal, review, isAbout, text,
 };
