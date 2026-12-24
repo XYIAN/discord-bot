@@ -193,7 +193,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. The only feature with
   buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`. A panel's draft is in the vote's state file (24 hours, 5 at most) and its
+  with `pv:`, and those with `pc:` go on to the pictures from members.
+  A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
   A draft whose vote is being posted neither runs out nor is pushed out. Options
@@ -261,6 +262,33 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, roles, welcome) lack it so far.
+- **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
+  `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
+  `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick
+  in #leadership-roundtable, and `!picvote new` without a picture takes the picked ones. A
+  queue and a state file of its own (`picture-collect.json`): an open vote never waits for
+  it or fails with it. The vote asks it for the pictures for `!picvote new`, before its own
+  turn starts, and from memory (`outdated()`) whether a panel still has only picked pictures:
+  it holds copies, and a refused one must not get into the vote that way. That a vote was
+  started is found by looking once a minute for a vote with the id of a panel we filled. A
+  file from a pop-up is only there for a while, so it is copied before anything else; it is
+  never on our disk, so a restart before the officials' message is there loses it. Who sent
+  what goes away with the collection, except for the line in #debug-logs about a refused
+  picture. Nothing an official has not seen may ever take the place of a picked picture.
+  `clean-picture.js` keeps only the blocks that draw the picture; new kinds of notes are cut
+  out without anybody adding them to a list, so never turn that into a list of what goes. A
+  name that a member typed is not a choice an official typed: such a vote has `fromMembers`,
+  and every text with a choice in it goes through `choiceText()`, or a name like `[Free
+  gems](…)` becomes a link in the bot's own post. `tally()` has done that for its rows, and
+  so for everything made from them (`past`, `trials`, `mailings`, the list behind "Who
+  voted?"): never do it twice. `chores` are messages still to be changed
+  or deleted. The post with the button may link to the vote only in its text: a BUTTON with
+  that link in the vote channel is how the bot recognizes the result. That text is never
+  changed again, so it has to be true after the vote too. Versions before 3.51.0 do not know
+  `fromMembers`: before going back with such a vote open, change names like that one with
+  `!picvote edit real`. Discord does not say whether a member who may not write in
+  #community-votes can send a file from there. **A normal member has to try it before
+  anybody announces it;** if it fails, change `CONFIG.channels.pictureCollect` to #general.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can

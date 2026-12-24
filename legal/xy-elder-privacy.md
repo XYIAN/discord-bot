@@ -12,6 +12,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Suggestions, facts and opinions from you or your screenshot, with username, often id and a screenshot link | Facts for the bot's answers, credit for you | No end date, also if turned down |
 | Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
+| A picture you send in for a vote, its name, your id, and how many you sent | So the officials can pick some for the vote | Until that vote starts, or 7 days after the last day for sending one in. Picked ones and their names are in the vote for everyone to see, without your id |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
 It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.
@@ -22,7 +23,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.
-- **Staff channels** get suggestions, records, joins, guild verification requests, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay.
+- **Staff channels** get suggestions, records, pictures sent in for a vote, joins, guild verification requests, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay, except the ones with pictures for a vote. If an official refuses one, a line with its name and your id stays.
 - **The bot's owner** reads channels through the bot to improve it, with AI tools such as Claude from Anthropic ([privacy](https://www.anthropic.com/legal/privacy)). They get those messages, with usernames.
 
 ## Removing or correcting data
@@ -30,7 +31,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 **Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges and rank go with it. Some things you can do yourself or get done faster:
 
 - **Vote messages:** press "No more vote messages" under one.
-- **Vote ideas, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
+- **Vote ideas, pictures for a vote, facts, opinions, records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay.
 - **Counts, badges, suggestions:** the bot's owner does it by hand, so it can take a few days. Counting then starts again, and a recount can bring old counts and badges back.
 
 Facts and suggestions in the public code come back until removed there. Old backups and GitHub versions can still contain them. Deleting a message or leaving the server does not remove what the bot saved.

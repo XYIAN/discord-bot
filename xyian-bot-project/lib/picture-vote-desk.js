@@ -28,7 +28,7 @@ const P = require('./picture-vote');
 const { createErrands } = require('./picture-vote-errands');
 const { idAt } = require('./hero-vote');
 
-const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', edit: 'admin', hide: 'moderator', history: null };
+const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', edit: 'admin', collect: 'admin', hide: 'moderator', history: null };
 /** What the parts of a panel are, by the last word of their custom id. */
 const PANEL = { edit: 'button', start: 'button', test: 'button', drop: 'button', days: 'menu', color: 'menu', options: 'menu', words: 'box' };
 /** The same for the answer to `!picvote edit`, whose ids name the vote. */
@@ -67,6 +67,8 @@ const isNotNow = (e) => e.status === 429 || e.status === 401 || e.code === 40003
 /** Discord compares the nonces of everything a bot sends, not only within one channel, so every private message needs its own. 25 characters at most. */
 const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')).digest('base64url').slice(0, 25);
 
+const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) => answer, forPanel: async () => null, outdated: () => null, interaction: async () => {} };
+
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
@@ -79,10 +81,11 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {(interaction: object) => boolean} [deps.mayStart]   asked again on every use of a panel: a role can be taken away in the meantime
  * @param {() => string|null} [deps.generalId]    where the last call goes
  * @param {() => (string|null)[]} [deps.officialIds]   where the officials are asked after a tie, see lib/picture-vote-errands.js
+ * @param {object} [deps.collect]     the pictures that members send in, see lib/picture-collect-desk.js. Nothing in here may wait for it, except the command that asks for it
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, collect = NO_COLLECT, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -559,21 +562,23 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return t.toString(36);
     }
 
-    async function begin(message, argText, mode) {
+    /** `ready`: the pictures and words for a panel that do not come from the message, from collect.forPanel(). */
+    async function begin(message, argText, mode, ready) {
         const test = mode === 'test';
         if (test && isGeneral(message.channel)) return P.text.notInGeneral();
         const already = mode === 'preview' || mode === 'new' ? null : state.open.find((v) => v.test === test);
         if (already) return P.text.alreadyOpen(already, urlOf(already));
-        const found = await attachedTo(message);
-        const asked = mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText);
+        const found = ready ? [] : await attachedTo(message);
+        const asked = ready || (mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText));
         if (!asked.ok && asked.reason === 'many' && !argText.trim()) return P.text.tooManyPictures(found.length);
         if (!asked.ok) return P.text.parse[asked.reason](mode);
-        const pictures = await picturesFor(found, asked.choices, mode);
+        const pictures = ready || await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
 
         if (mode === 'new') {
             const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, by: message.author.id, now: now() });
             mustCommit({ ...state, drafts: [...drafts(), draft] });
+            if (ready) ready.used(draft.id);
             try {
                 await reply(message, { ...P.panel(draft, now()), files: withTile(pictures.files, P.previewOf(draft, now())) });
             } catch (e) {
@@ -643,7 +648,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         start: (message, rest) => begin(message, rest, 'start'),
         test: (message, rest) => begin(message, rest, 'test'),
         preview: (message, rest) => begin(message, rest, 'preview'),
-        new: (message, rest) => begin(message, rest, 'new'),
+        new: (message, rest, ready) => begin(message, rest, 'new', ready),
         async close(message, rest) {
             const { vote, answer } = target(message, 'close', rest);
             if (!vote) return answer;
@@ -742,7 +747,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function command(message, argText) {
         const { action, rest } = split(argText);
         try {
-            const answer = action === 'history' ? await history(message, rest) : action ? await inTurn(() => actions[action](message, rest)) : status();
+            // Before the turn starts, because a closing must not wait for these pictures.
+            const ready = action === 'new' ? await collect.forPanel(rest, () => attachedTo(message)) : null;
+            const answer = action === 'history' ? await history(message, rest) : action === 'collect' ? await collect.command(message, rest)
+                : ready && ready.error ? ready.error : action ? await inTurn(() => actions[action](message, rest, ready)) : collect.withLine(status());
             return answer && await reply(message, answer);
         } catch (e) {
             console.error(`❌ !picvote ${action || ''} failed: ${e.message}`);
@@ -805,6 +813,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
         if (!draft) return;
+        const outdated = draft.fromMembers && collect.outdated(id);
+        if (outdated) return whisper(i, outdated);
         const vote = await open(P.createVote({
             ...draft, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
         }), files);
@@ -928,12 +938,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const choice = other ? 'other' : /^\d+$/.test(what) ? Number(what) : null;
         const done = P.cast(vote, { userId, choice, text: other ? i.fields.getTextInputValue('idea') : undefined, now: now() });
         if (!done.ok) {
-            return { closed: P.text.voteClosed, same: () => P.text.same(vote.choices[choice]), unknown: P.text.unknown, empty: P.text.empty }[done.reason]();
+            return { closed: P.text.voteClosed, same: () => P.text.same(P.choiceText(vote, vote.choices[choice])), unknown: P.text.unknown, empty: P.text.empty }[done.reason]();
         }
         if (!commit(withVote(withLetter(done.vote, userId)))) return P.text.notSaved();
         touch(vote.id);
         writeSoon(FIRST_LETTER_MS);
-        const said = !other ? P.text.voted(vote.choices[choice], done.before !== null) : done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
+        const said = !other ? P.text.voted(P.choiceText(vote, vote.choices[choice]), done.before !== null) : done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
         return said + P.text.who.yours(vote);
     }
 
@@ -944,6 +954,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function interaction(i) {
         try {
             const kind = i.isButton() ? 'button' : i.isModalSubmit() ? 'box' : i.isStringSelectMenu() ? 'menu' : null;
+            if (kind && i.customId.startsWith('pc:')) return await collect.interaction(i);
             if (!kind || !i.customId.startsWith('pv:')) return;
             const [, named, part, seenChanges] = /^pv:([a-z0-9]+):([a-z]+)(?::(\d+))?$/.exec(i.customId) || [];
             if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, named, part);
@@ -963,7 +974,13 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
     }
 
-    return { tick, command, interaction, needs: (argText) => NEEDS[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
+    /** The link to the real vote that the panel with this id has started, or null. */
+    function voteFrom(id) {
+        const vote = state.open.find((v) => v.id === id && !v.test && v.messageId);
+        return vote ? urlOf(vote) : (state.past.find((p) => p.id === id) || {}).url || null;
+    }
+
+    return { tick, command, interaction, voteFrom, needs: (argText) => NEEDS[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
 }
 
 module.exports = { createPictureVote };
