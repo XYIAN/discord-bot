@@ -193,8 +193,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Discord half): `!executeorder66` is a secret of the owner. For everybody else it has to stay
   a word the bot does not know: it is looked at before the `switch`, so no `denyAndLog()`, no
   entry in `GENERAL_OK`, and its name in no `console` line (those reach #debug-logs) and never
-  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only where
-  @everyone cannot read. The bot finds a lost poll by its question and a lost result by `OVER`
+  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only in
+  #debug-logs and #beta-testing: the channels of the guild are hidden from @everyone too, and
+  the whole guild reads them. The bot finds a lost poll by its question and a lost result by `OVER`
   and the link, so do not change those words while a poll is open. Off until `!executeorder66 on`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,

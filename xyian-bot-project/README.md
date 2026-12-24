@@ -153,9 +153,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
-| `!executeorder66` | Owner only | Post the game night poll in #community-votes: the next Friday, Saturday and Sunday evening at least 4 days away, 6 PM Pacific, never on 24, 25 and 31 December or 1 January. Open for 3 days, several answers allowed. While one is open, it answers with the link. For everybody else it is a word the bot does not know, and `!help` shows it only to the owner, in channels that not everybody can read |
+| `!executeorder66` | Owner only | Post the game night poll in #community-votes: the next Friday, Saturday and Sunday evening at least 4 days away, 6 PM Pacific, never on 24, 25 and 31 December or 1 January. Open for 3 days, several answers allowed. While one is open, it answers with the link. For everybody else it is a word the bot does not know, and `!help` shows it only to the owner, in #debug-logs and #beta-testing |
 | `!executeorder66 preview` / `cancel real` / `cancel preview` | Owner only | Try it out in the channel where you type it, with a poll of one hour, or remove a poll without a result |
-| `!executeorder66 on` / `off` | Owner only | The switch for the poll. Off at first. An open poll stays open and still gets its result |
+| `!executeorder66 on` / `off` | Owner only | The switch for the poll. Off at first. An open poll stays open and still gets its result, one that is not out yet does not go out |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 

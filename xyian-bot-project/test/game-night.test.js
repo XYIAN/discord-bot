@@ -23,7 +23,7 @@ const failure = (message, more = {}) => Object.assign(new Error(message), more);
 const NO = { status: 403, code: 50013 }, GONE = { status: 404, code: 10008 };
 
 function world({ at = START } = {}) {
-    const w = { now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, onSend: null, onRead: null, errors: [] };
+    const w = { now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, nonces: false, onSend: null, onRead: null, errors: [] };
     let seq = 0;
     const raw = (m) => ({
         id: m.id, author: { id: m.by || 'elder' }, content: m.content,
@@ -35,12 +35,14 @@ function world({ at = START } = {}) {
         async send(p) {
             w.sends++;
             if (w.onSend) w.onSend('before', id, p);
+            const same = w.nonces && p.enforceNonce && w.posts.find((x) => x.nonce === p.nonce);       // Discord gives back the message it has, whatever the channel
+            if (same) return { id: same.id, poll: null };
             const m = { where: id, id: String(BigInt(idAt(w.now)) + BigInt(++seq)), closesAt: p.poll && w.now + p.poll.duration * HOUR, ...p };
             w.posts.push(m);
             if (w.onSend) w.onSend('after', id, p);
             return { id: m.id, poll: m.poll ? { expiresTimestamp: m.closesAt } : null };
         },
-        messages: { delete: async (mid) => { const i = w.posts.findIndex((m) => m.id === mid); if (i < 0) throw failure('Unknown Message', GONE); w.posts.splice(i, 1); } },
+        messages: { delete: async (mid) => { if (w.onRead) w.onRead('delete', id); const i = w.posts.findIndex((m) => m.id === mid); if (i < 0) throw failure('Unknown Message', GONE); w.posts.splice(i, 1); } },
     });
     const client = {
         user: { id: 'elder' },
@@ -86,6 +88,9 @@ function killAt(w, phase) {
     w.onSend = (p) => { if (p === phase) { w.saves = false; throw failure('SIGKILL'); } };
     w.onRead = () => { if (!w.saves) throw failure('SIGKILL'); };
 }
+/** Discord answers nothing at all, until `up()`. */
+const down = (w) => { w.onSend = w.onRead = () => { throw failure('Service Unavailable', { status: 503 }); }; };
+const up = (w) => { w.onSend = w.onRead = null; };
 const revive = (w) => { Object.assign(w, { onSend: null, onRead: null, saves: true }); return w.restart(); };
 const PT = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric' }).replace(/\s/g, ' ');
 const days = (now) => G.evenings(Date.parse(now)).map(PT);
@@ -320,9 +325,17 @@ test('it waits for the exact count, and takes the count there is after an hour',
     w.votes = [3]; w.final = false;
     await w.run(START + 3 * DAY + 59 * MINUTE, 59 * MINUTE);
     assert.strictEqual(w.lines().length, 0);
-    assert.match(await w.say(), /The last poll is over, and its result is on the way/);
+    assert.match(await w.say(), /The last poll is over, and its result is on the way.*\n.*can take an hour, sometimes longer.*`!executeorder66 cancel real`/);
     await w.run(w.now + 2 * MINUTE);
     assert.match(w.lines()[0], /won with 3 votes/);
+});
+test('the answer about the line to the officials gets lost: the log channel does not get a second one, because of the nonce', async () => {
+    const w = await open();
+    w.nonces = true;
+    w.onSend = (phase, where) => { if (phase === 'after' && where === 'officials') throw failure('socket hang up'); };
+    await w.run(START + 4 * DAY, HOUR);
+    assert.deepStrictEqual([w.lines().length, w.lines('log').length], [1, 0]);
+    assert.strictEqual(w.saved().real, null);
 });
 test('votes that Discord leaves out are unknown, not zero: a day later the line says so', async () => {
     const w = await open();
@@ -347,6 +360,22 @@ test('the poll was deleted by hand: no line to the officials, one in the log', a
     assert.strictEqual(w.lines().length, 0);
     assert.match(w.errors[0], /⚠️ .*deleted before its end/);
     assert.strictEqual(w.saved().real, null);
+});
+test('the poll was deleted by hand and the command is typed again: a new poll, not a link that leads nowhere', async () => {
+    const w = await open(), [old] = w.polls();
+    w.posts.length = 0;
+    w.now += HOUR;
+    const answer = await w.say();
+    assert.match(answer, /^✅ The poll is up/);
+    assert.ok(!answer.includes(old.id) && answer.includes(w.polls()[0].id));
+    w.posts.length = 0;
+    assert.match(await w.say('on'), /nothing is posted yet/);
+
+    const v = await open();
+    down(v);
+    assert.match(await v.say(), /There is a poll already/, 'when Discord does not answer, that is no proof that it was deleted');
+    up(v);
+    assert.strictEqual(v.polls().length, 1);
 });
 
 // ── Cancel, off and the preview ─────────────────────────────────────────────
@@ -379,7 +408,7 @@ test('cancel also finds a poll whose answer got lost, and one that somebody dele
 });
 test('off: an open poll stays and its result comes, one that is not out yet does not go out', async () => {
     const w = await open();
-    assert.match(await w.say('off'), /The open poll stays/);
+    assert.match(await w.say('off'), /The poll you posted stays/);
     await w.run(START + 4 * DAY, HOUR);
     assert.strictEqual(w.lines().length, 1);
 
@@ -395,6 +424,95 @@ test('off: an open poll stays and its result comes, one that is not out yet does
         assert.strictEqual(v.posts.length, 0);
         assert.strictEqual(v.saved().real, null);
     }
+});
+test('off, and at once on again, while Discord is down: the poll that was called off never goes out', async () => {
+    for (const stop of ['off', 'cancel real']) for (const lost of [false, true]) {
+        const w = world(), word = `${stop}, ${lost ? 'and the poll was there after all' : 'not sent yet'}`;
+        await w.say('on');
+        down(w);
+        if (lost) w.onSend = (phase) => { if (phase === 'after') throw failure('socket hang up'); };
+        assert.match(await w.say(), /^⏳ That did not go through yet/, word);
+        assert.strictEqual(w.polls().length, lost ? 1 : 0, word);
+        down(w);
+        assert.match(await w.say(stop), /is called off.*\n.*could not remove it yet: Service Unavailable/, word);
+        if (stop === 'off') assert.strictEqual(w.saved().on, false);
+        w.restart();
+        const on = await w.say('on');
+        assert.ok(/is \*\*on\*\*/.test(on) && /is called off/.test(on) && !/nothing is posted/.test(on), on);
+        assert.match(await w.say(), /is called off/, word);
+        const { sends } = w;
+        up(w);
+        await w.run(w.now + 2 * HOUR);
+        assert.deepStrictEqual([w.posts.length, w.sends - sends, w.saved().real], [0, 0, null], word);
+        assert.match(await w.say(), /^✅ The poll is up/, word);
+        assert.strictEqual(w.polls().length, 1, word);
+    }
+});
+test('stopped between two steps of calling it off: after the restart it does not go out, and a later "on" does not bring it back', async () => {
+    const w = world();
+    await w.say('on');
+    down(w);
+    await w.say();
+    w.onRead = () => { w.saves = false; throw failure('SIGKILL'); };                    // the next thing after the save of `off`
+    await w.say('off');
+    revive(w);
+    await w.say('on');
+    await w.run(w.now + 2 * HOUR);
+    assert.strictEqual(w.posts.length, 0);
+});
+test('called off with a new one typed right after: the old one is removed first, so there is only the new one', async () => {
+    const w = await open(), [old] = w.polls();
+    down(w);
+    assert.match(await w.say('cancel real'), /is called off/);
+    up(w);
+    w.now += MINUTE;
+    assert.match(await w.say(), /^✅ The poll is up/);
+    assert.strictEqual(w.polls().length, 1);
+    assert.notStrictEqual(w.polls()[0].id, old.id);
+});
+test('an open poll that is called off while Discord is down gets no result, and after a day it is given up', async () => {
+    const w = await open();
+    down(w);
+    await w.say('cancel real');
+    await w.run(w.now + DAY - HOUR);
+    assert.ok(w.saved().real);
+    await w.run(w.now + 3 * HOUR);
+    assert.strictEqual(w.saved().real, null);
+    assert.match(w.errors.at(-1), /It is given up/);
+    up(w);
+    await w.run(START + 5 * DAY, HOUR);
+    assert.strictEqual(w.lines().length, 0);
+});
+test('"on" says what is there: nothing, an open poll, one that is still on its way, or a result that is still to come', async () => {
+    const w = world();
+    assert.match(await w.say('on'), /nothing is posted yet/);
+    down(w);
+    await w.say();
+    assert.match(await w.say('on'), /is \*\*on\*\*\.\n⏳ The poll is not out yet/);
+    up(w);
+    await w.say();
+    const link = `https://discord.com/channels/g/votes/${w.polls()[0].id}`;
+    for (const words of ['on', 'off', 'on']) {
+        const answer = await w.say(words);
+        assert.ok(!/nothing is posted/.test(answer), answer);
+        if (words === 'on') assert.ok(answer.includes(link) && /There is a poll already/.test(answer), answer);
+    }
+    w.final = false;
+    w.now = START + 3 * DAY + 10 * MINUTE;
+    assert.match(await w.say('on'), /The last poll is over/);
+    assert.strictEqual(w.polls().length, 1);
+});
+test('the link is there also when it is switched off, and "cancel" names the preview when only that is open', async () => {
+    const w = await open();
+    await w.say('off');
+    assert.ok((await w.say()).includes(w.polls()[0].id));
+    await w.say('cancel real');
+    assert.match(await w.say(), /This is off/);
+    await w.say('preview');
+    for (const words of ['cancel', 'cancel real']) assert.match(await w.say(words), /no open poll.*`!executeorder66 cancel preview`/, words);
+    assert.strictEqual(w.polls('beta').length, 1);
+    await w.say('cancel preview');
+    assert.ok(!(await w.say('cancel')).includes('preview'));
 });
 test('the preview works while it is off: one hour, marked, in the channel where it is typed, and so is its result', async () => {
     const w = world();
@@ -416,6 +534,7 @@ test('a preview and the real poll do not get in each other\'s way', async () => 
     await w.say('preview', 'votes');
     assert.strictEqual(w.polls().length, 2);
     await w.say('cancel preview');
+    assert.strictEqual(await w.say('cancel preview'), 'There is no open preview.', 'the real poll is open');
     assert.deepStrictEqual(w.polls().map((m) => m.poll.duration), [72]);
     w.now += MINUTE;
     await w.say('preview');

@@ -14,6 +14,8 @@
 //   triedAt                       the poll may be on Discord
 //   messageId, closesAt           it is
 //   toldAt                        the line with the result may be
+//   calledOffAt                   by `cancel` or `off`: it only has to disappear. Saved before anything
+//                                 is asked of Discord, so that no later `on` can bring it back
 
 const { idAt } = require('./hero-vote');
 const { HOUR_MS } = require('./schedule');
@@ -22,7 +24,7 @@ const G = require('./game-night');
 const KINDS = ['real', 'preview'];
 /** Discord recounts a poll after it ends. Wait this long for the exact numbers, then use the ones it has. */
 const RECOUNT_MS = HOUR_MS;
-/** After a day a poll is not posted any more, and a result that cannot be read goes out without numbers. */
+/** After a day a poll is not posted any more, nor looked for to remove it, and a result that cannot be read goes out without numbers. */
 const isLate = (now, since) => now - since > G.DAY_MS;
 
 /** Discord's "Unknown Channel" and "Unknown Message": deleted. */
@@ -112,6 +114,8 @@ function createGameNight({ client, channelId, state, save, tellOfficials, offici
         } else if (!round.toldAt || !await isTold(round)) {
             commit({ [kind]: { ...round, toldAt: now() } });
             const line = { content: G.result(round, counts, urlOf(round)), allowedMentions: G.NO_PINGS, nonce: `gn-${round.id}-r`, enforceNonce: true };
+            // When only the answer of #leadership-roundtable gets lost, sendToOfficials goes on to #debug-logs. The nonce is the
+            // same there, and Discord gives back the message it has instead of posting a second one.
             const sent = round.preview ? await (await channelOf(round)).send(line) : await tellOfficials(line);
             if (!sent) throw new Error('its result did not reach the officials');
         }
@@ -120,8 +124,10 @@ function createGameNight({ client, channelId, state, save, tellOfficials, offici
 
     async function step(kind) {
         const round = state[kind];
-        if (round && !round.messageId) await (kind === 'real' && !state.on ? remove(kind) : post(kind));
-        else if (round && now() >= round.closesAt) await finish(kind);
+        if (!round) return;
+        if (round.calledOffAt) await clear(kind);
+        else if (!round.messageId) await post(kind);
+        else if (now() >= round.closesAt) await finish(kind);
     }
 
     // A command and the timer must not post at the same moment, so they take turns.
@@ -148,12 +154,40 @@ function createGameNight({ client, channelId, state, save, tellOfficials, offici
         }
     });
 
+    /** Removes what was called off. Throws when that is not certain; if it is given up, the round is gone from the state then. */
+    async function clear(kind) {
+        const round = state[kind], unlessGone = (e) => { if (!isGone(e)) throw e; };
+        let problem;
+        try {
+            const messageId = round.messageId || (round.triedAt && ((await findPoll(round).catch(unlessGone)) || {}).id);
+            const channel = messageId && await channelOf(round).catch(unlessGone);
+            if (channel) await channel.messages.delete(messageId).catch(unlessGone);
+        } catch (e) {
+            if (!isLate(now(), round.calledOffAt)) throw e;
+            problem = e;
+        }
+        commit({ [kind]: null });
+        if (problem) throw problem;
+    }
+
+    /** What the owner has to know about the round there is, or null: then there is none, or it is still to be posted. */
+    async function look(kind) {
+        const round = state[kind];
+        if (!round) return null;
+        if (round.calledOffAt) {
+            try { await clear(kind); } catch (e) { if (state[kind]) return G.text.isLeaving(e.message); }
+            return null;
+        }
+        if (!round.messageId) return null;
+        const deleted = await client.rest.get(`/channels/${round.channelId}/messages/${round.messageId}`).then(() => false, isGone);
+        if (deleted) { commit({ [kind]: null }); return null; }
+        return now() < round.closesAt ? G.text.isOpen(urlOf(round), round.closesAt, kind) : G.text.isCounted(urlOf(round), kind);
+    }
+
     async function open(kind, message) {
-        const there = state[kind];
-        if (there && there.messageId) return now() < there.closesAt ? G.text.isOpen(urlOf(there), there.closesAt, kind) : G.text.isCounted(urlOf(there));
         const preview = kind === 'preview';
         try {
-            if (!there) {
+            if (!state[kind]) {
                 commit({ [kind]: {
                     id: now().toString(36), preview, guildId: message.guildId, channelId: preview ? message.channel.id : channelId,
                     evenings: G.evenings(now()), hours: preview ? G.CONFIG.previewHours : G.CONFIG.openHours, startedAt: now(),
@@ -166,29 +200,29 @@ function createGameNight({ client, channelId, state, save, tellOfficials, offici
         return preview ? G.text.previewed() : G.text.posted(urlOf(state[kind]));
     }
 
-    async function remove(kind) {
-        const round = state[kind];
-        if (!round) return G.text.nothingOpen();
-        const unlessGone = (e) => { if (!isGone(e)) throw e; };
-        const messageId = round.messageId || (round.triedAt && ((await findPoll(round).catch(unlessGone)) || {}).id);
-        const channel = messageId && await channelOf(round).catch(unlessGone);
-        if (channel) await channel.messages.delete(messageId).catch(unlessGone);
-        commit({ [kind]: null });
-        return G.text.removed();
+    /** Null when it is gone, or the words for "not yet": then step() goes on with it. */
+    function callOff(kind, change) {
+        commit({ ...change, [kind]: { ...state[kind], calledOffAt: now() } });
+        return look(kind);
     }
+    const nothingOpen = () => G.text.nothingOpen(Boolean(state.preview));
 
     const actions = {
-        '': (message) => (state.on ? open('real', message) : G.text.isOff()),
-        preview: (message) => open('preview', message),
-        cancel: () => (state.real ? G.text.askReal() : G.text.nothingOpen()),
-        'cancel real': () => remove('real'),
-        'cancel preview': () => remove('preview'),
-        on() { commit({ on: true }); return G.text.on(channelId); },
+        '': async (message) => await look('real') || (state.on ? open('real', message) : G.text.isOff()),
+        preview: async (message) => await look('preview') || open('preview', message),
+        cancel: () => (state.real ? G.text.askReal() : nothingOpen()),
+        'cancel real': async () => (state.real ? await callOff('real') || G.text.removed() : nothingOpen()),
+        'cancel preview': async () => (state.preview ? await callOff('preview') || G.text.removed() : G.text.noPreview()),
+        async on() {
+            const there = await look('real') || (state.real && G.text.isTrying());
+            commit({ on: true });
+            return G.text.on(channelId, there);
+        },
         async off() {
+            const { real } = state;
+            if (real && (real.calledOffAt || !real.messageId)) return G.text.off(await callOff('real', { on: false }));
             commit({ on: false });
-            const isOpen = Boolean(state.real && state.real.messageId);
-            if (!isOpen) await remove('real').catch(() => {});                           // still trying to post: stop. If this fails, step() does it
-            return G.text.off(isOpen);
+            return G.text.off(real && G.text.stays());
         },
     };
 

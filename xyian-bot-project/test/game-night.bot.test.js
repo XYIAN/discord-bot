@@ -18,7 +18,7 @@ const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const { idAt } = require('../lib/hero-vote');
 
-const OFFICIALS = '1498069222801277038', DEBUG = '1424329611969433703', VOTES = '1585131714437451866', ARCH_AI = '1424322391160393790', BETA = '1429497007814479903', GENERAL = 'general-id';
+const OFFICIALS = '1498069222801277038', DEBUG = '1424329611969433703', VOTES = '1585131714437451866', ARCH_AI = '1424322391160393790', BETA = '1429497007814479903', GENERAL = 'general-id', GUILD = 'guild-id';
 const saved = {};
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 stateStore.loadState = (name, defaults) => defaults;
@@ -35,12 +35,13 @@ for (const k of ['log', 'warn']) console[k] = quiet[k];
 const sent = [];
 const asPayload = (p) => (typeof p === 'string' ? { content: p } : p);
 const everyone = { id: 'g', name: '@everyone' };
-/** `open`: everybody in the server can read it. */
+/** `open`: everybody in the server can read it. Not open does not mean secret: the whole guild reads #requests. */
 const channelNamed = (id, name, open) => ({ id, name, type: 0, guildId: 'g', isThread: () => false, sendTyping: async () => {},
     permissionsFor: () => new PermissionsBitField(open ? ['ViewChannel'] : []),
     send: async (p) => { const m = { to: id, id: String(BigInt(idAt(Date.now())) + BigInt(sent.length)), ...asPayload(p) }; sent.push(m); return m; } });
-const channels = Object.fromEntries([[OFFICIALS, 'leadership-roundtable', false], [DEBUG, 'debug-logs', false], [VOTES, 'community-votes', true], [ARCH_AI, 'arch-ai', true], [BETA, 'beta-testing', false], [GENERAL, 'general', true]].map((c) => [c[0], channelNamed(...c)]));
+const channels = Object.fromEntries([[OFFICIALS, 'leadership-roundtable', false], [DEBUG, 'debug-logs', false], [VOTES, 'community-votes', true], [ARCH_AI, 'arch-ai', true], [BETA, 'beta-testing', false], [GENERAL, 'general', true], [GUILD, 'requests', false]].map((c) => [c[0], channelNamed(...c)]));
 client.user = { id: 'elder', username: 'elder', bot: true };
+client.rest.get = async () => ({});                    // every message is there, and nothing here ever calls Discord
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
 let id = 1;
@@ -75,13 +76,17 @@ test('for everybody else it is a word the bot does not know, in every channel an
     assert.deepStrictEqual(saved['game-night'], { on: true, real: null, preview: null });
     await say('owner', '!executeorder66 off');
 });
-test('!help names it to the owner only, and only where not everybody can read the answer', async () => {
+test('!help names it to the owner only, and only in #debug-logs and #beta-testing', async () => {
     const help = async (who, channel, held = []) => reply(await say(who, '!help', { channel, held })).embeds[0].toJSON();
     const names = (embed) => JSON.stringify(embed).includes('executeorder66');
-    for (const [who, held] of Object.entries(PEOPLE)) for (const channel of [BETA, ARCH_AI, GENERAL]) assert.ok(!names(await help(who, channel, held)), who);
-    assert.ok(!names(await help('owner', GENERAL)) && !names(await help('owner', ARCH_AI)));
+    for (const [who, held] of Object.entries(PEOPLE)) for (const channel of Object.keys(channels)) if (channel !== VOTES) assert.ok(!names(await help(who, channel, held)), who);
+    for (const channel of [GENERAL, ARCH_AI, GUILD, OFFICIALS]) assert.ok(!names(await help('owner', channel)), `${channels[channel].name}: more people than the owner read there`);
     const embed = await help('owner', BETA);
-    assert.ok(names(embed));
+    assert.ok(names(embed) && names(await help('owner', DEBUG)));
+    const { permissionsFor } = channels[BETA];
+    channels[BETA].permissionsFor = channels[GENERAL].permissionsFor;
+    assert.ok(!names(await help('owner', BETA)), 'nor there, should it ever be opened for everybody');
+    channels[BETA].permissionsFor = permissionsFor;
     assert.ok(embed.description.length <= 4096, `${embed.description.length} characters`);
     assert.ok(embed.fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
     assert.ok(JSON.stringify(embed).length <= 6000);

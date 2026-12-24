@@ -2190,8 +2190,14 @@ const gameNightDesk = createGameNight({
     officialIds,
 });
 
-/** The answer to `!help` is there for whoever can open the channel, so the secret is only in it where not everybody can. */
-const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author) && (!guild || channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false);
+/**
+ * Whoever can open the channel reads the answer to `!help`, so the secret is only in it in the two
+ * channels where the owner works on the bot. "Hidden from @everyone" alone is not enough: the
+ * channels of the guild are, and all of the guild reads them.
+ */
+const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author)
+    && [CONFIG.channels.debugLogs, CONFIG.channels.betaTesting].includes(channel.id)
+    && channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false;
 
 function setupGameNight() {
     setInterval(gameNightDesk.tick, 60 * 1000);

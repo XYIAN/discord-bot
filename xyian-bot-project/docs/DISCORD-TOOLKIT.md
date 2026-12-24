@@ -100,7 +100,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
-| find an evening for a game night | `!executeorder66`, only Kyle, and a secret: type it where not everybody can read it. `!executeorder66 preview` first, in `#beta-testing`, then once `!executeorder66 on`. The officials get one line when the poll has ended |
+| find an evening for a game night | `!executeorder66`, only Kyle, and a secret: type it only in `#beta-testing` or `#debug-logs`. `!executeorder66 preview` first, in `#beta-testing`, then once `!executeorder66 on`. The officials get one line when the poll has ended |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |
