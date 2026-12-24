@@ -123,20 +123,38 @@ since the last fact sync, so do not delete them. The rules are in
 - **The ledger file holds member ids.** Keep it in `#debug-logs`, which only staff can
   open. It never goes into this repo: the repo is public.
 
-**To restore the ledger** (this needs Kyle's Railway login, and has not been rehearsed):
+**To restore one of the two files** (this needs Kyle's Railway login):
 
-1. Download the newest `suggestions-….json` from `#debug-logs`. Type `!syncreport`
-   first if the live ledger still opens, and compare: replacing the file loses every
-   record that is live but not in the backup.
-2. Put it on the volume as `/app/xyian-bot-project/data/suggestions.json`, for example
-   from a shell in the service (`railway ssh`). The bot reads this file each time it
-   needs it, so no restart is needed.
-3. Check with `!contributions`, then `!reconcile dry`, which lists the roles that
-   `!reconcile` would give.
+1. If the bot still runs, type `!syncreport` first, so that nothing newer is lost. Then
+   find the post in `#debug-logs` with the file you want, right-click the file and copy
+   its link. Discord's links to files stop working after about a day; copy it again then.
+2. Open a shell inside the service, because the volume is only there. On the Mac:
 
-**To restore the knowledge base,** put `knowledge-….json` there as `knowledge.json`
-and restart the service at once. The bot holds this file in memory, and its next save
-would write the old content back.
+   ```bash
+   brew install railway     # once
+   railway login            # once
+   railway link             # once: choose the project and the bot's service
+   railway ssh
+   ```
+3. In that shell, with the link in quotes. The first line changes nothing: it says what
+   the file holds and which live records it does not have. The second puts it in place:
+
+   ```bash
+   node /app/xyian-bot-project/scripts/restore-backup.js '<link>'
+   node /app/xyian-bot-project/scripts/restore-backup.js '<link>' --apply
+   ```
+
+   The script knows the ledger from the knowledge base, refuses a file that is neither,
+   and keeps the file that was in place beside the new one as `….before-restore-….json`.
+4. **The ledger:** no restart needed, the bot reads it each time. The script says how many
+   approved records it has, and `!contributions` must show the same total. (The backup
+   may have more records than that: it also has the pending and rejected ones.) Then type
+   `!reconcile dry`, which lists the roles that `!reconcile` would give.
+   **The knowledge base:** restart the service at once. The bot holds this file in memory,
+   and its next save would write the old content back.
+
+The script is tested (`test/restore-backup.test.js`). Steps 2 and 3 have not been
+rehearsed on the real service. Without `--apply` they are safe to try on any day.
 
 ## How Roles and Promotions Work
 

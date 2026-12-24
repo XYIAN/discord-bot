@@ -106,4 +106,45 @@ function afterPost(state, { attached, available, ledger, now }) {
     };
 }
 
-module.exports = { readLedger, ledgerUnsaved, isDue, isOverdue, nextSlot, attempts, backupNote, afterPost };
+// ── Putting a backup back (scripts/restore-backup.js) ────────────────────────
+
+/** Which of the two files this is, how much is in it, and what to do once it is in place. Or why it is neither. */
+function readBackup(raw) {
+    const ledger = readLedger(raw);
+    if (ledger.ok) {
+        if (!ledger.records.some((r) => r.userId)) return { problem: 'it is a ledger that names nobody, so not a backup of the live one' };
+        const approved = ledger.records.filter((r) => r.status === 'approved').length;
+        return { file: 'suggestions.json', size: `${ledger.records.length} records, ${approved} of them approved`, next: `No restart needed. !contributions must now say "${approved} approved contributions total"; then type !reconcile dry.` };
+    }
+    let facts = null;
+    try { facts = JSON.parse(raw).custom_facts; } catch { /* not JSON, or null */ }
+    if (!Array.isArray(facts)) return { problem: 'it is neither the suggestions ledger nor the knowledge base' };
+    return { file: 'knowledge.json', size: `${texts(JSON.parse(raw)).size} texts, ${facts.length} of them custom facts`, next: 'Restart the service NOW: the bot holds the old one in memory, and its next save would write that back.' };
+}
+
+function texts(o, found = new Set()) {
+    if (typeof o === 'string') found.add(o);
+    else if (o && typeof o === 'object') for (const v of Object.values(o)) texts(v, found);
+    return found;
+}
+
+/** What is in the live file and would be gone with the backup in its place, in lines without a name or an id. */
+function lostBy(raw, live) {
+    if (live === null || readBackup(live).file !== readBackup(raw).file) return [];
+    const [backup, now] = [raw, live].map((t) => JSON.parse(t));
+    if (!Array.isArray(now)) {
+        const [had, kept] = [texts(now), texts(backup)];
+        const gone = [...had].filter((t) => !kept.has(t)).length;
+        return gone ? [`${gone} texts are only in the file that is in place now, and would be gone.`] : [];
+    }
+    const same = (a) => backup.find((b) => b && b.text === a.text && b.userId === a.userId);
+    const numbers = (list) => list.map((r) => `#${r.id}`).join(', ');
+    const gone = now.filter((r) => r && !same(r));
+    const older = now.filter((r) => r && same(r) && same(r).status !== r.status);
+    return [
+        ...(gone.length ? [`Only in the file that is in place now, and would be gone: ${numbers(gone)}`] : []),
+        ...(older.length ? [`Would go back to an older status: ${numbers(older)}`] : []),
+    ];
+}
+
+module.exports = { readLedger, ledgerUnsaved, isDue, isOverdue, nextSlot, attempts, backupNote, afterPost, readBackup, lostBy };
