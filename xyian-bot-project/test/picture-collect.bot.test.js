@@ -25,6 +25,9 @@ const SERVER = '1600000000000000009', OFFICIAL_ROLE = '1600000000000000008', MOD
 const id = (n) => String(1600000000000001000n + BigInt(n));
 const ANA = id(1), EVE = id(2), BEN = id(3), MIA = id(4);
 
+// Since 3.49.2 bot.js is deaf to every other server. That file came to main after this was started.
+try { require('../lib/home-server').id = SERVER; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+
 const saved = {};
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 stateStore.loadState = (name, defaults) => defaults;

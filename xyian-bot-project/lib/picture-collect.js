@@ -15,7 +15,7 @@
 //     picked: 1 is the first one that was picked. The vote has them in that order
 //     replaces: { name, picked }, the picture of the same member that this one takes the place of
 //   tries: how many pictures somebody has sent in
-//   panels: the setup panels of `!picvote new` that were filled from here. Such a vote ends the collection
+//   panels: { id, entries }, the setup panels of `!picvote new` that were filled from here, and with which pictures. Such a vote ends the collection
 
 const P = require('./picture-vote');
 const { cleanPicture } = require('./clean-picture');
@@ -46,6 +46,9 @@ const called = (name) => `**${P.asTyped(name)}**`;
 
 // ── Starting one ────────────────────────────────────────────────────────────
 
+/** One word, or words that sound like a command. The post goes up at once, so `!picvote collect stop` must not ask every member for pictures for “stop”. */
+const isSlip = (question) => !question.includes('?') && /^(\S+|(close|drop|stop|end|cancel|delete|remove)\s.*)$/i.test(question);
+
 /** `<question> [| 3 days]`: { ok, question, days } or { ok: false, reason }. */
 function parse(argText) {
     const no = (reason) => ({ ok: false, reason });
@@ -53,6 +56,8 @@ function parse(argText) {
     const [time, ...more] = rest.filter(Boolean);
     if (!first || more.length) return no('usage');
     if (first.length > P.LIMITS.question) return no('question');
+    if (/^(preview|test)\s/i.test(first)) return no('preview');
+    if (isSlip(first)) return no('slip');
     if (!time) return { ok: true, question: first, days: LIMITS.days };
     const [, a, b] = /^(?:days\s*[=:]?\s*(\d+)|(\d+)\s*days?)$/i.exec(time) || [];
     const days = Number(a || b);
@@ -73,7 +78,7 @@ const people = ({ tries }) => Object.keys(tries).length;
 
 // ── Sending one in ──────────────────────────────────────────────────────────
 
-/** Why this person cannot send one in now, or null. */
+/** Why this person cannot send one in now, or null. None of these answers may show that an official refused their last one. */
 function closedTo(collection, userId, now) {
     if (!isOpen(collection, now)) return text.over();
     if (triesOf(collection, userId) >= LIMITS.tries) return text.noTriesLeft();
@@ -149,31 +154,30 @@ const box = (...components) => ({ flags: COMPONENTS_V2, components: [{ type: TYP
 const button = (id, what, label, style) => ({ type: TYPE.button, style, label, custom_id: `pc:${id}:${what}` });
 
 /**
- * The post with the button. `vote`: the link to the vote that came of it. Only a link in the text: a button to a vote is how the bot
- * recognizes the result of that vote in this channel.
+ * The post with the button. `vote`: the link to the vote that came of it. That is the last change, so the words have to be true after that
+ * vote as well. Only a link in the text: a button to a vote is how the bot recognizes the result of that vote in this channel.
  */
 function post(collection, { now, vote }) {
     const { id, question, closesAt } = collection, title = `## 📮 ${question}`, n = people(collection);
-    if (vote) return box(words(`${title}\nThe vote is open, and members sent in its pictures: [look at them and vote](${vote})`));
+    if (vote) return box(words(`${title}\nThis is closed now. The officials picked some of your pictures for this vote: [go to the vote](${vote})`));
     if (!isOpen(collection, now)) return box(words(`${title}\nThis is closed now. ${n ? `${n} ${n === 1 ? 'person' : 'people'} sent in a picture. Thank you!` : 'Nobody sent in a picture this time.'}`));
     return box(
-        words(`${title}\n**Send in your picture for this vote!** The officials look at every one first and pick up to ${LIMITS.picks}.\n-# PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. Square ones look best. One picture each, and a new one takes the place of your old one. Open until ${P.stamp(closesAt, 'F')}.`),
+        words(`${title}\n**Send in your picture for this vote!** The officials look at every one first, see who sent it, and pick up to ${LIMITS.picks}.\n-# PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. Square ones look best. One picture each, and a new one takes the place of your old one. Open until ${P.stamp(closesAt, 'F')}.`),
         { type: TYPE.row, components: [button(id, 'send', 'Send in a picture', 1)] },
     );
 }
 
-/** The pop-up. */
-function modal(collection, userId) {
-    const mine = collection.entries.findLast((e) => e.by === userId);
+/** The pop-up. The same for everybody: with the last name in it, somebody whose picture was refused would see that it is gone. */
+function modal(collection) {
     const field = (label, description, component) => ({ type: TYPE.label, label, description, component });
     return {
         custom_id: `pc:${collection.id}:sent`,
         title: 'Send in a picture',
         components: [
-            field('Your picture', `PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}.${mine ? ' It takes the place of your last one.' : ''}`, {
+            field('Your picture', `PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. If you sent one in before, this one takes its place.`, {
                 type: TYPE.upload, custom_id: 'picture', min_values: 1, max_values: 1, required: true, file_types: ['.png', '.jpg', '.jpeg', '.webp'],
             }),
-            field('Its name', 'If it gets into the vote, everybody sees this name.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name, ...(mine ? { value: mine.name } : {}) }),
+            field('Its name', 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
             field('Is it yours?', 'Pictures you may not use cannot go into a vote.', {
                 type: TYPE.checkboxes, custom_id: 'mine', min_values: 1, max_values: 1, required: true, options: [{ value: 'yes', label: 'I made it, or I may use it' }],
             }),
@@ -203,13 +207,15 @@ function soFar(collection) {
     if (all < 2) return all ? `There is 1 picture, ${chosen ? 'and it is picked' : 'not picked yet'}.` : 'There is no picture.';
     return `There are ${all} pictures, ${chosen || 'none'} of them picked.`;
 }
+/** After the end: how long the pictures are still there. */
+const until = ({ entries, closedAt }) => (entries.length ? ` The bot deletes ${entries.length > 1 ? 'them' : 'it'} on ${P.stamp(closedAt + KEEP.ms, 'F')}.` : '');
 /** The next step for the officials. */
 const next = (collection, office) => (picks(collection).length ? ` ${NEW} sets up the vote with the picked ones.` : collection.entries.length ? ` Pick some in <#${office}>, then ${NEW} sets up the vote.` : '');
 
 const text = {
     // For members, only for the one who pressed.
-    over: () => '⌛ This is closed, so no more pictures can be sent in. Watch out for the vote!',
-    noTriesLeft: () => `You have sent in ${LIMITS.tries} pictures, and that is the most. Your last one counts.`,
+    over: () => '⌛ This is closed, so no more pictures can be sent in.',
+    noTriesLeft: () => `You have sent in ${LIMITS.tries} pictures, and that is the most. Thank you!`,
     crowded: () => '⏳ So many pictures are waiting for the officials that there is no room right now. Please try again later.',
     stillSending: () => '⏳ Your last picture is still on its way. Give it a moment.',
     /** After the pop-up, when the picture or its name does not work. */
@@ -253,15 +259,17 @@ const text = {
     parse: {
         usage: () => `❌ That needs only a question, and maybe the days.\n${text.usage()}`,
         question: () => P.text.parse['question-long'](),
+        slip: () => `❌ That does not look like a question, so nothing was posted. \`!picvote collect close\` ends a collection, and then \`!picvote collect drop\` throws its pictures away. If it is your question, put a \`?\` at the end.\n${text.usage()}`,
+        preview: () => `❌ There is no preview and no test for this: the post goes up at once, where everybody sees it. Nothing was posted now.\n${text.usage()}`,
         days: () => `❌ Members can send in pictures for ${LIMITS.minDays} to ${LIMITS.maxDays} days. Write the time like this: \`| 3 days\`.`,
     },
     started: ({ closesAt }, url, office) => `✅ Members can send in pictures until ${P.stamp(closesAt, 'F')}: ${url}\nEvery picture comes to <#${office}> first. \`!picvote collect close\` ends it early.`,
     /** The answer to `!picvote collect` alone, or to a second one. */
     already: (collection, url, office) => `📮 Members can send in pictures for “${collection.question}” until ${P.stamp(collection.closesAt, 'F')}: ${url}\n${soFar(collection)}${next(collection, office)} \`!picvote collect close\` ends this early.`,
-    ended: (collection, office) => `📮 No more pictures come in for “${collection.question}”. ${soFar(collection)}${next(collection, office)}${collection.entries.length ? ` The bot forgets them ${P.stamp(collection.closedAt + KEEP.ms, 'F')}.` : ''}`,
+    ended: (collection, office) => `📮 No more pictures come in for “${collection.question}”. ${soFar(collection)}${next(collection, office)}${until(collection)}`,
     /** Somebody wants to start the next one. */
     leftOver: (collection, office) => `${text.ended(collection, office)}\nTo throw these pictures away and start another one, type \`!picvote collect drop\` first.`,
-    dropped: ({ question }) => `🗑️ The pictures for “${question}” are thrown away. You can start another one now.`,
+    dropped: (collection) => `🗑️ ${people(collection) ? `The pictures for “${collection.question}” are thrown away.` : `Nobody has sent in a picture for “${collection.question}”, so its post is deleted.`} You can start another one now.`,
     stillOpen: () => '❌ Members can still send in pictures. `!picvote collect close` ends that first.',
     none: () => `Nobody is collecting pictures right now.\n${text.usage()}`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!picvote collect\` shows where it stands.`,
@@ -272,13 +280,16 @@ const text = {
     withoutWords: (collection) => `📮 Or type only \`!picvote new\`: that takes the ${some(picks(collection).length, 'picture')} picked for “${collection.question}”.`,
     missing: (names) => `❌ ${names.map(called).join(' and ')} cannot be used: the message with the picture is gone, or Discord has marked the picture as not suitable for everybody. ${names.length > 1 ? 'They are' : 'It is'} out now. Type \`!picvote new\` again to go on without ${names.length > 1 ? 'them' : 'it'}.`,
 
+    /** Start or Try on a panel, when one of its pictures is not picked any more. */
+    outdated: () => '❌ Since you opened this setup, one of its pictures was refused, taken out, or replaced by the member. So this one cannot start. Type `!picvote new` again to get the pictures that are picked now.',
+
     /** Under the answer to `!picvote`. */
     line: ({ question, closesAt }, url) => `📮 **Pictures wanted** for “${question}”, until ${P.stamp(closesAt, 'F')}: [send one in](${url})`,
 
     // For the log.
     log: {
         open: ({ question, channelId, closesAt }) => `📮 **Pictures from members** for “${question}”: open in <#${channelId}> until ${P.stamp(closesAt, 'F')}`,
-        closed: (collection, office, by) => `📮 **Pictures from members** for “${collection.question}”: closed${by ? ` by <@${by}>` : ''}. ${soFar(collection)}${next(collection, office)}`,
+        closed: (collection, office, by) => `📮 **Pictures from members** for “${collection.question}”: closed${by ? ` by <@${by}>` : ''}. ${soFar(collection)}${next(collection, office)}${until(collection)}`,
         refused: ({ question }, { name, by }, official) => `🗑️ **Pictures from members** for “${question}”: ${called(name)} from <@${by}> was refused by <@${official}>.`,
         dropped: ({ question }, by) => `🗑️ **Pictures from members** for “${question}”: thrown away by <@${by}>.`,
         lost: ({ question }) => `⚠️ **Pictures from members** for “${question}” could not be posted. Start it again.`,
@@ -287,6 +298,6 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, KEEP, parse, emptyState, create, isOpen, picks, waiting, closedTo, cleanName, wrongName, checkPicture,
+    LIMITS, KEEP, parse, emptyState, create, isOpen, picks, waiting, people, closedTo, cleanName, wrongName, checkPicture,
     handIn, arrived, lost, without, pick, takeOut, pictureOn, isFlagged, post, modal, review, isAbout, text,
 };

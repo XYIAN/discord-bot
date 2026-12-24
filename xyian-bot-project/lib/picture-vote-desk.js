@@ -63,7 +63,7 @@ const isNotNow = (e) => e.status === 429 || e.status === 401 || e.code === 40003
 /** Discord compares the nonces of everything a bot sends, not only within one channel, so every private message needs its own. 25 characters at most. */
 const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')).digest('base64url').slice(0, 25);
 
-const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) => answer, forPanel: async () => null, interaction: async () => {} };
+const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) => answer, forPanel: async () => null, outdated: () => null, interaction: async () => {} };
 
 /**
  * @param {object} deps
@@ -805,6 +805,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
         if (!draft) return;
+        const outdated = draft.fromMembers && collect.outdated(id);
+        if (outdated) return whisper(i, outdated);
         const vote = await open(P.createVote({
             ...draft, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
         }), files);

@@ -2119,7 +2119,7 @@ function setupHeroVote() {
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
-// Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js.
+// Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js. Their buttons have ids with `pc:`.
 
 const downloadPicture = async (attachment) => {
     const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
@@ -2159,7 +2159,7 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// The bot's only buttons and menus. Ids with `pc:` go on to the pictures from members. A new feature with buttons adds its own listener; each ignores ids that are not its own.
+// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
 client.on('interactionCreate', pictureVote.interaction);
 
 function setupPictureVote() {

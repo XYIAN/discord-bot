@@ -833,7 +833,7 @@ const text = {
     noneOpen: () => 'There is no open picture vote.',
     noTestOpen: () => 'There is no open test vote.',
     elsewhere: (vote) => `The only open vote is the test vote in <#${vote.channelId}>. Add the word \`test\` to mean that one.`,
-    sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.\nIf you mean it, type \`!picvote ${action} real\`.`,
+    sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.${action === 'cancel' && vote.fromMembers && !vote.tie ? ' Its pictures came from members and go with it, so save the ones you still need.' : ''}\nIf you mean it, type \`!picvote ${action} real\`.`,
     closed: (vote) => `✅ The ${vote.test ? 'test ' : ''}vote is closed and the result is posted in <#${vote.channelId}>.`,
     endedByHand: () => 'The post was already deleted, so the vote ended without a result.',
     cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,

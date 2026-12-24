@@ -147,6 +147,12 @@ test('parse: a question, and maybe 1 to 14 days', () => {
         assert.ok(C.text.parse[reason]().startsWith('❌'), reason);
     }
 });
+test('parse: a word that sounds like a command is no question, because the post goes up at once and everybody sees it', () => {
+    for (const typed of ['stop', 'end', 'cancel', 'status', 'help', 'Close.', 'open', 'stop now', 'cancel real', 'delete it', 'End of the year | 3 days']) assert.deepStrictEqual(C.parse(typed), { ok: false, reason: 'slip' }, typed);
+    for (const typed of ['preview New icon?', 'test New icon?']) assert.deepStrictEqual(C.parse(typed), { ok: false, reason: 'preview' }, typed);
+    for (const typed of ['Icon?', 'New server icon', 'End of the year banner?', 'Closest boss fight', 'Testing ground?']) assert.strictEqual(C.parse(typed).ok, true, typed);
+    for (const part of ['nothing was posted', '`!picvote collect close`', '`!picvote collect drop`', 'put a `?`']) assert.ok(C.text.parse.slip().includes(part), part);
+});
 test('names: 1 to 60 signs that can be seen, no |, not Other, not twice. Compared as the vote compares them', () => {
     const c = filled([['1', 'Thor'], ['2', 'Wukong']]), wrong = (typed, by = '3') => C.wrongName(c, by, C.cleanName(typed));
     for (const fine of ['Loki', 'x'.repeat(60), LINK, '**', '👩‍🚀', 'Another', 'Mother', 'Other one', 'Thor 2']) assert.strictEqual(wrong(fine), null, fine);
@@ -192,6 +198,7 @@ test('three pictures for each member, 25 waiting at most, and nothing after the 
     const c = collection();
     assert.deepStrictEqual([c.closesAt - 1, c.closesAt].map((t) => C.closedTo(c, '1', t)), [null, C.text.over()]);
     assert.strictEqual(C.closedTo({ ...c, closedAt: T0 }, '1', T0), C.text.over());
+    assert.doesNotMatch(C.text.over(), /vote/, 'an old button gives this answer for good, and the vote can be over, or never have come');
 });
 test('the vote has the pictures in the order in which they were picked', () => {
     let c = filled([['1', 'A'], ['2', 'B', true], ['3', 'C'], ['4', 'D', true]]);
@@ -220,22 +227,22 @@ test('the post: one button while it is open, none after that, and never a button
     assert.match(said(C.post(filled([['1', 'A'], ['2', 'B'], ['2', 'C']]), over)), /2 people sent in a picture/);
     const vote = C.post(filled([['1', 'A']]), { now: T0, vote: 'https://discord.com/channels/g/votes/77' });
     assert.ok(said(vote).includes('(https://discord.com/channels/g/votes/77)'));
+    assert.match(said(vote), /This is closed now\./);
+    assert.doesNotMatch(said(vote), /is open/, 'it is never changed again, so it has to be true after the vote as well');
     for (const b of [fits(vote), fits(C.post(collection(), over))]) assert.strictEqual(buttons(b).length, 0);
     assert.strictEqual(P.isResultOf(body(vote), 'https://discord.com/channels/g/votes/77'), false, 'the bot would take it for the result of that vote');
 });
 test('the pop-up is one that discord.js accepts: one picture, a name, and a tick that is needed', () => {
-    for (const box of [C.modal(collection(), '1'), C.modal(filled([['1', LINK]]), '1')]) {
-        assert.deepStrictEqual(JSON.parse(JSON.stringify(new ModalBuilder(box).toJSON())), box);
-        assert.ok(box.title.length <= 45);
-        for (const c of box.components) assert.ok(c.label.length <= 45 && c.description.length <= 100, c.label);
-    }
-    const [file, name, mine] = C.modal(collection(), '1').components.map((c) => c.component);
+    const box = C.modal(collection());
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(new ModalBuilder(box).toJSON())), box);
+    assert.ok(box.title.length <= 45);
+    for (const c of box.components) assert.ok(c.label.length <= 45 && c.description.length <= 100, c.label);
+    const [file, name, mine] = box.components.map((c) => c.component);
     assert.deepStrictEqual([file.type, file.min_values, file.max_values, file.required, file.file_types.includes('.gif')], [19, 1, 1, true, false]);
     assert.deepStrictEqual([name.type, name.max_length, name.required, name.value], [4, 60, true, undefined]);
     assert.deepStrictEqual([mine.type, mine.min_values, mine.required, mine.options.map((o) => [o.label, o.default])], [22, 1, true, [['I made it, or I may use it', undefined]]]);
-    const again = C.modal(filled([['1', LINK]]), '1').components;
-    assert.strictEqual(again[1].component.value, LINK, 'their last name is filled in');
-    assert.match(again[0].description, /takes the place of your last one/);
+    assert.match(box.components[0].description, /If you sent one in before, this one takes its place\./);
+    assert.match(box.components[1].description, /Officials also see who sent it\./);
 });
 test('the message to the officials: blurred, who sent it, two buttons, and what it takes the place of', () => {
     const c = filled([['1', 'Thor', true]]), { entry } = C.handIn(c, { id: 'n', by: '1', name: 'Loki', type: 'png', now: T0 });
@@ -284,7 +291,8 @@ function everyText(v) {
 }
 test('a name with a link or signs in it shows as it was typed: in every text of the vote, and as it is on the buttons', () => {
     const names = [LINK, '**bold** @everyone <@1>'];
-    for (const v of [cast(memberVote(names), [['1', 0], ['2', 1]]), cast(memberVote(names), [['1', 0]])]) {
+    // One wins, two tie, and three tie, whose pictures are shown in another way.
+    for (const v of [cast(memberVote(names), [['1', 0]]), cast(memberVote(names), [['1', 0], ['2', 1]]), cast(memberVote([...names, 'Loki']), [['1', 0], ['2', 1], ['3', 2]])]) {
         const texts = everyText(v);
         assert.ok(Object.keys(texts).length >= 13);
         for (const [what, payload] of Object.entries(texts)) {
@@ -292,6 +300,7 @@ test('a name with a link or signs in it shows as it was typed: in every text of 
             assert.doesNotMatch(text, LIVE, `${what}: ${text}`);
             assert.ok(asRead(text).includes(LINK), `${what}: ${text}`);
             assert.doesNotMatch(JSON.stringify(body(payload).components || []), /"(label|description)":"[^"]*\\\\\[Free/, `${what}: a button or the text behind a picture has no backslashes`);
+            if (what === 'result') assert.ok([...nodes(body(payload).components)].flatMap((c) => c.items || [c]).some((x) => x.description === LINK), 'the picture on the result has its name behind it');
         }
     }
     const v = memberVote(names);
@@ -299,6 +308,11 @@ test('a name with a link or signs in it shows as it was typed: in every text of 
     assert.strictEqual(P.wordsModal(P.createDraft({ ...v, now: T0 })).components[1].component.value, names.join('\n'), 'the officials change the words as they are');
     assert.ok(P.setWords(P.createDraft({ ...v, now: T0 }), { question: 'Q?', choices: `${LINK}\nThor` }).draft.fromMembers, 'and what they leave as it was stays harmless');
     assert.ok(P.pick(P.createDraft({ ...v, now: T0 }), 'color', ['gold']).fromMembers);
+    // A name that people voted for cannot move to another picture, and the answer to that has it too.
+    const voted = cast(v, [['1', 0]]), renamed = P.reword(voted, { question: 'Icon?', choices: 'Thor\nLoki', seen: 0, now: T0 }).vote;
+    const [why] = P.reword(renamed, { question: 'Icon?', choices: `Thor\n${LINK}`, seen: renamed.changes, now: T0 }).why.split('\nYour words');   // the rest is a block to copy
+    assert.ok(asRead(why).includes(`Another choice was called “${LINK}”`), why);
+    assert.doesNotMatch(why, LIVE);
 });
 test('a vote that officials typed is not touched by that', () => {
     const v = cast(P.createVote({ ...memberVote(['**Thor**', '<:gem:1>']), fromMembers: undefined, now: T0 }), [['1', 0]]);
@@ -520,6 +534,23 @@ test('a refusal says why in plain words, sends nothing on and is no try; the fou
     assert.strictEqual((await w.box('3003')).title, 'Send in a picture');
     assert.deepStrictEqual(w.in('office').map((m) => text(m).split('\n')[0]), ['### 📮 Loki', '### 📮 C'], 'the last one counts, the others are gone');
 });
+test('DISCORD WAITS 3 SECONDS: a member who sends a picture in is answered before the bot loads it, however long that takes', async () => {
+    const w = await open(), box = await w.box('1001'), file = upload();
+    w.onCall = (what) => (what === 'download' ? new Promise(() => {}) : undefined);
+    const i = w.press('1001', box.custom_id, { fields: filledIn(box, { name: 'Thor', file }) });
+    await settle();
+    assert.deepStrictEqual([i.deferred, w.log.at(-1).split(' ')[0]], [true, 'download']);
+});
+test('a member cannot see that their picture was refused: the pop-up and the answers are the same as before', async () => {
+    const w = await open([['1001', 'A'], ['1001', 'B']]), before = await w.box('1001');
+    await w.click(ADMIN, `pc:${w.entry('B').id}:no`);
+    assert.deepStrictEqual(await w.box('1001'), before);
+    await w.send('1001', 'C');
+    const full = await w.box('1001');
+    await w.click(ADMIN, `pc:${w.entry('C').id}:no`);
+    assert.strictEqual(await w.box('1001'), full);
+    assert.strictEqual(full, 'You have sent in 3 pictures, and that is the most. Thank you!', 'nothing about one that counts: it may be gone');
+});
 test('whoever sends two at the same moment has sent one, and the 25 that wait are never more', async () => {
     const w = await open(), box = await w.box('1001'), sent = [upload(), upload()];
     for (const f of sent) w.cdn.set(f.raw.url, f.data);
@@ -562,8 +593,6 @@ test('the officials pick: six at most, "Take it out" and back again, in the orde
 });
 test('a new picture takes the place of a picked one and waits: nothing that no official has seen is ever picked', async () => {
     const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true]]), old = w.entry('Thor').id;
-    const box = await w.box('1001');
-    assert.match(box.components[0].description, /takes the place of your last one/);
     assert.match(await w.send('1001', 'Hela', { file: upload(png(300, 300)) }), /^✅ \*\*Hela\*\* is with the officials/);
     assert.deepStrictEqual([C.picks(w.state().collection).map((e) => e.name), C.waiting(w.state().collection).map((e) => e.name)], [['Loki'], ['Hela']]);
     assert.strictEqual(w.about('Thor').length, 0, 'the message with the old one is gone');
@@ -628,6 +657,8 @@ test('`!picvote new` without a picture: the picked ones with their names and the
     assert.ok(text(w.post()).includes(`https://discord.com/channels/g/votes/${vote.messageId}`));
     assert.strictEqual(buttons(w.post().body).length, 0);
     assert.strictEqual(await w.click('1001', `pv:${vote.id}:1`, { on: post }), `✅ Your vote: **${P.asTyped(LINK)}**. Press another button if you change your mind.`);
+    const same = await w.click('1001', `pv:${vote.id}:1`, { on: post });
+    assert.ok(asRead(same).includes(`You already voted for **${LINK}**`) && !LIVE.test(same), same);
     assert.strictEqual(await w.click('5005', `pc:${draft.id}:send`), C.text.over());
     // The post with the link in it is not taken for the result, which goes into the same channel.
     w.now = vote.closesAt;
@@ -635,6 +666,73 @@ test('`!picvote new` without a picture: the picked ones with their names and the
     assert.strictEqual(w.votes().past.length, 1);
     assert.strictEqual(w.in('votes').filter((m) => /🏆 .* wins/.test(text(m))).length, 1);
     for (const m of w.in('votes')) assert.doesNotMatch(text(m), LIVE);
+});
+test('a picture that was refused, taken out or replaced after the setup was opened does not get into a vote with it', async () => {
+    const changes = {
+        refused: (w) => w.click(ADMIN2, `pc:${w.entry('Loki').id}:no`),
+        'taken out': (w) => w.click(ADMIN2, `pc:${w.entry('Loki').id}:out`),
+        replaced: (w) => w.send('2002', 'Hela'),
+    };
+    for (const [what, change] of Object.entries(changes)) {
+        const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Odin', true]]);
+        await w.say('new');
+        const panel = w.last, [{ id }] = w.votes().drafts;
+        await change(w);
+        w.restart();
+        for (const button of ['start', 'test']) assert.strictEqual(await w.click(ADMIN, `pv:${id}:${button}`, { on: panel }), C.text.outdated(), `${what}: ${button}`);
+        assert.deepStrictEqual([w.votes().open, w.votes().drafts.length], [[], 1], what);
+        await w.say('new');
+        await w.click(ADMIN, `pv:${w.votes().drafts[1].id}:start`, { on: w.last });
+        assert.deepStrictEqual(w.votes().open[0].choices, ['Thor', 'Odin'], what);
+    }
+    // Taken out and picked again is the same picture. And refused while Start loads the pictures is refused in time.
+    const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Odin', true]]);
+    await w.say('new');
+    const panel = w.last, start = `pv:${w.votes().drafts[0].id}:start`, { id } = w.entry('Loki');
+    await w.click(ADMIN, `pc:${id}:out`); await w.pick('Loki');
+    w.onCall = (call) => { if (call === 'download') { w.onCall = null; return w.click(ADMIN2, `pc:${id}:no`); } };
+    assert.strictEqual(await w.click(ADMIN, start, { on: panel }), C.text.outdated());
+    assert.deepStrictEqual(w.votes().open, []);
+});
+test('a setup with only good pictures starts, also when the collection it came from is long forgotten', async () => {
+    for (const late of [false, true]) {
+        const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Hela']]);
+        await w.say('collect close');
+        if (late) await w.pass(7 * DAY - HOUR, 6 * HOUR);
+        await w.say('new');
+        const panel = w.last;
+        if (late) await w.pass(2 * HOUR); else await w.click(ADMIN, `pc:${w.entry('Hela').id}:no`);
+        assert.strictEqual(w.state().collection === null, late);
+        await w.click(ADMIN, `pv:${w.votes().drafts[0].id}:start`, { on: panel });
+        assert.deepStrictEqual(w.votes().open[0].choices, ['Thor', 'Loki']);
+    }
+});
+test('as soon as the vote has started nobody can send one in, also in the minute before the bot looks', async () => {
+    const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true]]), box = await w.box('3003'), file = upload();
+    await w.say('new');
+    await w.click(ADMIN, `pv:${w.votes().drafts[0].id}:start`, { on: w.last });
+    w.cdn.set(file.raw.url, file.data);
+    assert.strictEqual(await w.click('3003', box.custom_id, { fields: filledIn(box, { name: 'Late', file }) }), C.text.over());
+    assert.strictEqual(await w.box('4004'), C.text.over());
+    assert.doesNotMatch(await w.say(''), /Pictures wanted/);
+    assert.deepStrictEqual([w.state().collection.entries.length, w.in('office').length], [2, 2]);
+});
+test('the post stays true: after the vote, after a cancelled one, and when the vote is over before the bot looks', async () => {
+    for (const end of ['close real', 'cancel real', 'close real at once']) {
+        const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true]]);
+        await w.say('new');
+        await w.click(ADMIN, `pv:${w.votes().drafts[0].id}:start`, { on: w.last });
+        const { messageId } = w.votes().open[0];
+        if (!end.includes('at once')) await w.tick();
+        if (end === 'cancel real') assert.match(await w.say('cancel'), /Its pictures came from members and go with it, so save the ones you still need\.\nIf you mean it, type `!picvote cancel real`/);
+        assert.doesNotMatch(await w.say('close'), /Its pictures/);
+        await w.say(end.replace(' at once', ''));
+        assert.strictEqual(w.votes().open.length, 0);
+        await w.pass(DAY);
+        assert.strictEqual(w.state().collection, null, end);
+        assert.match(text(w.post()), /^## 📮 New server icon\?\nThis is closed now\./, end);
+        assert.ok(text(w.post()).includes(`/${messageId})`) && !/is open/.test(text(w.post())), end);
+    }
 });
 test('a panel that was filled before the collection ended still ends it, and the one from an earlier restart too', async () => {
     const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true], ['3003', 'Hela']]);
@@ -672,6 +770,7 @@ test('the end: by itself when the time is up, with one line for the officials; e
         const ended = w.now;
         assert.deepStrictEqual(w.reports.slice(before).map((r) => r.act), [!early]);
         assert.match(w.reports.at(-1).line, /closed.*There are 2 pictures, 1 of them picked\. `!picvote new` without a picture/);
+        assert.ok(w.reports.at(-1).line.endsWith(` The bot deletes them on <t:${(ended + 7 * DAY) / 1000}:F>.`), 'nobody loses a picture without having been told');
         assert.strictEqual(buttons(w.post().body).length, 0);
         assert.match(text(w.post()), /2 people sent in a picture/);
         assert.strictEqual(await w.click('3003', `pc:${w.state().collection.id}:send`), C.text.over());
@@ -688,7 +787,7 @@ test('the end: by itself when the time is up, with one line for the officials; e
         assert.match(await w.say('collect Next one?'), /^✅/);
     }
 });
-test('a second collection does not throw away what was picked for the first: that takes the word `drop`', async () => {
+test('a second collection does not throw away what was sent in for the first, picked or not: that takes the word `drop`', async () => {
     const w = await open([['1001', 'Thor', true], ['2002', 'Loki']]);
     assert.match(await w.say('collect drop'), /can still send in/);
     await w.say('collect close');
@@ -698,10 +797,47 @@ test('a second collection does not throw away what was picked for the first: tha
     assert.match(w.reports.at(-1).line, new RegExp(`thrown away by <@${ADMIN}>`));
     assert.strictEqual(w.in('office').length, 0);
     assert.match(await w.say('collect Next one?'), /^✅/);
-    // With nothing picked there is nothing to lose.
+    // The officials have 7 days to look at them, also when nothing is picked yet.
     await w.send('1001', 'Thor'); await w.say('collect close');
+    assert.match(await w.say('collect Third one?'), /There is 1 picture, not picked yet\.[^]*The bot deletes it on <t:\d+:F>\.\nTo throw these pictures away/);
+    assert.deepStrictEqual([w.state().collection.question, w.in('office').length], ['Next one?', 1]);
+    // Nobody waits for an answer about a refused one.
+    await w.click(ADMIN, `pc:${w.entry('Thor').id}:no`);
     assert.match(await w.say('collect Third one?'), /^✅/);
-    assert.deepStrictEqual([w.state().collection.question, w.state().collection.entries, w.in('office').length], ['Third one?', [], 0]);
+    assert.strictEqual(w.state().collection.question, 'Third one?');
+});
+test('a word that is no question is not posted, `real` changes nothing, and a post that was a mistake can be taken back', async () => {
+    const w = world();
+    for (const typed of ['collect stop', 'collect cancel real', 'collect preview New icon?']) assert.match(await w.say(typed), /^❌ .*(nothing was posted|Nothing was posted)/, typed);
+    for (const typed of ['collect close real', 'collect drop real']) assert.match(await w.say(typed), /^Nobody is collecting/, typed);
+    assert.strictEqual(w.in('votes').length, 0);
+    await w.say('collect Wrong channel?');
+    assert.match(await w.say('collect close real'), /No more pictures come in/);
+    assert.match(await w.say('collect drop'), /Nobody has sent in a picture for “Wrong channel\?”, so its post is deleted\. You can start another one now\./);
+    assert.deepStrictEqual([w.in('votes').length, w.state()], [0, { collection: null, chores: [] }]);
+    // Somebody has sent one in: the post stays, and says that it is closed.
+    await w.say('collect Icon?'); await w.send('1001', 'Thor'); await w.say('collect close');
+    assert.match(await w.say('collect drop'), /The pictures for “Icon\?” are thrown away/);
+    assert.match(text(w.post()), /This is closed now\. 1 person sent in a picture/);
+});
+test('in the minute between the end and the next look, no command leaves the post behind with its button', async () => {
+    for (const [typed, answer] of [['collect Next one?', /^✅/], ['collect drop', /^🗑️/], ['collect close', /No more pictures/], ['collect', /No more pictures/]]) for (const sent of [false, true]) {
+        const w = await open(sent ? [['1001', 'Thor']] : []), post = w.post().id;
+        if (sent) await w.click(ADMIN, `pc:${w.entry('Thor').id}:no`);          // so that nothing stands in the way of the next one
+        w.now += 7 * DAY + 20e3;
+        assert.match(await w.say(typed), answer, typed);
+        await w.pass(5 * MINUTE, MINUTE);
+        const old = w.in('votes').find((m) => m.id === post);
+        assert.ok(old ? !buttons(old.body).length && /This is closed now/.test(text(old)) : typed === 'collect drop' && !sent, `${typed}, ${sent}`);
+        assert.strictEqual(w.in('votes').filter((m) => buttons(m.body).length).length, typed.endsWith('?') ? 1 : 0, typed);
+    }
+    // The same when the vote has just started.
+    const w = await open([['1001', 'Thor', true], ['2002', 'Loki', true]]);
+    await w.say('new');
+    await w.click(ADMIN, `pv:${w.votes().drafts[0].id}:start`, { on: w.last });
+    assert.match(await w.say('collect Next one?'), /^✅/);
+    const old = w.in('votes').find((m) => /New server icon\?\nThis is closed now\. The officials picked/.test(text(m)));
+    assert.ok(old && !buttons(old.body).length);
 });
 
 // ── When something goes wrong ───────────────────────────────────────────────
@@ -761,6 +897,24 @@ test('an answer from Discord that gets lost is no second picture: it is found by
     w.onCall = null;
     await w.tick();
     assert.deepStrictEqual([w.state().collection.entries.map((e) => e.name), w.state().collection.tries], [['Thor'], { 1001: 1 }]);
+});
+test('an answer that gets lost in the second channel: the message is found there, by looking or because an official presses its button', async () => {
+    for (const pressed of [false, true]) {
+        const w = await open();
+        // #leadership-roundtable says no, the next channel takes it, and then nothing can be found out for a while.
+        let sends = 0;
+        w.onCall = (what, where) => {
+            if (what === 'look') throw unavailable();
+            if (what === 'send' && where === 'office') throw no('Missing Permissions', 50013, 403);
+            if (what === 'send' && ++sends === 1) w.breakAt = { call: w.calls, when: 'after', stop: false };
+        };
+        assert.strictEqual(await quietly(() => w.send('1001', 'Thor')), C.text.notSent());
+        w.onCall = null;
+        assert.deepStrictEqual([w.in('admin').length, w.entry('Thor').messageId], [1, undefined]);
+        if (pressed) assert.match(await w.pick('Thor'), /\*\*Thor\*\* is picked/); else await w.tick();
+        const { channelId, messageId, picked } = w.entry('Thor');
+        assert.deepStrictEqual([channelId, messageId, Boolean(picked)], ['admin', w.in('admin')[0].id, pressed]);
+    }
 });
 test('two pictures of one member, and of neither it is known whether it arrived: the later one counts, and no message is left over', async () => {
     for (const first of [true, false]) for (const second of [true, false]) {
@@ -880,6 +1034,13 @@ test('a vote that an earlier version opened is not changed by any of this: loade
         assert.deepStrictEqual(w.votes().past.at(-1).rows.map((x) => [x.label, x.votes]), [['Apple', 2], ['Berry', 1], ['Cocoa', 1]], version);
         assert.ok(!w.disk.vote.includes('fromMembers'), version);
     }
+});
+test('the privacy page says what is kept about a picture that somebody sends in', () => {
+    const page = path.join(__dirname, '..', '..', 'legal', 'xy-elder-privacy.md');
+    if (!fs.existsSync(page)) return;                                            // it came to main with 3.49.1, after this was started
+    const lines = fs.readFileSync(page, 'utf8').split('\n'), row = lines.find((l) => /^\| (A picture|Pictures) you send in/.test(l)) || '';
+    for (const part of [/\bid\b/, /name/, /7 days/]) assert.match(row, part, 'legal/xy-elder-privacy.md needs a row: | A picture you send in for a vote, its name and your id | … | until the vote starts, or 7 days after … |');
+    assert.match(lines.find((l) => l.startsWith('- **Staff channels**')) || '', /pictures/, 'and officials see them in a staff channel');
 });
 test('the state file is ignored by git, and holds nothing about anybody once it is over', () => {
     const ignored = fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8');

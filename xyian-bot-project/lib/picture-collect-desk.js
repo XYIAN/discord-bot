@@ -6,8 +6,9 @@
 // come from lib/picture-vote-desk.js, which has the only listener for clicks.
 //
 // A VOTE NEVER WAITS FOR THIS. There is a queue and a state file of its own, and the vote
-// asks nothing from here but the pictures for `!picvote new`, before its own turn starts.
-// That a vote was started is found out by looking, once a minute.
+// asks only two things: the pictures for `!picvote new`, before its own turn starts, and
+// from memory whether a setup still has only picked pictures. That a vote was started is
+// found out by looking, once a minute.
 //
 // SAVED FIRST, like a vote. A picture is in the state before its message goes out, and
 // one whose answer got lost is found again by its buttons, never sent twice. The file is
@@ -63,6 +64,8 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     const current = (id) => (state.collection && state.collection.id === id ? state.collection : null);
     const urlOf = (c) => `https://discord.com/channels/${c.guildId}/${c.channelId}${c.messageId ? `/${c.messageId}` : ''}`;
     const places = () => officialIds().filter(Boolean);
+    /** The vote that came of it. It has started as soon as this is there, up to a minute before tick() sees it. */
+    const voteOf = ({ panels }) => panels.map((p) => voteFrom(p.id)).find(Boolean);
     const tell = (line, options) => Promise.resolve(report(line, options)).catch((e) => console.error(`⚠️  Pictures from members: could not report: ${e.message}`));
 
     function newId() {
@@ -183,11 +186,8 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         await tell(C.text.log.closed(collection, places()[0], by), { act: !by && collection.entries.length > 0 });
     }
 
-    /** The end of it. `url`: the vote that came of it. */
-    function forget(url) {
-        const { collection } = state;
-        change(null, ...leftovers(), ...(url ? [about(collection, C.post(collection, { now: now(), vote: url }))] : []));
-    }
+    /** The end of it. `last`: what becomes of its post, if that has to change once more. */
+    const forget = (...last) => change(null, ...leftovers(), ...last);
 
     let broken = null;
     /** Call every minute: it costs nothing unless something is due. Never throws. */
@@ -208,9 +208,8 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
             if (there) arrive(id, there);
             else change(C.lost(state.collection, id));
         }
-        const { closedAt, closesAt, panels } = state.collection;
-        const url = panels.map(voteFrom).find(Boolean);
-        if (url) return forget(url);
+        const { collection } = state, { closedAt, closesAt } = collection, vote = voteOf(collection);
+        if (vote) return forget(about(collection, C.post(collection, { now: now(), vote })));
         if (!closedAt && now() >= closesAt) await close();
         else if (closedAt && now() - closedAt >= C.KEEP.ms) forget();
     }
@@ -218,26 +217,29 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     // ── Commands ────────────────────────────────────────────────────────────
 
     async function collect(message, rest) {
-        const word = rest.trim().toLowerCase(), { collection } = state;
-        if (collection && !collection.messageId && !await settle(collection)) return collect(message, rest);
-        const running = collection && C.isOpen(collection, now()) ? state.collection : null;
+        if (state.collection && !state.collection.messageId) await settle(state.collection);
+        // What tick() would do within the next minute: a collection that is over must not be taken for a running one, or be forgotten with its button still there.
+        await lookAfter();
+        const word = rest.trim().toLowerCase().replace(/\s+real$/, ''), { collection } = state;      // `real` as in `!picvote close real`
+        const running = collection && !collection.closedAt ? collection : null;
         if (word === 'close') {
-            if (!running) return collection ? C.text.ended({ closedAt: now(), ...collection }, places()[0]) : C.text.none();
+            if (!running) return collection ? C.text.ended(collection, places()[0]) : C.text.none();
             await close(message.author.id);
             return C.text.ended(state.collection, places()[0]);
         }
         if (word === 'drop') {
             if (!collection) return C.text.none();
             if (running) return C.text.stillOpen();
-            forget();
+            // Without a picture nobody misses the post. That also takes back one that was a mistake.
+            forget(...(C.people(collection) ? [] : [about(collection)]));
             await tell(C.text.log.dropped(collection, message.author.id));
             return C.text.dropped(collection);
         }
         if (running) return C.text.already(running, urlOf(running), places()[0]);
-        if (!word) return collection ? C.text.ended({ closedAt: now(), ...collection }, places()[0]) : C.text.usage();
+        if (!word) return collection ? C.text.ended(collection, places()[0]) : C.text.usage();
         const asked = C.parse(rest);
         if (!asked.ok) return C.text.parse[asked.reason]();
-        return collection && C.picks(collection).length ? C.text.leftOver({ closedAt: now(), ...collection }, places()[0]) : start(message, asked);
+        return collection && collection.entries.length ? C.text.leftOver(collection, places()[0]) : start(message, asked);
     }
 
     /** The answer to `!picvote collect <rest>`. Never throws. */
@@ -255,7 +257,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     function withLine(answer) {
         try {
             const c = state.collection;
-            if (!c || !c.messageId || !C.isOpen(c, now())) return answer;
+            if (!c || !c.messageId || !C.isOpen(c, now()) || voteOf(c)) return answer;
             const line = C.text.line(c, urlOf(c));
             if (typeof answer === 'string') return `${answer}\n\n${line}`;
             if (answer.embeds) return { ...answer, embeds: answer.embeds.map((e, i) => (i ? e : { ...e, description: `${e.description}\n\n${line}` })) };
@@ -302,7 +304,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
                 ok: true, question: collection.question, choices: picks.map((e) => e.name), days: P.LIMITS.days, files, images: files.map((f) => f.name), fromMembers: true,
                 used: (id) => {
                     const c = current(collection.id);
-                    if (c && !commit({ ...state, collection: { ...c, panels: [...c.panels, id].slice(-PANELS_KEPT) } })) console.warn('⚠️  Pictures from members: the bot will not notice when their vote starts');
+                    if (c && !commit({ ...state, collection: { ...c, panels: [...c.panels, { id, entries: picks.map((e) => e.id) }].slice(-PANELS_KEPT) } })) console.warn('⚠️  Pictures from members: the bot will not notice when their vote starts');
                 },
             };
         } catch (e) {
@@ -311,7 +313,26 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         }
     }
 
+    /**
+     * Why the panel with this id must not start a vote, or null. It has copies of its pictures, and one that was refused after it was opened must
+     * not get into the vote that way. Only a look into memory, so a vote waits for nothing. Never throws.
+     */
+    function outdated(panelId) {
+        try {
+            const { entries } = state.collection.panels.find((p) => p.id === panelId), picked = C.picks(state.collection).map((e) => e.id);
+            return entries.every((id) => picked.includes(id)) ? null : C.text.outdated();
+        } catch {
+            return null;                                                        // the collection is over, or it knows nothing about that panel
+        }
+    }
+
     // ── Sending one in ──────────────────────────────────────────────────────
+
+    /** Why this person cannot send one in now, or null. */
+    function closedFor(userId, id) {
+        const collection = current(id);
+        return !collection || voteOf(collection) ? C.text.over() : C.closedTo(collection, userId, now());
+    }
 
     /** An answer only that person sees. */
     const whisper = (i, content) => {
@@ -327,9 +348,9 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         const userId = i.user.id, name = C.cleanName(i.fields.getTextInputValue('name'));
         /** Why it cannot go on, as things are now. Asked again after every wait. */
         const refusal = () => {
-            const collection = current(id), closed = collection ? C.closedTo(collection, userId, now()) : C.text.over();
+            const closed = closedFor(userId, id);
             if (closed) return closed;
-            const wrong = (i.fields.getCheckboxGroup('mine') || []).includes('yes') ? C.wrongName(collection, userId, name) : C.text.notTicked();
+            const wrong = (i.fields.getCheckboxGroup('mine') || []).includes('yes') ? C.wrongName(current(id), userId, name) : C.text.notTicked();
             return wrong && C.text.refused(wrong);
         };
         const no = refusal();
@@ -418,8 +439,8 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         try {
             const [, id, what] = /^pc:([a-z0-9]+):(send|sent|pick|out|no)$/.exec(i.customId) || [];
             if (what === 'send' && i.isButton()) {
-                const collection = current(id), no = collection ? C.closedTo(collection, i.user.id, now()) : C.text.over();
-                return await (no ? whisper(i, no) : i.showModal(C.modal(collection, i.user.id)));
+                const no = closedFor(i.user.id, id);
+                return await (no ? whisper(i, no) : i.showModal(C.modal(current(id))));
             }
             if (what === 'sent' && i.isModalSubmit()) return await take(i, id);
             if (!Object.hasOwn(decide, what) || !i.isButton()) return;
@@ -435,7 +456,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         }
     }
 
-    return { tick, command, interaction, withLine, forPanel };
+    return { tick, command, interaction, withLine, forPanel, outdated };
 }
 
 module.exports = { createPictureCollect };
