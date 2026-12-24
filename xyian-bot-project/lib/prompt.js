@@ -1,5 +1,7 @@
 'use strict';
 
+const { EVENTS, eventStatus, gameDay, longDayLabel } = require('./event-calendar');
+
 // ── System prompts ──────────────────────────────────────────────────────────
 // What the bot is TOLD, in one place. Extracted from bot.js verbatim.
 //
@@ -92,14 +94,30 @@ function visionRules(categoryList) {
     );
 }
 
+/**
+ * What day it is and what that means for the events. Without it the model gave the rewards "from 2 January" as today's
+ * on 23 December, and with only the date it still did so every second time. It stands AFTER the facts, so the long part
+ * of the prompt stays the same from day to day and OpenAI keeps charging the low price for it.
+ */
+function todayNote(now, events = EVENTS) {
+    const day = gameDay(now);
+    const status = eventStatus(now, events);
+    return '\n\n--- TODAY ---\n' +
+        `Today is ${longDayLabel(day)} ${new Date(day * 86400000).getUTCFullYear()} in game time (UTC).\n` +
+        (status.length ? `${status.join('\n')}\n` : '') +
+        'These lines decide what is true today. What has not started yet is not in the game yet: give what applies today first, ' +
+        'then say what is coming and when. Something whose end date has passed is over. ' +
+        'Do not bring up the date when the question has nothing to do with it.';
+}
+
 /** The system prompt for a text question. */
-function buildTextPrompt(knowledgeText) {
-    return PERSONA + TEXT_RULES + FACTS_HEADER + (knowledgeText || '');
+function buildTextPrompt(knowledgeText, now = Date.now()) {
+    return PERSONA + TEXT_RULES + FACTS_HEADER + (knowledgeText || '') + todayNote(now);
 }
 
 /** The system prompt for a screenshot question. */
-function buildVisionPrompt(knowledgeText, categoryList) {
-    return PERSONA + visionRules(categoryList) + FACTS_HEADER + (knowledgeText || '');
+function buildVisionPrompt(knowledgeText, categoryList, now = Date.now()) {
+    return PERSONA + visionRules(categoryList) + FACTS_HEADER + (knowledgeText || '') + todayNote(now);
 }
 
-module.exports = { PERSONA, TEXT_RULES, FACTS_HEADER, visionRules, buildTextPrompt, buildVisionPrompt };
+module.exports = { PERSONA, TEXT_RULES, FACTS_HEADER, visionRules, todayNote, buildTextPrompt, buildVisionPrompt };

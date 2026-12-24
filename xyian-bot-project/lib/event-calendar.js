@@ -19,12 +19,22 @@
  *   knowledge  the path in data/knowledge.json that states the same date.
  *              Members read the date here and can also ask the bot for it, so
  *              test/event-calendar.test.js fails when the two disagree.
+ * The same thing every week: wrap the first one in weekly(rounds, entry).
  * Old entries drop out of the post by themselves and can be deleted any time.
  */
 
 const V120 = 'docs/game-knowledge/updates/2026-12-07-version-1.2.0.md';
 const ADVICE = 'docs/game-knowledge/updates/2026-12-22-community-advice.md';
 const GUILD = 'docs/game-knowledge/guild.md';
+
+/**
+ * The same entry once a week, `rounds` times. Only the first round is announced in the days before it: a reminder on
+ * five days out of seven, for months, is one nobody reads.
+ */
+const weekly = (rounds, entry) => Array.from({ length: rounds }, (_, i) => {
+    const later = (iso) => new Date(Date.parse(iso) + i * 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return { ...entry, start: later(entry.start), end: later(entry.end), round: i + 1 };
+});
 
 const EVENTS = Object.freeze([
     {
@@ -90,11 +100,12 @@ const EVENTS = Object.freeze([
         why: 'a new season, with better reward distribution.',
         source: V120, knowledge: 'guild.guild_expedition.season_6_december_2026',
     },
-    {
+    // A season is 12 rounds of one week each.
+    ...weekly(12, {
         name: 'Guild Expedition sign-up', start: '2026-12-28', end: '2026-12-29',
         why: 'every member signs up for themselves. You get rewards even if you are not picked to fight.',
         source: GUILD, knowledge: 'guild.guild_expedition.season_6_december_2026',
-    },
+    }),
 
     // Week 3
     {
@@ -127,6 +138,8 @@ const EARLY_TIMER_MS = 60 * 1000;
 const SOON_DAYS = 3;
 /** With no known end, say "Started <date>" for the rest of its first week, then stop. */
 const RECENT_DAYS = 6;
+/** With no known end, the AI is told "has started" for four weeks. After that nobody can say whether it still runs. */
+const STARTED_DAYS = 28;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -161,7 +174,7 @@ function phaseOf(event, day) {
     // A mistyped date is left out rather than guessed at. The test catches it before a deploy.
     if (start === null || (event.end !== null && end === null)) return null;
 
-    if (day < start) return start - day <= SOON_DAYS ? 'upcoming' : null;
+    if (day < start) return start - day <= SOON_DAYS && !(event.round > 1) ? 'upcoming' : null;
     if (end !== null && day > end) return null;
     if (day === start) return 'starts';
     if (end === null) return day - start <= RECENT_DAYS ? 'recent' : null;
@@ -206,8 +219,27 @@ function calendarLines(now, events = EVENTS) {
     return lines;
 }
 
+/**
+ * The same events for the AI, which cannot be trusted to compare two dates: what has started and what has not is worked
+ * out here. Of a weekly event only the present or next round. Returns [] when there is nothing to say.
+ */
+function eventStatus(now, events = EVENTS) {
+    const day = gameDay(now);
+    const withYear = (iso) => `${dayLabel(parseDay(iso))} ${iso.slice(0, 4)}`;
+    const over = (e) => (e.end === null ? parseDay(e.start) + STARTED_DAYS : parseDay(e.end)) < day;
+    const next = new Set();
+    const shown = events.filter((e) => !over(e) && (!e.round || (!next.has(e.name) && next.add(e.name))));
+    const started = shown.filter((e) => parseDay(e.start) <= day);
+    const list = (some, word) => some.map((e) => `${e.name} (${word} ${withYear(e.start)}${e.end ? ` until ${withYear(e.end)}` : ', end not announced'})`).join(', ');
+    const coming = shown.filter((e) => !started.includes(e));
+    return [
+        ...(started.length ? [`Has started: ${list(started, 'since')}.`] : []),
+        ...(coming.length ? [`Has NOT started yet: ${list(coming, 'from')}.`] : []),
+    ];
+}
+
 function sentence(text) {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-module.exports = { EVENTS, calendarLines, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, SOON_DAYS, RECENT_DAYS };
+module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };

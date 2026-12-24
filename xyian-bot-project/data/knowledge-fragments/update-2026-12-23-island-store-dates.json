@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "source": "The bot's own entries. The prices were captured before the rewards of Island Treasure Hunt change on 2 January 2027 (official #game-updates post, 1 December 2026, recorded in game_modes.events.island_treasure_hunt, which also says that the new token prices are not documented). The three milestone tiers of the same shop already carry this date.",
+    "confidence": "No new game fact. Two shop entries now say how long their price is known to hold, and the event entry repeats the old tiers from milestone_gates, because the model did not look for them there.",
+    "conflictsWithLive": [
+      "event_shop.island_store.always_available.note",
+      "event_shop.island_store.always_available.otta_shard",
+      "game_modes.events.island_treasure_hunt"
+    ]
+  },
+  "event_shop": {
+    "island_store": {
+      "always_available": {
+        "note": "Top tier of the shop, stocked without a milestone gate. The costs and limits here were captured before the rewards change of 2 January 2027. Whether they stay the same after it is not documented.",
+        "otta_shard": "Legendary hero shard. Until 1 January 2027: cost 2, limit 5. The cost and limit from 2 January 2027 are not documented."
+      }
+    }
+  },
+  "game_modes": {
+    "events": {
+      "island_treasure_hunt": "Island Treasure Hunt is the event behind the Island Store. Its rewards improve from 2 January 2027 (official #game-updates post, 1 December 2026). Until 1 January 2027 the old tiers apply: 200,000 points Defiance of Fate Artifact Choice Chest, Limited Mythic Artifact Shard Choice Chest and Choice Epic Etched Rune Chest; 300,000 points Character Shadows x350, Thor Shard and Limited Mythic Artifact Shard Choice Chest; 400,000 points Cleo Shard, Legendary Character Universal Shard and Choice Epic Etched Rune Chest (costs in event_shop.island_store.milestone_gates). Point tiers from 2 January 2027: 0 points unlocks Otta. 100,000 points unlocks Demon King Atreus, plus 5 Legendary Character Universal Shards to buy, 1 time. 200,000 points: 5 Legendary Character Universal Shards to buy, 2 times, plus a self-select limited Mythic Artifact Shard Chest (Main Weapon series Artifacts). 300,000 points unlocks Thor, Cleo and Wukong, plus 5 Legendary Character Universal Shards to buy, 2 times, plus another self-select limited Mythic Artifact Shard Chest. 400,000 points unlocks Demeter and Artemis, plus 25 Legendary Character Universal Shards with no purchase limit. Habby notes that the final rewards are the ones shown in the game. 'Unlocks' most likely means the Island Store starts selling that hero's shards for event tokens, as in earlier runs, not that you get the hero for free; the post does not spell this out. Token prices for the new tiers are not documented."
+    }
+  }
+}

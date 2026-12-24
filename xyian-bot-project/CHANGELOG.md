@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.48.1] - 2026-12-23
+
+Arch AI now knows what day it is.
+
+- Ask it about an event and it tells you whether that is on, over or still to come. Before, it gave you the January rewards of the dice event as if they were already there.
+- The daily reset reminds you of the Guild Expedition sign-up every Monday and Tuesday for the whole season, not only in the first week.
+- The price of Wukong's Awakened Stone Monkey skin now comes with its unit: 12 skin cores.
+
 ## [3.48.0] - 2026-12-23
 ### XY Elder tells you how your vote went
 - 📬 **Vote in a picture vote, and XY Elder sends you a private message** with what you picked and until when you can change it. Change your vote, and the same message changes with it. No second ping.
