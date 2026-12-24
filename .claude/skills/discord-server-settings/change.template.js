@@ -27,12 +27,23 @@ const MAIN = require('child_process').execFileSync('git', ['worktree', 'list', '
 require(MAIN + '/node_modules/dotenv').config({ quiet: true, path: MAIN + '/xyian-bot-project/.env' });
 const { PermissionsBitField } = require(MAIN + '/node_modules/discord.js');
 const { ordered } = require(MAIN + '/xyian-bot-project/lib/role-placement');
-const G = process.env.GUILD_ID, APPLY = process.argv.includes('--apply'), BACK = process.argv.includes('--back') && process.argv[process.argv.indexOf('--back') + 1];
+const G = process.env.GUILD_ID, APPLY = process.argv.includes('--apply');
+const backAt = process.argv.findIndex((a) => a.startsWith('--back')), BACK = backAt > 0 && process.argv[backAt + 1];
+// Without this, --back with no file would be a normal run and make the change again.
+if (backAt > 0 && !(BACK && fs.existsSync(BACK))) { console.error('FAILED: --back needs the path of a saved file right after it. Nothing was changed.'); process.exit(1); }
 
 const bit = (right) => { const b = PermissionsBitField.Flags[right]; if (!b) throw new Error(`no such right: ${right}`); return b; };
 const words = (bits) => new PermissionsBitField(BigInt(bits)).toArray().join(', ') || 'nothing';
-async function api(method, p, body) {
+async function api(method, p, body, tries = 5) {
     const r = await fetch('https://discord.com/api/v10' + p, { method, body: body && JSON.stringify(body), headers: { Authorization: 'Bot ' + process.env.DISCORD_TOKEN, 'Content-Type': 'application/json', 'X-Audit-Log-Reason': encodeURIComponent(WHY) } });
+    if (r.status === 429 && tries > 1) {
+        const wait = Math.ceil(Number((await r.json().catch(() => ({}))).retry_after || r.headers.get('retry-after')) || 5) + 1;
+        if (wait > 120) throw new Error(`Discord answered 429, too many requests, and wants a pause of ${wait} seconds`);
+        console.log(`too many requests, waiting ${wait} seconds`);
+        await new Promise((done) => setTimeout(done, wait * 1000));
+        return api(method, p, body, tries - 1);
+    }
+    if (method === 'DELETE' && r.status === 404) return null;          // already gone, which is what we want
     if (!r.ok) throw new Error(`Discord answered ${r.status}: ${await r.text()}`);
     return r.status === 204 ? null : r.json();
 }
@@ -45,7 +56,7 @@ async function send(list) {
 }
 const read = async () => ({ roles: await api('GET', `/guilds/${G}/roles`), channels: await api('GET', `/guilds/${G}/channels`), profile: (await api('GET', '/applications/@me')).description });
 /** By name, or by id where two channels share a name. */
-const byName = (list, name) => { const found = list.filter((x) => x.name === name || x.id === name); if (found.length !== 1) throw new Error(`${found.length} found with the name "${name}", there must be one`); return found[0]; };
+const byName = (list, name) => { const found = list.filter((x) => x.name === name || x.id === name); if (found.length !== 1) throw new Error(`${found.length} found with the name "${name}", there must be one${found.length ? '. Use its id instead (ENV-AND-CHANNELS.md)' : ''}`); return found[0]; };
 const entryOf = (channel, id) => channel.permission_overwrites.find((o) => o.id === id);
 
 /** Has this person the right, in the server or in one channel? Same order as Discord: everyone, roles, the person. */
@@ -70,13 +81,14 @@ function can(member, right, { roles, channels }, owner) {
     const now = await read(), next = structuredClone(now);
     const me = await api('GET', '/users/@me'), mine = (await api('GET', `/guilds/${G}/members/${me.id}`)).roles;
     const top = ordered(now.roles).find((r) => mine.includes(r.id));
+    const role = (name) => { const r = byName(next.roles, name); if (r.tags?.bot_id === me.id) throw new Error(`${r.name} is the bot's own role. Changing it could lock the bot out, and --back needs its rights too`); return r; };
     plan({
-        give: (name, ...rights) => { const r = byName(next.roles, name); r.permissions = String(rights.reduce((p, x) => p | bit(x), BigInt(r.permissions))); },
-        take: (name, ...rights) => { const r = byName(next.roles, name); r.permissions = String(rights.reduce((p, x) => p & ~bit(x), BigInt(r.permissions))); },
-        move: (name, position) => { byName(next.roles, name).position = position; },
+        give: (name, ...rights) => { const r = role(name); r.permissions = String(rights.reduce((p, x) => p | bit(x), BigInt(r.permissions))); },
+        take: (name, ...rights) => { const r = role(name); r.permissions = String(rights.reduce((p, x) => p & ~bit(x), BigInt(r.permissions))); },
+        move: (name, position) => { role(name).position = position; },
         profile: (text) => { next.profile = text; },
         channelRight: (channel, name, how, ...rights) => {
-            const c = byName(next.channels, channel), id = byName(next.roles, name).id;
+            const c = byName(next.channels, channel), id = role(name).id;
             if (!['allow', 'deny', 'inherit'].includes(how)) throw new Error(`"${how}" is not allow, deny or inherit`);
             if (!entryOf(c, id)) c.permission_overwrites.push({ id, type: 0, allow: '0', deny: '0' });
             const o = entryOf(c, id), bits = rights.reduce((p, x) => p | bit(x), 0n);
