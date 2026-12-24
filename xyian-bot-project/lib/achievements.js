@@ -389,7 +389,7 @@ function evaluate(trackId, track, user, nowIso) {
  */
 function firstThanksToday(state, evt) {
     const day = dayKey(evt.ts);
-    const pair = `${evt.userId || ''}>${evt.thankedUserId}`;
+    const pair = `${evt.userId || evt.giver || ''}>${evt.thankedUserId}`;
     if (!state.thanksToday) state.thanksToday = {};
     const seen = state.thanksToday[day] || (state.thanksToday[day] = []);
     if (seen.includes(pair)) return false;
@@ -424,7 +424,7 @@ function applyThanks(state, tracks, trackIds, evt, nowIso) {
  * A human message. evt = { userId, username, channelId, parentId, ts, isReply,
  * repliedToUserId, aiQuestion, attachments, thankedUserId, thankedUsername }.
  * Without a userId the author asked to be forgotten (lib/forget-member.js), and only
- * whoever was thanked gets something.
+ * whoever was thanked gets something. `giver` is then a code that tells two such authors apart.
  * Mutates `state`; returns what newly unlocked, for the author and for whoever
  * was thanked, plus the thank-you point itself (or null).
  */

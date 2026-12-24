@@ -452,6 +452,46 @@ test('a number with a digit missing: nobody knows it, and it does not get on the
     assert.ok(!(typo in file('forgotten')));
     fs.writeFileSync(at('data', 'feedback.json'), saved['feedback.json']);
 });
+test('a number that cannot be one of an account: Discord refuses it, and that is a typing mistake as well', async () => {
+    const saved = everything(), { fetch } = client.users;
+    client.users.fetch = async () => { throw Object.assign(new Error('Invalid Form Body'), { code: 50035, status: 400 }); };
+    try { for (const word of ['', ' real']) assert.match(await forget(`${ANA}11${word}`), /^❌ Discord knows no account with this number/); } finally { client.users.fetch = fetch; }
+    assert.deepStrictEqual(everything(), saved);
+});
+test('typed ideas in several closed votes that show who voted for what: one try is enough', async () => {
+    const saved = everything();
+    const closed = (n, more) => ({ id: `q${n}`, question: `Vote ${n}?`, startedAt: 1, closedAt: 2, total: 2, rows: [], ideas: [{ userId: STRANGER, text: 'a purple owl' }, { userId: BEN, text: 'a green frog' }], url: 'u', channelId: LAB, resultId: `r${n}`, pictures: [], ...more });
+    const names = { names: true, who: [[BEN], [], [STRANGER]] };
+    write('picture-vote', { open: [], past: [closed(1), closed(2, names), closed(3, names), closed(4, names)] });
+    write('forgotten', {});
+    await boot();
+    edited.length = 0;
+    assert.match(await forget(`<@${STRANGER}> real`), /^🧹 \*\*Forgotten[\s\S]*4 typed ideas/);
+    assert.deepStrictEqual(edited.map((p) => [p.id, /purple owl/.test(JSON.stringify(p)), /green frog/.test(JSON.stringify(p))]), ['r4', 'r3', 'r2', 'r1'].map((id) => [id, false, true]));
+    const { past } = file('picture-vote');
+    assert.deepStrictEqual(past.map((p) => p.ideas), Array(4).fill([{ userId: BEN, text: 'a green frog' }]));
+    assert.deepStrictEqual(past.slice(1).map((p) => p.who), Array(3).fill([[BEN], [], []]));
+    for (const [name, content] of Object.entries(saved)) fs.writeFileSync(at('data', name), content);
+    await boot();
+});
+test('a picture of theirs in the setup of an official: the look says it, and so does the answer', async () => {
+    const saved = everything(), sample = SAMPLES()['picture-collect'];
+    sample.collection.by = CAL;
+    sample.collection.panels = [{ id: 'd9', entries: ['e1', 'e2'] }];
+    sample.collection.entries[1].picked = 2;
+    write('picture-collect', sample);
+    write('picture-vote', { open: [], past: [], drafts: [{ id: 'd9', question: 'New icon?', choices: ['my cat', 'x'], days: 3, images: ['1.png', '2.png'], by: CAL, at: Date.now(), fromMembers: true }] });
+    write('forgotten', {});
+    member(ANA, 'ana_name', []);
+    await boot();
+    const said = /⚠️ A picture of theirs is in 1 open setup for a vote\. Without it that setup cannot start/;
+    assert.match(await forget(`<@${ANA}>`), said);
+    assert.match(await forget(`<@${ANA}> real`), new RegExp(`^🧹 \\*\\*Forgotten[\\s\\S]*${said.source}`));
+    assert.ok(!said.test(await forget(`<@${ANA}>`)), 'only as long as it is true');
+    assert.strictEqual(file('picture-vote').drafts.length, 1, 'the setup itself is not hers and stays');
+    for (const [name, content] of Object.entries(saved)) fs.writeFileSync(at('data', name), content);
+    await boot();
+});
 test('somebody who left, by the number of the account, and somebody nothing is saved about', async () => {
     write('activity', { [GONE]: { points: 3, username: 'gone_name' } });
     assert.match(await forget(GONE), /Saved about gone\\_name[\s\S]*Old activity points/);
@@ -476,14 +516,42 @@ test('a damaged list of who is not counted is not written over', async () => {
     fs.writeFileSync(at('data', 'forgotten.json'), '{"11');
     for (const word of ['real', 'back']) assert.match(await forget(`<@${STRANGER}> ${word}`), /`forgotten\.json`, the list of who is not counted, is damaged/);
     assert.strictEqual(raw('forgotten'), '{"11');
+    const quiet = everything();
+    assert.match(await forget(`<@${STRANGER}>`), /^❌ `forgotten\.json`, the list of who is not counted, is damaged[^\n]*\n🔎 \*\*Saved about/, 'looking works, and says that the list cannot be read');
+    assert.deepStrictEqual(everything(), quiet);
     // Started with the damaged one, and then it is repaired without a restart: the bot still works with an empty list.
-    await boot();
+    const lines = await boot();
+    assert.ok(lines.findIndex((l) => /the list of who is not counted, is damaged/.test(l)) > lines.findIndex((l) => /Logged in as/.test(l)), 'said once more when the bot can post it in #debug-logs');
     fs.writeFileSync(at('data', 'forgotten.json'), list);
     for (const word of ['real', 'back']) assert.match(await forget(`<@${STRANGER}> ${word}`), /is not the one the bot is working with[\s\S]*Restart the bot/);
     assert.strictEqual(raw('forgotten'), list);
     await boot();
     assert.match(await forget(`<@${STRANGER}> real`), /^🧹 \*\*Forgotten/);
     assert.ok(Object.keys(JSON.parse(list)).every((id) => id in file('forgotten')), 'everybody is still on it');
+});
+test('a list repaired by hand to something else: the start gets through, and whoever is on it is still not counted', async () => {
+    const saved = everything(), ledger = raw('suggestions');
+    for (const content of ['null', '[]', '7']) {
+        fs.writeFileSync(at('data', 'forgotten.json'), content);
+        fs.writeFileSync(at('data', 'suggestions.json'), '[]');
+        const lines = await boot();
+        assert.ok(!lines.some((l) => /Cannot (?:read|convert)|reconciliation failed|Could not merge/.test(l)), `${content}: ${lines.filter((l) => /Cannot|failed/.test(l)).join('\n')}`);
+        assert.ok(file('suggestions').length, `${content}: the records from the public code are back`);
+        assert.match(await forget(`<@${STRANGER}>`), /is damaged[\s\S]*Saved about/, content);
+        assert.match(await forget(`<@${STRANGER}> real`), /^❌ `forgotten\.json`[^\n]*is damaged/, content);
+        assert.strictEqual(raw('forgotten'), content);
+    }
+    fs.writeFileSync(at('data', 'suggestions.json'), ledger);
+    fs.writeFileSync(at('data', 'forgotten.json'), JSON.stringify({ [STRANGER]: null }));
+    const lines = await boot();
+    assert.ok(!lines.some((l) => /Cannot read|Could not merge|is damaged|not the one/.test(l)), lines.filter((l) => /Cannot|merge|list of who/.test(l)).join('\n'));
+    assert.ok(sent.some((p) => p.to === DEBUG && /online|deploy|v\d/i.test(JSON.stringify(p))), 'and the bot says that it is there');
+    await say(STRANGER, 'a post that must not count');
+    assert.ok(!counted(STRANGER));
+    assert.match(await forget(`<@${STRANGER}> real`), /^🧹 \*\*Forgotten/);
+    assert.ok(file('forgotten')[STRANGER].at, 'and typing it again repairs the entry');
+    for (const [name, content] of Object.entries(saved)) fs.writeFileSync(at('data', name), content);
+    await boot();
 });
 test('what is only in memory: counted when looking, and gone afterwards', async () => {
     const { createForgetDesk } = require('../lib/forget-member-desk');

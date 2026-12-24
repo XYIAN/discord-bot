@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const { NAMELESS } = require('./contributions');
 const { monthLabel } = require('./monthly-award');
 const { withoutMember } = require('./picture-collect');
+const { draftIsOver } = require('./picture-vote');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -83,17 +84,19 @@ function named(data, who, where) {
     if (!names.length) return { key: 'named', n: 0 };
     const inText = new RegExp(`(?<![\\p{L}\\p{N}_.])(?:${names.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
     const found = [...new Set(findTexts(data, (text, key) => !isCredit(key) && !/(?:^|_)by$|^username$|ByName$/.test(key) && inText.test(text)).map(where))];
-    return { key: 'named', n: found.length, stays: true, text: `their name in the words of ${count(found.length, 'entry', 'entries')} (${found.slice(0, 5).join(', ')}${found.length > 5 ? ', …' : ''}): change these by hand` };
+    return { key: 'named', n: found.length, stays: true, text: `their username is a word in ${count(found.length, 'entry', 'entries')} (${found.slice(0, 5).join(', ')}${found.length > 5 ? ', …' : ''}): change by hand only what means this member` };
 }
 
 // ── The places ──────────────────────────────────────────────────────────────
 // look(data, who): items { key, n, text }, and `stays: true` for what is left on purpose, `byName: true` for
 // what was found by a username alone. clean(data, who): the new content. Neither changes `data`.
 
+/** In the place of whoever gave a thank-you. Two who are forgotten must not look like one: ben gets one point a day from each. */
+const giverOf = (id) => markOf(id, '');
 /** "ana>ben" is that ana thanked ben today. Ben keeps his point, so the pair stays, without ana. See countable(). */
 function withoutGiver(pair, id) {
     const [giver, thanked] = pair.split('>');
-    return thanked === id ? [] : [giver === id ? `>${thanked}` : pair];
+    return thanked === id ? [] : [giver === id ? `${giverOf(id)}>${thanked}` : pair];
 }
 
 const achievementsPlace = {
@@ -422,7 +425,28 @@ function inPublicCode(seeds, who, people = new Map()) {
     };
 }
 
+/**
+ * How many setups for a vote that somebody else has open use a picture they sent in. Such a setup has a copy of it, so it
+ * cannot start once the picture is gone: outdated() in lib/picture-collect-desk.js.
+ */
+function openSetups(files, id, now) {
+    const { collection } = files['picture-collect'] || {};
+    if (!collection) return 0;
+    const theirs = new Set(listOf(collection, 'entries').filter((e) => e.by === id && e.picked).map((e) => e.id));
+    const open = new Set(listOf(files['picture-vote'] || {}, 'drafts').filter((d) => d.by !== id && !draftIsOver(d, now)).map((d) => d.id));
+    return listOf(collection, 'panels').filter((p) => open.has(p.id) && p.entries.some((e) => theirs.has(e))).length;
+}
+
 // ── Not counted any more ────────────────────────────────────────────────────
+
+/**
+ * The list as it came from the disk, or null when that is no list. It gets repaired by hand, and a start must not break on
+ * what somebody left in it: an entry that is none becomes an empty one, so that this person stays on the list.
+ */
+function readList(saved) {
+    const isUsable = ([key, value]) => !['names', 'marks'].includes(key) || Array.isArray(value);
+    return isObject(saved) ? mapValues(saved, (entry) => (isObject(entry) ? Object.fromEntries(Object.entries(entry).filter(isUsable)) : {})) : null;
+}
 
 const entryOf = (list, id) => (isObject(list) && Object.hasOwn(list, id) ? list[id] : null);
 /** Was this person not to be counted at that time? After `back` only what is newer counts, or a rebuild would bring everything back. */
@@ -440,7 +464,7 @@ const NOBODY = { userId: null, username: null, isReply: false, repliedToUserId: 
  */
 function countable(evt, list) {
     const thanks = evt.thankedUserId && !isOut(list, evt.thankedUserId, evt.ts);
-    if (isOut(list, evt.type === 'reaction' ? evt.authorId : evt.userId, evt.ts)) return thanks && evt.thankedUserId !== evt.userId ? { ...evt, ...NOBODY } : null;
+    if (isOut(list, evt.type === 'reaction' ? evt.authorId : evt.userId, evt.ts)) return thanks && evt.thankedUserId !== evt.userId ? { ...evt, ...NOBODY, giver: giverOf(evt.userId) } : null;
     return evt.thankedUserId && !thanks ? { ...evt, thankedUserId: null, thankedUsername: null } : evt;
 }
 
@@ -500,8 +524,8 @@ const text = {
     notStarted: () => `❌ ${fileName(LIST_STORE)} could not be saved, so nothing was deleted. Try again in a minute.`,
     /** `unread`: files that could not be read, so they may be in there. */
     unknown: (unread) => ['❌ Discord knows no account with this number, and it is in none of the files. Nothing was changed. Is a digit missing?', ...text.unread(unread)],
-    listChanged: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is not the one the bot is working with. Nothing was changed, because saving it now would lose what is in the file. Restart the bot, then type it again.`,
-    listBroken: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is damaged. Nothing was changed, because saving it now would lose everybody on it. See docs/FORGET-A-MEMBER.md.`,
+    listChanged: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is not the one the bot is working with. Nothing was changed. Until a restart \`!forget\` can only look, because saving the list now would lose what is in the file. Restart the bot, then type it again.`,
+    listBroken: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is damaged. Nothing was changed. Until it is repaired \`!forget\` can only look, because saving the list now would lose everybody on it. See docs/FORGET-A-MEMBER.md.`,
     back: () => '✅ The bot counts them again. They start at zero: what they wrote before now stays out, also after `!achievements rebuild`.',
     backNotYet: () => '❌ Their deletion is not finished, so they would not start at zero. Nothing was changed. Type `!forget @user real` first.',
     notOut: () => 'ℹ️ They are counted already, so nothing was changed.',
@@ -518,6 +542,8 @@ const text = {
         ];
     },
     shared: (names) => (names.length ? [`⚠️ ${names.map((n) => `**${plain(n)}**`).join(', ')} is also the name of another account in the files. Facts with only that name are left alone.`] : []),
+    /** `n`: from openSetups(). */
+    setups: (n) => (n ? [`⚠️ A picture of theirs is in ${count(n, 'open setup')} for a vote. Without it ${n === 1 ? 'that setup' : 'those setups'} cannot start: \`!picvote new\` has to be typed again.`] : []),
     short: (names) => (names.some(isShort) ? [`A name with three letters or fewer (${names.filter(isShort).map(plain).join(', ')}) is not looked for inside texts.`] : []),
     unread: (stores) => (stores.length ? [`❌ ${stores.map(fileName).join(', ')} could not be read, so nobody knows what is in there. See docs/FORGET-A-MEMBER.md.`] : []),
     roles: ({ mine, ask }) => [
@@ -527,7 +553,7 @@ const text = {
 
     strays: (stores) => (stores.length ? [`❌ The number of their account is in ${stores.map(fileName).join(', ')}, in a place this command does not know. It needs a look at the code.`] : []),
 
-    show({ who, shared, found, unread, strays, roles, memory, publicCode, copies, entry }) {
+    show({ who, shared, found, unread, strays, roles, memory, setups, publicCode, copies, entry }) {
         const [name] = [...who.names, ...shared];
         const byName = only(found, (i) => i.byName).flatMap((p) => p.items.map((i) => i.text));
         const goes = only(found, (i) => !i.stays), stays = only(found, (i) => i.stays), deletes = goes.length > 0 || memory > 0;
@@ -540,8 +566,8 @@ const text = {
             ...text.short(who.names), ...text.shared(shared), ...text.unread(unread), ...text.strays(strays),
             ...(entry && entry.names ? ['⚠️ A `!forget @user real` for them was not finished. Type it again.'] : []),
             '',
-            ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board.'] : []),
-            ...text.roles(roles),
+            ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board, and the one before takes the place again.'] : []),
+            ...text.setups(setups), ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
             '',
@@ -549,7 +575,7 @@ const text = {
         ];
     },
 
-    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, shared, publicCode, copies }) {
+    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, shared, publicCode, copies }) {
         const deleted = gone(before, after), left = only(after, (i) => !i.stays), stays = only(after, (i) => i.stays);
         const finished = isFinished({ after, unread, failed, strays, listFailed });
         return [
@@ -562,6 +588,7 @@ const text = {
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
+            ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),
@@ -589,6 +616,6 @@ function pages(lines, max = 1900) {
 
 module.exports = {
     LIST_STORE, PLACES, STORES, NO_MEMBER_DATA,
-    look, clean, hasStray, holdsId, markOf, isTheirName, knownNames, inPublicCode,
-    isOut, countable, doneEntry, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
+    look, clean, hasStray, holdsId, markOf, isTheirName, knownNames, inPublicCode, openSetups,
+    readList, isOut, countable, doneEntry, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
 };

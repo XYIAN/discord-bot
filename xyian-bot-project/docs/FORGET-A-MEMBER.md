@@ -30,20 +30,20 @@ Discord does not know and that is in no file is taken for a typing mistake: noth
 
 | File in `data/` | What goes | What stays |
 |---|---|---|
-| `achievements` | Counts, badges, ranks, thank-yous of the last days, perk use | The points of the people they thanked |
+| `achievements` | Counts, badges, ranks, thank-yous of the last days, perk use | The points of the people they thanked. For about two days a code made from the number stands beside each, so that two thank-yous on one day count once |
 | `monthly-award` | Their name on a month they won | The month, without a winner, or it would be awarded again |
-| `suggestions` | Id, name, picture link. The words too, if it was not accepted. Their name as the official who checked one | An empty record with its number, or the merge at the next start would bring it back |
-| `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there | The fact |
+| `suggestions` | Id, name, picture link. The words too, if it was not accepted. Their name as the official who checked one. Tags of them in what others wrote | An empty record with its number, or the merge at the next start would bring it back |
+| `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
-| `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The wish for no messages |
-| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it |
+| `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
+| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
 **Their name inside a sentence** is never changed, because only a person can say whether it
-is them. The answer says how many there are and where: `#5` is a suggestion, `R5` a record,
-"fact 2" and "rating 4" count from the top of the file. Names with three letters or fewer are
-not looked for. To take one out:
+is them: a username can also be an ordinary word of the game. The answer says how many there are
+and where: `#5` is a suggestion, `R5` a record, "fact 2" and "rating 4" count from the top of the
+file. Names with three letters or fewer are not looked for. To take one out:
 
 - **A fact or an opinion:** `!removefact` or `!removeopinion`, and add it again without the
   name. If it is in the public code too, or is anything else in `knowledge`, it needs a repair
@@ -65,7 +65,9 @@ the bot knows it again. Whoever is in there is not counted: not live, not by
 `!achievements rebuild`, not for Member of the Month. Their thank-yous and reactions still
 count for the people who got them. After `back` only what is newer than `back` counts, so a
 rebuild does not bring the old counts back. What somebody does after they were forgotten, for
-example send a suggestion, rate an answer or join again, is treated like anybody's.
+example send a suggestion, rate an answer or join again, is treated like anybody's. One
+exception: facts and opinions are saved with the day only, so what they share on the day of the
+deletion itself (in UTC) loses their name at the next start.
 
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the
@@ -75,10 +77,11 @@ then ("is also the name of another account" in the answer), and it is left alone
 
 The list is not in the weekly backup. If the whole volume is lost, everybody on it is
 counted again, and the command has to be typed again for each. If only the list is damaged,
-the log says so at the start, everybody on it is counted until it is repaired, and `real` and
-`back` refuse to write over it. Repair it in a shell on the service (it is plain JSON), restart,
-and type `real` again for the people on it. Before the restart both still refuse, because the
-bot works with an empty list until then.
+the log says so at the start, and so does every `!forget`. Everybody on it is counted until it is
+repaired, and `real` and `back` refuse to write over it. Repair it in a shell on the service (it is
+plain JSON), restart, and type `real` again for the people on it. Before the restart both still
+refuse, because the bot works with an empty list until then. An entry without a time (`at`) is
+taken for all times: what they send later goes too, until `real` has given it one.
 
 ## When it was not finished
 

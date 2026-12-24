@@ -20,8 +20,8 @@ const { parseTarget } = require('./moderation');
 
 /** A damaged file that was set aside, or one from before a backup was put back. */
 const OLD_COPY = /\.(?:damaged|before-restore)-|\.tmp$/;
-/** Discord's "Unknown User": there is no such account any more. */
-const isNobody = (e) => e.code === 10013;
+/** Discord's "Unknown User": there is no such account any more. And its "Invalid Form Body": no account can have this number. */
+const isNobody = (e) => e.code === 10013 || e.code === 50035;
 
 /**
  * @param {object} deps
@@ -64,7 +64,8 @@ function createForgetDesk(deps) {
      */
     function listProblem() {
         try {
-            const saved = JSON.parse(fs.readFileSync(path.join(deps.dataDir, `${F.LIST_STORE}.json`), 'utf8'));
+            const saved = F.readList(JSON.parse(fs.readFileSync(path.join(deps.dataDir, `${F.LIST_STORE}.json`), 'utf8')));
+            if (!saved) return F.text.listBroken();
             return isDeepStrictEqual(saved, deps.list()) ? null : F.text.listChanged();
         } catch (e) { return e.code === 'ENOENT' ? null : F.text.listBroken(); }
     }
@@ -96,6 +97,7 @@ function createForgetDesk(deps) {
         const isStray = (store, text) => F.holdsId(text, id) && !unread.includes(store) && !(files[store] && !F.hasStray(store, files[store], them));
         return {
             who: them, shared, files, found, unread,
+            setups: unread.length ? 0 : F.openSetups(files, id, now()),
             copies: others.filter((file) => OLD_COPY.test(file) && holds(raw[file])),
             strays: others.filter((file) => !OLD_COPY.test(file) && isStray(storeOf(file), raw[file])).map(storeOf),
         };
@@ -165,7 +167,7 @@ function createForgetDesk(deps) {
         const result = { after: after.found, unread: after.unread, strays: after.strays, failed };
         const listFailed = F.isFinished(result) && !setEntry(id, F.doneEntry(id, entry()));
         console.log(`🧹 !forget: ${F.isFinished({ ...result, listFailed }) ? 'finished' : 'not finished'}`);
-        return F.text.done({ ...result, who, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
+        return F.text.done({ ...result, who, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, setups: before.setups, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
     }
 
     function back(id) {
@@ -180,13 +182,14 @@ function createForgetDesk(deps) {
         const { userId: id, rest } = parseTarget(argText), word = rest.toLowerCase();
         if (!id || !['', 'real', 'back'].includes(word)) return F.text.usage();
         if (id === deps.ownerId()) return F.text.owner();
-        const problem = word && listProblem();
-        if (problem) return problem;
+        const problem = listProblem();
+        if (word && problem) return problem;
         if (word === 'back') return back(id);
         try {
             const user = await deps.fetchUser(id).catch((e) => { if (isNobody(e)) return null; throw Object.assign(e, { discord: true }); });
             if (user && user.bot) return F.text.bot();
-            return await (word === 'real' ? forget : show)(message, id, user && user.username);
+            const lines = await (word === 'real' ? forget : show)(message, id, user && user.username);
+            return [problem || [], lines].flat();
         } catch (e) {
             console.error(`❌ !forget: ${e.message}`);
             return e.discord ? F.text.noAnswer() : F.text.stopped();
@@ -202,7 +205,7 @@ function createForgetDesk(deps) {
         return sent;
     }
 
-    return { command };
+    return { command, listProblem };
 }
 
 module.exports = { createForgetDesk };

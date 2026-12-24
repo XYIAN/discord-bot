@@ -621,7 +621,7 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
 // ── Members who are not counted ─────────────────────────────────────────────
 // `!forget` (lib/forget-member.js) keeps this list. Everything that counts members goes past it.
 
-let forgottenList = stateStore.loadState(forgetMember.LIST_STORE, {});
+let forgottenList = forgetMember.readList(stateStore.loadState(forgetMember.LIST_STORE, {})) || {};
 function saveForgottenList(next) {
     if (!stateStore.saveState(forgetMember.LIST_STORE, next)) return false;
     forgottenList = next;
@@ -4003,6 +4003,8 @@ client.once('clientReady', async () => {
         }
     }
 
+    const listProblem = forgetDesk.listProblem();                                // here, because nothing gets into #debug-logs before this
+    if (listProblem) console.error(listProblem);
     if (forgetMember.isUnfinished(forgottenList)) console.error('⚠️ A `!forget … real` was stopped before it was done. Type the same command again to finish it.');
 
     // An unset OWNER_ID silently disables every owner-only command, and the
