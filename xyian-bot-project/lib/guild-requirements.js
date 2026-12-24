@@ -77,15 +77,15 @@ const SHARED = Object.freeze({
  * wrong. The ad, both welcomes and the prompt of Arch AI render these sentences; knowledge.json has no
  * copy. Test: guild-requirements.test.js.
  *
- * "Right away" is only true for somebody who has ProjectXY's power minimum. The ad and the private message
- * name the minimums beside it, and `withPower` adds them for Arch AI. The post in #general names none: Kyle
- * approved its exact words (`brief`, without the last sentence), and the private message comes with it.
+ * "Right away" is only true for somebody who has ProjectXY's power minimum, so the sentence says it itself
+ * (Kyle, 24 December 2026). `withPower` adds both minimums for Arch AI. The post in #general comes without
+ * the last sentence (`brief`): the private message has it.
  */
 function applications({ withPower = false, brief = false } = {}) {
     const { xyian, projectxy } = GUILDS;
     const [first, second] = withPower ? [` (${xyian.power} power)`, ` (${projectxy.power})`] : ['', ''];
     return `${xyian.name}${first} and ${projectxy.name}${second} both take applications. ` +
-        'If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. ' +
+        `If XYIAN is full, you go on its waitlist, or, from ${projectxy.power.replace('+', '')} power on, you join ProjectXY right away. ` +
         'If the game says you don\'t meet the server conditions, your server is out of our range.' +
         (brief ? '' : ' Then you can\'t join, but you\'re welcome here.');
 }
