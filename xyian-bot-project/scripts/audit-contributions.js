@@ -1,8 +1,10 @@
 'use strict';
 
 // Read-only audit: scans the FULL #arch-ai history for community contributions
-// (!suggest / !addfact / !opinion) and cross-references data/suggestions.json to
-// find anything that was never credited. Writes nothing — prints a report.
+// (!suggest / !addfact / !opinion) and cross-references seeds/suggestions.json,
+// the repo's copy of the ledger, to find anything that was never credited there.
+// Writes nothing — prints a report. What it finds is credited by sync-facts.js
+// (!addfact) or by an official with !approve (!suggest).
 //
 //   node scripts/audit-contributions.js            # report only
 //   node scripts/audit-contributions.js --json     # machine-readable
@@ -10,14 +12,13 @@
 // Why this exists: all 52 existing approvals were backfilled by scripts, which
 // bypassed the tier-upgrade path. This verifies nothing else slipped through.
 
-const fs = require('fs');
 const path = require('path');
 const https = require('https');
 require('dotenv').config({ quiet: true, path: path.join(__dirname, '..', '.env') });
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const ARCH_AI_CHANNEL = '1424322391160393790';
-const SUGGESTIONS_PATH = path.join(__dirname, '..', 'data', 'suggestions.json');
+const { loadArchive, keyOf } = require('../lib/ledger-archive');
 const MAX_PAGES = 40; // 40 * 100 = 4000 messages
 
 function discord(pathname) {
@@ -65,8 +66,8 @@ function isRecorded(recordedNorms, text) {
 (async () => {
     if (!TOKEN) { console.error('DISCORD_TOKEN not set'); process.exit(1); }
 
-    const suggestions = JSON.parse(fs.readFileSync(SUGGESTIONS_PATH, 'utf8'));
-    const recordedNorms = suggestions.map((s) => normalize(s.text)).filter(Boolean);
+    const { records, people, problem } = loadArchive();
+    const recordedNorms = records.map((s) => normalize(s.text)).filter(Boolean);
 
     // Page backwards through the entire channel.
     let before = null;
@@ -90,7 +91,7 @@ function isRecorded(recordedNorms, text) {
             command: match[1].toLowerCase(),
             text: match[2].trim(),
             by: m.author.username,
-            userId: m.author.id,
+            contributor: keyOf(people, m.author.id),
             at: m.timestamp,
             messageId: m.id,
         });
@@ -101,7 +102,7 @@ function isRecorded(recordedNorms, text) {
     // Per-user tallies
     const tally = {};
     for (const c of contributions) {
-        tally[c.by] = tally[c.by] || { total: 0, missing: 0, userId: c.userId };
+        tally[c.by] = tally[c.by] || { total: 0, missing: 0, key: c.contributor };
         tally[c.by].total++;
     }
     for (const c of missing) tally[c.by].missing++;
@@ -113,12 +114,12 @@ function isRecorded(recordedNorms, text) {
 
     console.log(`Scanned ${all.length} messages in #arch-ai`);
     console.log(`Found ${contributions.length} contribution commands (!suggest/!addfact/!opinion)`);
-    console.log(`Already recorded in suggestions.json: ${contributions.length - missing.length}`);
-    console.log(`NOT recorded anywhere: ${missing.length}\n`);
+    console.log(`Already recorded in seeds/suggestions.json: ${contributions.length - missing.length}`);
+    console.log(`NOT recorded there: ${missing.length}\n`);
 
     console.log('Per-contributor:');
     for (const [name, t] of Object.entries(tally).sort((a, b) => b[1].total - a[1].total)) {
-        console.log(`  ${name.padEnd(16)} posted=${String(t.total).padStart(3)}  unrecorded=${String(t.missing).padStart(3)}  (${t.userId})`);
+        console.log(`  ${name.padEnd(16)} posted=${String(t.total).padStart(3)}  unrecorded=${String(t.missing).padStart(3)}  (${t.key || (problem ? 'key unknown' : 'not in CONTRIBUTORS')})`);
     }
 
     if (missing.length) {

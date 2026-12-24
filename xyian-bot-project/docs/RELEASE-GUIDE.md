@@ -276,7 +276,7 @@ This release ships the first-mount seeder hook (`seedDataFiles()`) that makes it
 4. Smoke-test `#arch-ai`: ask a question that would only succeed if `knowledge.json` was loaded. If the bot answers correctly, the seed worked.
 5. From now on, every `!approve` write hits the volume directly. `scripts/sync-facts.js` still works as a backup / contributor-credit mechanism, but it's no longer the only thing keeping live additions alive.
 
-**If you ever detach + re-attach the volume**, the new volume starts empty again — the seeder will rehydrate from `seeds/knowledge.json` (i.e. last-committed snapshot). To minimize loss, run `node scripts/sync-facts.js --apply` immediately before detaching so the seed is current.
+**If you ever detach + re-attach the volume**, the new volume starts empty again — the seeder will rehydrate from `seeds/knowledge.json` (i.e. last-committed snapshot). To minimize loss, run `node scripts/sync-facts.js --apply` immediately before detaching so the seed is current. The contribution ledger is rebuilt from `seeds/suggestions.json` with the `CONTRIBUTORS` variable, which has to be set for that, and only up to the last fact sync: type `!syncreport` before detaching and restore the newer copy from it ([FACT-SYNC.md](FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it)).
 
 **Do not** mount the volume at any path other than `/app/xyian-bot-project/data`. The seeder is only configured to hydrate that one location.
 

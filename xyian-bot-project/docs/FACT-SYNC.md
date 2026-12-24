@@ -4,7 +4,7 @@
 
 Users add facts to the bot via `!addfact` and admins approve suggestions via `!approve`. These get stored in `knowledge.json` on the Railway volume, which survives redeploys. Syncing them back gives the repo a reviewed copy, and `seeds/knowledge.json` is what rebuilds the volume if it is ever lost.
 
-The script also **credits contributors** — every `!addfact` message is linked to its author and recorded in `suggestions.json` as an approved contribution. This is how the role tier system (Arch Scholar @ 5, Arch Sage @ 15) tracks progress regardless of whether a user contributed via `!suggest` or `!addfact`.
+The script also **credits contributors** — every `!addfact` message is linked to its author and recorded in `seeds/suggestions.json` as an approved contribution, by a neutral key instead of a name or a Discord id (see [How Contributor Credit Works](#how-contributor-credit-works)). The bot adds it to its live ledger at the next start. This is how the role tier system (Arch Scholar @ 5, Arch Sage @ 15) tracks progress regardless of whether a user contributed via `!suggest` or `!addfact`.
 
 ## The Script
 
@@ -12,10 +12,10 @@ The script also **credits contributors** — every `!addfact` message is linked 
 
 The script automates what was previously a manual process:
 1. Pulls all `!addfact` messages from `#arch-ai` via Discord API
-2. Checks `suggestions.json` for approved suggestions
+2. Checks `seeds/suggestions.json` for approved suggestions
 3. Compares against the current `knowledge.json` to find new facts
 4. Adds new facts to `custom_facts` in `knowledge.json`
-5. **Credits contributors**: ensures every `!addfact` author has matching approved entries in `suggestions.json` (with `approvedVia: "fact_sync"`)
+5. **Credits contributors**: ensures every `!addfact` author has matching approved entries in `seeds/suggestions.json` (with `approvedVia: "fact_sync"`)
 6. Optionally posts a sync summary to `#arch-ai` and `#debug-logs`
 7. Optionally DMs contributors about their credited contributions with tier progress
 
@@ -29,7 +29,7 @@ cd xyian-bot-project
 # Dry run — see what would be added/credited without changing anything
 node scripts/sync-facts.js
 
-# Apply — write new facts to knowledge.json + credit contributors in suggestions.json
+# Apply — write new facts to knowledge.json + credit contributors in seeds/suggestions.json
 node scripts/sync-facts.js --apply
 
 # Apply + notify — write facts, credit contributors, post to Discord, and DM contributors
@@ -38,10 +38,10 @@ node scripts/sync-facts.js --notify
 
 ### What each mode does
 
-| Mode | Reads Discord | Writes knowledge.json | Credits in suggestions.json | Posts to Discord | DMs contributors |
-|------|--------------|----------------------|----------------------------|-----------------|-----------------|
+| Mode | Reads Discord | Writes knowledge.json | Credits in seeds/suggestions.json | Posts to Discord | DMs contributors |
+|------|--------------|----------------------|-----------------------------------|-----------------|-----------------|
 | (default) | Yes | No | No | No | No |
-| `--apply` | Yes | Yes | Yes | No | No |
+| `--apply` | Yes | Yes | Yes | No | Yes, those newly credited |
 | `--notify` | Yes | Yes | Yes | Yes (#arch-ai + #debug-logs) | Yes |
 
 ## Full Sync Workflow
@@ -55,6 +55,14 @@ node scripts/sync-facts.js
 ```
 Review what it found. If there are 0 new facts, the repo is already up to date.
 
+The dry run also says whether `--apply` would refuse. It writes and sends nothing at
+all when `CONTRIBUTORS` or `OWNER_ID` is missing from the `.env`, when a key in
+`CONTRIBUTORS` disagrees with who wrote the messages, or when somebody contributed for
+the first time and has no key yet. For a new person, add the key it names to
+`CONTRIBUTORS` ([ENV-AND-CHANNELS.md](ENV-AND-CHANNELS.md#contributors)), in the `.env`
+and in Railway. Railway first: a bot that starts with a key it does not know holds
+those records back and says so in `#debug-logs`.
+
 ### Step 2: Apply with notification
 ```bash
 node scripts/sync-facts.js --notify
@@ -63,9 +71,9 @@ This writes to `knowledge.json` and posts the sync summary to Discord.
 
 ### Step 3: Review the diff
 ```bash
-git diff data/
+git diff data/ seeds/
 ```
-Review both `knowledge.json` (new facts) and `suggestions.json` (contributor credits). If any facts should be moved from `custom_facts` into a proper category (e.g. a character skill should go in `characters`), do that manually now.
+Review both `knowledge.json` (new facts) and `seeds/suggestions.json` (contributor credits, by key). If any facts should be moved from `custom_facts` into a proper category (e.g. a character skill should go in `characters`), do that manually now.
 
 ### Step 4: Update CHANGELOG.md
 Add a patch entry:
@@ -83,8 +91,8 @@ New facts change the rendered prompt, so re-pin `test/knowledge-render.test.js`
 ([playbook](KNOWLEDGE-DROP-PLAYBOOK.md), Step 6), then run `npm test` from the
 repo root.
 ```bash
-git add xyian-bot-project/data/knowledge.json xyian-bot-project/data/suggestions.json \
-        xyian-bot-project/seeds/knowledge.json xyian-bot-project/CHANGELOG.md \
+git add xyian-bot-project/data/knowledge.json xyian-bot-project/seeds/knowledge.json \
+        xyian-bot-project/seeds/suggestions.json xyian-bot-project/CHANGELOG.md \
         xyian-bot-project/test/knowledge-render.test.js
 git commit -m "vX.Y.Z: Fact sync"
 ```
@@ -121,7 +129,9 @@ since the last fact sync, so do not delete them. The rules are in
   alone, then text only. The post names whatever is missing, and the next Sunday
   tries again even if the week was quiet.
 - **The ledger file holds member ids.** Keep it in `#debug-logs`, which only staff can
-  open. It never goes into this repo: the repo is public.
+  open. It never goes into this repo: the repo is public. `data/suggestions*.json` is
+  ignored by git, and `test/no-member-ids.test.js` fails on an id in any file of the repo,
+  except one that is split up or encoded, in base64 for example.
 
 **To restore one of the two files** (this needs Kyle's Railway login):
 
@@ -156,6 +166,18 @@ since the last fact sync, so do not delete them. The rules are in
 The script is tested (`test/restore-backup.test.js`). Steps 2 and 3 have not been
 rehearsed on the real service. Without `--apply` they are safe to try on any day.
 
+**If the whole volume was lost,** the bot has already rebuilt part of the ledger from
+`seeds/suggestions.json` and `CONTRIBUTORS` when it started. The last backup from before
+the loss has more, so put that one in place all the same. It may not be the newest file
+in `#debug-logs`: the bot also backs up the rebuilt ledger. Each post says how many
+records its file has.
+
+**If the ledger is damaged or cannot be read,** the bot never writes over it. A damaged
+file is moved to `data/suggestions.damaged-….json` before the bot connects, and the bot
+starts a new one from the seed. A file that is there but cannot be read at all stays
+where it is: nothing is restored or saved, `!suggest` says that it could not save, and
+`#debug-logs` gets an ❌ line, until a restart finds it readable again.
+
 ## How Roles and Promotions Work
 
 The fact sync interacts with the role tier system:
@@ -170,13 +192,13 @@ The fact sync interacts with the role tier system:
 ### Repo sync (handled by this script + manual steps)
 - The script syncs facts that were added via `!addfact` (direct adds by Arch Scholar+)
 - Approved suggestions are already in the live `knowledge.json` — the script catches any that aren't in the repo yet
-- **Contributor credit**: the script scans ALL `!addfact` messages and creates matching approved entries in `suggestions.json` for any that aren't already tracked. This means `!addfact` contributions count toward tier progression just like `!suggest` → `!approve` ones.
+- **Contributor credit**: the script scans ALL `!addfact` messages and creates matching approved entries in `seeds/suggestions.json` for any that aren't already tracked. This means `!addfact` contributions count toward tier progression just like `!suggest` → `!approve` ones.
 - With `--notify`, the script DMs contributors about their newly credited contributions and tier progress (see [DM template](#dm-template-for-sync-notify) below)
-- Role promotions themselves happen on the next bot deploy when `checkTierUpgrade()` runs, or can be triggered manually
+- Role promotions themselves happen at the next start of the bot, when `reconcileContributorRoles()` compares everyone's approved count with their roles, or with `!reconcile`. Roles given that way are listed in `#debug-logs`. There is no public post and no DM
 
 ## Vision-sourced approvals (v3.12.0+)
 
-When a moderator approves a suggestion that came from a screenshot (`source: 'vision'` in `suggestions.json`) using `!approve <#> <category> <key>`, the bot writes the entry into a structured top-level category (e.g. `runes.frostshard_rune`) rather than `custom_facts`. The sync script round-trips this correctly:
+When a moderator approves a suggestion that came from a screenshot (`source: 'vision'` in the live `suggestions.json`) using `!approve <#> <category> <key>`, the bot writes the entry into a structured top-level category (e.g. `runes.frostshard_rune`) rather than `custom_facts`. The sync script round-trips this correctly:
 
 - `flattenTexts()` reads the `.text` field from object entries so duplicate detection covers both curated and contributed entries.
 - `applyApprovedToKnowledge()` in [`scripts/sync-facts.js`](../scripts/sync-facts.js) mirrors the bot's logic: when an approved suggestion has `approved_category` and `approved_key`, the script files it under that locator using the unified `{ text, added_by, added_at, source }` shape.
@@ -240,13 +262,61 @@ Admins and verified guild members bypass all tier checks.
 
 ## How Contributor Credit Works
 
-The tier system counts approved entries in `suggestions.json` by `userId`. There are two paths to get entries there:
+The tier system counts approved entries by `userId` in the live ledger, `data/suggestions.json` on the Railway volume. There are two paths to get entries there:
 
-1. **`!suggest` → `!approve`**: The bot writes directly to `suggestions.json` at approve time (live).
-2. **`!addfact` → fact sync**: The sync script retroactively creates approved entries for any `!addfact` contribution that doesn't already have a matching `suggestions.json` entry.
+1. **`!suggest` → `!approve`**: The bot writes directly to the live ledger at approve time.
+2. **`!addfact` → fact sync**: The sync script creates an approved entry in `seeds/suggestions.json` for any `!addfact` contribution that doesn't already have one there. The bot adds it to the live ledger at its next start.
 
 Both paths result in identical entries for tier counting. The only difference is the `approvedVia` field:
 - `!approve` entries: no `approvedVia` field (standard flow)
 - Fact sync entries: `approvedVia: "fact_sync"`
 
 The script skips the owner (`OWNER_ID`) when sending DMs but still credits their contributions.
+
+### Who a contributor is: keys, not ids
+
+This repo is public, so `seeds/suggestions.json` names nobody. Each record has a key,
+`"contributor": "c1"`. Which member that is stands in the `CONTRIBUTORS` variable, in
+Railway and in the `.env` the scripts read
+([format](ENV-AND-CHANNELS.md#contributors)). At every start the bot puts the id and
+the username back and adds the records that the live ledger lacks
+(`lib/contributors.js`, `lib/contributions.js`):
+
+- **The live ledger always wins.** Nothing in it is changed or removed. A record
+  counts as already there when its text is there, when it was edited there, or when it
+  came back earlier under another number. If another suggestion has taken its number,
+  it gets a free one.
+- **Nothing is saved half.** A record whose key is missing or cannot be trusted is held
+  back, with an ❌ line in `#debug-logs` at every start until `CONTRIBUTORS` is right. If
+  an entry is missing but the live ledger is complete, it is a ⚠️ line.
+- **The log counts by key**, for example
+  `🛟 Restored 3 contribution record(s) … (c1: 1, c2: 2)`, and names any key that
+  reaches 5 or 15 with it. Those roles are given without a public post or a DM.
+
+**Swapped or wrong keys.** The bot does not use a key when the live ledger credits the
+same contribution to another account (one record is enough: if all others agree, look at
+that live record first), when `knowledge.json` credits another username for all of its
+contributions, or when Discord knows no such account or calls it by the username of
+another key. What this cannot see: a stranger's id beside the right username, for a key
+that has nothing in the live ledger yet (a new contributor, or anybody after the volume
+was lost). The bot then only warns that Discord shows another username. It also believes
+the live ledger, so it cannot see a mistake that is already in there.
+
+**When a wrong key was already used,** for example a stranger's id after a lost volume,
+correcting `CONTRIBUTORS` is not enough: the restored records stay with the stranger,
+because the bot never changes a live record. The log then says that the bot restored them
+itself. To repair it:
+
+1. Correct `CONTRIBUTORS`.
+2. Put the last backup from before the mistake in place, as described
+   [above](#the-weekly-backup-and-how-to-restore-from-it). If there is none, type
+   `!syncreport`, take the wrong records out of that file (they have the stranger's id and
+   `"restoredFromArchive": true`), post the file in `#debug-logs` and restore it from
+   there. Without `--apply` the script lists the records that would go: they must be
+   exactly those.
+3. Restart. The bot restores the records to the right person, with their roles.
+4. Take the role from the stranger with `!role @user remove Arch Scholar`. The bot never
+   takes one away.
+
+The history of this repo was deliberately not rewritten. Usernames stay where they are
+public credit: `knowledge.json`, the changelog and these docs.

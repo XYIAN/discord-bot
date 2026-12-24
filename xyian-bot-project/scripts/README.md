@@ -2,11 +2,10 @@
 
 | Script | Purpose |
 |--------|---------|
-| **`sync-facts.js`** | Pull `!addfact` from #arch-ai, merge into `knowledge.json`, credit `suggestions.json`. `--apply`, `--notify`. |
+| **`sync-facts.js`** | Pull `!addfact` from #arch-ai, merge into `knowledge.json`, credit the authors in `seeds/suggestions.json` by key. Needs `CONTRIBUTORS` and `OWNER_ID` to write, and stops before writing anything if somebody has no key yet. `--apply`, `--notify`. |
 | **`audit-arch-ai-full.js`** | Full #arch-ai history vs repo; finds missed `!addfact` / `!suggest`. `--json` for report file. |
 | **`categorize-knowledge.js`** | Move bulk `custom_facts` prefixed with `weapons category` / `Runes:` / Godforge into **weapons** / **runes** / **gear_sets**. Re-run after large uncategorized dumps. |
-| **`approve-all-suggestions.js`** | Recovery: approve all `suggestions.json` entries as facts + DMs. `--dry-run`. |
-| **`send-sync-dm.js`** | Retroactive DM to one user by username after a sync. |
+| **`send-sync-dm.js`** | Retroactive DM to one user by username after a sync. Needs `CONTRIBUTORS`. |
 | **`answer-check.js`** | Asks the REAL model the real questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`; ~$2.10 and ~15 minutes for 143 cases (it paces under the 2M/min token limit and retries 429s) — run it in the background. Run before shipping any `knowledge.json` or prompt change. |
 | **`ask.js`** | Ask the real model a few questions with the production prompt and print the FULL answers; `--repeat N` to sample. For diagnosing one failed answer-check case in two minutes instead of re-running all of them. |
 | **`check-links.js`** | Find dead relative links in every tracked `.md` file, and dead repo paths in `CLAUDE.md` and the skills. Offline, exits 1 if it finds any. |
@@ -16,8 +15,7 @@
 | **`achievements-report.js`** | Replay all channel history through the achievements engine and print who holds what. Read-only. `--since <date>`, `--json <file>`. Run before and after any badge change. Does not read threads or forum posts, so it can undercount slightly; `!achievements rebuild dry` is the exact preview. |
 | **`create-achievement-roles.js`** | Create any missing role from `ACHIEVEMENT_ROLES` and put it above ArchAddict so its color shows. Skips roles that exist. `--dry` first; run it BEFORE deploying a version that grants a new role. |
 | **`restore-backup.js`** | Put a weekly backup from #debug-logs back on the Railway volume: the suggestions ledger or the knowledge base. Runs inside the service (`railway ssh`); changes nothing without `--apply`. Steps: [FACT-SYNC.md](../docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it). |
-| **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that were never credited. Read-only. |
-| **`credit-missing-contributions.js`** | Credit what the audit found. `--dry-run` first, then `--apply`. |
+| **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that are not in `seeds/suggestions.json`. Read-only. `sync-facts.js` credits a missing `!addfact`; a `!suggest` counts once an official approves it. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |
 
 ## From a worktree

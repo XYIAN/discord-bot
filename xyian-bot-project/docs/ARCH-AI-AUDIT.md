@@ -7,7 +7,7 @@
 | Source in Discord | Compared to |
 |-------------------|-------------|
 | `!addfact …` (body &gt; 20 chars) | All string content in `data/knowledge.json` (same loose matching as `sync-facts.js`) |
-| `!suggest …` (not `!suggestions`) | `data/suggestions.json` (prefix / normalized match; `it'as` ↔ `it's` for typos) |
+| `!suggest …` (not `!suggestions`) | `seeds/suggestions.json`, the repo's copy of the ledger (prefix / normalized match; `it'as` ↔ `it's` for typos) |
 
 ## Run
 
@@ -17,7 +17,13 @@ node scripts/audit-arch-ai-full.js          # console report
 node scripts/audit-arch-ai-full.js --json    # also writes data/arch-ai-audit-report.json
 ```
 
-Requires `DISCORD_TOKEN` in `.env` (bot must read #arch-ai).
+Requires `DISCORD_TOKEN` in `.env` (bot must read #arch-ai). With `CONTRIBUTORS` set it
+also names contributors by key; it never prints or writes a member's id.
+
+A `!suggest` that is still waiting, or that was approved after the last fact sync, is
+only in the live ledger and shows up here as missing. The live ledger is attached to
+the weekly report in #debug-logs. The script stops if `seeds/suggestions.json` is
+missing or damaged, instead of reporting everything as lost.
 
 ## Latest audit snapshot (2026-02-03)
 

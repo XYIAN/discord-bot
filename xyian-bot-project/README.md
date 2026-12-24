@@ -168,7 +168,7 @@ Officials = XYIAN OFFICIAL or ProjectXY Official. Moderator+ also includes them 
    `!reject <number> [reason]`  
    Example: `!reject 9 Off-topic`. The user gets a DM with the reason.
 
-Pending suggestions are stored in the bot’s `data/suggestions.json` (on Railway for the live bot). The sync script only credits **!addfact** from #arch-ai into that file; it does not create “pending” items. So the queue you see with `!suggestions` holds what members sent with **!suggest**, plus facts the bot read from screenshots.
+Pending suggestions are stored in the bot’s `data/suggestions.json` (on Railway for the live bot). The sync script only credits **!addfact** from #arch-ai, in `seeds/suggestions.json`, from where the bot adds them at its next start; it does not create “pending” items. So the queue you see with `!suggestions` holds what members sent with **!suggest**, plus facts the bot read from screenshots.
 
 ## Personal DMs
 
@@ -242,7 +242,7 @@ Maintainers: after sync, run **`node scripts/categorize-knowledge.js`** only whe
 
 ### Full #arch-ai audit (every message)
 
-To verify **no** `!addfact` or `!suggest` was missed (e.g. live bot lost `suggestions.json`):
+To verify **no** `!addfact` or `!suggest` was missed (compares with `knowledge.json` and `seeds/suggestions.json`):
 
 ```bash
 node scripts/audit-arch-ai-full.js        # summary in terminal
@@ -312,7 +312,8 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
 - `data/achievements.json` — Badge and rank stats per member (auto-created)
 - `data/monthly-award.json` — Past Members of the Month (auto-created)
-- `data/suggestions.json` — User suggestion queue (auto-created)
+- `data/suggestions.json` — Suggestion queue and contribution ledger (auto-created, never committed: it holds member ids)
+- `seeds/suggestions.json` — The reviewed contributions, with a key per contributor instead of an id — see [Fact Sync](docs/FACT-SYNC.md#who-a-contributor-is-keys-not-ids)
 - `data/feedback.json` — Q&A feedback log (auto-created)
 - `CHANGELOG.md` — Release history (bot reads version + notes from this on startup)
 

@@ -19,15 +19,25 @@ const DAY_MS = 24 * HOUR_MS;
 const LABEL = { knowledge: 'the full knowledge base', ledger: 'the suggestions ledger' };
 
 /**
- * The ledger file as it stands on disk (`null`: it could not be read), or why there
- * is nothing worth saving. An empty list is a problem too: attached as a file, it
- * would look like a good backup of a ledger that has just been lost.
+ * The ledger file as it stands on disk, or why there is nothing worth saving. An empty
+ * list is a problem too: attached as a file, it would look like a good backup of a
+ * ledger that has just been lost.
+ *
+ * `damaged` and `unreadable` are not the same as missing: there is a ledger, and nothing
+ * may be written over it.
+ *
+ * @param {string|null} raw the text of the file, null when it could not be read
+ * @param {Error} [error] what the read failed with
  */
-function readLedger(raw) {
-    if (typeof raw !== 'string') return { ok: false, records: [], problem: 'the file is missing or unreadable' };
+function readLedger(raw, error) {
+    if (typeof raw !== 'string') {
+        return error && error.code !== 'ENOENT'
+            ? { ok: false, unreadable: true, records: [], problem: `the file cannot be read (${error.code || error.message})` }
+            : { ok: false, records: [], problem: 'the file is missing' };
+    }
     let records;
-    try { records = JSON.parse(raw); } catch { return { ok: false, records: [], problem: 'the file is damaged' }; }
-    if (!Array.isArray(records)) return { ok: false, records: [], problem: 'the file is not a list' };
+    try { records = JSON.parse(raw); } catch { return { ok: false, damaged: true, records: [], problem: 'the file is damaged' }; }
+    if (!Array.isArray(records)) return { ok: false, damaged: true, records: [], problem: 'the file is not a list' };
     records = records.filter(Boolean);
     if (!records.length) return { ok: false, records, problem: 'it is empty' };
     return { ok: true, records, raw, mark: crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16) };
@@ -82,9 +92,12 @@ function attempts(available) {
     return tries.filter((t, i) => tries.findIndex((o) => o.join() === t.join()) === i);
 }
 
-/** The last lines of the post: what is attached and, just as loud, what is not. */
-function backupNote({ attached, available, problem }) {
-    const list = (names) => names.map((n) => LABEL[n]).join(' and ');
+/**
+ * The last lines of the post: what is attached and, just as loud, what is not. With the
+ * number of records, so a backup of a ledger that had just been lost is easy to tell.
+ */
+function backupNote({ attached, available, problem, records }) {
+    const list = (names) => names.map((n) => LABEL[n] + (n === 'ledger' ? ` (${records} records)` : '')).join(' and ');
     const missing = available.filter((n) => !attached.includes(n));
     return [
         attached.length ? `Attached as dated backups: ${list(attached)}.` : '',

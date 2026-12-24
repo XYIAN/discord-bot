@@ -2,7 +2,8 @@
 /**
  * Deep audit: fetch EVERY message in #arch-ai (paginate until exhausted),
  * from oldest to newest, and compare !addfact / !suggest against
- * knowledge.json + suggestions.json.
+ * knowledge.json + seeds/suggestions.json, the repo's copy of the ledger. The live
+ * one is on the Railway volume; the weekly backup in #debug-logs holds it.
  *
  * Usage:
  *   node scripts/audit-arch-ai-full.js
@@ -17,7 +18,7 @@ const fs = require('fs');
 const https = require('https');
 
 const KNOWLEDGE_PATH = path.join(envDir, 'data', 'knowledge.json');
-const SUGGESTIONS_PATH = path.join(envDir, 'data', 'suggestions.json');
+const { loadArchive, keyOf, nameOf } = require('../lib/ledger-archive');
 const REPORT_JSON = path.join(envDir, 'data', 'arch-ai-audit-report.json');
 const ARCH_AI_CHANNEL = '1424322391160393790';
 
@@ -122,13 +123,13 @@ function normKey(s) {
         .substring(0, 80);
 }
 
-function matchSuggestionToRepo(suggestText, suggestions) {
+function matchSuggestionToRepo(suggestText, { records, people }) {
     const key = normKey(suggestText);
-    for (const s of suggestions) {
+    for (const s of records) {
         const t = normKey(s.text || '');
         if (!t) continue;
         if (t === key || t.includes(key.substring(0, 50)) || key.includes(t.substring(0, 50))) {
-            return { id: s.id, status: s.status, by: s.by };
+            return { id: s.id, status: s.status, by: nameOf(people, s.contributor) };
         }
     }
     return null;
@@ -145,7 +146,7 @@ function snowflakeToDate(id) {
     console.log('');
 
     const knowledge = loadJSON(KNOWLEDGE_PATH);
-    const suggestions = loadJSON(SUGGESTIONS_PATH) || [];
+    const archive = loadArchive();
     if (!knowledge) {
         console.error('❌ knowledge.json missing');
         process.exit(1);
@@ -183,7 +184,7 @@ function snowflakeToDate(id) {
                     id: m.id,
                     at: snowflakeToDate(m.id),
                     author: m.author?.username,
-                    userId: m.author?.id,
+                    contributor: keyOf(archive.people, m.author?.id),
                     text: body,
                     preview: head(body, 100),
                     inKnowledge: cov.ok,
@@ -197,12 +198,12 @@ function snowflakeToDate(id) {
             if (body.length < 10) {
                 otherCommands.push({ type: 'suggest_too_short', id: m.id, at: snowflakeToDate(m.id), author: m.author?.username });
             } else {
-                const repo = matchSuggestionToRepo(body, suggestions);
+                const repo = matchSuggestionToRepo(body, archive);
                 suggests.push({
                     id: m.id,
                     at: snowflakeToDate(m.id),
                     author: m.author?.username,
-                    userId: m.author?.id,
+                    contributor: keyOf(archive.people, m.author?.id),
                     text: body,
                     preview: head(body, 100),
                     inRepo: !!repo,
@@ -239,8 +240,8 @@ function snowflakeToDate(id) {
     console.log('');
     console.log(`✅ !addfact covered in knowledge: ${addfacts.filter(a => a.inKnowledge).length}`);
     console.log(`⚠️  !addfact NOT matched to knowledge: ${missedAddfacts.length}`);
-    console.log(`✅ !suggest found in suggestions.json: ${suggests.filter(s => s.inRepo).length}`);
-    console.log(`⚠️  !suggest NOT in suggestions.json: ${missedSuggests.length}`);
+    console.log(`✅ !suggest found in seeds/suggestions.json: ${suggests.filter(s => s.inRepo).length}`);
+    console.log(`⚠️  !suggest NOT in seeds/suggestions.json: ${missedSuggests.length}`);
     console.log(`Other notable commands logged:   ${otherCommands.length}`);
     console.log('');
 
@@ -258,7 +259,7 @@ function snowflakeToDate(id) {
 
     if (missedSuggests.length) {
         console.log('──────────────────────────────────────────────────────────────');
-        console.log('!suggest NOT in repo suggestions.json (never synced / lost)');
+        console.log('!suggest NOT in seeds/suggestions.json (still pending, only in the live ledger, or lost)');
         console.log('──────────────────────────────────────────────────────────────');
         missedSuggests.forEach((s, i) => {
             console.log(`${i + 1}. [${s.at}] ${s.author}`);
@@ -323,4 +324,4 @@ function snowflakeToDate(id) {
     } else {
         process.exitCode = missedAddfacts.length || missedSuggests.length ? 2 : 0;
     }
-})();
+})().catch((e) => { console.error(`❌ ${e.message}`); process.exit(1); });
