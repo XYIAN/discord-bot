@@ -4,6 +4,16 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.59.0] - 2026-12-24
+### The Archero quiz
+- 🎯 **A quiz about Archero 2 is coming to #community-votes.** 5 questions, a new round every week, open for 3 days. It is not on yet: the officials check the questions first.
+- 🙈 **Only you see your questions.** Press **Play**, then one of 4 answers. The bot tells you right away if it was right, and why.
+- 🐢 Take your time. Speed gives no points, and you can stop and go on later. Everybody can play once.
+- 🏆 When it closes, the result shows who played, how many each one had right, and all the right answers. Do you not want your name there? Then do not press **Start**. Nobody sees which answers you picked.
+- 🏅 Three new badges: **Quiz Regular** for 5 finished quizzes, **Flawless** for one with every answer right, and **Quiz Champion** for 3 wins. They show up once the quiz is on. A win counts when at least 5 people played.
+- 🔎 `!quiz` shows the open quiz, or the last result.
+- 🛡️ **Officials:** `!quiz test` in a channel for testing shows how it works and changes nothing. `!quiz start` opens a round now, `!quiz close real` ends it now with its result.
+
 ## [3.58.0] - 2026-12-24
 ### A trap for spam bots
 - 🪤 **There is a channel where nobody should write: #do-not-post-here.** Spam bots and hacked accounts write into every channel they can see. Whoever writes in that one is muted at once, and their messages of the last hour are deleted.

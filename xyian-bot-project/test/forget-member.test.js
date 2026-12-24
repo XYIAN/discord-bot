@@ -91,7 +91,7 @@ test('what it finds, place by place', () => {
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
-        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 },
+        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 }, quiz: { answers: 2, results: 2, counts: 1, news: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
@@ -114,6 +114,7 @@ test('a corner of a known file that this does not know is noticed, and what stay
     assert.ok(F.hasStray('open-requests', { requests: [{ id: 'r9', userId: BEN, at: 1, seenBy: [ANA] }], posts: [] }, ana));
     assert.ok(F.hasStray('newcomers', { people: { [BEN]: { at: 1, invitedBy: ANA } }, weeks: {} }, ana));
     assert.ok(F.hasStray('trap-channel', { cases: [{ ...files['trap-channel'].cases[2], seenBy: [ANA] }] }, ana));
+    assert.ok(F.hasStray('quiz', { ...files.quiz, hosts: { [ANA]: 1 } }, ana));
     assert.ok(F.hasStray('achievements', { ...files.achievements, gifts: { [`${ANA}>${BEN}`]: 1 } }, ana));
 });
 test('looking and cleaning change nothing they were given', () => assert.deepStrictEqual(files, SAMPLES()));
@@ -228,6 +229,24 @@ test('the trap channel: what is over goes, what they decided as an official stay
     assert.strictEqual(cases[2], open);
     const [{ items }] = F.look({ 'trap-channel': files['trap-channel'] }, ana);
     assert.deepStrictEqual(items.map((i) => i.text), ['1 case that is over', '1 case they decided as an official']);
+});
+test('the quiz: her answers, counts and new badges go, and in a closed one only how many she had right stays, so the places of the others are true', () => {
+    const Q = require('../lib/quiz'), after = cleaned.quiz, before = files.quiz;
+    assert.deepStrictEqual(after.open.map((r) => r.players), [{ [BEN]: before.open[0].players[BEN] }, {}]);
+    assert.deepStrictEqual(after.past.map((p) => p.players), [[{ right: 2, all: true }, ...before.past[0].players.slice(1)], [before.past[1].players[0], { right: 1, all: true }]]);
+    assert.deepStrictEqual([after.players, after.news], [{ [BEN]: before.players[BEN] }, [before.news[1]]]);
+    const rest = ({ open, past, players, news, ...more }) => [more, open.map((r) => ({ ...r, players: 0 })), past.map((p) => ({ ...p, players: 0 }))];
+    assert.deepStrictEqual(rest(after), rest(before), 'and nothing else changes');
+    assert.deepStrictEqual(Q.standings(after.past[0]).map((s) => [s.place, s.right, s.n, s.ids]), [[1, 2, 1, []], [2, 1, 1, [BEN]], [3, 0, 1, [CAL]]]);
+    const items = (quiz, who = ana) => F.look({ quiz }, who).flatMap((p) => p.items.map((i) => i.text));
+    assert.deepStrictEqual(items(before), ['their answers in 2 open quizzes', 'how many questions they had right in 2 closed quizzes (the numbers stay, without who it was)', 'their counts (5 quizzes finished, 1 with every answer right, 2 won)', '1 new badge that has not been announced yet']);
+    assert.deepStrictEqual(items({ ...before, open: before.open.slice(0, 1), past: before.past.slice(0, 1), players: {}, news: [] }), ['their answers in 1 open quiz', 'how many questions they had right in 1 closed quiz (the number stays, without who it was)']);
+    assert.deepStrictEqual(items(before, { id: CAL, names: [] }), ['how many questions they had right in 1 closed quiz (the number stays, without who it was)']);
+    assert.deepStrictEqual(F.knownNames({ quiz: before }, ANA).names.sort(), ['ana_name', 'ana_old']);
+    for (const [part, name] of [['open', 'ana_name'], ['players', 'ana_name'], ['past', 'ana_old']]) assert.ok(F.knownNames({ quiz: { ...Q.emptyState(), [part]: before[part] } }, ANA).names.includes(name), part);
+    const byHand = { open: before.open, past: [] }, clean = F.clean('quiz', byHand, ana);
+    assert.deepStrictEqual([items(byHand), items(clean), F.hasStray('quiz', byHand, ana)], [['their answers in 2 open quizzes'], [], false], 'the bot starts with a file like that as well');
+    assert.throws(() => F.look({ quiz: { open: {}, past: [] } }, ana), 'a damaged file is not one without her: the desk says that it cannot be read');
 });
 test('from before they were forgotten: that stays so when they are counted again, and without a date it is everything', () => {
     const at = '2026-12-23T00:00:00.000Z', t = Date.parse(at);

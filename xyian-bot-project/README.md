@@ -34,6 +34,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
 - **Picture votes** — Officials start a vote with pictures (`!picvote`). The bot puts them together into one large picture, so that a phone cuts nothing off. Members press a button under it, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote
+- **Weekly quiz** — 5 questions about Archero 2 in #community-votes, open for 3 days. Only the member who plays sees the questions, and reads after each answer whether it was right and why. The result names everybody who played. Off until the owner types `!quiz on`; only questions an official has checked are asked (`lib/quiz-questions.js`)
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Trap channel** — A channel where nobody should write, for spam bots and hacked accounts. Whoever does is muted for 7 days, their messages of the last hour are deleted everywhere, and the officials get a post with "Ban" and "Let them write again". Officials, the owner and other bots are never muted. Members who slipped keep all roles and badges. Off until the channel exists
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
@@ -110,6 +111,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!herovote` | Everyone | Best PvP and PvE hero: the open vote or the last result |
 | `!picvote` | Everyone | The open picture vote, or the last result |
 | `!picvote history [n]` | Everyone | The last 10 picture votes with their winners. With a number, that one again: bars, typed ideas and the winning picture. The last 200 are kept. Who voted for what is only kept, and shown here, for a vote that was started with that option |
+| `!quiz` | Everyone | The open quiz with a link, or the last result and when the next one starts |
 | `!record <type> <result>` | Everyone | Send a server record, with a screenshot attached (`!record` lists the types) |
 | `!records [type]` | Everyone | Who holds each server record, or past holders of one |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
@@ -149,6 +151,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!picvote edit` | Officials / Admin | Change the words of the open vote, or give it 1, 2, 3 or 7 more days (never more than 14 from now). Added days cannot be taken back; `!picvote close real` ends the vote earlier. The number and the order of the choices stay, and a name that people voted for cannot move to another choice, because every vote stays with its choice. If somebody has voted already, the post, the result and the private messages say that the wording was changed. Each change is a line in #debug-logs. With a test vote open too, add `real` or `test` |
 | `!picvote close real` / `cancel real` | Officials / Admin | End the real vote now with a result, or remove it without one. Nobody gets a private message about a removed vote, so tell the voters if it matters. `test` instead of `real` means the test vote. Use `cancel`, do not delete the post by hand: the bot needs up to an hour to notice |
 | `!picvote hide @user` | Moderator+ | Take that member's typed ideas off the open vote and off every past result; the answer names those results. Their votes still count, and in a vote that shows who voted for what the name stays under Other. In the channel of a test vote it takes the idea off that one first and names what is left |
+| `!quiz test` | Officials / Admin | A working quiz in the channel you type it in (not in #general), for 24 hours or until `!quiz close`. It also uses questions nobody has checked yet, and it counts for nothing |
+| `!quiz start` / `close real` | Officials / Admin | Open a round now, or end the open one now with its result. `start` needs the quiz to be on, and one started up to 3 days before the weekly start takes its place. Started by mistake? Delete the post: it ends without a result. The bot sees that when somebody types `!quiz` or `!quiz start`, and by itself within an hour |
 | `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |
@@ -159,6 +163,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
 | `!lanes on` / `off` | Owner only | The Thursday reminder that lanes lock. Turned on on a Thursday between 18:00 UTC and 8:00 UTC the next morning, it posts at once if the lanes lock that Friday |
+| `!quiz on` / `off` | Owner only | The weekly quiz, every Friday at 17:00 UTC (`lib/quiz-config.js`). `off` lets an open round finish |
 | `!forget @user` | Owner only, in #debug-logs | What the bot has saved about somebody. Changes nothing. `!forget @user real` deletes it, `!forget @user back` counts them again from zero. For somebody who left, the number of the account. [How it works](docs/FORGET-A-MEMBER.md) |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
@@ -293,7 +298,7 @@ how many left again. It is about the week that ended 7 days before, because only
 | #arch-ai-privacy-policy-and-disclosure | What the bot saves and who gets it, in short, with a link to [`legal/`](../legal/README.md) |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
-| #community-votes | The hero vote and picture votes, with their results, and the button to send in a picture for one. Only the bot posts there |
+| #community-votes | The hero vote, picture votes and the weekly quiz, with their results, and the button to send in a picture for a vote. Only the bot posts there |
 | #general | Among others: the daily reset, and one line 12 hours before a picture vote of 2 days or more closes. That line becomes the result |
 | #leadership-roundtable | Among others: "Vote again (2 days)" after a picture vote that ended in a tie. Any official can press it, once, within 7 days. And the pictures that members send in, until their vote starts. "Ban" and "Let them write again" after somebody wrote in the trap channel |
 | #do-not-post-here (not created yet) | The trap channel, with a pinned notice. Never write there |

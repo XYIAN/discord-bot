@@ -86,7 +86,7 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
-| Hero vote and picture votes, with their results; read-only for members. Also the button to send in a picture, a setting of its own (`pictureCollect`) | community-votes | `1585131714437451866` |
+| Hero vote and picture votes, with their results; read-only for members. Also the button to send in a picture (`pictureCollect`) and the weekly quiz (`quiz`), each a setting of its own | community-votes | `1585131714437451866` |
 | Lane reminder for XYIAN (`lanesXyian`) and for ProjectXY (`lanesProjectxy`) | gvg-expedition-strategy, official-projectxy-guild | `1424147322811580518`, `1539266485648760844` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |

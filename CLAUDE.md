@@ -316,6 +316,26 @@ for a test and not as Kyle, except with an account made for testing.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, contributor roles, `!grant`) lack it so far.
+- **Quiz** (v3.59.0, `lib/quiz.js` rules and texts, `lib/quiz-desk.js` the Discord half,
+  `lib/quiz-questions.js`, day and hour in `lib/quiz-config.js`): off until the owner types
+  `!quiz on`. **`checked: true` means that an official has read that question. Never set it
+  yourself,** and set it back to `false` when you change one. `says` has the exact words from
+  `data/knowledge.json` a question stands on, so a changed fact fails `quiz-questions.test.js`:
+  read the question again before you copy the new words. Only official notices and game screens,
+  and nothing that changes with a season. An open round has its own copy of its questions, so a
+  deploy cannot change it. The first answer counts and is saved before the first `await`. The
+  bot finds a lost post by its Play button (`qz:<id>:play`) and a lost result by the link in its
+  button, so keep both. The result names who played and never what they picked, and the first
+  message after Play promises exactly that; so with fewer than 3 players it does not say how
+  many had a question right either. The badge counts are SET from `data/quiz.json` (`syncQuiz`),
+  never counted up, and the other way round when that file is gone (`quizCounts`). The quiz
+  announces its badges itself, not with `announceUnlocks()`: they wait in `news` until they are
+  out, and the bot finds a post it already made by the line with the badge in it. **After
+  `!forget`** a closed quiz still has how many that member had right, but no id: `standings()` has
+  `n` for how many are in a place and `ids` for who, so count with `n`. If they play again, their
+  player has `uncounted: true` and that quiz gives them nothing, also when they are counted again
+  before it closes. After every `await`, look up the round or the item of the news again: they can
+  be gone from it.
 - **New members** (v3.54.0, `lib/newcomers.js` rules, `lib/newcomers-desk.js` the Discord half,
   texts in `lib/welcome.js`): role, post in #general, line in #cross-server, private message, in this
   order. `people[id].todo` in `data/newcomers.json` says which are still open. Each is saved once it is
@@ -397,7 +417,7 @@ for a test and not as Kyle, except with an account made for testing.
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
-  (picture collection, open requests, new members, trap channel) has `removeMember()`, which lets what is on its way
+  (picture collection, open requests, new members, trap channel, quiz) has `removeMember()`, which lets what is on its way
   end first (for the requests and the trap also what they are doing as an official, `doneBy()`), and `state` and
   `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start

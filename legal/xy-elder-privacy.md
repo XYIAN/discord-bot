@@ -16,6 +16,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
 | A picture you send in for a vote, its name, your id, and how many you sent | So the officials can pick some for the vote | Until that vote starts, or 7 days after the last day for sending one in. Picked ones and their names are in the vote for everyone to see, without your id |
 | If you write in the trap channel, where nobody should write: id, when, how it ended and which official decided. What you wrote only until the officials have it | To mute spam bots and let officials decide | 30 days after it ended |
+| The quiz: id, username and your answers | To show you how you did, and for the result | Your answers until the quiz closes. After that only how many you had right, for the last 52 quizzes. How many you finished, had all right and won: no end date |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
 For about an hour it remembers who wrote which message where, without the text, so that it can delete spam. This is in memory only, gone after a restart.
@@ -24,7 +25,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 ## Who else gets data
 
-- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones. If the post of a picture vote says so, they can also see who voted for what.
+- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones. If the post of a picture vote says so, they can also see who voted for what. The result of a quiz shows who played and how many answers each one had right, not which ones they picked.
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.
@@ -33,11 +34,11 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 ## Removing or correcting data
 
-**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges, records and the roles the bot gave you for them go with it. So does a request for a guild role that nobody has answered yet. This works for people who left, too.
+**Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges, records and the roles the bot gave you for them go with it. So does a request for a guild role that nobody has answered yet, and so do your answers in a quiz that is open. This works for people who left, too.
 
-- **What stays:** accepted facts, opinions, suggestions and ratings, without your name. If your name is inside the words of one, it is taken out by hand. A pick in an open vote, until the vote closes. If you switched off vote messages, that too. If you joined less than 7 days before, the numbers of new members count you, without your id. If you wrote in the trap channel, what the bot keeps about that can be deleted once an official has decided, at the latest after 7 days.
+- **What stays:** accepted facts, opinions, suggestions and ratings, without your name. If your name is inside the words of one, it is taken out by hand. A pick in an open vote, until the vote closes. If you switched off vote messages, that too. How many questions you had right in a closed quiz, without your name. If you joined less than 7 days before, the numbers of new members count you, without your id. If you wrote in the trap channel, what the bot keeps about that can be deleted once an official has decided, at the latest after 7 days.
 - **After that the bot does not count you any more.** For this it keeps a list with your id, the date, and a code made from your username, so that it knows your name again if an old backup brings it back. When you thank somebody, a code made from your id is kept for about two days, so that they get one point a day for it. If you want to be counted again, tell an official. You then start at zero.
-- **What you do later is saved like anybody's,** for example if you send a suggestion or ask for a guild role. If you join again, the bot welcomes you once more. For that it keeps your id and the time for 7 days, but not whether you write something. Like everybody, you are then also on the list of who got the last 500 welcome messages, with id and username.
+- **What you do later is saved like anybody's,** for example if you send a suggestion or ask for a guild role. If you join again, the bot welcomes you once more. For that it keeps your id and the time for 7 days, but not whether you write something. Like everybody, you are then also on the list of who got the last 500 welcome messages, with id and username. If you play the quiz again, its result shows you like everybody else, but as long as the bot does not count you, it gives you no badge.
 
 Some things you can do yourself or get done faster:
 

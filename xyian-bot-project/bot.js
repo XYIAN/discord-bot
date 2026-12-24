@@ -49,6 +49,7 @@ const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, rea
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
+const { createQuiz } = require('./lib/quiz-desk');
 const modRules = require('./lib/moderation');
 const forgetMember = require('./lib/forget-member');
 const { createForgetDesk } = require('./lib/forget-member-desk');
@@ -191,6 +192,7 @@ const CONFIG = {
         // Where the button "Send in a picture" goes: #community-votes. Discord does not say whether a member who may not write in
         // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
         pictureCollect: '1585131714437451866',
+        quiz: '1585131714437451866',           // where the weekly quiz and its result go: #community-votes for now
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
         // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
         lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
@@ -711,9 +713,10 @@ function thanksTotal(userId) {
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
 }
 
-/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`. */
+/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`, and the quiz until there is one. */
 function hiddenStats(channel) {
-    return achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) }) ? ['thanked'] : [];
+    const quietThanks = achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) });
+    return [...(quietThanks ? ['thanked'] : []), ...(quiz.isInUse() ? [] : achievements.QUIZ_STATS)];
 }
 
 /**
@@ -2301,6 +2304,40 @@ const trapChannel = createTrapChannel({
     wasForgotten: (userId, at) => at <= Date.parse(forgottenList[userId]?.at),
 });
 
+// ── Quiz ────────────────────────────────────────────────────────────────────
+// 5 questions a week, which only the member who plays can see. The rules are in lib/quiz.js, the
+// Discord half in lib/quiz-desk.js, day and hour in lib/quiz-config.js, the questions in
+// lib/quiz-questions.js. Its buttons have ids with `qz:`. Off until the owner types `!quiz on`.
+
+const quiz = createQuiz({
+    client,
+    channelId: CONFIG.channels.quiz,
+    state: stateStore.loadState('quiz', null),
+    save: (state) => stateStore.saveState('quiz', state),
+    report: reportOnVotes,
+    officialIds,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+    isCounted: (userId) => !isForgotten(userId),
+    badges: {
+        feedId: CONFIG.channels.achievements,
+        counts: () => achievements.quizCounts(achievementState),
+        sync(counts, note) {
+            const next = structuredClone(achievementState);
+            const { unlocked, changed } = achievements.syncQuiz(next, TRACKS, counts, { ts: Date.now() });
+            if (!changed) return;
+            if (next.rebuiltAt) note(unlocked);              // as in announceUnlocks(): none before the first rebuild
+            if (!stateStore.saveState(ACHIEVEMENTS_STORE, next)) throw new Error('could not save data/achievements.json');
+            achievementState = next;
+        },
+    },
+});
+
+function setupQuiz() {
+    setInterval(quiz.tick, 60 * 1000);
+    quiz.tick();
+    console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
+}
+
 // ── Reaction-role system ────────────────────────────────────────────────────
 
 /**
@@ -2440,7 +2477,7 @@ function setupOpenRequests() {
 // The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
 // (`pc:`) are heard by the picture vote, which passes them on.
 
-const DESKS = { 'pv:': pictureVote, 'pc:': pictureVote, 'gv:': requestDesk, 'tc:': trapChannel };
+const DESKS = { 'pv:': pictureVote, 'pc:': pictureVote, 'gv:': requestDesk, 'tc:': trapChannel, 'qz:': quiz };
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
 
 /**
@@ -2681,7 +2718,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2695,6 +2732,7 @@ const forgetDesk = createForgetDesk({
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
         'trap-channel': trapChannel.replace,
+        quiz: quiz.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2709,6 +2747,7 @@ const forgetDesk = createForgetDesk({
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
     dropCases: trapChannel.removeMember,
+    dropQuiz: quiz.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
@@ -2733,7 +2772,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2775,6 +2814,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
+                        '`!quiz` — The open quiz, or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2819,7 +2859,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
-                        '`!picvote collect <question>` — Let members send in the pictures'
+                        '`!picvote collect <question>` — Let members send in the pictures\n' +
+                        '`!quiz test` / `start` / `close real` — Run the quiz'
                     )
                     // A section of its own: the text above may have 4096 characters, and new commands go in there.
                     .addFields({ name: 'Owner only', value:
@@ -2829,7 +2870,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote\n' +
-                        '`!lanes on` / `off` — The lane reminder on Thursdays' })
+                        '`!lanes on` / `off` — The lane reminder on Thursdays\n' +
+                        '`!quiz on` / `off` — The weekly quiz' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2894,6 +2936,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
                     else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
+                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -3014,6 +3057,13 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!lanes ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, 'lanes', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await laneReminder.command(argText));
+            }
+            case 'quiz': {
+                const needs = quiz.needs(argText), word = argText.split(/\s/)[0].toLowerCase();
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!quiz ${word}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `quiz ${word}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                const answer = await quiz.command(message, argText);
+                return message.reply({ ...(typeof answer === 'string' ? { content: answer } : answer), allowedMentions: { parse: [], repliedUser: true } });
             }
             case 'picvote':
             case 'picturevote': {
@@ -4136,6 +4186,7 @@ client.once('clientReady', async () => {
     setupHeroVote();
     setupLaneReminder();
     setupPictureVote();
+    setupQuiz();
     setupNewcomers();
     setupOpenRequests();
     trapChannel.start();

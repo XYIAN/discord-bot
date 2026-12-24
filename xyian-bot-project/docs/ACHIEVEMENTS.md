@@ -56,7 +56,7 @@ the badges a wrong server record gave (see "Server records").
    them at the very bottom, where their color never shows.
 6. **New stats are a last resort.** A badge on an existing stat replays from
    history for free. A new stat either replays (channel-derived) or counts
-   only from launch (like `roleGrants` and `recordsHeld`, listed in
+   only from launch (like `roleGrants`, `recordsHeld` and the three of the quiz, listed in
    `UNREPLAYABLE_STATS`, which a rebuild carries over instead of zeroing). Prefer composing existing
    stats; if a new stat is unavoidable, decide its replayability explicitly
    and add it to `STATS`, `STAT_LABELS`, `emptyUser`, the reducer, and the
@@ -81,6 +81,7 @@ the badges a wrong server record gave (see "Server records").
 | arch-ai | wizardry | aiQuestions (Arch Adept 1 → Oracle's Equal 250) | — |
 | leadership | the roundtable | roleGrants (Door Opener 1 → Realm Builder 250) | — |
 | records | the record book | recordsHeld (Record Holder 1 → Triple Crown 3 → One for the Books 5) | — |
+| quiz | the quiz show | quizRounds (Quiz Regular 5), quizPerfect (Flawless 1), quizWins (Quiz Champion 3) | — |
 
 **Bold** rungs also grant a Discord role: Arch Mentor, Build Theorist, Runesmith,
 Hearthguard, Ambassador, and Clip Director (for Double Feature). Arch Adept
@@ -192,6 +193,45 @@ cannot double or lose one.
 away. Only `!removerecord` does: a record that was wrong was never held,
 so the badges it gave go with it.
 
+## Quiz
+
+The weekly quiz (`lib/quiz.js`, `lib/quiz-desk.js`) keeps three counts per member in its own
+file, `data/quiz.json`: quizzes **finished** (all 5 answered), with **every answer right**, and
+**won** (first place, shared or alone, with at least one right answer and at least 5 players;
+`minPlayersForWin` in `lib/quiz-config.js`). The winner of a smaller round is still named, and the
+result says that such a win does not count for the badge. Tests count for nothing.
+
+- **Set, not added,** like the server records: `syncQuiz` in `lib/achievements.js` copies the
+  counts from that file after every quiz and at every boot. So a rebuild keeps them, a restart
+  between the two saves neither doubles nor loses one, and no release needs a rebuild for it.
+- **Two files, and one can replace the other.** When `data/quiz.json` is gone or broken, the counts
+  come back from the achievements file, with a ❌ line in #debug-logs. The old results do not. Both
+  files are on the same volume, and the weekly backup has neither.
+- **Announced once, for certain.** New badges wait in `data/quiz.json` (`news`) until the post in
+  #achievements and the private message are out. After an error the bot looks whether they are there
+  already before it sends them again.
+- **Hidden until there is a quiz.** `hiddenStats()` in bot.js leaves the three badges out of
+  `!achievements` and `!rank` until the quiz is on for the first time. Nobody should see badges
+  that cannot be earned.
+- **Nobody who was forgotten** (`!forget`). Their counts go from both files, because every start sets
+  one from the other. If they play again they are in the result, but get no counts and no badges.
+- **Three badges, one for each count, and no roles.** There is no traffic to measure yet, so
+  every higher rung would be a guess (rule 1), and a role is hard to take back.
+  - *Quiz Regular*, 5 finished: five weeks at the earliest, half a year for somebody who plays
+    every fifth week.
+  - *Flawless*, one with every answer right: pure guessing gets there once in 1,024 tries.
+  - *Quiz Champion*, 3 wins: three weeks at the earliest. Without the 5 players, one member who
+    plays alone would win every week.
+  - Nothing for a first quiz. Everybody who plays would get it at the same moment, each with a
+    post in #achievements and a private message.
+
+**To measure after the first 4 rounds,** before any new rung or role. The line in #debug-logs
+at each closing has how many played; how many had 5 of 5 (more than a third means that the
+questions are too easy, and Flawless is worth nothing); how many share first place (if it is
+most of them, wins say little); and, from 3 players on, how many had each question right (an easy one that most
+miss, or a hard one that all know, has the wrong level). How many come back is not in it: compare
+the names in the results.
+
 ## Member of the Month
 
 One role, one holder, moved on the first of each month at 9 AM Pacific to the
@@ -273,8 +313,8 @@ them.
 
 ## Current calibration snapshot (2026-12-22, for drift checks)
 
-113 badges across 10 tracks, catalog of 109, from 107 community members. The three
-Server Records badges open with no holders: old feats are not filled in.
+116 badges across 11 tracks, catalog of 112, from 107 community members. The three
+Server Records badges and the three of the quiz open with no holders.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
 11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least
 one. Helper ladder: Lab Partner 13, Build Doctor 4, Lead Researcher 1.
