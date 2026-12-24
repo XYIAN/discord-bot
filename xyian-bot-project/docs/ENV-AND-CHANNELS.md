@@ -36,6 +36,8 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | `OPENAI_API_KEY` | Turns on Q&A in `#arch-ai`. Without it the bot runs with Q&A off |
 | `OWNER_ID` | Discord user ID for owner-only commands. Unset, they are disabled for everyone. `sync-facts.js --apply` needs it too, so that it does not DM the owner |
 | `CONTRIBUTORS` | Who the keys in `seeds/suggestions.json` are, see [below](#contributors). Needed to rebuild the contribution ledger, and by `sync-facts.js --apply` and `send-sync-dm.js` |
+| `VOTE_PAGES_URL` | Where the bot reaches the program that makes the web pages of picture votes. A private address, `http://` is fine. Its name and port are in the private repo of that program |
+| `VOTE_PAGES_SITE` | Where everybody sees those pages, `https://` and nothing after the name. It goes into public posts. **Without both, votes have no web page** and nothing speaks of one. With only one, or one that makes no sense, the log says so at the start |
 | `GUILD_ID` | Server ID. Not read by the bot; required by most scripts in `scripts/` |
 | `PORT` | HTTP port for /health (default 3000) |
 

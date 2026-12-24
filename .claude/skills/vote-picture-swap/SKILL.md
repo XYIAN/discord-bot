@@ -79,6 +79,11 @@ script leaves the real vote alone. It keeps the old post and its pictures in a f
    and every small one stands by its own name.
 3. `!picvote` counts as many votes as the post.
 4. After the next vote, look again: the new pictures are still there.
+5. **The web page** still has the old pictures, and the script says so. Type `!picvote page`, wait a
+   minute, and open the link on the post. If an old picture must not be seen any more, type
+   `!picvote page remove` before that and wait for `its web page is down` in `#debug-logs`: only that deletes the
+   old files. No link on the post? Then the vote has no page, or one made by hand (skill
+   `vote-share-page` in the private repo with the vote pages).
 
 ## 7. If it goes wrong
 

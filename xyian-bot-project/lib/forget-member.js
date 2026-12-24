@@ -583,7 +583,7 @@ const text = {
         const { facts, suggestions, key } = publicCode;
         const inCode = [facts && count(facts, 'fact'), suggestions && count(suggestions, 'suggestion')].filter(Boolean).join(' and ');
         return [
-            `**Not reached:** other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
+            `**Not reached:** other posts in channels, the web pages of votes, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
             ...(key ? [`Their entry ${key} in \`CONTRIBUTORS\`, in Railway and in the \`.env\`, is not touched either. Leave it there until the public code is clean: docs/FORGET-A-MEMBER.md.`] : []),
             ...(copies.length ? [`Old copies on the volume still have them. Delete these by hand: ${copies.map((c) => `\`${c}\``).join(', ')}.`] : []),
         ];
