@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.2] - 2026-12-23
+
+XY Elder now works for this server only.
+
+- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It was never in another one. This makes sure it could not be used against us from there.
+
 ## [3.49.1] - 2026-12-23
 
 What the bot saves about you, in plain words.
