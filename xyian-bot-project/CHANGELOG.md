@@ -4,13 +4,43 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [Unreleased]
+## [3.60.0] - 2026-12-24
 ### A trap for spam bots
 - 🪤 **There is a channel where nobody should write: #do-not-post-here.** Spam bots and hacked accounts write into every channel they can see. Whoever writes in that one is muted at once, and their messages of the last hour are deleted.
 - 🙂 **You don't need to do anything.** Just don't write there, also not to try it out.
 - 💜 **Wrote there by mistake?** XY Elder tells you in a private message. An official looks at it and can let you write again. You keep all your roles and badges.
 - 🔑 **It was not you?** Then somebody else uses your account. Change your Discord password.
 - 🛡️ **Officials:** each time, #leadership-roundtable gets a post with **Ban** and **Let them write again**. Never write in that channel yourself. You would not be muted, only your message would go.
+
+## [3.59.0] - 2026-12-24
+### Game events in the server's event list
+- 📅 **XY Elder now puts the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list.
+- 🕛 You see every start in your own time, up to 14 days ahead. Press **Interested** on an event and Discord tells you when it starts.
+- ❓ For most events the game does not say when they end. Those are in the list for their first day only, and the text says so. The event itself can go on after that.
+- 🔁 Of something that comes back every week, like the Guild Expedition sign-up, only the next one is in the list.
+- 🔕 **No news about new events, please?** Open the notification settings of this server and switch on **Mute New Events**.
+- 🛡️ **Owner:** `!events preview` shows what the bot would make, change and remove, without doing it. `!events on` starts it, `!events off` stops it, and `!events off clear` also takes the bot's own events away. It never touches an event that a person made.
+
+## [3.58.0] - 2026-12-24
+### A reminder before lanes lock
+- ⚔️ **For our guild members:** XY Elder now reminds you once a week during a Guild Expedition season, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
+- 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
+- 📅 It comes on Thursdays at 18:00 UTC, for the first time on 31 December. Each new one replaces the one from the week before, and it pings nobody.
+- 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
+- 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
+
+## [3.57.0] - 2026-12-24
+### Share a picture vote with your friends
+- 🔗 **New picture votes get a web page.** The link **Web page to share** is on the post of the vote. Send it to anybody, also to friends who are not on Discord. They see the pictures, and most chat apps show a preview under the link. To vote, you still press a button in #community-votes.
+- 🏆 Once a vote is closed, its page shows who won, with the numbers. It never shows who voted, and it never shows the ideas people typed.
+- 📮 A picture you send in for a vote can be on that page too, with the name you gave it and without your name. You read that before you send it.
+- 🗳️ A vote that is open right now stays as it is.
+- 🛡️ **Officials:** every real vote gets a page, unless you leave out **Make a web page to share** in the options of `!picvote new`. If you use the pictures from somebody else's message, ask them first: then the page is off until you tick it, and `!picvote start` makes none. `!picvote page remove` takes a page down, and `!picvote page` makes it again. For a past vote, add its number from `!picvote history`.
+
+## [3.56.0] - 2026-12-24
+### A picture vote that comes late still counts
+- 🖼️ Sometimes the post of a new picture vote shows up a little late, because Discord was slow. Its buttons work now, and your vote counts.
+- 🛡️ **Officials:** if Discord does not say whether a new vote got through, the bot tells you so and keeps looking for it for 10 minutes. No other vote can start in that time, so you don't end up with two posts. `!picvote cancel real` removes it right away.
 
 ## [3.55.0] - 2026-12-24
 ### Want the bot to forget you? Ask an official

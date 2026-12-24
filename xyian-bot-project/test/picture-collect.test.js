@@ -363,9 +363,10 @@ function filledIn(modal, { name, file, ticked = true }) {
     return new ModalSubmitFields(raw.map((c) => ModalSubmitInteraction.transformComponent(c, resolved, {})), null);
 }
 
-function world({ at = T0, voteState = null, collectState = null } = {}) {
+/** `pages`: what makes the web pages of votes, see vote-page.test.js. Without it there are none. */
+function world({ at = T0, voteState = null, collectState = null, pages = null } = {}) {
     const w = {
-        boards: [],
+        boards: [], pages,
         now: at, disk: { vote: JSON.stringify(voteState), collect: JSON.stringify(collectState) }, saves: true, messages: [], replies: [], reports: [], cdn: new Map(), downloads: [], scans: new Map(),
         allowed: (id) => [ADMIN, ADMIN2].includes(id), dead: false, calls: 0, breakAt: null, onCall: null, log: [], timers: [],
     };
@@ -424,8 +425,8 @@ function world({ at = T0, voteState = null, collectState = null } = {}) {
     w.restart = () => {
         w.dead = false; w.timers = [];
         const officials = () => ['office', 'admin'], may = (i) => w.allowed(i.user.id);
-        const collect = w.collect = createPictureCollect({ client: w.client, channelId: 'votes', officialIds: officials, state: JSON.parse(w.disk.collect), save: save('collect'), report, download, mayPick: may, voteFrom: (id) => w.desk.voteFrom(id), now: () => w.now });
-        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, makeBoard: async (pictures, { tile }) => { w.boards.push(pictures); return Buffer.from(`one picture of ${pictures.length}${tile ? ' and Other' : ''}`); }, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
+        const collect = w.collect = createPictureCollect({ client: w.client, channelId: 'votes', officialIds: officials, state: JSON.parse(w.disk.collect), save: save('collect'), report, download, mayPick: may, voteFrom: (id) => w.desk.voteFrom(id), web: Boolean(w.pages), now: () => w.now });
+        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, pages: w.pages, makeBoard: async (pictures, { tile }) => { w.boards.push(pictures); return Buffer.from(`one picture of ${pictures.length}${tile ? ' and Other' : ''}`); }, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
         return w;
     };
     w.tick = async () => { await Promise.all([w.desk.tick(), w.collect.tick()]); await settle(); };
@@ -1235,7 +1236,10 @@ test('the state file is ignored by git, and holds nothing about anybody once it 
     assert.ok(ignored.split('\n').includes('xyian-bot-project/data/picture-collect.json'));
 });
 
-(async () => {
+// vote-page.test.js plays in the same world.
+module.exports = { world, open, upload, png, jpg, filledIn, said, all, buttons, fits, collection, filled, settle };
+
+if (require.main === module) (async () => {
     let passed = 0, running = '';
     // Something that waits for ever is not an error to Node: it runs out of work and ends, and that must not look like a pass.
     process.on('exit', () => { if (running) { console.error(`  ✗ never came to an end: ${running}`); process.exitCode = 1; } });

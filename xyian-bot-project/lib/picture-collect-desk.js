@@ -46,9 +46,10 @@ const isNo = (e) => e.status >= 400 && e.status < 500;
  * @param {(attachment: object) => Promise<Buffer>} deps.download
  * @param {(interaction: object) => boolean} deps.mayPick   the same people who may type `!picvote collect`
  * @param {(id: string) => string|null} deps.voteFrom       the link to the real vote that the panel with this id has started
+ * @param {boolean} [deps.web]                     votes get a web page, so members and officials have to read that a picture can be on it
  * @param {() => number} [deps.now]
  */
-function createPictureCollect({ client, channelId, officialIds, state, save, report, download, mayPick, voteFrom, now = Date.now }) {
+function createPictureCollect({ client, channelId, officialIds, state, save, report, download, mayPick, voteFrom, web = false, now = Date.now }) {
     if (!state || !Array.isArray(state.chores)) state = C.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -166,7 +167,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         const fresh = C.create({ id: newId(), question, days, guildId: channel.guildId || message.guildId, channelId, by: message.author.id, now: now() });
         change(fresh, ...leftovers());
         let there;
-        try { there = await post([channelId], C.post(fresh, { now: now() }), fresh.id, fresh.startedAt); }
+        try { there = await post([channelId], C.post(fresh, { now: now(), web }), fresh.id, fresh.startedAt); }
         catch (e) {
             if (!e.unknown) change(null);                                       // otherwise tick() looks again
             throw e;
@@ -301,7 +302,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
                 return { error: C.text.missing(missing.map((e) => e.name)) };
             }
             return {
-                ok: true, question: collection.question, choices: picks.map((e) => e.name), days: P.LIMITS.days, files, images: files.map((f) => f.name), fromMembers: true,
+                ok: true, question: collection.question, choices: picks.map((e) => e.name), days: P.LIMITS.days, files, images: files.map((f) => f.name), fromMembers: true, ...(web && picks.every((e) => e.web) ? { told: true } : {}),
                 used: (id) => {
                     const c = current(collection.id);
                     if (c && !commit({ ...state, collection: { ...c, panels: [...c.panels, { id, entries: picks.map((e) => e.id) }].slice(-PANELS_KEPT) } })) console.warn('⚠️  Pictures from members: the bot will not notice when their vote starts');
@@ -344,7 +345,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     const sending = new Set();
 
     /** The pop-up was sent. Its file is only there for a while, so it is copied right now. */
-    async function take(i, id) {
+    async function take(i, id, told) {
         const userId = i.user.id, name = C.cleanName(i.fields.getTextInputValue('name'));
         /** Why it cannot go on, as things are now. Asked again after every wait. */
         const refusal = () => {
@@ -366,7 +367,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
                 console.warn(`⚠️  Pictures from members: a picture did not come through: ${e.message}`);
                 return { why: C.text.picture.lost() };
             });
-            const answer = picture.why ? C.text.refused(picture.why) : await inTurn(() => refusal() || pass(userId, name, picture)).catch((e) => {
+            const answer = picture.why ? C.text.refused(picture.why) : await inTurn(() => refusal() || pass(userId, name, picture, told)).catch((e) => {
                 console.error(`❌ Pictures from members: one could not be taken: ${e.message}`);
                 return C.text.notSent();
             });
@@ -377,11 +378,11 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     }
 
     /** On to the officials. Runs in turn. Returns the answer for the member. */
-    async function pass(by, name, { type, data }) {
-        const { entry, collection } = C.handIn(state.collection, { id: newId(), by, name, type, now: now() });
+    async function pass(by, name, { type, data }, told) {
+        const { entry, collection } = C.handIn(state.collection, { id: newId(), by, name, type, now: now(), web: told });
         change(collection);
         try {
-            arrive(entry.id, await post(places(), { ...C.review(collection, entry), files: [{ attachment: data, name: entry.file }] }, entry.id, entry.at));
+            arrive(entry.id, await post(places(), { ...C.review(collection, entry, { web }), files: [{ attachment: data, name: entry.file }] }, entry.id, entry.at));
         } catch (e) {
             console.error(`❌ Pictures from members: one did not get to the officials: ${e.message}`);
             // Discord said no, or it is not there: then it was no try. When that is not known, tick() looks again.
@@ -428,7 +429,7 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
         const done = await decide[what](entry, i);
         const collection = done.collection || state.collection, after = collection.entries.find((e) => e.id === id);
         // The message is drawn again also when nothing changed: whoever pressed may have seen an old button.
-        if (done.collection || done.entry) change(collection, about(after || entry, after && C.review(collection, after)));
+        if (done.collection || done.entry) change(collection, about(after || entry, after && C.review(collection, after, { web })));
         runChores();
         if (done.line) await tell(done.line);
         return done.answer || done.say(collection, entry);
@@ -437,12 +438,12 @@ function createPictureCollect({ client, channelId, officialIds, state, save, rep
     /** For every click whose id starts with `pc:`. Never throws. */
     async function interaction(i) {
         try {
-            const [, id, what] = /^pc:([a-z0-9]+):(send|sent|pick|out|no)$/.exec(i.customId) || [];
+            const [, id, what] = /^pc:([a-z0-9]+):(send|sent|told|pick|out|no)$/.exec(i.customId) || [];
             if (what === 'send' && i.isButton()) {
                 const no = closedFor(i.user.id, id);
-                return await (no ? whisper(i, no) : i.showModal(C.modal(current(id))));
+                return await (no ? whisper(i, no) : i.showModal(C.modal(current(id), { web })));
             }
-            if (what === 'sent' && i.isModalSubmit()) return await take(i, id);
+            if ((what === 'sent' || what === 'told') && i.isModalSubmit()) return await take(i, id, what === 'told');
             if (!Object.hasOwn(decide, what) || !i.isButton()) return;
             if (!mayPick(i)) return await whisper(i, C.text.onlyOfficials());
             await i.deferUpdate().catch((e) => console.warn(`⚠️  Pictures from members: could not answer a click: ${e.message}`));   // it counts without that too

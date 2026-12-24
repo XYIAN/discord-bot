@@ -40,7 +40,10 @@ const THREAD_CREATED = 18;
  * fighting over one slot, and a caller that is not a recurring post cannot
  * accidentally become one.
  */
-const ROTATING_KEYS = new Set(['daily-reset', 'recruitment']);
+const ROTATING_KEYS = new Set(['daily-reset', 'recruitment', 'lane-reminder']);
+
+/** Of these only the newest may ever be visible, also when a member has posted since. */
+const ALWAYS_REPLACED = new Set(['recruitment', 'lane-reminder']);
 
 /**
  * Is this post one we may clean up later?
@@ -58,13 +61,15 @@ function isRotatingPost(trackingKey) {
  * May we delete this kind of post's backlog on this cycle?
  *
  *  - recruitment: always. Only one ad should ever be visible.
+ *  - lane-reminder: always. A guild's channel is never quiet for a week, so
+ *    waiting for that would leave a row of old deadlines standing.
  *  - daily-reset: only if no MEMBER has posted since. Kyle's rule — "ideally
  *    no, it won't be deleted if someone posts between the reset messages" —
  *    because deleting then would orphan their reply.
  */
 function mayDeleteFor(trackingKey, memberPosted) {
     if (!isRotatingPost(trackingKey)) return false;
-    if (trackingKey === 'recruitment') return true;
+    if (ALWAYS_REPLACED.has(trackingKey)) return true;
     return !memberPosted;
 }
 

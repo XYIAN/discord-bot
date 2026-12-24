@@ -33,6 +33,11 @@ process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 const at = (...p) => path.join(root, 'bot', ...p);
 for (const dir of ['data', 'seeds']) fs.mkdirSync(at(dir), { recursive: true });
 for (const item of ['bot.js', 'CHANGELOG.md', 'lib', 'assets']) fs.cpSync(path.join(HOME, item), at(item), { recursive: true });
+// The trap channel is switched off here: this small Discord has no such channel, and no muted members. With the
+// trap on, test/trap-channel.test.js has somebody who is forgotten in every state of a case.
+const withTrap = fs.readFileSync(at('bot.js'), 'utf8'), noTrap = withTrap.replace(/^( +trap: )'\d{17,20}',/m, '$1null,');
+assert.match(noTrap, /^ +trap: null,/m, 'the trap channel has to be off in this copy');
+fs.writeFileSync(at('bot.js'), noTrap);
 fs.symlinkSync(path.join(require.resolve('discord.js'), '..', '..', '..'), path.join(root, 'node_modules'));
 process.chdir(root);                                                 // so that no .env is read
 
@@ -46,7 +51,7 @@ samples['picture-vote'].quiet = [ANA];
 samples.newcomers.people[CAL].wrote = true;                           // he types a command below
 delete samples.achievements;                                         // comes from the history below, with a rebuild
 for (const [name, value] of Object.entries(samples)) write(name, value);
-for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
+for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'lane-reminder': { enabledAt: null, posts: { '1424147322811580518': { lock: Date.parse('2027-01-01T12:00:00Z'), triedAt: 1, messageId: '702', old: [] } } }, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
 fs.writeFileSync(at('data', 'suggestions.before-restore-1.json'), JSON.stringify([{ id: 1, by: 'ana_name', text: 'x' }]));
 fs.mkdirSync(at('data', 'knowledge-fragments'));
 // What the public code has: one contribution and one fact of hers that the volume lacks, so the next start brings them.

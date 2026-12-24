@@ -160,7 +160,11 @@ async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, kee
     const fresh = vote.names.every((name) => mediaOf(after, name) && mediaOf(after, name).url.split('?')[0] !== mediaOf(latest, name).url.split('?')[0]);
     if (!fresh || !same(readVote(after, now()), vote)) throw Object.assign(new Error(`The post changed, but not only its pictures. Look at it now. To go back:\n${back}`), { unsure: true });
     log(`\n✅ ${vote.names.length} new pictures. The texts, the numbers and the buttons are the same.\nThe old post is kept in ${folder}. To go back:\n${back}`);
+    if (pageNote(vote)) log(`\n${pageNote(vote)}`);
 }
+
+/** The bot does not know about the swap, so the web page of the vote keeps the old pictures until somebody says so. Null when the post leads to none. */
+const pageNote = ({ texts }) => (/\[Web page to share\]\(/.test(texts.at(-1)) ? '🔗 The web page of this vote still has the pictures from before. Type `!picvote page` where the bot reads it, and it is made again.\n   If one of them must not be seen any more, type `!picvote page remove` first. Only that deletes the old ones.' : null);
 
 /** Like the other scripts here: the environment first, then the bot's .env. */
 function tokenFrom(file) {
