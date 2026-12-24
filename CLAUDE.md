@@ -54,6 +54,10 @@ detail; when a step changes, fix the doc.
 What the bot can do on Discord, what Discord does not allow, and which skill or command
 does which job: `xyian-bot-project/docs/DISCORD-TOOLKIT.md`.
 
+Open work is tracked in GitHub issues (`gh issue list`). This repo is public, so an issue
+holds only what anybody may read: no member names or ids, nothing about private repos.
+Put `Closes #<n>` into the pull request that finishes it.
+
 ## Commands
 
 - `npm test` — `test/run-all.js` DISCOVERS every `test/*.test.js`. Do not chain
