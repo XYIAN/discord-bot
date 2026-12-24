@@ -5359,6 +5359,285 @@ test('a button, a menu or a box that is not what the panel has does nothing to a
     assert.strictEqual(w.disk, disk);
 });
 
+// ── The last call in #general ───────────────────────────────────────────────
+
+const CLOSES = T0 + 7 * DAY;
+const lastCalls = (w) => inGeneral(w).filter((m) => /^(⏰|🏆|🤝|✍️|🖼️) /.test(m.body.content || ''));
+/** A vote with two for Berry, and the clock an hour before its last call. */
+async function nearlyThere(options = {}, command = START) {
+    const w = await opened(options, command, pics(3));
+    await w.click('1001', 1); await w.click('1002', 1); await w.advance(20 * SECOND);
+    await w.run(w.vote().closesAt - 13 * HOUR, HOUR);
+    assert.strictEqual(inGeneral(w).length, 0);
+    return w;
+}
+
+test('when a last call is due, and when it is not', () => {
+    const v = { ...vote(), messageId: '1' };
+    const due = (x, before) => P.callDue(x, x.closesAt - before);
+    assert.deepStrictEqual([13 * HOUR, 12 * HOUR, 5 * HOUR, HOUR, HOUR - 1, 0].map((b) => due(v, b)), [false, true, true, true, false, false]);
+    for (const [what, x] of [['a test vote', { ...v, test: true }], ['switched off', { ...v, lastCall: false }], ['not posted yet', { ...v, messageId: null }], ['open for a day', { ...vote({ days: 1 }), messageId: '1' }], ['out already', { ...v, call: { messageId: '2' } }]]) assert.strictEqual(due(x, 5 * HOUR), false, what);
+    assert.strictEqual(due({ ...vote({ days: 2 }), messageId: '1' }, 5 * HOUR), true, 'open for two days');
+    assert.strictEqual(due(P.addDays({ ...vote({ days: 1 }), messageId: '1' }, 1, T0).vote, 5 * HOUR), true, 'two days in the end');
+});
+test('the lines in #general: short, with the time and a link, no preview, no ping, and what became of the vote', () => {
+    const at = (over = {}, list = [['1', 1], ['2', 1], ['3', 0]]) => { const v = votes(vote(over), list); return { ...v, messageId: '1', call: { for: v.closesAt } }; };
+    const v = at(), b = fitsPlain(P.callMessage(v, LINK), 'the last call');
+    assert.ok(b.content.includes('“Best cake?”') && b.content.includes(`<t:${v.closesAt / 1000}:R>`) && b.content.includes(`(${LINK})`), b.content);
+    assert.ok(P.isCallOf(b, LINK) && !P.isCallOf(b, `${LINK}1`) && !P.isCallOf({ content: `See ${LINK}` }, LINK));
+    const more = P.callMessage({ ...v, closesAt: v.closesAt + DAY }, LINK).content;
+    assert.match(more, /More time/); assert.ok(more.includes(`<t:${(v.closesAt + DAY) / 1000}:F>`) && P.isCallOf({ content: more }, LINK));
+    const over = (list, o) => P.callResult(P.summary(at(o, list), T0), RESULT_URL);
+    assert.strictEqual(over([['1', 1], ['2', 1], ['3', 0]]), `🏆 “Best cake?” is decided: **Berry** won with 2 votes. [See the result](${RESULT_URL})`);
+    assert.strictEqual(over([['1', 1]]), `🏆 “Best cake?” is decided: **Berry** won with 1 vote. [See the result](${RESULT_URL})`);
+    assert.match(over([['1', 1], ['2', 0]]), /ended in a tie: \*\*Apple\*\* and \*\*Berry\*\*/);
+    assert.match(over([]), /Nobody voted/);
+    assert.match(over([['1', 'other', 'Plum']]), /Other ideas got the most votes/);
+    assert.doesNotMatch(over([['1', 'other', 'Plum']]), /Plum/, 'no typed idea in there: hide could not take it out');
+    const big = worst((i) => fill(FILLS[i % FILLS.length]));
+    for (const text of [P.callMessage({ ...big, call: { for: 0 } }, LINK).content, P.callResult(P.summary(votes(vote({ question: WORST_QUESTION, choices: WORST_CHOICES }), WORST_CHOICES.map((_, i) => [String(i), i])), T0), RESULT_URL)]) assert.ok(text.length <= 2000, `${text.length}`);
+});
+test('one last call, 12 hours before the end, and the same line becomes the result', async () => {
+    const w = await nearlyThere();
+    await w.run(CLOSES - 12 * HOUR - MINUTE);
+    assert.strictEqual(inGeneral(w).length, 0);
+    await w.run(CLOSES - 12 * HOUR);
+    assert.strictEqual(inGeneral(w).length, 1);
+    const [line] = inGeneral(w);
+    fitsPlain(line.payload, 'the last call');
+    assert.match(line.body.content, /^⏰ \*\*Last call!/);
+    assert.ok(line.body.content.includes(w.link(w.posts()[0])));
+    await w.run(CLOSES - MINUTE, 10 * MINUTE);
+    assert.strictEqual(w.edits.filter((e) => e.id === line.id).length, 0);
+    await w.run(CLOSES + MINUTE);
+    assert.strictEqual(line.body.content, `🏆 “Best cake?” is decided: **Berry** won with 2 votes. [See the result](${w.link(w.results()[0])})`);
+    pingsNobody(w.edits.find((e) => e.id === line.id).payload);
+    await w.run(w.now + 3 * DAY, HOUR);
+    assert.deepStrictEqual([inGeneral(w).length, w.edits.filter((e) => e.id === line.id).length, w.state().fixes, 'call' in w.state().past[0]], [1, 1, [], false]);
+});
+test('no last call: switched off in the panel, a test vote, a vote shorter than 2 days, no channel for it', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3));
+    assert.deepStrictEqual(menuOf(w.panel.body, 'options').options.map((o) => [o.value, Boolean(o.default)]), [['other', true], ['hide', false], ['dms', true], ['call', true]]);
+    await w.use('options', { values: ['other', 'dms'] }); await w.use('start');
+    assert.strictEqual(w.vote().lastCall, false);
+    await w.say('test Trial? | A | B | 3 days', { files: [pic()], channel: 'lab' });
+    await w.run(w.now + 8 * DAY, HOUR);
+    const short = await opened({}, 'start Q? | A | B | 1 day');
+    await short.run(short.now + 2 * DAY, 10 * MINUTE);
+    const nowhere = await opened();
+    nowhere.generalId = null;
+    await nowhere.run(nowhere.now + 8 * DAY, HOUR);
+    for (const x of [w, short, nowhere]) assert.deepStrictEqual([inGeneral(x).length, x.results().length, x.reports.some((r) => /last call/.test(r))], [0, 1, false]);
+});
+test('the bot was down at the time: the last call comes late, but not in the last hour', async () => {
+    for (const [before, count] of [[3 * HOUR, 1], [HOUR + 5 * MINUTE, 1], [59 * MINUTE, 0]]) {
+        const w = await nearlyThere();
+        w.now = CLOSES - before;
+        await w.boot();
+        await w.run(CLOSES + 5 * MINUTE);
+        assert.deepStrictEqual([inGeneral(w).length, w.results().length], [count, 1], `${before / MINUTE} minutes before`);
+    }
+    const w = await nearlyThere();
+    w.now = CLOSES + 2 * DAY;
+    await w.boot();
+    assert.deepStrictEqual([inGeneral(w).length, w.results().length], [0, 1]);
+});
+test('a restart every few minutes from before the last call to after the result: one line, one result', async () => {
+    const w = await nearlyThere();
+    while (w.now < CLOSES + HOUR) { await w.boot(); await w.run(w.now + 7 * MINUTE, 7 * MINUTE); }
+    assert.deepStrictEqual([inGeneral(w).length, w.results().length, w.edits.filter((e) => e.id === inGeneral(w)[0].id).length], [1, 1, 1]);
+    assert.match(inGeneral(w)[0].body.content, /^🏆/);
+});
+test('stopped at every save and every call to Discord, around the last call and around the closing: one line, one result, and the line leads to it', async () => {
+    let hits = 0;
+    const way = async (at, harm, what) => {
+        const w = await nearlyThere({}, 'start Best cake? | Apple | Berry | Cocoa | 2 days'), end = w.vote().closesAt;
+        await w.run(end - 12 * HOUR - MINUTE);
+        if (at === 'the closing') await w.run(end - MINUTE, 10 * MINUTE);
+        harm(w);
+        await quietly(async () => {
+            for (let k = 0; k < 10; k++) { await w.run(w.now + 2 * MINUTE); if (w.dead) { w.killAt = null; w.now += 3 * MINUTE; w.restart(); } }
+            const hit = !w.breakAt && !(w.killAt && w.saves < w.killAt.save);
+            hits += hit;
+            w.breakAt = w.killAt = null;
+            await w.run(end + 3 * HOUR, 20 * MINUTE);
+        });
+        assert.deepStrictEqual([inGeneral(w).length, w.results().length, w.posts().length, w.state().open, w.state().fixes], [1, 1, 1, [], []], `${at}, ${what}`);
+        assert.ok(inGeneral(w)[0].body.content.includes(w.link(w.results()[0])), `${at}, ${what}: ${inGeneral(w)[0].body.content}`);
+    };
+    for (const [at, enough] of [['the last call', 10], ['the closing', 25]]) {
+        hits = 0;
+        for (const when of ['before', 'after']) for (let n = 1; n < 8; n++) await way(at, (w) => { w.killAt = { save: w.saves + n, when }; }, `stopped ${when} save ${n}`);
+        for (const when of ['before', 'after']) for (const stop of [true, false]) for (let n = 1; n < 10; n++) await way(at, (w) => { w.breakAt = { call: w.calls + n, when, stop }; }, `call ${n}, ${when}, ${stop ? 'stopped' : 'an error'}`);
+        assert.ok(hits >= enough, `${at}: ${hits}`);
+    }
+});
+test('the answer to the last call gets lost: found again, also by the closing', async () => {
+    const w = await nearlyThere();
+    w.onSend = (phase, p, id) => { if (id === 'general' && phase === 'after') throw unavailable(); };
+    await w.run(CLOSES - 12 * HOUR);
+    w.onSend = null;
+    await w.run(w.now + 5 * MINUTE);
+    assert.deepStrictEqual([inGeneral(w).length, w.vote().call.messageId], [1, inGeneral(w)[0].id]);
+
+    const v = await nearlyThere();
+    v.onSend = (phase, p, id) => { if (id === 'general' && phase === 'after') { v.onGet = (route) => { if (route.includes('general')) throw unavailable(); }; throw unavailable(); } };
+    await quietly(() => v.run(CLOSES + 5 * MINUTE, 5 * MINUTE));
+    assert.deepStrictEqual([inGeneral(v).length, v.results().length], [1, 1], 'nobody can look, so there is no second one');
+    v.onGet = v.onSend = null;
+    await v.run(v.now + 2 * HOUR, 5 * MINUTE);
+    assert.match(inGeneral(v)[0].body.content, /^🏆/);
+});
+test('Discord takes nothing in #general for hours around the closing: clicks, closing and result do not wait, few tries, one line in the log', async () => {
+    for (const how of [(w) => { w.onSend = (phase, p, id) => { if (id === 'general') throw unavailable(); }; }, (w) => { w.exists.delete('general'); }, (w) => { w.onSend = (phase, p, id) => { if (id === 'general') throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 }); }; }]) {
+        const w = await nearlyThere();
+        let tries = 0;
+        how(w);
+        const real = w.client.channels.fetch;
+        const look = w.client.rest.get;
+        w.client.channels.fetch = async (id) => { if (id === 'general') tries++; return real(id); };
+        w.client.rest.get = async (route, options) => { if (route.includes('general')) tries++; return look(route, options); };
+        const reports = w.reports.length;
+        await quietly(() => w.run(CLOSES - 30 * MINUTE, 5 * MINUTE));
+        assert.ok(heard(await w.click('1003', 0)));
+        await quietly(() => w.run(CLOSES + 5 * MINUTE));
+        const lines = w.reports.slice(reports).filter((r) => /last call/.test(r));
+        assert.deepStrictEqual([w.results().length, w.results()[0].at - CLOSES < 2 * MINUTE, inGeneral(w).length, lines.length], [1, true, 0, 1], lines.join('\n'));
+        assert.match(lines[0], /did not get through, so there is none/);
+        assert.ok(tries >= 8 && tries <= 45, `${tries} tries`);
+        w.onSend = null; w.exists.add('general');
+        await w.run(w.now + 30 * HOUR, 30 * MINUTE);
+        assert.deepStrictEqual([inGeneral(w).length, w.state().fixes.length], [0, 0], 'and none afterwards');
+    }
+});
+test('Discord never answers in #general: the vote closes on time, its result and the private messages go out, and a new vote opens', async () => {
+    const w = await nearlyThere();
+    w.onSend = null;
+    const real = w.client.channels.fetch;
+    w.client.channels.fetch = (id) => (id === 'general' ? new Promise(() => {}) : real(id));
+    await w.run(CLOSES + 5 * MINUTE, 10 * MINUTE);
+    assert.deepStrictEqual([w.results().length, w.letters(null, 'result').length], [1, 2]);
+    await w.say(START, { files: [pic()] });
+    assert.strictEqual(w.state().open.length, 1);
+});
+test('the line cannot be changed into the result: retried for a day, then left alone with one line in the log', async () => {
+    const w = await nearlyThere();
+    await w.run(CLOSES - HOUR, 10 * MINUTE);
+    const [line] = inGeneral(w), reports = w.reports.length;
+    let tries = 0;
+    w.onEdit = (when, id) => { if (id === line.id && when === 'before') { tries++; throw unavailable(); } };
+    await quietly(() => w.run(CLOSES + 40 * HOUR, 10 * MINUTE));
+    const lines = w.reports.slice(reports).filter((r) => /general/.test(r));
+    assert.deepStrictEqual([w.results().length, lines.length, w.state().fixes, tries <= 32], [1, 1, [], true], `${tries} tries: ${lines.join('\n')}`);
+    assert.match(line.body.content, /^⏰/);
+});
+test('cancelled, or the post of the vote deleted: the line is deleted too, also when nobody knew that it arrived', async () => {
+    for (const how of ['cancel', 'delete', 'lost']) {
+        const w = await nearlyThere();
+        if (how === 'lost') w.onSend = (phase, p, id) => { if (id === 'general' && phase === 'after') { w.onGet = (route) => { if (route.includes('general')) throw unavailable(); }; throw unavailable(); } };
+        await quietly(() => w.run(CLOSES - 11 * HOUR));
+        assert.strictEqual(inGeneral(w).length, 1);
+        w.onSend = null;
+        if (how === 'delete') w.messages.splice(w.messages.indexOf(w.posts()[0]), 1);
+        else await w.say('cancel real');
+        w.onGet = null;
+        await w.run(w.now + 3 * HOUR, 10 * MINUTE);
+        assert.deepStrictEqual([inGeneral(w).length, w.state().open, w.state().fixes, w.results().length], [0, [], [], 0], how);
+    }
+});
+test('somebody deleted the line: that is fine, nothing is posted again and nothing is reported', async () => {
+    const w = await nearlyThere();
+    await w.run(CLOSES - 11 * HOUR);
+    w.messages.splice(w.messages.indexOf(inGeneral(w)[0]), 1);
+    const reports = w.reports.length, panel = await editing(w);
+    await panel.words('Best pie?');
+    await w.run(w.now + HOUR, 5 * MINUTE);
+    assert.strictEqual(w.vote().call.over, true);
+    await panel.days(1);
+    await w.run(CLOSES + 2 * DAY, 10 * MINUTE);
+    assert.deepStrictEqual([inGeneral(w).length, w.results().length, w.state().fixes, w.reports.slice(reports).some((r) => /general|last call/.test(r))], [0, 1, undefined, false]);
+});
+test('more days or other words after the last call went out: the line changes, and there is no second one', async () => {
+    const w = await nearlyThere();
+    await w.run(CLOSES - 11 * HOUR);
+    const [line] = inGeneral(w), panel = await editing(w);
+    await panel.words('Best pie?');
+    await w.run(w.now + 2 * MINUTE);
+    assert.match(line.body.content, /Last call!\*\* “Best pie\?” closes/);
+    await panel.days(2);
+    await w.run(w.now + 2 * MINUTE);
+    assert.ok(/More time/.test(line.body.content) && line.body.content.includes(`<t:${(CLOSES + 2 * DAY) / 1000}:F>`), line.body.content);
+    await w.run(CLOSES + 2 * DAY + 5 * MINUTE, 10 * MINUTE);
+    assert.deepStrictEqual([inGeneral(w).length, w.results().length], [1, 1]);
+    assert.match(line.body.content, /“Best pie\?” is decided/);
+});
+test('more days before the last call, or while nobody knows whether it arrived: one line, with the right time', async () => {
+    const early = await nearlyThere();
+    await (await editing(early)).days(1);
+    await early.run(CLOSES + 11 * HOUR, 10 * MINUTE);
+    assert.strictEqual(inGeneral(early).length, 0);
+    await early.run(CLOSES + 13 * HOUR, 10 * MINUTE);
+    assert.match(inGeneral(early)[0].body.content, /Last call/);
+
+    for (const arrived of [true, false]) {
+        const w = await nearlyThere();
+        w.onSend = (phase, p, id) => { if (id === 'general' && phase === (arrived ? 'after' : 'before')) throw unavailable(); };
+        w.onGet = (route) => { if (route.includes('general')) throw unavailable(); };
+        await quietly(() => w.run(CLOSES - 12 * HOUR));
+        w.onSend = null;
+        await (await editing(w)).days(2);
+        await quietly(() => w.run(w.now + 10 * MINUTE));
+        w.onGet = null;
+        await w.run(w.now + 2 * HOUR, 5 * MINUTE);
+        assert.strictEqual(inGeneral(w).length, arrived ? 1 : 0);
+        if (arrived) assert.match(inGeneral(w)[0].body.content, /More time/);
+        await w.run(CLOSES + 2 * DAY - 11 * HOUR, 10 * MINUTE);
+        assert.strictEqual(inGeneral(w).length, 1);
+        await w.run(CLOSES + 2 * DAY + 5 * MINUTE, 10 * MINUTE);
+        assert.deepStrictEqual([inGeneral(w).length, /^🏆/.test(inGeneral(w)[0].body.content)], [1, true]);
+    }
+});
+test('the vote ends while the last call is on its way: the line becomes the result, or goes with a cancelled vote', async () => {
+    for (const end of ['close real', 'cancel real']) {
+        const w = await nearlyThere();
+        let go;
+        const real = w.client.channels.fetch;
+        w.client.channels.fetch = async (id) => { if (id === 'general' && !go) await new Promise((done) => { go = done; }); return real(id); };
+        const running = w.run(CLOSES - 12 * HOUR); await settle(); await running;
+        assert.ok(go, 'it is on its way');
+        await w.say(end);
+        go(); await settle(); await settle();
+        await w.run(w.now + 10 * MINUTE);
+        assert.deepStrictEqual([inGeneral(w).length, w.state().fixes, w.state().open], [end === 'close real' ? 1 : 0, [], []], end);
+        if (end === 'close real') assert.match(inGeneral(w)[0].body.content, /^🏆/);
+    }
+});
+test('the run-off of a tie gets its own last call, and the line of the first vote says that it was a tie', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 0); await w.click('1002', 2);
+    await w.run(CLOSES + 5 * MINUTE, 30 * MINUTE);
+    assert.match(inGeneral(w)[0].body.content, /ended in a tie: \*\*Apple\*\* and \*\*Cocoa\*\*/);
+    await w.press(ADMIN, buttons(inOffice(w)[0].body)[0].custom_id, { on: inOffice(w)[0] }).done;
+    await w.click('1001', 1);
+    await w.run(w.now + 2 * DAY + 5 * MINUTE, 30 * MINUTE);
+    assert.deepStrictEqual([lastCalls(w).length, w.results().length], [2, 2]);
+    assert.match(inGeneral(w)[1].body.content, /🏆 “Run-off: Best cake\?” is decided: \*\*Cocoa\*\*/);
+});
+test('the last call and the daily reset: other words, at least 12 hours apart, and no reset after the last call names the vote', () => {
+    for (let hour = 0; hour < 24; hour++) {
+        const closesAt = T('2027-01-10T00:00:00Z') + hour * HOUR, v = { ...vote(), closesAt, messageId: '1', call: { for: closesAt } };
+        const call = P.callText(v, LINK).replace('“Best cake?”', '');
+        for (let day = T('2027-01-07T00:00:00Z'); day < closesAt; day += DAY) {
+            const line = reset(new Date(day).toISOString(), P.openForReset({ open: [v] }, day)).split('\n').find((l) => l.includes('Best cake?'));
+            if (!line) continue;
+            assert.ok(closesAt - 12 * HOUR - day >= 12 * HOUR, `closing at ${hour}`);
+            const plain = (t) => t.toLowerCase().replace(/<[^>]*>|\([^)]*\)|[^a-z ]/g, ' ').split(/ +/).filter(Boolean), said4 = plain(call).join(' ');
+            const theirs = plain(line);
+            for (let i = 0; i + 4 <= theirs.length; i++) assert.ok(!said4.includes(theirs.slice(i, i + 4).join(' ')), theirs.slice(i, i + 4).join(' '));
+        }
+    }
+});
+
 // ── Every text ──────────────────────────────────────────────────────────────
 
 test('the new texts are short, plain, and without em dashes, internal ids or a word that asks for a ping', () => {
