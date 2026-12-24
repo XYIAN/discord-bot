@@ -41,12 +41,20 @@ const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
+const { createLaneReminder } = require('./lib/lane-reminder');
+const gameNight = require('./lib/game-night');
+const { createGameNight } = require('./lib/game-night-desk');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
+const { createVotePages } = require('./lib/vote-page');
+const { createEventList } = require('./lib/event-list-desk');
+const { createTrapChannel } = require('./lib/trap-channel-desk');
+const { createGiveaways } = require('./lib/giveaway-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
+const { createQuiz } = require('./lib/quiz-desk');
 const modRules = require('./lib/moderation');
 const forgetMember = require('./lib/forget-member');
 const { createForgetDesk } = require('./lib/forget-member-desk');
@@ -189,7 +197,12 @@ const CONFIG = {
         // Where the button "Send in a picture" goes: #community-votes. Discord does not say whether a member who may not write in
         // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
         pictureCollect: '1585131714437451866',
+        quiz: '1585131714437451866',           // where the weekly quiz and its result go: #community-votes for now
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
+        // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
+        lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
+        lanesProjectxy: '1539266485648760844', // #official-projectxy-guild
+        trap: '1585748042173259980',           // do-not-post-here. Whoever writes there is muted, see lib/trap-channel.js. null: off
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
@@ -250,7 +263,8 @@ const CONFIG = {
 
 /**
  * The channels the bot posts to on its own: the daily reset, the recruitment
- * ad, every #debug-logs line, what officials have to check, and the hello to a new member.
+ * ad, every #debug-logs line, what officials have to check, the hello to a new member,
+ * and the lane reminder.
  *
  * These were three webhook URLs in the environment until v3.39.0. They are
  * channel ids now and the bot posts as itself — see lib/channel-post.js for
@@ -264,6 +278,8 @@ function postTargets() {
         admin: CONFIG.channels.debugLogs,
         officials: CONFIG.channels.leadership,
         crossServer: CONFIG.channels.crossServer,
+        'lanes-xyian': CONFIG.channels.lanesXyian,
+        'lanes-projectxy': CONFIG.channels.lanesProjectxy,
     };
 }
 
@@ -293,6 +309,9 @@ async function checkPostTargets() {
             crossServer: ['ReadMessageHistory'],
             // The weekly knowledge backup is posted to #debug-logs as a file.
             admin: ['AttachFiles'],
+            // After a restart the lane reminder looks for its own post first. Without history it finds none and posts again.
+            'lanes-xyian': ['ReadMessageHistory'],
+            'lanes-projectxy': ['ReadMessageHistory'],
         },
     });
 
@@ -649,7 +668,7 @@ const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgott
 
 const TRACKS = achievementTracks.buildTracks({
     strategy: [...CONFIG.strategyChannelIds],
-    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit],
+    communityExclude: [CONFIG.channels.debugLogs, CONFIG.channels.changelog, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.guildRecruit, CONFIG.channels.trap],
     crossServer: CONFIG.channels.crossServer,
     clips: CONFIG.channels.clips,
     dabCorner: CONFIG.channels.dabCorner,
@@ -699,9 +718,10 @@ function thanksTotal(userId) {
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
 }
 
-/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`. */
+/** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`, and the quiz until there is one. */
 function hiddenStats(channel) {
-    return achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) }) ? ['thanked'] : [];
+    const quietThanks = achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) });
+    return [...(quietThanks ? ['thanked'] : []), ...(quiz.isInUse() ? [] : achievements.QUIZ_STATS)];
 }
 
 /**
@@ -1201,6 +1221,26 @@ async function logModAction({ action, actor, target, detail, reason }) {
         console.error(`❌ Failed to log moderation action: ${e.message}`);
     }
 }
+
+/** What `!ban` does once it is allowed, and the button under a post about the trap channel: tell them, ban, log. `by` is a user. */
+async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
+    const { id, user: { tag } } = target;
+    // Before they are told, or somebody who can still write here has read that they are banned.
+    if (!target.bannable) throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 });
+    try {
+        await target.send(
+            `🔨 You have been banned from **${guild.name}**.\n\n**Reason:** ${reason}`);
+    } catch { /* DMs closed */ }
+    await guild.bans.create(id, { reason: `${reason} — by ${by.tag}`, deleteMessageSeconds });
+    await logModAction({ action: 'Ban', actor: `<@${by.id}>`, target: `${tag} (\`${id}\`)`, reason });
+}
+
+/** The same for `!untimeout`. The trap channel saves who did it, so `!forget` has to know that it is on its way. */
+const liftTimeout = ({ target, by, reason }) => trapChannel.doneBy(by.id, (async () => {
+    await target.timeout(null, `${reason} — by ${by.tag}`);
+    trapChannel.lifted(target.id, by.id);
+    await logModAction({ action: 'Timeout lifted', actor: `<@${by.id}>`, target: `<@${target.id}>`, reason });
+})());
 
 /** Resolve `!cmd @user reason` into a member + reason, replying on failure. */
 async function resolveModTarget(message, argText) {
@@ -2162,18 +2202,42 @@ function setupHeroVote() {
     console.log(heroVote.isOn() ? '✅ Hero vote is on' : 'ℹ️  Hero vote is off until the owner types !herovote on');
 }
 
+// ── Lane reminder ───────────────────────────────────────────────────────────
+// Thursdays in a guild war season, one post per guild: lanes lock on Friday. All of it is in lib/lane-reminder.js.
+// Off until the owner types `!lanes on`.
+
+const laneReminder = createLaneReminder({
+    client,
+    channelIds: [CONFIG.channels.lanesXyian, CONFIG.channels.lanesProjectxy],
+    logId: CONFIG.channels.debugLogs,
+    state: stateStore.loadState('lane-reminder', {}),
+    save: (state) => stateStore.saveState('lane-reminder', state),
+});
+
+function setupLaneReminder() {
+    setInterval(laneReminder.tick, 60 * 1000);
+    laneReminder.tick();
+    console.log(laneReminder.isOn() ? '✅ Lane reminder is on' : 'ℹ️  Lane reminder is off until the owner types !lanes on');
+}
+
 // ── Picture vote ────────────────────────────────────────────────────────────
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
 // Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js. Their buttons have ids with `pc:`.
+// The web page of one: lib/vote-page.js and lib/vote-page-desk.js.
+
+/** What makes the web pages, see docs/ENV-AND-CHANNELS.md. Null without both variables: then there are none, and nothing speaks of them. */
+const votePages = createVotePages({ url: process.env.VOTE_PAGES_URL, site: process.env.VOTE_PAGES_SITE });
+if (votePages) console.log(`✅ Picture votes get a web page: ${votePages.site}`);
+else if (process.env.VOTE_PAGES_URL || process.env.VOTE_PAGES_SITE) console.warn('⚠️  Picture votes get no web page: VOTE_PAGES_URL and VOTE_PAGES_SITE have to be there together, and the second one has to start with https://');
 
 const downloadPicture = async (attachment) => {
     const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
 };
-/** The same people as `needs` for `!picvote start` and `!picvote collect`. */
+/** The same people as `needs` for `!picvote start` and `!picvote collect`. Giveaways too. */
 const mayStartVotes = ({ user, member }) => isOwner(user) || isAdmin(member);
 /** The same order as sendToOfficials(). */
 const officialIds = () => [postTargets().officials, postTargets().admin];
@@ -2190,6 +2254,7 @@ const pictureCollect = createPictureCollect({
     download: downloadPicture,
     mayPick: mayStartVotes,
     voteFrom: (panelId) => pictureVote.voteFrom(panelId),
+    web: Boolean(votePages),
 });
 
 const loadedVotes = stateStore.loadState('picture-vote', null);
@@ -2212,16 +2277,142 @@ const pictureVote = createPictureVote({
     officialIds,
     download: downloadPicture,
     collect: pictureCollect,
+    pages: votePages,
 });
-
-// The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, the rest goes to the picture vote.
-client.on('interactionCreate', home.only((i) => i.guildId, (i) => (String(i.customId).startsWith('gv:') ? requestDesk : pictureVote).interaction(i)));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
     setInterval(pictureCollect.tick, 60 * 1000);
     pictureCollect.tick();
+}
+
+// ── Trap channel ────────────────────────────────────────────────────────────
+// Whoever writes there is muted, and the officials decide with two buttons. The rules are in
+// lib/trap-channel.js, the Discord half in lib/trap-channel-desk.js. Off without an id in CONFIG.channels.
+
+const trapChannel = createTrapChannel({
+    client,
+    channelId: CONFIG.channels.trap,
+    state: stateStore.loadState('trap-channel', null),
+    save: (state) => stateStore.saveState('trap-channel', state),
+    guild: () => home.of(client),
+    ask: sendToOfficials,
+    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
+    log: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+    // Everybody whom `!timeout` refuses to touch, every official, and administrators, whom Discord lets nobody mute.
+    isProtected: (userId, member) => {
+        const { ownerId, members: { me } } = home.of(client);
+        return isModerator(member) || Boolean(member?.permissions.has('Administrator')) || !modRules.canTargetMember({
+            actorId: client.user.id, targetId: userId, ownerId: configuredOwnerId(), guildOwnerId: ownerId, targetIsBot: false, actorIsOwner: true,
+            targetTopRole: member ? member.roles.highest.position : 0, botTopRole: me ? me.roles.highest.position : Infinity,
+        }).ok;
+    },
+    may: (member, action) => modRules.canRunAction(modActorContext(member), action),
+    guard: (i, action, target) => modGuard({ member: i.member, author: i.user, guild: i.guild }, action, target),
+    ban: banMember,
+    unmute: liftTimeout,
+    whoMay: { ban: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**', untimeout: MOD_ROLES_TEXT },
+    // Not isFromBefore() of lib/forget-member.js: an entry without a time, repaired by hand, must not let anybody write in the trap.
+    wasForgotten: (userId, at) => at <= Date.parse(forgottenList[userId]?.at),
+});
+
+// ── Quiz ────────────────────────────────────────────────────────────────────
+// 5 questions a week, which only the member who plays can see. The rules are in lib/quiz.js, the
+// Discord half in lib/quiz-desk.js, day and hour in lib/quiz-config.js, the questions in
+// lib/quiz-questions.js. Its buttons have ids with `qz:`. Off until the owner types `!quiz on`.
+
+const quiz = createQuiz({
+    client,
+    channelId: CONFIG.channels.quiz,
+    state: stateStore.loadState('quiz', null),
+    save: (state) => stateStore.saveState('quiz', state),
+    report: reportOnVotes,
+    officialIds,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+    isCounted: (userId) => !isForgotten(userId),
+    badges: {
+        feedId: CONFIG.channels.achievements,
+        counts: () => achievements.quizCounts(achievementState),
+        sync(counts, note) {
+            const next = structuredClone(achievementState);
+            const { unlocked, changed } = achievements.syncQuiz(next, TRACKS, counts, { ts: Date.now() });
+            if (!changed) return;
+            if (next.rebuiltAt) note(unlocked);              // as in announceUnlocks(): none before the first rebuild
+            if (!stateStore.saveState(ACHIEVEMENTS_STORE, next)) throw new Error('could not save data/achievements.json');
+            achievementState = next;
+        },
+    },
+});
+
+/** After setupHeroVote(): when both are due in the same minute, which is the 1st on a Friday in summer, the quiz must not land between the two polls. */
+function setupQuiz() {
+    const tick = () => heroVote.idle().then(quiz.tick);
+    setInterval(tick, 60 * 1000);
+    tick();
+    console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
+}
+
+// ── Event list ──────────────────────────────────────────────────────────────
+// The dated entries of lib/event-calendar.js as events in Discord's own event list. What belongs in it is in
+// lib/event-list.js, the Discord half in lib/event-list-desk.js. Off until the owner types `!events on`.
+
+const eventList = createEventList({
+    client,
+    state: stateStore.loadState('event-list', {}),
+    save: (state) => stateStore.saveState('event-list', state),
+    report: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+});
+
+function setupEventList() {
+    setInterval(eventList.tick, 60 * 1000);
+    eventList.tick();
+    console.log(eventList.isOn() ? '✅ Event list is on' : 'ℹ️  Event list is off until the owner types !events on');
+}
+
+// ── Giveaways ───────────────────────────────────────────────────────────────
+// The rules are in lib/giveaway.js, the Discord half in lib/giveaway-desk.js. Nothing
+// happens until an official types `!giveaway`. The buttons have ids with `gw:`.
+
+const giveaways = createGiveaways({
+    client,
+    state: stateStore.loadState('giveaway', null),
+    save: (state) => stateStore.saveState('giveaway', state),
+    report: reportOnVotes,
+    mayRun: mayStartVotes,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+});
+
+function setupGiveaways() {
+    setInterval(giveaways.tick, 60 * 1000);
+    giveaways.tick();
+}
+
+// ── Game night poll ─────────────────────────────────────────────────────────
+// The owner's secret command. lib/game-night.js has the texts and says what keeps it a
+// secret, lib/game-night-desk.js runs it. Off until the owner switches it on.
+
+const gameNightDesk = createGameNight({
+    client,
+    channelId: CONFIG.channels.communityVotes,
+    state: stateStore.loadState('game-night', null),
+    save: (state) => stateStore.saveState('game-night', state),
+    tellOfficials: sendToOfficials,
+    officialIds,
+});
+
+/**
+ * Whoever can open the channel reads the answer to `!help`, so the secret is only in it in the two
+ * channels where the owner works on the bot. "Hidden from @everyone" alone is not enough: the
+ * channels of the guild are, and all of the guild reads them.
+ */
+const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author)
+    && [CONFIG.channels.debugLogs, CONFIG.channels.betaTesting].includes(channel.id)
+    && channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false;
+
+function setupGameNight() {
+    setInterval(gameNightDesk.tick, 60 * 1000);
+    gameNightDesk.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2359,6 +2550,20 @@ function setupOpenRequests() {
     requestDesk.tick();
 }
 
+// ── Buttons, menus and text boxes ───────────────────────────────────────────
+// The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
+// (`pc:`) are heard by the picture vote, which passes them on.
+
+const DESKS = {
+    'pv:': pictureVote,
+    'pc:': pictureVote,
+    'gv:': requestDesk,
+    'tc:': trapChannel,
+    'qz:': quiz,
+    'gw:': giveaways,
+};
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
+
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
@@ -2487,6 +2692,7 @@ const newcomers = createNewcomers({
     crossServerId: () => postTargets().crossServer,
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
+    isCaught: (userId) => trapChannel.isCaught(userId),
     isCounted: (userId) => !isForgotten(userId),
     wasForgotten: (userId, at) => forgetMember.isFromBefore(forgottenList, userId, at),
 });
@@ -2597,7 +2803,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2610,6 +2816,9 @@ const forgetDesk = createForgetDesk({
         'picture-collect': pictureCollect.replace,
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
+        'trap-channel': trapChannel.replace,
+        quiz: quiz.replace,
+        giveaway: giveaways.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2623,11 +2832,15 @@ const forgetDesk = createForgetDesk({
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
+    dropCases: trapChannel.removeMember,
+    dropQuiz: quiz.removeMember,
+    dropGiveaways: giveaways.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
 
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
+    if (trapChannel.message(message)) return;                  // first: what is written there counts for nothing and gets no answer
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -2646,7 +2859,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records', 'giveaway', 'giveaways'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2665,6 +2878,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
         const spaceIdx = rest.search(/\s/);               // a line break too: on a phone, Enter adds one
         const cmd = (spaceIdx === -1 ? rest : rest.slice(0, spaceIdx)).toLowerCase();
         const argText = spaceIdx === -1 ? '' : rest.slice(spaceIdx + 1).trim();
+
+        // Before the list, so that for everybody else it is a word the bot does not know.
+        if (cmd === gameNight.COMMAND && isOwner(message.author)) return message.reply(await gameNightDesk.command(argText, message));
 
         switch (cmd) {
             case 'ping':
@@ -2688,6 +2904,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
+                        '`!quiz` — The open quiz, or the last result\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2728,10 +2945,14 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
+                        '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
-                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
-                        '`!picvote collect <question>` — Let members send in the pictures'
+                        (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
+                        '`!picvote collect <question>` — Let members send in the pictures\n' +
+                        '`!quiz test` / `start` / `close real` — Run the quiz\n' +
+                        '`!giveaway` — Run a giveaway (type just this to see how)'
                     )
                     // A section of its own: the text above may have 4096 characters, and new commands go in there.
                     .addFields({ name: 'Owner only', value:
@@ -2740,7 +2961,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote' })
+                        '`!herovote on` / `off` — The automatic hero vote\n' +
+                        '`!lanes on` / `off` — The lane reminder on Thursdays\n' +
+                        '`!quiz on` / `off` — The weekly quiz\n' +
+                        '`!events` — The game\'s events in the server\'s event list (also `preview`, `on`, `off`)' +
+                        (helpNamesGameNight(message) ? `\n${gameNight.text.help()}` : '') })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2805,6 +3030,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
                     else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
                     else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
+                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
                     else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
                     return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
                 });
@@ -2920,12 +3146,34 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await heroVote.command(argText));
             }
+            case 'lanes': {
+                const needs = laneReminder.needs(argText);
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!lanes ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, 'lanes', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return message.reply(await laneReminder.command(argText));
+            }
+            case 'quiz': {
+                const needs = quiz.needs(argText), word = argText.split(/\s/)[0].toLowerCase();
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!quiz ${word}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `quiz ${word}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                const answer = await quiz.command(message, argText);
+                return message.reply({ ...(typeof answer === 'string' ? { content: answer } : answer), allowedMentions: { parse: [], repliedUser: true } });
+            }
+            case 'events': {
+                if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!events\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                return message.reply(await eventList.command(argText));
+            }
             case 'picvote':
             case 'picturevote': {
                 const needs = pictureVote.needs(argText);
                 const may = !needs || isOwner(message.author) || (needs === 'admin' ? isAdmin(message.member) : isModerator(message.member));
                 if (!may) return denyAndLog(message, `picvote ${argText.split(/\s/)[0].toLowerCase()}`, needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
                 return pictureVote.command(message, argText);
+            }
+            case 'giveaway':
+            case 'giveaways': {
+                if (!mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, 'giveaway', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return giveaways.command(message, argText);
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -3224,11 +3472,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'untimeout', resolved.target);
                 if (denied) return message.reply(denied);
-                await resolved.target.timeout(null, `${resolved.reason} — by ${message.author.tag}`);
-                await logModAction({
-                    action: 'Timeout lifted', actor: `<@${message.author.id}>`,
-                    target: `<@${resolved.target.id}>`, reason: resolved.reason,
-                });
+                await liftTimeout({ target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Lifted the timeout on ${resolved.target.user.tag}.`);
             }
 
@@ -3260,17 +3504,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!resolved) return;
                 const denied = modGuard(message, 'ban', resolved.target);
                 if (denied) return message.reply(denied);
-                const tag = resolved.target.user.tag;
-                const id = resolved.target.id;
-                try {
-                    await resolved.target.send(
-                        `🔨 You have been banned from **${message.guild.name}**.\n\n**Reason:** ${resolved.reason}`);
-                } catch { /* DMs closed */ }
-                await message.guild.bans.create(id, { reason: `${resolved.reason} — by ${message.author.tag}` });
-                await logModAction({
-                    action: 'Ban', actor: `<@${message.author.id}>`,
-                    target: `${tag} (\`${id}\`)`, reason: resolved.reason,
-                });
+                const { tag } = resolved.target.user;
+                await banMember({ guild: message.guild, target: resolved.target, by: message.author, reason: resolved.reason });
                 return message.reply(`✅ Banned ${tag}.`);
             }
 
@@ -4052,9 +4287,15 @@ client.once('clientReady', async () => {
     setupDailyMessaging();
     setupMonthlyAward();
     setupHeroVote();
+    setupLaneReminder();
+    setupGameNight();
     setupPictureVote();
+    setupQuiz();
+    setupEventList();
     setupNewcomers();
     setupOpenRequests();
+    trapChannel.start();
+    setupGiveaways();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

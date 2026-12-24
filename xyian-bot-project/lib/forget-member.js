@@ -21,6 +21,9 @@ const { withoutMember } = require('./picture-collect');
 const { draftIsOver } = require('./picture-vote');
 const requests = require('./open-requests');
 const newcomers = require('./newcomers');
+const trap = require('./trap-channel');
+const quizzes = require('./quiz');
+const giveaways = require('./giveaway');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -92,7 +95,7 @@ function named(data, who, where) {
 // ── The places ──────────────────────────────────────────────────────────────
 // look(data, who): items { key, n, text }, and `stays: true` for what is left on purpose, `byName: true` for
 // what was found by a username alone, `official: true` for what stays without their name because it is about somebody
-// else. clean(data, who): the new content. Neither changes `data`.
+// else, `undecided: true` for what an official has to decide before it can go. clean(data, who): the new content. Neither changes `data`.
 
 /** In the place of whoever gave a thank-you. Two who are forgotten must not look like one: ben gets one point a day from each. */
 const giverOf = (id) => markOf(id, '');
@@ -357,6 +360,64 @@ const newcomersPlace = {
     clean: (data, { id }) => newcomers.withoutMember(data, id),
 };
 
+// Who wrote in the trap channel, until 30 days after it ended. removeMember() in lib/trap-channel-desk.js comes first: what
+// it is doing about them ends, and the posts are written again. A case that is not over stays, whatever happens: it is
+// what keeps a spam bot muted, and what the buttons of the officials are about.
+const trapPlace = {
+    title: 'Trap channel',
+    look({ cases }, who) {
+        const { id } = who, theirs = cases.filter((k) => k.userId === id), decided = cases.filter((k) => k.end && k.end.by === id).length;
+        const open = theirs.filter((k) => !k.end).length, over = theirs.filter(trap.isOver).length, closing = theirs.length - open - over;
+        return [
+            { key: 'open', n: open, undecided: true, text: `${count(open, 'case')} that nobody has decided yet` },
+            { key: 'closing', n: closing, text: `${count(closing, 'case')} that ${closing === 1 ? 'is' : 'are'} over, but ${closing === 1 ? 'its post does' : 'their posts do'} not say so yet` },
+            { key: 'over', n: over, text: `${count(over, 'case')} that ${over === 1 ? 'is' : 'are'} over` },
+            { key: 'decided', n: decided, official: true, text: `${count(decided, 'case')} they decided as an official` },
+            tags(cases, who),
+        ];
+    },
+    clean: (data, who) => untagged(trap.withoutMember(data, who.id), who),
+};
+
+// The quiz. removeMember() in lib/quiz-desk.js comes first: a result or a new badge that is being posted ends before the file is
+// cleaned. The counts are also in the file with the badges, and every start sets them there from this one, so both have to go.
+const quizPlace = {
+    title: 'Quiz',
+    look({ open, past, players = {}, news = [] }, { id }) {
+        const answers = open.filter((r) => Object.hasOwn(r.players, id)).length, results = past.filter((e) => e.players.some((p) => p.id === id)).length;
+        const own = Object.hasOwn(players, id) ? players[id] : null, badges = news.filter((x) => x.userId === id).flatMap((x) => x.lines).length;
+        return [
+            { key: 'answers', n: answers, text: `their answers in ${count(answers, 'open quiz', 'open quizzes')}` },
+            { key: 'results', n: results, text: `how many questions they had right in ${count(results, 'closed quiz', 'closed quizzes')} (${results === 1 ? 'the number stays' : 'the numbers stay'}, without who it was)` },
+            { key: 'counts', n: own ? 1 : 0, text: own && `their counts (${count(own.rounds, 'quiz', 'quizzes')} finished, ${own.perfect} with every answer right, ${own.wins} won)` },
+            { key: 'news', n: badges, text: `${count(badges, 'new badge')} that ${badges === 1 ? 'has' : 'have'} not been announced yet` },
+        ];
+    },
+    clean: (data, { id }) => quizzes.withoutMember(data, id),
+};
+
+// Giveaways, until 7 days after the draw. removeMember() in lib/giveaway-desk.js comes first: it lets a draw or a result that is on
+// its way end, and looks for a result that is in the channel without the bot knowing. A giveaway of somebody else stays as it was drawn.
+const giveawayPlace = {
+    title: 'Giveaways',
+    look(data, who) {
+        const { id } = who, theirs = data.all.filter((g) => g.by === id), entered = data.all.filter((g) => g.entries.includes(id)).length;
+        const won = data.all.filter((g) => giveaways.winnersOf(g).includes(id)), running = theirs.filter((g) => !giveaways.isOver(g));
+        const previews = data.drafts.filter((d) => d.by === id).length;
+        const numbers = (all) => all.filter((g) => !g.test).map((g) => `#${g.n}`);                     // a test has no prize, so nobody has to do anything
+        return [
+            { key: 'entered', n: entered, text: `${entered} they entered` },
+            { key: 'won', n: won.length, numbers: numbers(won), text: `${won.length} they won` },
+            { key: 'running', n: running.length, numbers: numbers(running), official: true, text: `${running.length} they started that ${running.length === 1 ? 'has' : 'have'} no result yet` },
+            { key: 'started', n: theirs.length - running.length, official: true, text: `${theirs.length - running.length} they started that ${theirs.length - running.length === 1 ? 'is' : 'are'} over` },
+            { key: 'previews', n: previews, text: `${count(previews, 'preview')} of theirs` },
+            tags(data, who),
+            named(data, who, ([list, k]) => (list === 'all' ? `#${data.all[k].n}` : 'a preview')),
+        ];
+    },
+    clean: (data, who) => untagged(giveaways.withoutMember(data, who.id), who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -367,6 +428,9 @@ const PLACES = {
     'picture-collect': collectPlace,
     'open-requests': requestsPlace,
     newcomers: newcomersPlace,
+    'trap-channel': trapPlace,
+    quiz: quizPlace,
+    giveaway: giveawayPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -394,6 +458,9 @@ const NO_MEMBER_DATA = {
     'schedule-state': 'when the bot last posted what',
     'sync-report-state': 'when the last weekly backup went out, and which week of new members it had',
     'hero-vote': 'the polls and how many votes each hero got; who voted is only known to Discord',
+    'lane-reminder': 'since when it is on, and the ids of the bot\'s own posts; not who turned it on',
+    'event-list': 'ids of the bot\'s own events in the event list of the server; who pressed "Interested" is only known to Discord',
+    'game-night': 'where the poll is and which evenings it offers; the bot never asks Discord who voted',
     'reaction-role-messages': 'ids of the bot\'s own posts',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',
 };
@@ -412,8 +479,11 @@ function clean(store, data, who) {
     return JSON.stringify(next) === JSON.stringify(data) ? data : next;
 }
 
-/** Where their id may still be after cleaning, see picturePlace. */
-const MAY_STAY = { 'picture-vote': /^(?:open\.\d+\.(?:ballots|letters)\.ID|quiet\.\d+|(?:past|trials)\.\d+\.ideas\.\d+\.userId)$/ };
+/** Where their id may still be after cleaning, see picturePlace and trapPlace. */
+const MAY_STAY = {
+    'picture-vote': /^(?:open\.\d+\.(?:ballots|letters)\.ID|quiet\.\d+|(?:past|trials)\.\d+\.ideas\.\d+\.userId)$/,
+    'trap-channel': /^cases\.\d+\.(?:id|userId)$/,
+};
 /** Is the id somewhere in a file that clean() does not reach? Then the bot saves something this file knows nothing about. */
 function hasStray(store, data, who) {
     const holds = (value, at) => {
@@ -440,6 +510,9 @@ function namesInFiles(files) {
     for (const e of list((files['server-records'] || {}).entries)) { add(e.userId, e.username); add(e.reviewedBy, e.reviewedByName); add(e.removedBy, e.removedByName); }
     for (const [, info] of list(files['welcome-dm-messages'])) if (info) add(info.userId, info.username);
     for (const [id, u] of Object.entries(files.activity || {})) if (u) add(id, u.username);
+    const { open, past, players } = files.quiz || {};
+    for (const [id, p] of [...list(open).map((r) => r.players), players].flatMap((all) => Object.entries(all || {}))) if (p) add(id, p.name);
+    for (const p of list(past).flatMap((e) => list(e.players))) add(p.id, p.name);
     return pairs;
 }
 
@@ -582,7 +655,7 @@ const text = {
         const { facts, suggestions, key } = publicCode;
         const inCode = [facts && count(facts, 'fact'), suggestions && count(suggestions, 'suggestion')].filter(Boolean).join(' and ');
         return [
-            `**Not reached:** other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
+            `**Not reached:** other posts in channels, the web pages of votes, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
             ...(key ? [`Their entry ${key} in \`CONTRIBUTORS\`, in Railway and in the \`.env\`, is not touched either. Leave it there until the public code is clean: docs/FORGET-A-MEMBER.md.`] : []),
             ...(copies.length ? [`Old copies on the volume still have them. Delete these by hand: ${copies.map((c) => `\`${c}\``).join(', ')}.`] : []),
         ];
@@ -599,15 +672,26 @@ const text = {
 
     /** They have an open request for a guild role. */
     waits: (found) => (found.some((p) => p.store === 'open-requests' && p.items.some((i) => i.key === 'open')) ? ['⚠️ They are waiting for a guild role right now. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`.'] : []),
-    /** `n`: from removeMember() in lib/open-requests-desk.js. Not "them": it can be a post about somebody who was forgotten before. */
-    posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
+    /** They have an open case in the trap channel. Without it nobody would look at them any more, so `!forget` leaves it alone. */
+    undecided: (found) => (found.some((p) => p.items.some((i) => i.undecided)) ? ['⚠️ They wrote in the trap channel, and no official has decided about that yet. This command does not touch that, and no mute either. Decide it first, with the buttons under the post for the officials. Then type `!forget @user real`.'] : []),
+    /** What an official has to know about the giveaways they won or started: nothing here happens by itself. */
+    giveaways(found) {
+        const numbersOf = (key) => found.filter((p) => p.store === 'giveaway').flatMap((p) => p.items).filter((i) => i.key === key).flatMap((i) => i.numbers);
+        const names = (all) => `giveaway${all.length > 1 ? 's' : ''} ${giveaways.listed(all)}`, running = numbersOf('running'), won = numbersOf('won');
+        return [
+            ...(running.length ? [`⚠️ They started ${names(running)}, and ${running.length > 1 ? 'the results are' : 'its result is'} not out yet. Without their name ${running.length > 1 ? 'they tell' : 'it tells'} the winners to ask an official for the prize. Make sure that somebody has it.`] : []),
+            ...(won.length ? [`⚠️ They won ${names(won)}. Nobody else gets ${won.length > 1 ? 'those prizes' : 'that prize'} by itself. \`!giveaway reroll ${won[0].slice(1)}\` draws one more winner, up to 7 days after the draw.`] : []),
+        ];
+    },
+    /** `n`: from removeMember() in the desk that wrote the posts. Not "them": it can be a post about somebody who was forgotten before. */
+    posts: (n, about = 'requests for a guild role') => (n ? [`⚠️ ${count(n, 'post')} about ${about} could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
 
     strays: (stores) => (stores.length ? [`❌ The number of their account is in ${stores.map(fileName).join(', ')}, in a place this command does not know. It needs a look at the code.`] : []),
 
     show({ who, shared, found, unread, strays, roles, memory, setups, publicCode, copies, entry }) {
         const [name] = [...who.names, ...shared];
         const byName = only(found, (i) => i.byName).flatMap((p) => p.items.map((i) => i.text));
-        const goes = only(found, (i) => !i.stays), stays = only(found, (i) => i.stays), deletes = goes.length > 0 || memory > 0;
+        const goes = only(found, (i) => !i.stays && !i.undecided), stays = only(found, (i) => i.stays), deletes = goes.length > 0 || memory > 0;
         const counted = !entry || entry.back;
         return [
             `🔎 **Saved about ${name ? plain(name) : 'this account'}.** Nothing was changed.`,
@@ -619,7 +703,7 @@ const text = {
             '',
             ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board, and the one before takes the place again.'] : []),
             ...(only(goes, (i) => i.official).length ? ['What they did as an official stays, without the name.'] : []),
-            ...text.waits(found), ...text.setups(setups), ...text.roles(roles),
+            ...text.waits(found), ...text.undecided(found), ...text.giveaways(found), ...text.setups(setups), ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
             '',
@@ -627,7 +711,7 @@ const text = {
         ];
     },
 
-    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, posts, shared, publicCode, copies }) {
+    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, setups, posts, trapPosts, shared, publicCode, copies }) {
         const deleted = gone(before, after), left = only(after, (i) => !i.stays), stays = only(after, (i) => i.stays);
         const finished = isFinished({ after, unread, failed, strays, listFailed });
         return [
@@ -637,11 +721,12 @@ const text = {
             ...text.unread(unread),
             ...(left.length ? ['**Still there:**', ...bullets(left)] : []),
             ...(left.some((p) => p.items.some((i) => i.key === 'ideas')) ? ['An idea that is still there is on a post that could not be changed.'] : []),
+            ...text.undecided(left),
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
             ...(only(deleted, (i) => i.official).length ? ['What they did as an official is still there, without the name.'] : []),
-            ...text.posts(posts), ...text.setups(setups),
+            ...text.posts(posts), ...text.posts(trapPosts, 'the trap channel'), ...text.giveaways(before), ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),

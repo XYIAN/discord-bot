@@ -119,6 +119,8 @@ account is banned. The official server's is `#only-nonparticipation`. Before
 opening ANY Discord server in Chrome, check
 `xyian-bot-project/docs/discord-trap-channels.csv`; never click into or type in
 a message box unless Kyle asked for that post; add new traps to the list.
+**Our own server gets one as well** (`CONFIG.channels.trap`). Never type in it, not even
+for a test and not as Kyle, except with an account made for testing.
 
 ## Architecture notes
 
@@ -167,7 +169,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Never delete or rotate a credential the running bot might read to find out
   whether it is in use.** Check first (the boot log names what it uses), get the
   replacement deployed and verified, then remove the old one.
-- **Recurring posts** (`daily-reset`, `recruitment`) rotate: the new one
+- **Recurring posts** (`daily-reset`, `recruitment`, `lane-reminder`) rotate: the new one
   replaces the old. Keyed by WHAT THE POST IS, never by channel — keying on the
   channel is what made welcome messages inherit the daily reset's delete slot
   and get deleted. Permanence is the default; rotation is opt-in. See
@@ -204,7 +206,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got
   lost is found again. Only a 4xx means that Discord refused something. After any other error
   nobody knows, so keep the request and its post, and let `settle()` look for it. The one
-  `interactionCreate` listener passes a press on by how its id starts. Member ids are in
+  `interactionCreate` listener (`DESKS` in bot.js) passes a press on by how its id starts. Member ids are in
   `data/open-requests.json` as `userId`, `by` and `closed.by`. A `by` can be missing, after that
   official was forgotten: every text about one goes through `official()`. A post stays in the state as
   long as its requests, also when nothing on it can change any more, because `!forget` has to write it
@@ -214,11 +216,29 @@ a message box unless Kyle asked for that post; add new traps to the list.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
+- **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in each guild's
+  channel that lanes lock on Friday 12:00 UTC. Off until the owner types `!lanes on`. It only
+  knows the weeks that have a "Guild Expedition sign-up" in `lib/event-calendar.js`; in any
+  other week it posts nothing and leaves one line in #debug-logs. Never make it work out a
+  date beyond those. It keeps its message ids in `data/lane-reminder.json`, not in
+  `rotating-posts.json`, because it saves before it sends: after a restart it finds its own
+  post by the time stamp of the lock in the embed, so keep that stamp in the text. The file has
+  nothing about members, not even who turned it on, so it is in `NO_MEMBER_DATA` for `!forget`.
+- **Game night poll** (`lib/game-night.js` rules and texts, `lib/game-night-desk.js` the
+  Discord half): `!executeorder66` is a secret of the owner. For everybody else it has to stay
+  a word the bot does not know: it is looked at before the `switch`, so no `denyAndLog()`, no
+  entry in `GENERAL_OK`, and its name in no `console` line (those reach #debug-logs) and never
+  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only in
+  #debug-logs and #beta-testing: the channels of the guild are hidden from @everyone too, and
+  the whole guild reads them. It is one line at the end of the field "Owner only". Everybody sees that
+  field, so never put the line there without `helpNamesGameNight()`. The bot finds a lost poll by its
+  question and a lost result by `OVER` and the link, so do not change those words while a poll is open.
+  Its file says nothing about a member: not who typed the command, and the bot never asks Discord who
+  voted. That is why `!forget` has nothing to do there. Off until `!executeorder66 on`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with
-  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`, and those with `pc:` go on to the pictures from members.
+  `!picvote start` posts a plain one at once, from one line. Its buttons, menus and text
+  boxes have ids that start with `pv:`, and those with `pc:` go on to the pictures from members.
   A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
@@ -314,6 +334,27 @@ a message box unless Kyle asked for that post; add new traps to the list.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, contributor roles, `!grant`) lack it so far.
+- **Quiz** (`lib/quiz.js` rules and texts, `lib/quiz-desk.js` the Discord half,
+  `lib/quiz-questions.js`, day and hour in `lib/quiz-config.js`): off until the owner types
+  `!quiz on`. **`checked: true` means that an official has read that question. Never set it
+  yourself,** and set it back to `false` when you change one. `says` has the exact words from
+  `data/knowledge.json` a question stands on, so a changed fact fails `quiz-questions.test.js`:
+  read the question again before you copy the new words. Only official notices and game screens,
+  and nothing that changes with a season. An open round has its own copy of its questions, so a
+  deploy cannot change it. The first answer counts and is saved before the first `await`. The
+  bot finds a lost post by its Play button (`qz:<id>:play`) and a lost result by the link in its
+  button, so keep both. The result names who played and never what they picked, and the first
+  message after Play promises exactly that; so with fewer than 3 players it does not say how
+  many had a question right either. The badge counts are SET from `data/quiz.json` (`syncQuiz`),
+  never counted up, and the other way round when that file is gone (`quizCounts`). The quiz
+  announces its badges itself, not with `announceUnlocks()`: they wait in `news` until they are
+  out, and the bot finds a post it already made by the line with the badge in it. **After
+  `!forget`** a closed quiz still has how many that member had right, but no id: `standings()` has
+  `n` for how many are in a place and `ids` for who, so count with `n`. If they play again, their
+  player has `uncounted: true` and that quiz gives them nothing, also when they are counted again
+  before it closes. They take the win from nobody either, and an open quiz keeps how many were taken out
+  of it (`forgotten`), so that five stay five for a win of the others. After every `await`, look up the round or the item of the news again: they can
+  be gone from it.
 - **New members** (v3.54.0, `lib/newcomers.js` rules, `lib/newcomers-desk.js` the Discord half,
   texts in `lib/welcome.js`): role, post in #general, line in #cross-server, private message, in this
   order. `people[id].todo` in `data/newcomers.json` says which are still open. Each is saved once it is
@@ -360,11 +401,94 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `!picvote edit real`. Discord does not say whether a member who may not write in
   #community-votes can send a file from there. **A normal member has to try it before
   anybody announces it;** if it fails, change `CONFIG.channels.pictureCollect` to #general.
+- **Trap channel** (`lib/trap-channel.js` rules and texts, `lib/trap-channel-desk.js` the
+  Discord half): off while `CONFIG.channels.trap` is null, and while the bot's own notice is not
+  pinned in that channel: that is the guard against a wrong id, so never go around it, and keep
+  the first line of the notice (`isNotice()` knows it by that). Whoever writes there is muted for
+  7 days, their messages of the last hour go, and the officials get a post with "Ban" and "Let
+  them write again" (ids start with `tc:`), which do what `!ban` and `!untimeout` do through
+  the same functions. `trapChannel.message()` is the first line of the message handler and has
+  to stay there. The mute waits for nothing, and a failed save does not stop it: here memory
+  is the truth and the file follows, the other way round than in a picture vote. The
+  bot finds its own post again by the id on its "Ban" button. `kase.muted` is the TIME of the
+  mute, `false` after a no from Discord (never tried again by itself), and missing while there
+  is no answer (tried until there is one). What gets deleted goes by when a message was
+  WRITTEN (its id), never by when it arrived: until the mute, and nothing after somebody was let
+  go. The bot reads the trap at every start and after every new connection, but nobody is muted for what
+  they wrote while it was off: `armed` in the file says since when it is on, and in which channel. What Discord writes
+  in a member's name ("… joined") is never theirs. `scripts/create-trap-channel.js`
+  makes the channel and prints what to do with its id. The id is the switch, so its notes may only be released
+  with it: `test/trap-channel-off.bot.test.js` fails otherwise. **`!forget` takes a case only when it is
+  over and its post says so** (`isOver()`); an open one stays with its mute, its post and its buttons.
+  `redo` on a case means that its post still shows somebody who was forgotten: `tidy()` writes it
+  again, also while the trap is off. Once the case is gone, the bot does not know that it was dealt with,
+  so `wasForgotten()` has to stop an old message in the trap and an old button from starting it anew.
+- **The web page of a picture vote** (v3.57.0, `lib/vote-page.js` what a page is told, the sending and
+  the texts, `lib/vote-page-desk.js` when), for people outside Discord. A program of its own makes and
+  shows the pages. Its code is private, and only `VOTE_PAGES_URL` and `VOTE_PAGES_SITE` name its
+  address, so never write that into this repo. **Without both of them everything is as it was in
+  3.56.0:** `test/fixtures/before-vote-pages.json` pins every message, answer and save. With them, every
+  real vote gets a page, unless the switch in the panel was off. A test never does, and a vote that was
+  open before never gets one later. **A run-off only gets one when the vote before it has one at that
+  moment** (`atStart()`), or a page that an official took down would be back at another address. So the
+  run-off of a vote from before v3.57.0 has none. Pictures from a message of somebody else (`untold` in
+  the draft): off until an official ticks it, and `!picvote start` makes no page. It is the least
+  important thing the bot does: it has a queue of its own, and nothing may wait for it or fail with it.
+  The vote is posted first, and gets its link when the page is up. A page has what stands on the post,
+  and after the end who won and the numbers. **Never a member, never a typed idea,** so `hide` sends
+  nothing. What there is to do is read from the state, not remembered. `pages` is a list of its own
+  there, because older versions keep a list they do not know, but drop such a field when a vote closes.
+  Every version has a number, saved before it is sent, and one number never stands for two different
+  things. The link ends with it, or chat apps go on showing the old preview. The closed post can never
+  be drawn again, so it gets the number of the last version BEFORE that one is sent (`closing()`). The
+  order to draw a result again is in the same save as its new link (`redrawing()`). After some time on
+  an older version a link can be missing on a result: `!picvote page <n>` puts it back. Without `v` in
+  an entry nobody knows if the page was ever up, and then no text may say that it shows something. The
+  link is only ever in a text, never a button and never the first words: that is how the bot knows its
+  own posts. On the post it has to stay in the last text, where `swap-vote-pictures.js` reads the
+  closing time. Pictures from members: a page is on by itself only when the pop-up said so to every one
+  of them (`pc:<id>:told`, `web` in the entry, `told` in the draft). **A picture that has to go:** a new
+  version is not enough, because the old files stay up for older previews. Only `!picvote page remove`
+  deletes them, and `!picvote page` then makes the page of what is on the post now.
+- **Giveaways** (`lib/giveaway.js` rules and texts, `lib/giveaway-desk.js` the Discord half):
+  `!giveaway`, a preview with Start and Cancel, a post with "Enter" (`gw:<id>:enter`), and the
+  draw. **The draw is the shuffle,** `crypto.randomInt` in `shuffle()`, and it is saved before
+  anything else happens. The winners are the first ones in that order who are still in the
+  server and have the role. After an error the bot goes on with the same order: shuffling again,
+  or skipping somebody because Discord did not answer, would make it uneven. `step()` saves
+  after every single thing it does, and `giveaway.test.js` stops the bot before and after each
+  one, so put a new step in there as well. A result is found again by its link button to the
+  post, and the post by the id of its button; keep both. Guild members are known by the names
+  in `GUILDS` of `lib/guild-verify.js`: with such a role renamed, a draw waits and asks the
+  officials, because otherwise it would say that nobody won. When Discord answers Start with an
+  error, the post can still appear some seconds later: `settle()` waits a minute before it
+  believes that there is none. Once winners are saved they must never just vanish: a result
+  that cannot be posted, also when somebody types `cancel` then, names them to the officials.
+  Winners get no private message, because the only switch for those is about votes. Everything
+  about a giveaway, also who entered, is deleted 7 days after the draw. The legal page says so.
+  `!forget` goes through `withoutMember()`: **it must never change the draw of anybody else.** The
+  saved order only closes up, a round is never taken out (its position is in the `nonce`), an empty
+  place stays empty, and a `reroll` draws from `entries`, where they are not any more. `removed` counts
+  them, so ask `entryCount()` how many entered, not `entries.length`. `by` can be null then, so every text needs
+  words for that, and `starter` still keeps them from winning their own giveaway.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
+- **Game events in Discord's event list** (`lib/event-list.js` rules and texts, `lib/event-list-desk.js` the
+  Discord half): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
+  after a start. Off until `!events on`. Discord demands an end; for `end: null` that is 24 hours after the
+  start, and **no text may ever call it the end of the event.** An event is ours when its id is in our state,
+  or when the bot made it and the last line of its text is `Made by XY Elder · code <code>`: keep reading that
+  line in its old form when you change it, or events that are up are made twice. discord.js repeats a request
+  by itself when the answer is lost, and Discord has no nonce for events, so making one goes through `post()`
+  with `retries: 0`, never `guild.scheduledEvents.create()`. Of two copies the older one stays, never "the one
+  in our state": two bots that clean up at the same moment would each remove the other's. What somebody removed
+  by hand stays away until `!events on` is typed again. `off` and `off clear` do not wait for Discord and `on`
+  does, so `on` looks right before it saves whether one of them was typed after it. Its file has the ids of the
+  bot's own events and nothing about a member, so `!forget` has nothing to do there (`NO_MEMBER_DATA`). Never save
+  who made an event, although Discord sends that with every list, who is interested, or who typed a command.
 - **`!forget`** (`lib/forget-member.js` rules and texts, `lib/forget-member-desk.js` the
   steps; `docs/FORGET-A-MEMBER.md`): what is saved about one member, and how it goes. Owner
   only, only in #debug-logs. **Every file the bot writes is in one of two lists there:**
@@ -375,8 +499,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
-  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
-  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  (picture collection, open requests, new members, trap channel, quiz, giveaways) has `removeMember()`, which lets what is on its way
+  end first (for the requests and the trap also what they are doing as an official, `doneBy()`), and `state` and
   `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start
   (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the

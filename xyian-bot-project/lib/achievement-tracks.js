@@ -192,6 +192,16 @@ function buildTracks(ch) {
             achievements: ['record-holder', 'triple-crown', 'one-for-the-books'],
             leaderboard: false,
         },
+
+        // The weekly quiz (lib/quiz.js). Its own file has the counts, and syncQuiz() sets them.
+        // No roles and no leaderboard: the result of each quiz is its ranking.
+        quiz: {
+            name: 'Quiz', emoji: '🎯',
+            channels: { include: [] },
+            stats: ['quizRounds', 'quizPerfect', 'quizWins'],
+            achievements: ['quiz-regular', 'flawless', 'quiz-champion'],
+            leaderboard: false,
+        },
     };
 }
 

@@ -51,7 +51,9 @@ will notice, the PR and its CI result, and each of these that applies:
 - creating the new roles
 - merging (which deploys)
 - running the achievements rebuild as Kyle, in `#debug-logs`
-- the exact questions and commands you will type as Kyle, and where
+- the exact questions and commands you will type as Kyle, and where. Something new
+  that is off until the owner types a command (`!lanes on`): that command too, because
+  its notes are in `#changelog` from the first start
 
 Is Kyle about to leave? Ask whether it may finish without them. If not, do not
 start (`elder-threads`, section 6).

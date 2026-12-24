@@ -72,7 +72,9 @@ node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/sample.js
 
 ## 2. Open it
 
-1. First read `xyian-bot-project/docs/discord-trap-channels.csv`, for every server.
+1. First read `xyian-bot-project/docs/discord-trap-channels.csv`, for every server. Our own
+   is on it: never type in its trap channel, not even for a test, except with an account made
+   for testing. Looking at its notice is safe.
 2. One session at a time uses Kyle's Chrome (`elder-threads`, section 2).
 3. Load the Claude in Chrome tools, list the browsers, select the one with `macOS`.
    Never the Windows one. A login page means the wrong browser. Never type a password.

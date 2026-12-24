@@ -14,7 +14,7 @@ const F = require('../lib/forget-member');
 const { NAMELESS, restorePlan, saveProblem, mergeLedgers, mergeCustomFacts, backfillApprovers, contributorTotals } = require('../lib/contributions');
 const { parseContributors } = require('../lib/contributors');
 const { readLedger } = require('../lib/weekly-backup');
-const { ID, ANA, BEN, CAL, vote, SAMPLES } = require('./fixtures/forget-member');
+const { ID, ANA, BEN, CAL, DAN, vote, SAMPLES } = require('./fixtures/forget-member');
 
 let passed = 0;
 function test(name, fn) {
@@ -91,12 +91,13 @@ test('what it finds, place by place', () => {
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
-        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 },
+        'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 }, quiz: { answers: 2, results: 2, counts: 1, news: 1 },
+        giveaway: { entered: 2, won: 1, running: 1, started: 1, previews: 1, tags: 1, named: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
 test('after cleaning only what stays on purpose is found, and the idea that is on a post', () => {
-    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, 'picture-collect': { named: 1 }, feedback: { named: 1 } });
+    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, 'picture-collect': { named: 1 }, giveaway: { named: 1 }, feedback: { named: 1 } });
     for (const p of F.look(cleaned, ana)) for (const i of p.items) assert.strictEqual(Boolean(i.stays), i.key !== 'ideas', i.key);
 });
 test('neither the number nor a name is left anywhere else', () => {
@@ -104,7 +105,7 @@ test('neither the number nor a name is left anywhere else', () => {
     const { open, quiet, past, ...rest } = cleaned['picture-vote'];
     assert.ok(!JSON.stringify([rest, past.slice(1)]).includes(ANA));
     const names = JSON.stringify(cleaned).match(/ana_(?:name|old)(?!\w)/g);
-    assert.strictEqual(names.length, 7, 'the words of suggestion 5, of a record, of an idea, of the name of a picture and of a rating, and the repair list with two texts');
+    assert.strictEqual(names.length, 8, 'the words of suggestion 5, of a record, of an idea, of the name of a picture, of a prize and of a rating, and the repair list with two texts');
 });
 test('a corner of a known file that this does not know is noticed, and what stays on purpose is not', () => {
     for (const store of F.STORES) for (const data of [files[store], cleaned[store]]) assert.strictEqual(F.hasStray(store, data, ana), false, store);
@@ -112,7 +113,10 @@ test('a corner of a known file that this does not know is noticed, and what stay
     assert.ok(F.hasStray('picture-vote', { ...files['picture-vote'], open: [vote('z', { firstClick: ANA })] }, ana));
     assert.ok(F.hasStray('server-records', { entries: [{ id: 9, userId: BEN, witness: [ANA] }] }, ana));
     assert.ok(F.hasStray('open-requests', { requests: [{ id: 'r9', userId: BEN, at: 1, seenBy: [ANA] }], posts: [] }, ana));
+    assert.ok(F.hasStray('giveaway', { ...files.giveaway, all: [{ ...files.giveaway.all[0], invitedBy: { [BEN]: ANA } }] }, ana));
     assert.ok(F.hasStray('newcomers', { people: { [BEN]: { at: 1, invitedBy: ANA } }, weeks: {} }, ana));
+    assert.ok(F.hasStray('trap-channel', { cases: [{ ...files['trap-channel'].cases[2], seenBy: [ANA] }] }, ana));
+    assert.ok(F.hasStray('quiz', { ...files.quiz, hosts: { [ANA]: 1 } }, ana));
     assert.ok(F.hasStray('achievements', { ...files.achievements, gifts: { [`${ANA}>${BEN}`]: 1 } }, ana));
 });
 test('looking and cleaning change nothing they were given', () => assert.deepStrictEqual(files, SAMPLES()));
@@ -202,6 +206,37 @@ test('…also in the reason on a record, in an idea and in a rating, each with w
     assert.match(where.feedback, /1 entry \(rating 4\)/);
     assert.strictEqual(cleaned['picture-vote'].past[1].ideas[0].text, 'ana_name for president');
 });
+test('giveaways: she is in none of them any more, and the draw of the others is as it was', () => {
+    const G = require('../lib/giveaway'), { drafts, last, all: [open, hers, over, given] } = cleaned.giveaway, was = files.giveaway;
+    assert.deepStrictEqual([last, drafts], [was.last, [was.drafts[1]]], 'her preview goes, and no number is used again');
+    assert.deepStrictEqual(open, { ...was.all[0], entries: [BEN] });
+    assert.deepStrictEqual([hers.by, hers.entries, over.entries, given.by, given.entries], [null, [BEN], [BEN], null, [BEN, CAL]]);
+    assert.deepStrictEqual(over.rounds, [{ ...was.all[2].rounds[0], winners: [] }, was.all[2].rounds[1]], 'nobody moves up into her place, and Ben has still won');
+    assert.deepStrictEqual(given.rounds, was.all[3].rounds);
+    assert.strictEqual(over.prize, `a hat like the one of ${NAMELESS}`);
+    assert.strictEqual(G.refusal(hers, { userId: ANA, roles: [] }), 'starter', 'she still cannot win the one that she started');
+    const { items } = F.look({ giveaway: was }, ana)[0], text = (key) => items.find((i) => i.key === key).text;
+    assert.deepStrictEqual(['entered', 'won', 'running', 'started', 'previews', 'named'].map(text), ['2 they entered', '1 they won', '1 they started that has no result yet', '1 they started that is over', '1 preview of theirs', 'their username is a word in 1 entry (#4): change by hand only what means this member']);
+    assert.deepStrictEqual(items.filter((i) => i.official).map((i) => i.key), ['running', 'started']);
+});
+test('both answers say what somebody has to do about a giveaway: who has the prize, and that nobody else wins by itself', () => {
+    const say = (data) => F.text.giveaways(F.look({ giveaway: { last: 9, drafts: [], all: data } }, ana)), [open, hers, over, given] = files.giveaway.all;
+    assert.deepStrictEqual(say([open, given]), []);
+    assert.deepStrictEqual(say([hers, over]), [
+        '⚠️ They started giveaway #2, and its result is not out yet. Without their name it tells the winners to ask an official for the prize. Make sure that somebody has it.',
+        '⚠️ They won giveaway #3. Nobody else gets that prize by itself. `!giveaway reroll 3` draws one more winner, up to 7 days after the draw.',
+    ]);
+    assert.deepStrictEqual(say([hers, { ...hers, n: 5 }, { ...hers, n: 6 }, over, { ...over, n: 8 }]), [
+        '⚠️ They started giveaways #2, #5 and #6, and the results are not out yet. Without their name they tell the winners to ask an official for the prize. Make sure that somebody has it.',
+        '⚠️ They won giveaways #3 and #8. Nobody else gets those prizes by itself. `!giveaway reroll 3` draws one more winner, up to 7 days after the draw.',
+    ]);
+    assert.deepStrictEqual(say([{ ...hers, test: true }, { ...over, test: true }]), [], 'a test has no prize');
+    const base = { who: ana, shared: [], unread: [], strays: [], setups: 0, publicCode: F.inPublicCode({}, ana), copies: [] }, found = F.look({ giveaway: files.giveaway }, ana);
+    for (const lines of [F.text.show({ ...base, found, roles: { mine: [], ask: [] }, memory: 0 }), F.text.done({ ...base, before: found, after: [], failed: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, posts: 0 })]) {
+        assert.ok(/They started giveaway #2/.test(lines.join('\n')) && /They won giveaway #3/.test(lines.join('\n')), lines.join('\n'));
+        assert.match(lines.join('\n'), /What they did as an official (?:stays|is still there), without the name/);
+    }
+});
 test('requests for a guild role: theirs go, and the ones of the others stay as useful as they were', () => {
     const R = require('../lib/open-requests'), after = cleaned['open-requests'], before = files['open-requests'];
     const [, given, , onList] = before.requests, { by: _, ...answer } = given.closed, { by: __, ...waits } = onList;
@@ -219,6 +254,33 @@ test('a new member: the row goes, they stay in the numbers of their week, and th
     assert.deepStrictEqual(items({ at: 1 }), ['when they joined, and that they have not written anything yet (they stay in the numbers of that week, which have no names)']);
     assert.deepStrictEqual(items({ at: 1, uncounted: true, todo: ['role', 'general'] }), ['when they joined', 'the rest of their welcome: the ArchAddict role, the post in #general']);
     assert.deepStrictEqual(items({ at: 1 }, BEN), []);
+});
+test('the trap channel: what is over goes, what they decided as an official stays without them, and nothing else changes', () => {
+    const T = require('../lib/trap-channel'), [mine, decided, open] = files['trap-channel'].cases, { cases } = cleaned['trap-channel'];
+    assert.deepStrictEqual(cases, T.withoutMember({ cases: [mine, decided, open] }, ANA).cases);
+    assert.deepStrictEqual([cases[0].userId, cases[0].post, cases[1].userId, cases[1].end], [undefined, mine.post, CAL, { ...decided.end, by: 'removed' }], 'where their post is stays, until it is written again');
+    assert.strictEqual(cases[2], open);
+    const [{ items }] = F.look({ 'trap-channel': files['trap-channel'] }, ana);
+    assert.deepStrictEqual(items.map((i) => i.text), ['1 case that is over', '1 case they decided as an official']);
+});
+test('the quiz: her answers, counts and new badges go, and in a closed one only how many she had right stays, so the places of the others are true', () => {
+    const Q = require('../lib/quiz'), after = cleaned.quiz, before = files.quiz;
+    assert.deepStrictEqual(after.open.map((r) => r.players), [{ [BEN]: before.open[0].players[BEN] }, {}]);
+    assert.deepStrictEqual(after.past.map((p) => p.players), [[{ right: 2, all: true }, ...before.past[0].players.slice(1)], [before.past[1].players[0], { right: 1, all: true }]]);
+    assert.deepStrictEqual([after.players, after.news], [{ [BEN]: before.players[BEN] }, [before.news[1]]]);
+    assert.deepStrictEqual(after.open.map((r) => r.forgotten), [1, 1], 'a number, so that a win of the others still counts');
+    const rest = ({ open, past, players, news, ...more }) => [more, open.map(({ forgotten, ...r }) => ({ ...r, players: 0 })), past.map((p) => ({ ...p, players: 0 }))];
+    assert.deepStrictEqual(rest(after), rest(before), 'and nothing else changes');
+    assert.deepStrictEqual(Q.standings(after.past[0]).map((s) => [s.place, s.right, s.n, s.ids]), [[1, 2, 1, []], [2, 1, 1, [BEN]], [3, 0, 1, [CAL]]]);
+    const items = (quiz, who = ana) => F.look({ quiz }, who).flatMap((p) => p.items.map((i) => i.text));
+    assert.deepStrictEqual(items(before), ['their answers in 2 open quizzes', 'how many questions they had right in 2 closed quizzes (the numbers stay, without who it was)', 'their counts (5 quizzes finished, 1 with every answer right, 2 won)', '1 new badge that has not been announced yet']);
+    assert.deepStrictEqual(items({ ...before, open: before.open.slice(0, 1), past: before.past.slice(0, 1), players: {}, news: [] }), ['their answers in 1 open quiz', 'how many questions they had right in 1 closed quiz (the number stays, without who it was)']);
+    assert.deepStrictEqual(items(before, { id: CAL, names: [] }), ['how many questions they had right in 1 closed quiz (the number stays, without who it was)']);
+    assert.deepStrictEqual(F.knownNames({ quiz: before }, ANA).names.sort(), ['ana_name', 'ana_old']);
+    for (const [part, name] of [['open', 'ana_name'], ['players', 'ana_name'], ['past', 'ana_old']]) assert.ok(F.knownNames({ quiz: { ...Q.emptyState(), [part]: before[part] } }, ANA).names.includes(name), part);
+    const byHand = { open: before.open, past: [] }, clean = F.clean('quiz', byHand, ana);
+    assert.deepStrictEqual([items(byHand), items(clean), F.hasStray('quiz', byHand, ana)], [['their answers in 2 open quizzes'], [], false], 'the bot starts with a file like that as well');
+    assert.throws(() => F.look({ quiz: { open: {}, past: [] } }, ana), 'a damaged file is not one without her: the desk says that it cannot be read');
 });
 test('from before they were forgotten: that stays so when they are counted again, and without a date it is everything', () => {
     const at = '2026-12-23T00:00:00.000Z', t = Date.parse(at);
@@ -406,7 +468,7 @@ test('facts without a name do not make the boot distrust CONTRIBUTORS', () => {
 
 const publicCode = { key: 'c1', facts: 5, suggestions: 2 };
 const shown = (more = {}) => F.text.show({ who: ana, shared: [], found: F.look(files, ana), unread: [], strays: [], roles: { mine: ['Arch Adept'], ask: ['Arch Scholar'] }, memory: 1, setups: 0, publicCode, copies: [], entry: undefined, ...more }).join('\n');
-const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, posts: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
+const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, setups: 0, posts: 0, trapPosts: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
 
 test('the first answer: every place, what stays, what goes, and what is not reached', () => {
     const text = shown();
@@ -417,7 +479,7 @@ test('the first answer: every place, what stays, what goes, and what is not reac
     assert.match(text, /which go too: \*\*Arch Adept\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/);
     assert.match(text, /\*\*Stays:\*\*[\s\S]*their pick in 2 open votes \(goes away when the vote closes, but one of them shows until then who voted for what\), their wish to get no messages about votes/);
     assert.match(text, /What they did as an official stays, without the name\./);
-    assert.match(text, /\*\*Not reached:\*\* other posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
+    assert.match(text, /\*\*Not reached:\*\* other posts in channels, the web pages of votes, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
     const nobody = shown({ who: { id: ANA, names: [] }, found: [], roles: { mine: [], ask: [] }, memory: 0, publicCode: { facts: 0, suggestions: 0 } });
     assert.match(nobody, /Saved about this account[\s\S]*Nothing that can be deleted[\s\S]*\*\*Not reached:\*\*[^\n]*\(nothing of theirs in the facts and suggestions there; its changelog, docs and tests were not searched\)\./);
 });
@@ -461,6 +523,37 @@ test('they wait for a guild role: the first answer says what happens to that, an
     const { requests, ...rest } = files['open-requests'], closed = { ...rest, requests: requests.filter((r) => r.id !== 'r3') };
     assert.ok(!waits.test(shown({ found: F.look({ 'open-requests': closed }, ana) })));
     assert.ok(!/as an official stays/.test(shown({ found: F.look({ newcomers: files.newcomers }, ana) })));
+});
+test('the trap channel: a case that nobody has decided yet, or whose post does not say so yet, is left alone and counts as not finished', () => {
+    const [mine, , open] = files['trap-channel'].cases, { shown: _, ...closing } = mine, dan = { id: DAN, names: ['dan_name'] };
+    for (const [data, who, key, text] of [[{ cases: [open] }, dan, 'open', '1 case that nobody has decided yet'], [{ cases: [closing] }, ana, 'closing', '1 case that is over, but its post does not say so yet']]) {
+        assert.strictEqual(F.clean('trap-channel', data, who), data);
+        assert.strictEqual(F.hasStray('trap-channel', data, who), false);
+        const after = F.look({ 'trap-channel': data }, who);
+        assert.deepStrictEqual(after[0].items.map((i) => [i.key, i.text, Boolean(i.stays)]), [[key, text, false]]);
+        assert.match(doneWith({ before: after, after }), new RegExp(`^⚠️ \\*\\*Not finished[\\s\\S]*Still there:\\*\\*\\n• \\*\\*Trap channel:\\*\\* ${text}\\n`));
+    }
+    const tagged = { cases: [{ ...open, said: { text: `hi <@${ANA}>`, notes: [] } }] };
+    assert.strictEqual(F.clean('trap-channel', tagged, ana).cases[0].said.text, `hi ${NAMELESS}`, 'a tag of them in what somebody else wrote');
+    assert.deepStrictEqual(counts(F.look({ 'trap-channel': tagged }, ana)), { 'trap-channel': { tags: 1 } });
+});
+test('nobody has decided about them in the trap channel: both answers say to decide it first, and none says that it is deleted', () => {
+    const decide = /⚠️ They wrote in the trap channel, and no official has decided about that yet\. This command does not touch that, and no mute either\. Decide it first, with the buttons under the post for the officials\. Then type `!forget @user real`\./;
+    const found = F.look({ 'trap-channel': files['trap-channel'] }, { id: DAN, names: ['dan_name'] });
+    const first = shown({ found, memory: 0 }), last = doneWith({ before: found, after: found });
+    for (const answer of [first, last]) assert.match(answer, decide);
+    assert.match(first, /• Nothing that can be deleted\./);
+    assert.ok(!/deletes this/.test(first), first);
+    assert.match(last, /^⚠️ \*\*Not finished/);
+    assert.ok(!/\*\*Deleted:/.test(last), last);
+    const more = shown({ found: [...F.look({ activity: files.activity }, ana), ...found] });
+    assert.match(more, /Old activity points[\s\S]*deletes this[\s\S]*no official has decided/);
+    assert.ok(!/nobody has decided/.test(more), 'it is not among what gets deleted');
+    for (const answer of [shown(), doneWith()]) assert.ok(!decide.test(answer));
+});
+test('a post about the trap channel that could not be written again: said on its own', () => {
+    assert.match(doneWith({ trapPosts: 2 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 2 posts about the trap channel could not be changed yet, so they may still show somebody who was forgotten\. The bot tries that again by itself\./);
+    assert.ok(!/could not be changed yet/.test(doneWith()));
 });
 test('posts for the officials that Discord did not let the bot write again: said, with how many, and it is finished all the same', () => {
     assert.match(doneWith({ posts: 1 }), /^🧹 \*\*Forgotten[\s\S]*⚠️ 1 post about requests for a guild role could not be changed yet, so it may still show somebody who was forgotten\. The bot tries that again by itself\./);

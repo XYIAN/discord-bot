@@ -16,16 +16,30 @@ are gone: no code reads them, the last webhook of our own was deleted from Disco
 `CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
-`#general`, `#cross-server`, the recruit channel, `#debug-logs` and `#leadership-roundtable`, plus **Read Message
-History** in `#general` (the daily reset checks whether a member has posted
+`#general`, `#cross-server`, the recruit channel, `#debug-logs`, `#leadership-roundtable` and the
+two channels of the lane reminder (`#gvg-expedition-strategy`, `#official-projectxy-guild`), plus
+**Read Message History** in `#general` (the daily reset checks whether a member has posted
 before it cleans up the previous one), in `#general` and `#cross-server` (after a restart the bot
-looks whether a new member was welcomed already) and **Attach Files** in `#debug-logs`.
+looks whether a new member was welcomed already), in the two channels of the lane reminder (after a
+restart it looks for its own post before it sends one), and **Attach Files** in `#debug-logs`.
 It checks these at every start and logs
-`✅ Post channels healthy: general, recruit, admin, officials, crossServer`, or names what is missing.
+`✅ Post channels healthy: general, recruit, admin, officials, crossServer, lanes-xyian, lanes-projectxy`, or names what is missing.
 
 Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
 the old webhooks wrote before v3.39.0; the bot can always delete its own.
+
+The trap channel needs **Time out members**, **Manage Messages**, **Read Message History**
+and **Ban Members** in the whole server. The start names the ones that are missing, if the
+trap channel is on. A channel the bot cannot see cannot be cleaned up.
+
+It is on only while the bot's own notice is pinned in that channel. Otherwise the start says
+`🚨 Trap channel is OFF` and why, nobody is muted, and the bot looks again every hour. The channel
+where Discord itself writes "… joined" and boosts (the server's system messages) has to be another one.
+
+For the game events in Discord's event list (`!events on`) it needs **Create Events**.
+Not checked at start either: `!events` and `!events on` say it when it is missing, and so
+does one line in `#debug-logs`.
 
 ## Optional (for full bot or future features)
 
@@ -34,6 +48,8 @@ the old webhooks wrote before v3.39.0; the bot can always delete its own.
 | `OPENAI_API_KEY` | Turns on Q&A in `#arch-ai`. Without it the bot runs with Q&A off |
 | `OWNER_ID` | Discord user ID for owner-only commands. Unset, they are disabled for everyone. `sync-facts.js --apply` needs it too, so that it does not DM the owner |
 | `CONTRIBUTORS` | Who the keys in `seeds/suggestions.json` are, see [below](#contributors). Needed to rebuild the contribution ledger, and by `sync-facts.js --apply` and `send-sync-dm.js` |
+| `VOTE_PAGES_URL` | Where the bot reaches the program that makes the web pages of picture votes. A private address, `http://` is fine. Its name and port are in the private repo of that program |
+| `VOTE_PAGES_SITE` | Where everybody sees those pages, `https://` and nothing after the name. It goes into public posts. **Without both, votes have no web page** and nothing speaks of one. With only one, or one that makes no sense, the log says so at the start |
 | `GUILD_ID` | Server ID. Not read by the bot; required by most scripts in `scripts/` |
 | `PORT` | HTTP port for /health (default 3000) |
 
@@ -76,10 +92,12 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
-| Hero vote and picture votes, with their results; read-only for members. Also the button to send in a picture, a setting of its own (`pictureCollect`) | community-votes | `1585131714437451866` |
+| Hero vote and picture votes with their results, and the game night poll; read-only for members. Also the button to send in a picture (`pictureCollect`) and the weekly quiz (`quiz`), each a setting of its own | community-votes | `1585131714437451866` |
+| Lane reminder for XYIAN (`lanesXyian`) and for ProjectXY (`lanesProjectxy`) | gvg-expedition-strategy, official-projectxy-guild | `1424147322811580518`, `1539266485648760844` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in (these four fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in, somebody who wrote in the trap channel, a giveaway whose result cannot be posted, the result of a game night poll (these seven fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| Trap channel: whoever writes there is muted (`CONFIG.channels.trap`). `null` switches it off | do-not-post-here | `1585748042173259980` |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)
@@ -109,7 +127,7 @@ Image attachments in `#arch-ai` only trigger the vision pipeline for members hol
 
 ### XYIAN Guild category (`XYIAN-Guild`)
 
-Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). `#official-projectxy-guild` is also open to **ProjectXY Official** and **ProjectXY Guild Verified**. `#leadership-roundtable` is in `CONFIG.channels`; add another one there only if the bot starts posting in it.
+Private to **XYIAN OFFICIAL**, **XYIAN Guild Verified**, **Admin**, and the bot (same overwrite pattern). `#official-projectxy-guild` is also open to **ProjectXY Official** and **ProjectXY Guild Verified**. `#leadership-roundtable`, `#gvg-expedition-strategy` and `#official-projectxy-guild` are in `CONFIG.channels`; add another one there only if the bot starts posting in it.
 
 | Channel | ID |
 |---------|-----|

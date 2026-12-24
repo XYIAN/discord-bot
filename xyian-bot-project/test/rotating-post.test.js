@@ -69,6 +69,11 @@ test('recruitment always collapses to one visible ad', () => {
     );
 });
 
+test('the lane reminder replaces last week\'s too: its channel is never quiet for a week', () => {
+    assert.strictEqual(isRotatingPost('lane-reminder'), true);
+    assert.strictEqual(mayDeleteFor('lane-reminder', true), true);
+});
+
 test('THE REGRESSION: a welcome can neither delete nor be deleted', () => {
     // Member joins, welcome is newest in #general, daily reset fires. Before
     // the fix the welcome was recorded under the 'general' key and removed.

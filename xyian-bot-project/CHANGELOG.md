@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [Unreleased]
+## [3.61.1] - 2026-12-24
 ### Arch AI has new answers, most of them from players here
 - 🔧 **Four answers were wrong or misleading. They are fixed.** Your gear does not count in Shackled Jungle. The rating there is not your total Power. After the Dragoon Crossbow, Godforge the Amulet if you wear all six Dragoon pieces, or the Helmet in a mixed set. And Enkidu is not only from an event: Epic choice shards work too.
 - ⚔️ **Ask about gear:** what a Swapping Orb does, how to swap your whole set, and how to get from full Dragoon to the mixed set for PvE.
@@ -16,6 +16,57 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 ### Where your gems go
 - 💎 **There is a new post in #gem-spending:** how many gems you can spend in each event, and where to stop. The numbers and tips come from experienced players. The daily reset links to it until the anniversary ends.
 - 🛡️ The recruiting ad and the welcome now say from which power on you can join ProjectXY right away: 8M.
+
+## [3.61.0] - 2026-12-24
+### Giveaways
+- 🎁 **XY Elder can now run giveaways.** When one is open, its post says what you can win, how many winners there are, who can enter and when it ends. Press **Enter**, and you are in.
+- ↩️ Changed your mind? Press **Enter** again, and you can take your entry back.
+- 👥 Some giveaways are for everyone, some only for one of our guilds. For those you need the Guild Verified role. The bot tells you if it is missing.
+- 🎲 The bot draws the winners by chance, and everybody who entered has the same chance. Whoever started a giveaway cannot win it. Stay in the server until the draw, and keep your role.
+- 🏆 The result names the winners and says who to write to for the prize.
+- 🛡️ **Officials:** `!giveaway 500 gems | 2 | 3 days | pxy` shows a preview, and **Start** opens it in that channel. The last part can be `everyone`, `xyian`, `pxy` or `both`. `!giveaway list` shows how to end one, cancel it or draw one more winner, and `!giveaway test` tries it out.
+
+### The Archero quiz
+- 🎯 **A quiz about Archero 2 is coming to #community-votes.** 5 questions, a new round every week, open for 3 days. It is not on yet: the questions are being checked first.
+- 🙈 **Only you see your questions.** Press **Play**, then one of 4 answers. The bot tells you right away if it was right, and why.
+- 🐢 Take your time. Speed gives no points, and you can stop and go on later. Everybody can play once.
+- 🏆 When it closes, the result shows who played, how many each one had right, and all the right answers. Do you not want your name there? Then do not press **Start**. Nobody sees which answers you picked.
+- 🏅 Three new badges: **Quiz Regular** for 5 finished quizzes, **Flawless** for one with every answer right, and **Quiz Champion** for 3 wins. They show up once the quiz is on. A win counts when at least 5 people played.
+- 🔎 `!quiz` shows the open quiz, or the last result.
+- 🛡️ **Officials:** `!quiz test` in a channel for testing shows how it works and changes nothing. `!quiz start` opens a round now, `!quiz close real` ends it now with its result.
+
+## [3.60.0] - 2026-12-24
+### A trap for spam bots
+- 🪤 **There is a channel where nobody should write: #do-not-post-here.** Spam bots and hacked accounts write into every channel they can see. Whoever writes in that one is muted at once, and their messages of the last hour are deleted.
+- 🙂 **You don't need to do anything.** Just don't write there, also not to try it out.
+- 💜 **Wrote there by mistake?** XY Elder tells you in a private message. An official looks at it and can let you write again. You keep all your roles and badges.
+- 🔑 **It was not you?** Then somebody else uses your account. Change your Discord password.
+- 🛡️ **Officials:** each time, #leadership-roundtable gets a post with **Ban** and **Let them write again**. Never write in that channel yourself. You would not be muted, only your message would go.
+
+## [3.59.0] - 2026-12-24
+### Game events in the server's event list
+- 📅 **XY Elder now puts the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list.
+- 🕛 You see every start in your own time, up to 14 days ahead. Press **Interested** on an event and Discord tells you when it starts.
+- ❓ For most events the game does not say when they end. Those are in the list for their first day only, and the text says so. The event itself can go on after that.
+- 🔁 Of something that comes back every week, like the Guild Expedition sign-up, only the next one is in the list.
+- 🔕 **No news about new events, please?** Open the notification settings of this server and switch on **Mute New Events**.
+- 🛡️ **Owner:** `!events preview` shows what the bot would make, change and remove, without doing it. `!events on` starts it, `!events off` stops it, and `!events off clear` also takes the bot's own events away. It never touches an event that a person made.
+
+## [3.58.0] - 2026-12-24
+### A reminder before lanes lock
+- ⚔️ **For our guild members:** XY Elder now reminds you once a week during a Guild Expedition season, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
+- 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
+- 📅 It comes on Thursdays at 18:00 UTC, for the first time on 31 December. Each new one replaces the one from the week before, and it pings nobody.
+- 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
+- 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
+
+## [3.57.0] - 2026-12-24
+### Share a picture vote with your friends
+- 🔗 **New picture votes get a web page.** The link **Web page to share** is on the post of the vote. Send it to anybody, also to friends who are not on Discord. They see the pictures, and most chat apps show a preview under the link. To vote, you still press a button in #community-votes.
+- 🏆 Once a vote is closed, its page shows who won, with the numbers. It never shows who voted, and it never shows the ideas people typed.
+- 📮 A picture you send in for a vote can be on that page too, with the name you gave it and without your name. You read that before you send it.
+- 🗳️ A vote that is open right now stays as it is.
+- 🛡️ **Officials:** every real vote gets a page, unless you leave out **Make a web page to share** in the options of `!picvote new`. If you use the pictures from somebody else's message, ask them first: then the page is off until you tick it, and `!picvote start` makes none. `!picvote page remove` takes a page down, and `!picvote page` makes it again. For a past vote, add its number from `!picvote history`.
 
 ## [3.56.0] - 2026-12-24
 ### A picture vote that comes late still counts

@@ -24,6 +24,14 @@ does. A number that Discord does not know and that is in no file is taken for a 
   `!removerecord`.
 - **A request for a guild role** that waits goes as well, and nobody sees it any more. The first
   answer says when there is one. Answer it first, or they have to press ⚔️ again.
+- **They wrote in the trap channel, and no official has decided yet:** that case stays, whatever you
+  type, and so does the mute. It is what keeps a spam bot quiet. Both answers say so, and `real` ends with
+  "Not finished". Press **Ban** or **Let them write again** under the post in `#leadership-roundtable` first,
+  then type `!forget @user real`. Without a decision the case ends by itself after 7 days.
+- **A giveaway:** they are out of one that is open, and cannot win it any more. If they won one, nobody else gets
+  that prize by itself: `!giveaway reroll` draws one more winner. If they started one whose result is not out yet, the
+  result tells the winners to ask an official for the prize, so somebody else has to have it. Both answers
+  name the giveaways by their number.
 - **Roles** that the files say the bot gave are taken off. Roles that somebody can also
   have given by hand are only named in the answer. `AI Enabled` and all others stay.
 - **"Found by the username alone"** in the first answer is what has no id beside it. If the
@@ -39,9 +47,12 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
-| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
+| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already, on its post and on its web page. Neither says who sent it. For the web page there is `!picvote page remove`, see [What it cannot reach](#what-it-cannot-reach). **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
+| `trap-channel` | What happened after they wrote in the trap channel, once it is over: decided, left, or the 7 days are up. Their name as the official who decided. The posts in `#leadership-roundtable` are written again: one about them without who it was and what they wrote, one that they decided with "an official" | A case that is still open, with its mute, its post and its buttons. What was done and how it ended, on the post. A ban, and a mute that still runs for somebody who left |
+| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. In an open one, that somebody was taken out, as a number. `!quiz` then says "and 1 more" or "1 person" in place of the name |
+| `giveaway` | Their entry, open or drawn. Their name as a winner, their previews, their name as the official who started one. Tags of them in the name of a prize | **The draw of everybody else:** the order that was drawn only closes up, the other winners have still won, nobody moves up into an empty place, and a `reroll` cannot find somebody who was taken out. How many entered, once it is drawn. If they started one that is still open, a code made from their number until the draw, because they cannot win it. The message of their preview, until an official presses a button under it: it does not work any more |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -57,18 +68,21 @@ file. Names with three letters or fewer are not looked for. To take one out:
 - **A suggestion, a record or a rating:** change the file in a shell on the service, and
   restart at once, because the bot holds some files in memory.
 
-**Posts about requests for a guild role** follow the file. When Discord does not take a change, the
+**Posts about requests for a guild role and about the trap channel** follow the file. When Discord does not take a change, the
 answer says how many posts may still show somebody who was forgotten, also an earlier one. The bot tries
 again by itself, also after a restart, until the post is changed or gone. The command answers after it has tried
-every post once. For an official who answered many requests in the last 30 days that can take minutes, and
+every post once. For an official who answered many of them in the last 30 days that can take minutes, and
 only then are the files cleaned. Typing it again in the meantime does no harm.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
-own ⚔️, a step of their welcome, and what they are doing as an official with somebody else's request. Anything else an
+own ⚔️, a step of their welcome, what the bot still does about a case in the trap channel that is over, the result of a
+quiz, the post about a new quiz badge, a giveaway that is being posted or drawn, and what they are doing as an official
+with somebody else's request or case, also with `!untimeout`. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
-too, except the notes about private messages of an open vote: those go when it closes. The
+too, except the notes about private messages of an open vote, which go when it closes, and who wrote
+which message during the last hour, which goes with the hour: the trap channel deletes spam by it. The
 other files hold nothing about a member; `NO_MEMBER_DATA` in
 `lib/forget-member.js` says why for each.
 
@@ -84,10 +98,11 @@ example send a suggestion, rate an answer or join again, is treated like anybody
 exception: facts and opinions are saved with the day only, so what they share on the day of the
 deletion itself (in UTC) loses their name at the next start.
 
-**A guild role and joining again**, for somebody on the list:
+**A guild role, a giveaway and joining again**, for somebody on the list:
 
 - **They press ⚔️:** a new request, at once, because nothing from before holds it back. It is
   saved like anybody's until 30 days after the answer. The officials cannot help them otherwise.
+- **They press Enter under a giveaway,** also one that they were taken out of: they are in, like anybody, until 7 days after the draw.
 - **They leave and join again:** the whole welcome, like anybody. Their number and the time are kept
   for 7 days, so that it comes only once. Whether they write something is not saved, and
   they are in no number of new members. Where the new private message is stays saved like for anybody, with
@@ -95,6 +110,16 @@ deletion itself (in UTC) loses their name at the next start.
 - **They joined shortly before they were forgotten:** nobody welcomes them again, also not after a
   restart. A welcome that was not done stops, so they can lack the ArchAddict role: the first answer
   says what is missing. Give it with `!role`.
+
+**The quiz,** for somebody on the list:
+
+- **They play again:** their answers are saved and the result shows them, like anybody. The first
+  message they see says so again. They get no counts and no badges for it, also not when you type
+  `back` before that quiz closes. To delete this too, type `real` once more.
+- **They had played the quiz that is open:** they can play it a second time, because the bot does not
+  know any more that they did. By then they know the answers, so the result can show them in first place.
+  Nobody else loses anything: the win for the badge goes to the best of the others, and it still counts
+  when they were one of only five.
 
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the
@@ -116,9 +141,12 @@ The answer then starts with ⚠️ and says what is left. Type the same command 
 done stays done. Until it is finished, the names stand in `data/forgotten.json` as well,
 because the second try needs them, and `back` is refused. If the bot was stopped in the
 middle, the next start says so in the log. It sends them nothing more of a welcome, but a request
-that waits is on the list of the day until the command is typed again.
+that waits is on the list of the day until the command is typed again, and the result of a quiz
+they are playing names them if it closes before that.
 
 - **An idea is still there:** its post could not be changed. Try again later.
+- **"Trap channel: 1 case that nobody has decided yet":** decide it with the buttons under its post, then type the
+  command again. "Its post does not say so yet" means that Discord did not take the change: try again later.
 - **A file could not be read:** it is damaged. The command only writes over it when the bot
   still has something of theirs from it in memory. Otherwise repair or remove it first.
 - **"in a place this command does not know":** the bot saves something new about members.
@@ -127,10 +155,19 @@ that waits is on the list of the day until the command is typed again.
 ## What it cannot reach
 
 - **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
-  changes only the ones with a typed idea and the ones about requests for a guild role. It no
-  longer knows the posts of requests that were answered more than 30 days ago, or before version
-  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
+  changes only the ones with a typed idea and the ones about requests for a guild role or the trap
+  channel. It no longer knows the posts of requests that were answered more than 30 days ago, or before version
+  3.55.0, nor those of trap channel cases that ended more than 30 days ago. The result of a giveaway goes on naming who won
+  and who started it, and the results of closed quizzes who played. The welcome in `#general` and the line in
+  `#cross-server` stay too, and so do the posts about quiz badges, and the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
+- **The web page of a vote.** It never says who voted or who sent a picture in, but a picture of theirs can be on
+  it, with the name they gave it. `!picvote page remove` deletes the page of the open vote with all its pictures, and
+  with a number from `!picvote history` that of one of the last 200. A run-off after a tie has a page of its own,
+  so look for that one too. An older page has to be deleted in the program that makes the pages, see its private repo.
+- **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
+  votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
+  a vote out of it. Members can do that themselves while the poll is open.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.

@@ -25,9 +25,13 @@ community itself writes and moderators review.
   badges. Thanking a member who helped gives them a point toward the Arch Mentor
   role. One reducer computes all of it, and a rebuild command replays channel
   history through the same code.
+- **A weekly quiz.** Five questions about the game, seen only by the member who
+  plays, with a ranking when it closes. Every question names the fact it stands
+  on, and a test fails when that fact changes.
 - **Server upkeep.** Short welcomes for new members, AI access with one tap,
-  guild verification, a daily reset reminder, recruitment
-  posts and moderation commands.
+  guild verification, a daily reset reminder, a weekly reminder before guild war
+  lanes lock, recruitment posts and moderation commands. A trap channel for spam
+  bots: whoever writes there is muted, and an official decides with one button.
 - **Releases that announce themselves.** On boot the bot reads `CHANGELOG.md`
   and posts new release notes to `#changelog`, once per version.
 
@@ -88,7 +92,9 @@ and feature flags are described in
 [docs/ENV-AND-CHANNELS.md](xyian-bot-project/docs/ENV-AND-CHANNELS.md).
 
 Without `OPENAI_API_KEY` the bot starts with Q&A switched off; everything else
-works. Without `CONTRIBUTORS` it does not credit the contributions in
+works. Without `VOTE_PAGES_URL` and `VOTE_PAGES_SITE` picture votes have no web
+page to share; the program that makes those pages is not part of this repo.
+Without `CONTRIBUTORS` it does not credit the contributions in
 `seeds/suggestions.json` to anybody: this repo names contributors by key only.
 
 ## Tests and CI
