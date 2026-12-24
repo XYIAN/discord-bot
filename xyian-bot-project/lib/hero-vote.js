@@ -373,6 +373,8 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
 
     return {
         tick,
+        /** Resolves when it is not posting right now. Never rejects, and starts nothing. */
+        idle: () => inTurn(() => {}),
         isOn: () => Boolean(state.enabledAt),
         /**
          * The vote members can take part in right now, for other posts to mention:

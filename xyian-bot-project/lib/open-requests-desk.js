@@ -39,6 +39,13 @@ const isAnswered = (e) => e.code === 40060;
 /** Discord understood and refused, so nothing was posted. After any other error that is not known. */
 const isNo = (e) => e.status >= 400 && e.status < 500;
 
+/** [username, name in the server], the second one only when it says something else. Null for somebody discord.js does not know. */
+function namesOf(client, server, userId) {
+    const user = client.users.cache.get(userId), shown = server?.members.cache.get(userId)?.displayName || user?.displayName;
+    if (!user?.username) return null;
+    return shown && shown.toLowerCase() !== user.username.toLowerCase() ? [user.username, shown] : [user.username];
+}
+
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
@@ -83,12 +90,7 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     /** The member as Discord has them, or null when they are not in the server. With `fresh`, not from memory. */
     const memberOf = async (userId, fresh) => server().members.fetch({ user: userId, force: fresh }).catch((e) => { if (isNobody(e)) return null; throw e; });
-    /** [username, name in the server], the second one only when it says something else. */
-    const nameOf = (userId) => {
-        const user = client.users.cache.get(userId), shown = server().members.cache.get(userId)?.displayName || user?.displayName;
-        if (!user?.username) return null;
-        return shown && shown.toLowerCase() !== user.username.toLowerCase() ? [user.username, shown] : [user.username];
-    };
+    const nameOf = (userId) => namesOf(client, server(), userId);
 
     // ── Posts ───────────────────────────────────────────────────────────────
 
@@ -440,4 +442,4 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
     };
 }
 
-module.exports = { createRequestDesk };
+module.exports = { createRequestDesk, namesOf };

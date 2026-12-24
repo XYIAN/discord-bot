@@ -4,6 +4,24 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.61.0] - 2026-12-24
+### Giveaways
+- 🎁 **XY Elder can now run giveaways.** When one is open, its post says what you can win, how many winners there are, who can enter and when it ends. Press **Enter**, and you are in.
+- ↩️ Changed your mind? Press **Enter** again, and you can take your entry back.
+- 👥 Some giveaways are for everyone, some only for one of our guilds. For those you need the Guild Verified role. The bot tells you if it is missing.
+- 🎲 The bot draws the winners by chance, and everybody who entered has the same chance. Whoever started a giveaway cannot win it. Stay in the server until the draw, and keep your role.
+- 🏆 The result names the winners and says who to write to for the prize.
+- 🛡️ **Officials:** `!giveaway 500 gems | 2 | 3 days | pxy` shows a preview, and **Start** opens it in that channel. The last part can be `everyone`, `xyian`, `pxy` or `both`. `!giveaway list` shows how to end one, cancel it or draw one more winner, and `!giveaway test` tries it out.
+
+### The Archero quiz
+- 🎯 **A quiz about Archero 2 is coming to #community-votes.** 5 questions, a new round every week, open for 3 days. It is not on yet: the questions are being checked first.
+- 🙈 **Only you see your questions.** Press **Play**, then one of 4 answers. The bot tells you right away if it was right, and why.
+- 🐢 Take your time. Speed gives no points, and you can stop and go on later. Everybody can play once.
+- 🏆 When it closes, the result shows who played, how many each one had right, and all the right answers. Do you not want your name there? Then do not press **Start**. Nobody sees which answers you picked.
+- 🏅 Three new badges: **Quiz Regular** for 5 finished quizzes, **Flawless** for one with every answer right, and **Quiz Champion** for 3 wins. They show up once the quiz is on. A win counts when at least 5 people played.
+- 🔎 `!quiz` shows the open quiz, or the last result.
+- 🛡️ **Officials:** `!quiz test` in a channel for testing shows how it works and changes nothing. `!quiz start` opens a round now, `!quiz close real` ends it now with its result.
+
 ## [3.60.0] - 2026-12-24
 ### A trap for spam bots
 - 🪤 **There is a channel where nobody should write: #do-not-post-here.** Spam bots and hacked accounts write into every channel they can see. Whoever writes in that one is muted at once, and their messages of the last hour are deleted.
