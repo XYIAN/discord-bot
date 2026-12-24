@@ -183,5 +183,7 @@ messages, `result sent to … of … voters` follows, after about a second for e
 |---|---|
 | `Is the last part the time?` | A time such as `1 week`: write `7 days`. A choice such as `3D`: add `\| 7 days` after it |
 | `could not be put together into one`, in `#debug-logs` | The vote works. See section 1. `the package sharp is missing` or `could not load`: the last release is broken there, tell Kyle |
+| `Discord did not say if the vote got through` | Wait up to 10 minutes and look at the channel. The post works as soon as it is there. No other vote can start until then. `!picvote cancel real` ends it at once, and the bot deletes the post if it still comes |
+| `may be up or not, and the bot cannot look for it right now`, in `#debug-logs` | The same, but Discord is down. The bot looks until it gets an answer |
 | `could not be posted and is dropped`, in `#leadership-roundtable` | Nothing is public. Start it again |
 | `did not go through and is retried`, in `#debug-logs` | It tries again by itself. Look at the channel before you do anything |

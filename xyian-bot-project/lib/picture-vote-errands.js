@@ -19,7 +19,8 @@
 //   vote.call   the last call of an open vote, see lib/picture-vote.js
 //   offers      ties the officials can still turn into a run-off
 //   fixes       messages that have to change: { id, channelId, messageId, content, at, question, test }, and `since` and `url` to
-//               find it when messageId is not known. content null: it has to go. Or { id, result, at, … }: a past result to draw again
+//               find it when messageId is not known. content null: it has to go. Or { id, result, at, … }: a past result to draw again.
+//               Or with `post`, the id of a vote that was cancelled before anybody knew if its post is there: that post has to go
 
 const P = require('./picture-vote');
 
@@ -80,13 +81,22 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         return { ...line, ...(offer ? { offers: [...offers(), offer] } : {}) };
     };
 
-    /** The vote ended without a result, so nothing may lead to it. */
+    /**
+     * The vote ended without a result, so nothing may lead to it. When its post was not found so far, it can still come, and then it is
+     * deleted. No other post may ever have the same id, or that one would be deleted: so the offer goes too, and the desk drops the setup.
+     */
     const atEnd = (vote) => comfort('what leads to a vote that is gone stays', () => {
         const tied = state().past.find((p) => p.runoff === urlOf(vote));
         const { runoff: _, ...before } = tied || {};
-        const all = [...callFix(vote, null), ...(tied ? [resultFix(tied)] : []), ...(vote.tie ? offerFix(vote.tie, P.text.runoff.removed()) : [])];
-        return { ...withFixes(...all), ...(tied ? { past: state().past.map((p) => (p === tied ? before : p)) } : {}) };
+        const all = [...callFix(vote, null), ...(tied ? [resultFix(tied)] : []), ...(vote.tie ? offerFix(vote.tie, P.text.runoff.removed()) : []), ...(vote.messageId ? [] : [latePost(vote)])];
+        return {
+            ...withFixes(...all), ...(tied ? { past: state().past.map((p) => (p === tied ? before : p)) } : {}),
+            ...(offers().some((o) => o.id === vote.id) ? { offers: offers().filter((o) => o.id !== vote.id) } : {}),
+        };
     });
+    /** The ids of these posts, which nothing else may have. */
+    const latePosts = () => fixes().flatMap((f) => (f.post ? [f.post] : []));
+    const latePost = (vote) => ({ id: `post-${vote.id}`, post: vote.id, channelId: vote.channelId, messageId: null, since: vote.startedAt, content: null, ...about(vote) });
     const resultFix = (past) => ({ id: `result-${past.id}`, result: past.id, ...about(past) });
 
     /** The post of a run-off is up: the offer goes in the same save, and whatever is about the tie leads to the run-off. */
@@ -174,8 +184,9 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     const drop = (fix) => mustCommit({ ...state(), fixes: fixes().filter((f) => f !== fix) });
 
     async function mend(fix) {
-        const { channelId, since, url, content } = fix;
-        const messageId = fix.messageId || (await findSent({ channelId }, since, (m) => P.isCallOf(m, url)) || {}).id;
+        const { channelId, since, url, content, post } = fix, over = now() - fix.at >= P.LATE.ms;
+        const messageId = fix.messageId || (await findSent({ channelId }, since, (m) => (post ? P.isPostOf(m, post) : P.isCallOf(m, url))) || {}).id;
+        if (!messageId && post && !over) throw new Error('its post is not there yet');       // so one() looks again, each time a bit later
         if (!messageId) return;
         if (content === null) await (await client.channels.fetch(channelId)).messages.delete(messageId);
         else await editMessage({ channelId, messageId }, { content, components: [], allowedMentions: P.NO_PINGS });
@@ -295,7 +306,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         }
     }
 
-    return { run, atClose, atEnd, atStart, offers, offerOf, setOffer, endOffer };
+    return { run, atClose, atEnd, atStart, latePosts, offers, offerOf, setOffer, endOffer };
 }
 
 module.exports = { createErrands };

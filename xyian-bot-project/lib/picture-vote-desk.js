@@ -14,6 +14,13 @@
 // and the draft goes in the same save that records the post. So a second press finds
 // the vote instead of opening another one.
 //
+// NOBODY KNOWS. When Discord answers a new post with an error, the post can still appear
+// a while later. The vote stays open without a message id for up to 10 minutes, and the bot
+// looks for the post. Until then no vote of that kind can start, the setup or the offer it
+// came from can neither run out nor be changed, and whoever asks is told so. A press on one
+// of its buttons shows that the post is there. `cancel` ends it at once: then the setup or
+// the offer goes too, and lib/picture-vote-errands.js deletes the post if it still comes.
+//
 // PRIVATE MESSAGES (letters) are the least important thing here. They have a queue of
 // their own, which nothing waits for: not a click, not a closing, not a result. The last
 // call in #general and the question to the officials after a tie have another one, in
@@ -113,24 +120,30 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const trials = () => (Array.isArray(state.trials) ? state.trials.filter(Boolean) : []);
 
     const drafts = () => (Array.isArray(state.drafts) ? state.drafts : []);
-    /** One entry for each Start or Try that is under way. */
+    /** One entry for each Start or Try that is under way: { id }, and `dropped` when its setup was thrown away meanwhile. */
     const starting = new Set();
+    const isStarting = (id) => [...starting].some((run) => run.id === id);
     /** Such a draft neither runs out nor is pushed out, and neither does one whose post may be up without the bot knowing it yet. */
-    const inUse = (id) => [...starting].some((run) => run.id === id) || state.open.some((v) => v.id === id && !v.messageId);
+    const inUse = (id) => isStarting(id) || state.open.some((v) => v.id === id && !v.messageId);
     const isOver = (draft) => P.draftIsOver(draft, now()) && !inUse(draft.id);
     const draftOf = (id) => drafts().find((d) => d.id === id && !isOver(d)) || null;
     const withDraft = (draft) => ({ ...state, drafts: drafts().map((d) => (d.id === draft.id ? draft : d)) });
     const withoutDraft = (id) => (drafts().length ? { ...state, drafts: drafts().filter((d) => d.id !== id) } : state);
 
-    /** The post is up. One save for both: from now on the panel, or the button of an offer, leads to this vote. */
+    /** The post is up. One save for both: from now on the panel, or the button of an offer, leads to this vote. No `await` in here, and a second time does no harm: a press on the post can be faster than Discord's answer. */
     function posted(id, messageId) {
-        const vote = { ...find(id), messageId };
+        const { lostAt, ...before } = find(id);
+        const vote = { ...before, messageId };
         mustCommit({ ...withoutDraft(id), open: withVote(vote).open, ...errands.atStart(vote) });
+        delete editsOf(id).retryAt;
+        if (lostAt && !vote.test) tell(openLine(vote));                         // whoever started it heard that nobody knows
         return find(id);
     }
 
     const urlOf = (vote) => `https://discord.com/channels/${vote.guildId}/${vote.channelId}${vote.messageId ? `/${vote.messageId}` : ''}`;
     const nameOf = (vote) => `🖼️ **Picture vote${vote.test ? ' (test)' : ''}** — “${vote.question}”`;
+    const openLine = (vote) => `${nameOf(vote)} is open in <#${vote.channelId}> until ${P.stamp(vote.closesAt, 'F')}`;
+    const droppedLine = (vote) => `⚠️ ${nameOf(vote)} could not be posted and is dropped. Start it again.`;
     const tell = (line, options) => Promise.resolve(report(line, options)).catch((e) => console.error(`⚠️  Picture vote: could not report: ${e.message}`));
 
     /** Our own message matching `match`, sent since `since`. */
@@ -203,16 +216,46 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         await tell(`${nameOf(vote)} was deleted, so it ends without a result.`);
     }
 
-    /** Saved without a message id: the bot stopped while posting, or Discord's answer got lost. Is the post there? */
-    async function settle(id) {
+    /** Saved without a message id: the bot stopped while posting, or Discord answered with an error. The vote if its post is there, or null. */
+    async function findPost(id) {
         const vote = find(id);
-        const sent = await findSent(vote, vote.startedAt, (m) => JSON.stringify(m.components || []).includes(`"pv:${id}:0"`))
+        const sent = await findSent(vote, vote.startedAt, (m) => P.isPostOf(m, id))
             // A test vote must not stay stuck in a channel the bot has lost.
             .catch((e) => { if (isGone(e) || (vote.test && isClosedOff(e))) return null; throw e; });
-        if (sent) return posted(id, sent.id);
+        if (find(id).messageId) return find(id);                                // somebody pressed a button on it meanwhile
+        return sent ? posted(id, sent.id) : null;
+    }
+    const lostFor = ({ startedAt, lostAt = startedAt }) => now() - lostAt;
+    /** The same, and when it is not there after P.LATE.ms, it never comes and the vote is dropped. Before that, null means that nobody knows, and find() still has the vote. */
+    async function settle(id) {
+        const over = lostFor(find(id)) >= P.LATE.ms;                            // before the look: what comes while we look does not count as "not there"
+        const there = await findPost(id);
+        if (there || !over) return there;
         mustCommit(without(id));
         edits.delete(id);
         return null;
+    }
+    /** For whoever wants something from a vote: the vote if it is up, otherwise null. After that find() says if nobody knows, or if there is none. */
+    async function known(id) {
+        const vote = find(id);
+        if (!vote || vote.messageId) return vote;
+        return settle(id).catch((e) => { console.warn(`⚠️  Picture vote ${id}: could not look for its post: ${e.message}`); return null; });
+    }
+    /** The open vote that has to close before a new one can start, or null. It can be one of which nobody knows if it is up. */
+    async function inTheWay(test) {
+        const vote = state.open.find((v) => v.test === test);
+        if (!vote) return null;
+        await known(vote.id);
+        if (!find(vote.id)) await tell(droppedLine(vote));                      // the timer would have said so, and now it cannot any more
+        return find(vote.id);
+    }
+    const waitFor = (vote) => (vote.messageId ? P.text.alreadyOpen(vote, urlOf(vote)) : P.text.unsure(vote));
+    /** The next look for a post that was not there: after 5 seconds, 10, 20 and so on. tick() leaves the vote alone until then, and after a restart it starts with a look. */
+    function lookAgain(id) {
+        const soFar = lostFor(find(id)), wait = Math.max(P.LATE.first, Math.min(soFar, P.LATE.ms - soFar)), at = now() + wait;
+        editsOf(id).retryAt = at;
+        // Not when tick() was first, or when the post was found meanwhile.
+        later(() => inTurn(() => (find(id) && editsOf(id).retryAt === at ? lookAfter(id) : null)), wait);
     }
 
     /** The pictures of a post, with the tile when it shows one. */
@@ -246,22 +289,34 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
     }
 
+    /** Without a message id when nobody knows if it is up. started() has the answer for both. */
     async function open(vote, files) {
         const opened = await put(vote, files);
-        if (!vote.test) await tell(`${nameOf(opened)} is open in <#${opened.channelId}> until ${P.stamp(opened.closesAt, 'F')}`);
+        if (!vote.test && opened.messageId) await tell(openLine(opened));
         return opened;
     }
+    const started = (vote) => (vote.messageId ? P.text.started(vote, urlOf(vote)) : P.text.unsure(vote));
 
     async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
+        let channel;
         try {
-            const message = await send(vote, { ...P.render(vote, { state: 'open' }), files: withTile(files, vote) }, `pv-${vote.id}`);
+            channel = await client.channels.fetch(vote.channelId);
+            const message = await channel.send({ ...P.render(vote, { state: 'open' }), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
             return posted(vote.id, message.id);
         } catch (e) {
-            // Still unknown after settle() itself fails: tick() asks again.
-            const found = find(vote.id) && await settle(vote.id).catch(() => null);
-            if (found) return found;
-            throw e;
+            const there = channel && await findPost(vote.id).catch(() => null);
+            if (there) return there;
+            if (!channel || isNo(e)) {                                          // without the channel nothing was sent
+                commit(without(vote.id));
+                edits.delete(vote.id);
+                throw e;
+            }
+            console.error(`⚠️  Picture vote ${vote.id}: Discord did not say if its post got through, so the bot keeps looking for it: ${e.message}`);
+            // From the error on, because discord.js may have tried for minutes. If this cannot be saved, the time counts from the start.
+            commit(withVote({ ...find(vote.id), lostAt: now() }));
+            lookAgain(vote.id);
+            return find(vote.id);
         }
     }
 
@@ -542,7 +597,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (vote && !vote.messageId) {
             const lost = vote;
             vote = await settle(id);
-            if (!vote) await tell(`⚠️ ${nameOf(lost)} could not be posted and is dropped. Start it again.`, { act: !lost.test });
+            if (!vote && find(id)) return lookAgain(id);
+            if (!vote) await tell(droppedLine(lost), { act: !lost.test });
         }
         if (!vote) return;
         const e = editsOf(id);
@@ -562,20 +618,22 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function lookAfterVotes() {
         // Nothing waits for this one, and every failed save is a line in #debug-logs.
         if (now() >= cleanUpAt && drafts().some(isOver) && !commit({ ...state, drafts: drafts().filter((d) => !isOver(d)) })) cleanUpAt = now() + LOOK_EVERY_MS;
-        for (const vote of [...state.open]) {
-            const e = editsOf(vote.id);
-            if (now() < (e.retryAt || 0)) continue;
-            try {
-                await step(vote.id);
-                e.failures = 0;
-            } catch (err) {
-                e.failures = (e.failures || 0) + 1;
-                e.retryAt = now() + Math.min(60, 2 ** (e.failures - 1)) * 60000;
-                if (now() < vote.closesAt) e.retryAt = Math.min(e.retryAt, vote.closesAt);     // closing is never late because the numbers failed
-                // Errors are copied to #debug-logs, so only the first one is one. The repeats stay in Railway's log.
-                console[e.failures === 1 ? 'error' : 'warn'](`❌ Picture vote ${vote.id} failed (will retry): ${err.message}`);
-                if (e.failures === 1) await tell(`❌ ${nameOf(vote)} did not go through and is retried until it does: ${err.message}`);
-            }
+        for (const { id } of [...state.open]) if (now() >= (editsOf(id).retryAt || 0)) await lookAfter(id);
+    }
+    /** What is due for one vote. Runs in turn. Never throws. */
+    async function lookAfter(id) {
+        const vote = find(id), e = editsOf(id);
+        try {
+            await step(id);
+            e.failures = 0;
+        } catch (err) {
+            e.failures = (e.failures || 0) + 1;
+            e.retryAt = now() + Math.min(60, 2 ** (e.failures - 1)) * 60000;
+            if (now() < vote.closesAt) e.retryAt = Math.min(e.retryAt, vote.closesAt);         // closing is never late because the numbers failed
+            // Errors are copied to #debug-logs, so only the first one is one. The repeats stay in Railway's log.
+            console[e.failures === 1 ? 'error' : 'warn'](`❌ Picture vote ${id} failed (will retry): ${err.message}`);
+            const what = (find(id) || vote).messageId ? 'did not go through and is retried until it does' : 'may be up or not, and the bot cannot look for it right now. It keeps trying';
+            if (e.failures === 1) await tell(`❌ ${nameOf(vote)} ${what}: ${err.message}`);
         }
     }
 
@@ -606,7 +664,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     function newId() {
-        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers(), ...trials()].map((x) => x.id));
+        const taken = new Set([...[...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers(), ...trials()].map((x) => x.id), ...errands.latePosts()]);
         let t = now();
         while (taken.has(t.toString(36))) t++;
         return t.toString(36);
@@ -616,8 +674,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function begin(message, argText, mode, ready) {
         const test = mode === 'test';
         if (test && isGeneral(message.channel)) return P.text.notInGeneral();
-        const already = mode === 'preview' || mode === 'new' ? null : state.open.find((v) => v.test === test);
-        if (already) return P.text.alreadyOpen(already, urlOf(already));
+        const already = mode === 'preview' || mode === 'new' ? null : await inTheWay(test);
+        if (already) return waitFor(already);
         const found = ready ? [] : await attachedTo(message);
         const asked = ready || (mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText));
         if (!asked.ok && asked.reason === 'many' && !argText.trim()) return P.text.tooManyPictures(found.length);
@@ -648,8 +706,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             guildId: target.guildId || message.guildId, channelId: target.id || channelId,
         });
         if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: withTile(files, vote) };
-        const opened = await open(vote, files);
-        return P.text.started(opened, urlOf(opened));
+        return started(await open(vote, files));
     }
 
     const real = () => state.open.find((v) => !v.test) || null;
@@ -668,6 +725,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (word !== 'real' && real()) return { answer: P.text.sure(action, real()) };
         return { answer: testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen() };
     }
+
+    /** After known() found no post: nobody knows, or there is no vote any more. */
+    const notUp = ({ id }) => (find(id) ? P.text.unsure(find(id)) : P.text.noneOpen());
 
     const typedBy = (userId) => (past) => past.ideas.some((x) => x.userId === userId);
 
@@ -704,24 +764,27 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         async close(message, rest) {
             const { vote, answer } = target(message, 'close', rest);
             if (!vote) return answer;
-            if (!vote.messageId && !await settle(vote.id)) return P.text.noneOpen();
+            if (!await known(vote.id)) return notUp(vote);
             if (now() < vote.closesAt) patch(vote.id, { closesAt: now() });      // from here on no click counts
             return await close(vote.id) ? P.text.closed(vote) : P.text.endedByHand();
         },
         async cancel(message, rest) {
             const { vote, answer } = target(message, 'cancel', rest);
             if (!vote) return answer;
-            const posted = vote.messageId ? vote : await settle(vote.id);
+            const posted = await known(vote.id), unsure = !posted && Boolean(find(vote.id));
             const unlessGone = (e) => { if (!isGone(e) && !(vote.test && isClosedOff(e))) throw e; };
             if (posted) {
                 const channel = await client.channels.fetch(posted.channelId).catch(unlessGone);
                 if (channel) await channel.messages.delete(posted.messageId).catch(unlessGone);
-                mustCommit({ ...without(posted.id), ...errands.atEnd(find(posted.id)) });
-                edits.delete(posted.id);
+            }
+            if (posted || unsure) {
+                // While nobody knows, its setup is still there. It goes too, see errands.atEnd().
+                mustCommit({ ...withoutDraft(vote.id), open: without(vote.id).open, ...errands.atEnd(find(vote.id)) });
+                edits.delete(vote.id);
                 errands.run();
             }
             if (!vote.test) await tell(`${nameOf(vote)} was cancelled by <@${message.author.id}> with ${P.count(P.tally(vote).total)}.`);
-            return P.text.cancelled(vote);
+            return P.text.cancelled(vote, unsure);
         },
         /** It ends nothing and removes nothing, so unlike for close and cancel there is nothing to ask with only one vote open. */
         async edit(message, rest) {
@@ -729,8 +792,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const [first, second] = word === 'real' ? [real()] : word === 'test' ? [testVote()] : [real(), testVote()].filter(Boolean);
             if (second) return P.text.edit.which();
             if (!first) return word === 'test' ? P.text.noTestOpen() : testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen();
-            const vote = first.messageId ? first : await settle(first.id);
-            if (!vote) return P.text.noneOpen();
+            const vote = await known(first.id);
+            if (!vote) return notUp(first);
             return now() < vote.closesAt ? P.editPanel(vote, { url: urlOf(vote) }) : P.text.edit.over();
         },
         async hide(message, rest) {
@@ -785,6 +848,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             return { embeds: [{ title: '🖼️ Picture vote', description: `**${vote.question}**\n${P.count(P.tally(vote).total)} so far, closes ${P.stamp(vote.closesAt, 'R')}.\n\n[Look at the pictures and vote](${urlOf(vote)})`, color: P.colorOf(vote).accent }] };
         }
         if (vote) return `The vote is closed. The result is on its way to <#${vote.channelId}>.`;
+        if (real()) return P.text.onTheWay(real());
         const last = state.past.at(-1);
         return last ? P.result({ ...last, pictures: [] }) : P.text.noneYet();
     }
@@ -852,16 +916,18 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (due()) await inTurn(() => (due() ? upload() : null));
     }
 
-    /** Start and Try. Runs in turn. */
-    async function launch(i, at, id, test) {
-        const pressedBefore = find(id);                                        // and it is unknown whether the post went out
-        const mine = pressedBefore && !pressedBefore.messageId ? await settle(id) : pressedBefore;
+    /** Start and Try. Runs in turn. `run`: its entry in `starting`. */
+    async function launch(i, at, run, test) {
+        const { id } = run;
+        const mine = await known(id);                                          // it was pressed before
         if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
-        if (!draftOf(id)) return;                                              // thrown away while this press waited, and the panel says so
+        if (find(id)) return whisper(i, P.text.unsure(find(id)));
+        // Thrown away while this press waited, and then the panel says so. Or its vote was cancelled.
+        if (!draftOf(id)) return run.dropped ? null : finish(at, P.text.panelOver());
         const target = await client.channels.fetch(test ? at.channelId : channelId);
         if (test && isGeneral(target)) return whisper(i, P.text.notTriedInGeneral());
-        const already = state.open.find((v) => v.test === test);
-        if (already) return whisper(i, P.text.alreadyOpen(already, urlOf(already)));
+        const already = await inTheWay(test);
+        if (already) return whisper(i, waitFor(already));
         const pressed = draftOf(id);                                            // again: Throw away does not wait for its turn
         if (!pressed) return;
         let files;
@@ -882,7 +948,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const vote = await open(P.createVote({
             ...draft, board: made.board, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
         }), made.files);
-        if (test) return whisper(i, P.text.started(vote, urlOf(vote)));
+        if (test || !vote.messageId) return whisper(i, started(vote));
         await finish(at, P.text.panelStarted(vote, urlOf(vote)));
     }
 
@@ -902,7 +968,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             starting.add(run);
             try {
                 await seen(i);
-                return await inTurn(() => launch(i, at, id, what === 'test'));
+                return await inTurn(() => launch(i, at, run, what === 'test'));
             } catch (e) {
                 console.error(`❌ Picture vote: a panel could not start its vote: ${e.message}`);
                 return await whisper(i, P.text.failed(e));
@@ -910,9 +976,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 starting.delete(run);
             }
         }
-        if (find(id)) return whisper(i, P.text.onItsWay());                     // its post is being sent, so a change would come too late
+        const mine = find(id);                                                  // its post is being sent, or nobody knows if it is there: a change would come too late
+        if (mine) return whisper(i, !mine.lostAt && isStarting(id) ? P.text.onItsWay() : P.text.unsure(mine));
         if (what === 'drop') {
             if (!commit(withoutDraft(id))) return whisper(i, P.text.notSaved());
+            for (const run of starting) if (run.id === id) run.dropped = true;
             await seen(i);
             return finish(at, P.text.panelDropped());
         }
@@ -969,14 +1037,14 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     /** In turn, like launch(), so of two officials pressing at once the second one finds the vote of the first. Returns the answer. */
     async function runOff(i, id, inTime) {
-        const before = find(id);
-        const mine = before && !before.messageId ? await settle(id) : before;
+        const mine = await known(id);
+        if (!mine && find(id)) return P.text.unsure(find(id));
         const old = state.past.find((p) => p.id === id);
         if (mine || old) return P.text.runoff.already(mine ? urlOf(mine) : old.url);
         const offer = inTime && errands.offerOf(id);
         if (!offer) return P.text.runoff.over();
-        const already = state.open.find((v) => v.test === Boolean(offer.test));
-        if (already) return P.text.runoff.waits(already, urlOf(already), offer);
+        const already = await inTheWay(Boolean(offer.test));
+        if (already) return already.messageId ? P.text.runoff.waits(already, urlOf(already), offer) : P.text.unsure(already);
         // Discord's answer to that message can have been lost, but here it is.
         const asked = { channelId: i.channelId, messageId: i.message.id };
         errands.setOffer(id, { asked });
@@ -991,7 +1059,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const made = await withBoard(offer, files);
         const vote = await open(P.createRunoff({ ...offer, asked, board: made.board }, { by: i.user.id, now: now() }), made.files);
         errands.run();
-        return P.text.started(vote, urlOf(vote));
+        return started(vote);
     }
 
     // ── Buttons and the text box ────────────────────────────────────────────
@@ -1012,6 +1080,14 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return said + P.text.who.yours(vote);
     }
 
+    /** Only the post of a vote has these buttons, so a press shows that it is there, whatever Discord said about it. If that cannot be saved, the look finds it later. */
+    function arrived(i, id) {
+        const vote = find(id);
+        if (!vote || vote.messageId || !i.message || i.channelId !== vote.channelId) return;
+        try { posted(id, i.message.id); }
+        catch (e) { console.warn(`⚠️  Picture vote ${id}: ${e.message}`); }
+    }
+
     /** From the newest state at every press. Until the closing is saved, the vote is still among the open ones. */
     const showVoters = (i, id) => whisper(i, P.whoVoted(find(id) || [...state.past, ...trials()].find((p) => p && p.id === id), { userId: i.user.id, now: now() }));
 
@@ -1029,6 +1105,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (kind === 'menu') return;                                        // a vote has none
             if (i.customId === 'pv:dm:off' || i.customId === 'pv:dm:on') return await flip(i, i.customId === 'pv:dm:off');
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];
+            arrived(i, id);
             const vote = find(id);
             const isOpen = vote && now() < vote.closesAt;
             if (isOpen && kind === 'button' && what === 'other' && vote.other !== false) return await i.showModal(P.ideaModal(vote, i.user.id));
