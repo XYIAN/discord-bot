@@ -112,8 +112,9 @@ since the last fact sync, so do not delete them. The rules are in
 `lib/weekly-backup.js`.
 
 - **When:** Sundays at 10 AM Pacific, if there is something new, something waiting for
-  review, or a ledger that changed since a post last carried it. A bot that was
-  restarting at that moment posts at its next start. A moderator can type
+  review, or a ledger that changed since a post last carried it. If the bot was down or
+  restarting at that moment and the ledger has changed, it posts at its next start; a
+  week with only new facts waits for the next Sunday. A moderator can type
   `!syncreport` at any time. Do that before anything that could touch the volume.
 - **What counts as saved:** only a post that really carries the file. If Discord
   refuses both together, the bot tries the ledger alone, then the knowledge base

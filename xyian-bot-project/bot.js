@@ -2013,34 +2013,12 @@ async function postWeeklyKnowledgeReport(force = false) {
     console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending, backed up: ${attached.join(' + ') || 'nothing'}`);
 }
 
-// Next Sunday 10:00 AM America/Los_Angeles, DST-safe (probes the two UTC
-// hours that map to LA 10:00). Mirrors setupDailyResetMessaging's approach.
-function nextWeeklyReportTime(now) {
-    const fmt = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hour12: false,
-    });
-    for (let dayOffset = 0; dayOffset <= 8; dayOffset++) {
-        for (const utcHour of [17, 18]) { // LA 10:00 = 17:00 UTC (PDT) or 18:00 UTC (PST)
-            const c = new Date(now);
-            c.setUTCDate(c.getUTCDate() + dayOffset);
-            c.setUTCHours(utcHour, 0, 0, 0);
-            if (c <= now) continue;
-            const parts = fmt.formatToParts(c);
-            const weekday = parts.find(p => p.type === 'weekday')?.value;
-            const hour = parts.find(p => p.type === 'hour')?.value;
-            if (weekday === 'Sun' && hour === '10') return c;
-        }
-    }
-    return new Date(now.getTime() + 7 * 86_400_000); // fallback: 7 days out
-}
-
 function setupWeeklyKnowledgeReport() {
     // scheduleNext, not schedule — see setupDailyResetMessaging; a local
     // `schedule` shadows the module imported at the top of this file.
     const scheduleNext = () => {
-        const now = new Date();
-        const next = nextWeeklyReportTime(now);
-        const ms = Math.max(0, next.getTime() - now.getTime());
+        const next = new Date(weeklyBackup.nextSlot(Date.now()));
+        const ms = Math.max(0, next.getTime() - Date.now());
         console.log(`🧠 Next weekly knowledge report: ${next.toISOString()} (~${Math.round(ms / 3_600_000)}h)`);
         setTimeout(() => {
             postWeeklyKnowledgeReport().catch(e => console.log(`⚠️  Weekly report error: ${e.message}`));

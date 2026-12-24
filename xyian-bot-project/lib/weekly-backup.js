@@ -14,7 +14,8 @@
 
 const crypto = require('crypto');
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 const LABEL = { knowledge: 'the full knowledge base', ledger: 'the suggestions ledger' };
 
 /**
@@ -50,15 +51,29 @@ function isDue({ force = false, state, ledger, now, news }) {
     return news && daysSince((state || {}).lastWeeklyReportAt, now) >= 6;
 }
 
+// The weekly run: Sunday 10:00 in Los Angeles. Found by stepping through the hours, so
+// a clock change moves it in UTC and never past it.
+const SLOT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', weekday: 'short', hour: '2-digit', hourCycle: 'h23' });
+function slotFrom(t, step) {
+    const isSlot = () => { const { weekday, hour } = Object.fromEntries(SLOT.formatToParts(t).map((p) => [p.type, p.value])); return weekday === 'Sun' && hour === '10'; };
+    while (!isSlot()) t += step * HOUR_MS;
+    return t;
+}
+/** The last run that is due at `now` or was before it, and the first one after it. */
+const lastSlot = (now) => slotFrom(Math.floor(now / HOUR_MS) * HOUR_MS, -1);
+const nextSlot = (now) => slotFrom((Math.floor(now / HOUR_MS) + 1) * HOUR_MS, 1);
+
 /**
  * Should a boot post now instead of waiting for Sunday? Only when the ledger is
- * unsaved and Sunday's run was missed (the timer does not survive a restart), or the
- * ledger was never part of a report. A failed upload waits a week like any other, so
- * a day with ten deploys does not bring ten posts.
+ * unsaved and no report went out since the last Sunday run was due (the timer does not
+ * survive a restart), or the ledger was never part of a report. Counted from that run
+ * and not from the last report: one posted by hand on Wednesday is no reason to skip a
+ * Sunday. A failed upload waits a week like any other, so a day with ten deploys does
+ * not bring ten posts.
  */
 function isOverdue({ state, ledger, now }) {
     if (!ledgerUnsaved(state, ledger)) return false;
-    return !('ledgerMark' in (state || {})) || daysSince(state.lastWeeklyReportAt, now) > 7;
+    return !('ledgerMark' in (state || {})) || !(new Date(state.lastWeeklyReportAt).getTime() >= lastSlot(now));
 }
 
 /** What to try to attach, in order. The ledger comes before the knowledge base: it is small, and the repo has no other copy of what changed live. */
@@ -91,4 +106,4 @@ function afterPost(state, { attached, available, ledger, now }) {
     };
 }
 
-module.exports = { readLedger, ledgerUnsaved, isDue, isOverdue, attempts, backupNote, afterPost };
+module.exports = { readLedger, ledgerUnsaved, isDue, isOverdue, nextSlot, attempts, backupNote, afterPost };

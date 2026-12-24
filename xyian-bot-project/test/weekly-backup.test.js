@@ -67,14 +67,29 @@ test('a knowledge base that did not get through is due again too, quiet week or 
 test('a boot posts when the ledger was never in a report, also with the state the old version wrote', () => {
     for (const state of [{}, { lastWeeklyReportAt: ago(2) }]) assert.strictEqual(B.isOverdue({ state, ledger: LEDGER, now: NOW }), true);
 });
-test('a boot posts after a missed Sunday, and only then', () => {
-    const changed = ledgerOf('one', 'two', 'three');
-    assert.strictEqual(B.isOverdue({ state: after(8), ledger: changed, now: NOW }), true, 'missed');
-    assert.strictEqual(B.isOverdue({ state: after(3), ledger: changed, now: NOW }), false, 'Sunday is still to come');
-    assert.strictEqual(B.isOverdue({ state: after(8), ledger: LEDGER, now: NOW }), false, 'nothing changed');
+// The runs around these dates: Sunday 20 and 27 December, both 18:00 UTC (10:00 Pacific).
+const utc = (t) => Date.parse(`${t}Z`);
+/** Does a boot at `at` post, when the ledger changed after a report that was posted at `reported`? */
+const bootPosts = (reported, at, attached = BOTH) => B.isOverdue({ state: B.afterPost({}, { attached, available: BOTH, ledger: LEDGER, now: utc(reported) }), ledger: ledgerOf('one', 'two', 'three'), now: utc(at) });
+test('a boot posts when Sunday went by without a report, also when one was posted by hand that week', () => {
+    for (const reported of ['2026-12-20T18:00:05', '2026-12-23T22:00:00', '2026-12-27T17:30:00']) {
+        for (const at of ['2026-12-27T18:01:00', '2026-12-28T03:00:00', '2026-12-30T12:00:00']) assert.strictEqual(bootPosts(reported, at), true, `${reported}, boot ${at}`);
+    }
+});
+test('a boot does not post when Sunday is still to come, was done, or brought nothing to save', () => {
+    assert.strictEqual(bootPosts('2026-12-20T18:00:05', '2026-12-27T17:59:00'), false, 'the timer runs in a minute');
+    assert.strictEqual(bootPosts('2026-12-23T22:00:00', '2026-12-26T12:00:00'), false, 'Sunday is still to come');
+    assert.strictEqual(bootPosts('2026-12-27T18:00:05', '2027-01-03T17:00:00'), false, 'Sunday was done');
+    assert.strictEqual(B.isOverdue({ state: after(8), ledger: LEDGER, now: NOW + DAY }), false, 'nothing changed');
+});
+test('the weeks in which the clocks change have a Sunday run at 10:00 Pacific like any other', () => {
+    assert.strictEqual(bootPosts('2027-03-07T18:00:05', '2027-03-14T17:01:00'), true, 'spring: the week is an hour short');
+    assert.strictEqual(bootPosts('2027-10-31T17:00:05', '2027-11-07T17:59:00'), false, 'autumn: 7 days are over, the run is not');
+    assert.deepStrictEqual(['2027-03-07T18:00:00', '2027-03-14T16:59:00', '2027-10-31T17:00:00'].map((t) => new Date(B.nextSlot(utc(t))).toISOString()), ['2027-03-14T17:00:00.000Z', '2027-03-14T17:00:00.000Z', '2027-11-07T18:00:00.000Z']);
 });
 test('ten deploys after a failed upload do not bring ten posts', () => {
-    assert.strictEqual(B.isOverdue({ state: after(1, []), ledger: LEDGER, now: NOW }), false);
+    for (const hours of ['18:01', '20:00', '23:59']) assert.strictEqual(bootPosts('2026-12-27T18:00:05', `2026-12-27T${hours}:00`, []), false);
+    assert.strictEqual(bootPosts('2026-12-27T18:00:05', '2027-01-03T18:01:00', []), true, 'a week later it is tried again');
 });
 test('a lost ledger does not make a boot post', () => {
     assert.strictEqual(B.isOverdue({ state: {}, ledger: B.readLedger(null), now: NOW }), false);
