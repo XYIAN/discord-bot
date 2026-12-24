@@ -106,8 +106,8 @@ test('applyLine() sends applicants to BOTH guild ids with the right floor beside
 });
 
 console.log('applying: the same words everywhere, and no "open" or "full"');
-// Kyle's words, 23 December 2026. Arch AI gets them with the minimums, #general without the last sentence.
-const TEXT = "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here.";
+// Kyle's words, 23 December 2026, "from 8M power on" since the 24th. Arch AI gets them with the minimums, #general without the last sentence.
+const TEXT = "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or, from 8M power on, you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here.";
 const TEXT_BRIEF = TEXT.replace(" Then you can't join, but you're welcome here.", '');
 const TEXT_WITH_POWER = TEXT.replace('XYIAN OFFICIAL', `XYIAN OFFICIAL (${GUILDS.xyian.power} power)`).replace('ProjectXY', `ProjectXY (${GUILDS.projectxy.power})`);
 /** Kyle approved these words without the minimums. The private message with them comes at the same moment. */
@@ -132,7 +132,8 @@ test('the ad, both welcomes and both prompts say it word for word, once', () => 
         assert.strictEqual(text.split(wanted).length, 2, where);
     }
 });
-test('"right away" is only true from a certain power: everything but the post in #general names the minimums beside it', () => {
+test('"right away" is only true from a certain power: the sentence says from which, and everything but the post in #general names the minimums beside it', () => {
+    assert.ok(TEXT.includes(`from ${GUILDS.projectxy.power.replace('+', '')} power on, you join ${GUILDS.projectxy.name} right away`));
     for (const [where, text] of Object.entries(SURFACES)) if (where !== IN_GENERAL) for (const g of Object.values(GUILDS)) assert.ok(text.replace(renderKnowledge(KNOWLEDGE, PRODUCTION_OPTIONS), '').includes(g.power), `${where}: ${g.name}`);
     for (const prompt of ['the prompt for a question', 'the prompt for a screenshot']) assert.ok(SURFACES[prompt].includes(`"Right away" is only for players with ${GUILDS.projectxy.power} power`), prompt);
 });

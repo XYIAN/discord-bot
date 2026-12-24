@@ -4,6 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [Unreleased]
+### Where your gems go
+- 💎 **There is a new post in #gem-spending:** how many gems you can spend in each event, and where to stop. The numbers and tips come from experienced players. The daily reset links to it until the anniversary ends.
+- 🛡️ The recruiting ad and the welcome now say from which power on you can join ProjectXY right away: 8M.
+
 ## [3.56.0] - 2026-12-24
 ### A picture vote that comes late still counts
 - 🖼️ Sometimes the post of a new picture vote shows up a little late, because Discord was slow. Its buttons work now, and your vote counts.

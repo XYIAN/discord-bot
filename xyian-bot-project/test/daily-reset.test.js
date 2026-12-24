@@ -101,6 +101,11 @@ await test('with no events and no question it is still a complete post', () => {
     assert.strictEqual(p.fields.length, 1);
 });
 
+await test('it links to the gem guide until the anniversary ends, and stays quiet about it afterwards', () => {
+    for (const day of ['2026-12-25T00:00:00Z', '2027-01-08T00:00:00Z']) assert.match(build(day).description, /💎 \*\*Gems saved up\?\*\* .+: \[read the post\]\(https:\/\/discord\.com\/channels\/1419944148701679686\/1487582830702759936\/1585740775310889043\)/, day);
+    for (const day of ['2027-01-09T00:00:00Z', '2027-06-01T00:00:00Z']) assert.doesNotMatch(all(build(day)), /💎|Gems/, day);
+});
+
 await test('the same moment always gives the same post', () => {
     assert.deepStrictEqual(build('2026-12-28T00:00:00Z'), build('2026-12-28T00:00:00Z'));
 });

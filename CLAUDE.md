@@ -136,8 +136,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   full:** two of them did, and each went on saying it when it was wrong. What happens when
   somebody applies is `applications()` there, in Kyle's words. The ad, both welcomes and both
   prompts (`JOINING_NOTE`) render it, and `knowledge.json` has no copy. Only XYIAN OFFICIAL has a
-  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so no
-  text may show it without the minimums.
+  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so
+  the sentence itself says from which power on.
 - **A message that is not a question must not reach the model.** Only a message
   that STARTS with `!` is a command; `addfact! <fact>` went to gpt-4o-mini, which
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the
