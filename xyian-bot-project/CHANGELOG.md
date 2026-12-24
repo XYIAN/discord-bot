@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.60.0] - 2026-12-24
+## [Unreleased]
 ### Game events in the server's event list
 - 📅 **XY Elder can now put the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list. It is not switched on yet.
 - 🕛 Once it is, you see every start in your own time, up to 14 days ahead. Press **Interested** on an event and Discord tells you when it starts.

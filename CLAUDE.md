@@ -359,7 +359,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
 - **Game events in Discord's event list** (`lib/event-list.js` rules and texts, `lib/event-list-desk.js` the
-  Discord half, v3.60.0): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
+  Discord half): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
   after a start. Off until `!events on`. Discord demands an end; for `end: null` that is 24 hours after the
   start, and **no text may ever call it the end of the event.** An event is ours when its id is in our state,
   or when the bot made it and the last line of its text is `Made by XY Elder · code <code>`: keep reading that
