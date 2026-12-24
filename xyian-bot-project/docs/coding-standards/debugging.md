@@ -65,7 +65,7 @@ Both bots have been bitten by this.
   had the same exposure until v3.32.0; `scripts/answer-check.js` now closes it.
 
   ```bash
-  node xyian-bot-project/scripts/answer-check.js   # OPENAI_API_KEY, costs money, over an hour (scripts/README.md) — run it in the background
+  node xyian-bot-project/scripts/answer-check.js   # OPENAI_API_KEY, costs money, ~15 minutes (scripts/README.md) — run it in the background
   ```
 
   Run it by hand before shipping a change to `data/knowledge.json` or to the

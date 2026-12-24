@@ -2,7 +2,7 @@
 
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
-//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~90 min)
+//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~15 min)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -39,7 +39,8 @@ const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', '
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
-const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
+const { CHAT_MODEL, chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
+const { estimateCost } = require(path.join(ROOT, 'lib', 'usage'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -324,6 +325,10 @@ const CASES = [
     { q: 'How far should I go in Vibrant Voyage as a mid game player?', say: [/125/], notSay: [/came up empty/i] },
     { q: 'Is Starfall Disc or Vibrant Voyage better value?',     say: [/starfall/i, /240/], notSay: [/vibrant voyage (?:is|offers|gives) (?:the )?better/i] },
     { q: 'Which events give skin cores?',                        say: [/treasure rush/i, /starfall/i, /vibrant voyage/i], notSay: [/skin cores? (?:come|are|drop)[^.\n]{0,90}(?:angler|fishing)/i, /^\s*[-•*]\s*\**(?:angler|fishing)[^\n]{0,60}$/im] },
+    { q: 'What does the Awakened Stone Monkey skin cost?',       say: [/12 skin cores/i], notSay: [] },
+    // The prompt says what day it is, so an event that ended in November is over.
+    { q: 'Is the Halloween event still on?',                     say: [/\bover\b|\bended\b|^\W*no\b/i], notSay: [/^\W*yes\b/i, /still (?:on|running)/i] },
+    { q: 'When does the new Umbral Tempest season start?',        say: [/16 November/i], notSay: [/will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
@@ -401,6 +406,6 @@ async function askWithRetry(openai, question, attempt = 0) {
         // into a 429 and relying on the retry.
         if (c !== cases[cases.length - 1]) await sleep(PACING_MS);
     }
-    console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);
+    console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${estimateCost(CHAT_MODEL, tin, tout).toFixed(4)}`);
     process.exitCode = fails ? 1 : 0;
 })();

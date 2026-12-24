@@ -50,7 +50,7 @@ const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
 const prompts = require('./lib/prompt');
-const { CHAT_MODEL, chatSettings } = require('./lib/ai-model');
+const { CHAT_MODEL, CLIENT_SETTINGS, chatSettings } = require('./lib/ai-model');
 const guildReqs = require('./lib/guild-requirements');
 const welcomeCopy = require('./lib/welcome');
 const priceGuard = require('./lib/price-guard');
@@ -306,7 +306,7 @@ let openai = null;
 try {
     const OpenAI = require('openai');
     if (process.env.OPENAI_API_KEY) {
-        openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, ...CLIENT_SETTINGS });
         console.log('✅ OpenAI loaded');
     } else {
         console.log('⚠️  No OPENAI_API_KEY — AI Q&A disabled');
@@ -1304,7 +1304,8 @@ async function accountNames(ids) {
 // Merge curated facts (patch notes, audited history) from seeds/ into the live
 // knowledge base. First-mount seeding can't deliver these because the volume
 // already has a knowledge.json, so this additive merge is how curated drops
-// reach production. Live always wins; dedup is by text.
+// reach production. Live always wins. Facts are compared by their whole text, so
+// a boot that has nothing new to bring writes nothing.
 function restoreCuratedFacts() {
     const seedPath = path.join(SEEDS_DIR, 'knowledge.json');
     if (!fs.existsSync(seedPath)) return 0;
@@ -1331,10 +1332,13 @@ function restoreCuratedFacts() {
         console.log(`📚 Applied ${repaired} custom fact repair(s) from seeds/, removed ${removed} superseded duplicate(s)`);
     }
 
-    const { knowledge: merged, added } = mergeCustomFacts(knowledge, seed);
+    const { knowledge: merged, added, heldBack } = mergeCustomFacts(knowledge, seed);
     if (added > 0) {
         knowledge = merged;
         console.log(`📚 Merged ${added} curated fact(s) from seeds/ into the knowledge base`);
+    }
+    for (const { fact, liveNumber } of heldBack) {
+        console.error(`⚠️ A fact from seeds/ was not added: live fact #${liveNumber} opens with the same words and goes on differently. Ours: "${fact.text.slice(0, 60)}…". What to do: docs/KNOWLEDGE-GUIDE.md, "How a repair reaches production".`);
     }
     if (addedPaths.length > 0 || added > 0 || repaired + removed > 0) saveKnowledge();
     return added + addedPaths.length + repaired + removed;

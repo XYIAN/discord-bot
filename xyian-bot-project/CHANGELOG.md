@@ -13,6 +13,21 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🛡️ After a tie, the question with the button comes to you in #leadership-roundtable. It works for 7 days.
 - 🛡️ The options in `!picvote new` have **Last call in #general**. Untick it for a vote without one.
 
+## [3.48.2] - 2026-12-23
+
+Small repairs.
+
+- Arch AI could forget a fact when another one starts with the same words, like the note on when Twinborn runes unlock. Now it keeps both.
+- On the two days a year when the clocks change, the daily reset could name the wrong hour for the next reset. Now it names the right one.
+
+## [3.48.1] - 2026-12-23
+
+Arch AI now knows what day it is.
+
+- Ask it about an anniversary event and it tells you whether it has started yet. Before, it gave you the January rewards of the dice event as if they were already there.
+- The daily reset reminds you of the Guild Expedition sign-up on both sign-up days, every week of the season, not only the first.
+- The price of Wukong's Awakened Stone Monkey skin now comes with its unit: 12 skin cores.
+
 ## [3.48.0] - 2026-12-23
 ### XY Elder tells you how your vote went
 - 📬 **Vote in a picture vote, and XY Elder sends you a private message** with what you picked and until when you can change it. Change your vote, and the same message changes with it. No second ping.

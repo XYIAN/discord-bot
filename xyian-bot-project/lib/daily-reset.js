@@ -55,7 +55,7 @@ function buildDailyReset({ now, knowledge, archAiChannelId, events, vote, pictur
     const day = gameDay(now);
     const paragraphs = [
         `A new day has started: **${longDayLabel(day)}** (UTC, the game's clock).\n` +
-        `You have until the next reset at **${resetTimeLabel(now)}** to finish today's tasks.`,
+        `You have until the next reset at **${resetTimeLabel(day * DAY_MS)}** to finish today's tasks.`,
     ];
     const lines = calendarLines(now, events);
     if (lines.length) paragraphs.push(`📅 **Events**\n${lines.join('\n')}`);

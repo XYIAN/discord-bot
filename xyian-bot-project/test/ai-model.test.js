@@ -2,8 +2,10 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
-const { CHAT_MODEL, chatSettings } = require('../lib/ai-model');
+const OpenAI = require('openai');
+const { CHAT_MODEL, CLIENT_SETTINGS, chatSettings } = require('../lib/ai-model');
 const { estimateCost } = require('../lib/usage');
 
 let passed = 0;
@@ -36,4 +38,28 @@ test('the ledger can price it', () => {
     assert.strictEqual(estimateCost('gpt-6-luna', 1e6, 0, 1e6), 0.01);
 });
 
-console.log(`\n${passed} passed`);
+test('the bot gives up on a request after two minutes at most', () => {
+    assert.ok(CLIENT_SETTINGS.timeout * (CLIENT_SETTINGS.maxRetries + 1) <= 120000);
+    assert.ok(read('bot.js').includes('new OpenAI({ apiKey: process.env.OPENAI_API_KEY, ...CLIENT_SETTINGS })'));
+});
+
+// Before 7.80.0 the library waited forever here: its time limit ended when the headers arrived.
+(async () => {
+    const name = 'an error answer that never ends runs into the time limit';
+    const server = http.createServer((req, res) => { res.writeHead(429, { 'content-type': 'application/json' }); res.write('{'); });
+    await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+    try {
+        const client = new OpenAI({ apiKey: 'none', baseURL: `http://127.0.0.1:${server.address().port}`, timeout: 200, maxRetries: 0 });
+        const call = client.chat.completions.create({ ...chatSettings(5), messages: [] }).then(() => 'answered', () => 'gave up');
+        const late = new Promise((done) => { setTimeout(() => done('still waiting'), 3000).unref(); });
+        assert.strictEqual(await Promise.race([call, late]), 'gave up');
+        passed++;
+        console.log(`  ✓ ${name}`);
+    } catch (e) {
+        console.error(`  ✗ ${name}\n    ${e.message}`);
+        process.exitCode = 1;
+    }
+    server.closeAllConnections();
+    server.close();
+    console.log(`\n${passed} passed`);
+})();
