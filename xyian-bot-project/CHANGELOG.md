@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.55.1] - 2026-12-24
+### A reminder before lanes lock
+- ⚔️ **For our guild members:** in the next Guild Expedition season, XY Elder will remind you once a week, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
+- 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
+- 📅 The first one is planned for Thursday, 31 December, 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
+- 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
+- 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
+
 ## [3.55.0] - 2026-12-24
 ### Want the bot to forget you? Ask an official
 - 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.

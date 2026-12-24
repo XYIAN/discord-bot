@@ -26,8 +26,8 @@ community itself writes and moderators review.
   role. One reducer computes all of it, and a rebuild command replays channel
   history through the same code.
 - **Server upkeep.** Short welcomes for new members, AI access with one tap,
-  guild verification, a daily reset reminder, recruitment
-  posts and moderation commands.
+  guild verification, a daily reset reminder, a weekly reminder before guild war
+  lanes lock, recruitment posts and moderation commands.
 - **Releases that announce themselves.** On boot the bot reads `CHANGELOG.md`
   and posts new release notes to `#changelog`, once per version.
 

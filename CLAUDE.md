@@ -167,7 +167,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Never delete or rotate a credential the running bot might read to find out
   whether it is in use.** Check first (the boot log names what it uses), get the
   replacement deployed and verified, then remove the old one.
-- **Recurring posts** (`daily-reset`, `recruitment`) rotate: the new one
+- **Recurring posts** (`daily-reset`, `recruitment`, `lane-reminder`) rotate: the new one
   replaces the old. Keyed by WHAT THE POST IS, never by channel — keying on the
   channel is what made welcome messages inherit the daily reset's delete slot
   and get deleted. Permanence is the default; rotation is opt-in. See
@@ -214,6 +214,14 @@ a message box unless Kyle asked for that post; add new traps to the list.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
+- **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in each guild's
+  channel that lanes lock on Friday 12:00 UTC. Off until the owner types `!lanes on`. It only
+  knows the weeks that have a "Guild Expedition sign-up" in `lib/event-calendar.js`; in any
+  other week it posts nothing and leaves one line in #debug-logs. Never make it work out a
+  date beyond those. It keeps its message ids in `data/lane-reminder.json`, not in
+  `rotating-posts.json`, because it saves before it sends: after a restart it finds its own
+  post by the time stamp of the lock in the embed, so keep that stamp in the text. The file has
+  nothing about members, not even who turned it on, so it is in `NO_MEMBER_DATA` for `!forget`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with
