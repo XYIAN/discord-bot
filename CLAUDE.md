@@ -46,6 +46,13 @@ detail; when a step changes, fix the doc.
 - `elder-health` — read-only health check of the bot and the repo.
 - `achievements` — add or retune badges, ranks and tracks.
 - `official-discord` — read the official Archero 2 server safely. Read it before opening any Discord server in Chrome.
+- `picture-vote` — run a vote with pictures from idea to result: test, Kyle's yes, start, intro, close.
+- `vote-picture-swap` — exchange the pictures of a vote that is already open, without losing a vote.
+- `post-looks` — look at a new or changed bot post in Chrome, wide and as narrow as a phone, before and after its release.
+- `discord-server-settings` — change our own server with the bot's token: roles and their order, channel rights, a new channel, the bot's profile text.
+
+What the bot can do on Discord, what Discord does not allow, and which skill or command
+does which job: `xyian-bot-project/docs/DISCORD-TOOLKIT.md`.
 
 ## Commands
 

@@ -1,0 +1,95 @@
+# What XY Elder can do with Discord
+
+One page: what the bot does today, what Discord does not allow, and where to go for
+each job. Discord's rules were read in its own documentation on 23 December 2026 and
+are linked below. Read the page again before you build on a limit.
+
+## What the bot does today
+
+| What | Where members see it | Code |
+|---|---|---|
+| **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
+| **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
+| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
+| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:` | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote | `whisper` in `lib/picture-vote-desk.js` |
+| **Private messages** | Welcome, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
+| **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
+| **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
+| **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
+
+Commands are typed with `!`. There are no slash commands. The full list is in the
+[README](../README.md).
+
+## Rules for every post
+
+- **It pings nobody by accident.** Votes and messages to officials go out with mentions
+  off. A plain `sendToChannel` does not do that by itself: add
+  `allowedMentions: { parse: [] }` whenever a post repeats what a member typed. Ideas on
+  a vote also lose the signs that would make them bold, a link or a mention (`plain` in
+  `lib/picture-vote.js`).
+- **Pictures that compete are equally large, and full and empty bars equally long.**
+  `test/picture-vote.test.js` checks both, and that the largest vote we allow still fits
+  Discord.
+- **An older post keeps working.** `test/fixtures/picture-vote-3.46.2.json` holds what
+  an older vote looks like, and the tests compare against it.
+- **No internal code on a post,** and never a member's id in this repo.
+- **Private messages come last.** No click and no result ever waits for one, and people
+  can switch the ones about votes off.
+- **Somebody looks at it.** A test cannot see that a post is ugly: skill `post-looks`.
+
+## What Discord does not allow
+
+| Not possible | What we do instead | Source |
+|---|---|---|
+| Pictures in Discord's own polls. A question is text, an answer is text of at most 55 characters and one emoji, and there are at most 10 answers | Picture votes | [Poll][poll] |
+| Changing a poll after it is posted, or a bot voting in one | `!herovote preview` first | [Poll][poll] |
+| An anonymous poll | Picture votes do not show who picked which picture | [Polls FAQ][faq] |
+| Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
+| More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
+| More than 2,000 characters of plain text, or 6,000 in the embeds of one post (title 256, text 4,096) | `post-message.js` refuses longer text | [Message][msg] |
+| A post of more than 25 MB with its pictures | 8 MB each and 24 MB together | [Message][msg] |
+| Buttons: a label over 80 characters, more than 5 in a row. Discord advises 34 with an emoji, 38 without | At most 60, because phones cut long ones | [Components][comp] |
+| Menus: more than 25 lines. Text boxes: more than 5 fields, a title or label over 45 characters | Short labels, tested against these limits | [Components][comp], [Interactions][inter] |
+| Answering a press later than 3 seconds, or following up after 15 minutes | Check and save first, everything slow later | [Interactions][inter] |
+| Opening a text box as the answer to a text box | The refused words wait in the box for the next press | [Interactions][inter] |
+| Showing a channel post to one person who pressed nothing | A private message | [Message flags][msg] |
+| Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
+| Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
+| Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
+
+**Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
+picture is bigger, and four are cut to a wide strip. One, or two square ones side by
+side, stay whole. Letters such as ▰ and ▱ are not equally wide, so bars are made of
+emoji squares.
+
+[poll]: https://docs.discord.com/developers/resources/poll
+[faq]: https://support.discord.com/hc/en-us/articles/22163184112407-Polls-FAQ
+[comp]: https://docs.discord.com/developers/components/reference
+[msg]: https://docs.discord.com/developers/resources/message
+[inter]: https://docs.discord.com/developers/interactions/receiving-and-responding
+[user]: https://docs.discord.com/developers/resources/user#create-dm
+[perm]: https://docs.discord.com/developers/topics/permissions#permission-hierarchy
+
+## I want to …
+
+| I want to … | Use |
+|---|---|
+| let members vote on pictures | skill `picture-vote`, `!picvote new` |
+| change the pictures of a vote that is already open | skill `vote-picture-swap` |
+| see whether a post looks good | skill `post-looks` |
+| change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
+| change the server icon or the bot's picture | the private icons repo |
+| let members vote on the best hero | `!herovote preview`, then `!herovote start` |
+| answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
+| correct something XY Elder posted with a script | the same script with `--edit <message id>` |
+| read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |
+| add a badge, a rank or a track | skill `achievements` |
+| check a server record | `!records pending`, then `!approve R<#>` or `!reject R<#>` |
+| give a member a role | `!verify`, `!grant` or `!role @user add <role>` |
+| send the daily reset or the recruitment ad now | `!reset`, `!recruit` |
+| teach the bot something about the game | skill `knowledge-drop` |
+| look at the official Archero 2 server | skill `official-discord` |
+| stop the AI answers at once | `!ai off` |
+| ship a change to the bot | skill `elder-release` |
+| know whether the bot is healthy | skill `elder-health` |
