@@ -24,6 +24,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **AI access with one tap** — Tap the 🤖 under your welcome message, under the notice in #arch-ai that says you need the role, or under the pinned message in #community-ai-discussion. Typing only 🤖 in #community-ai-discussion works too
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
 - **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT, and everybody sees the next one on their own clock), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
+- **Game events in Discord's event list** — The same dated events as in the daily reset, as events of the server: members see the start in their own time and can press "Interested". Made 14 days ahead, changed when the calendar changes, and never touching an event a person made. Most game events have no printed end; those are shown for their first day, and the text says why. Off until the owner types `!events on`
 - **Guild recruitment** — Every other day in the recruit channel
 - **Lane reminder** — Thursdays at 18:00 UTC during a Guild Expedition season, in each guild's channel: lanes lock on Friday 12:00 UTC, check your arena preset and your lane. Each new one replaces the last; the last one of a season stays up. Off until the owner types `!lanes on`
 - **Welcome system** — A short hello in #general, a line in #cross-server that asks everybody to say hi, a private message with what a newcomer needs on the first day, the ArchAddict role, and the ⚔️ for people who are in one of our guilds already. Once a week, how many joined, wrote something and left
@@ -158,6 +159,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
+| `!events` | Owner only | What is in the server's event list: the bot's own events with how many are interested, and how many others there are |
+| `!events preview [n]` | Owner only | What the bot would make, change and remove, without doing it. With a number, the words and times of that event |
+| `!events on` / `off` / `off clear` | Owner only | Put the dated events of `lib/event-calendar.js` into Discord's event list and keep them right, once a day and after every start. `off` leaves the events that are there, `off clear` also removes the bot's own ones. `on` typed again brings back what somebody removed by hand. Needs the right Create Events |
 | `!lanes on` / `off` | Owner only | The Thursday reminder that lanes lock. Turned on on a Thursday between 18:00 UTC and 8:00 UTC the next morning, it posts at once if the lanes lock that Friday |
 | `!forget @user` | Owner only, in #debug-logs | What the bot has saved about somebody. Changes nothing. `!forget @user real` deletes it, `!forget @user back` counts them again from zero. For somebody who left, the number of the account. [How it works](docs/FORGET-A-MEMBER.md) |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |

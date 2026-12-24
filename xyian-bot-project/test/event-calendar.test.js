@@ -59,6 +59,12 @@ test('the sign-up comes back every Monday for the 12 rounds the knowledge base g
     assert.deepStrictEqual([rounds[1].start, rounds[1].end, rounds[11].start], ['2027-01-04', '2027-01-05', '2027-03-15']);
 });
 
+test('a length is told only where no end is printed, and Season 6 has the one the bot answers', () => {
+    for (const e of EVENTS.filter((x) => x.lasts)) assert.ok(e.end === null && e.told !== 'always' && /^[A-Z].*\.$/.test(e.lasts), e.name);
+    const season = EVENTS.find((e) => e.name === 'Guild Expedition Season 6');
+    assert.ok(season.lasts && knowledge.guild.guild_expedition.season_structure.startsWith(season.lasts.slice(0, -1)), 'the same words');
+});
+
 console.log('event-calendar: what the AI is told');
 
 test('an event moves from "not yet" to "started" on its UTC day, and goes away after its end', () => {
