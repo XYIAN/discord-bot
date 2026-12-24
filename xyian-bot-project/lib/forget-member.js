@@ -9,14 +9,16 @@
 // cleaned, or in NO_MEMBER_DATA with why there is nothing to do.
 // test/forget-member.test.js finds the writes in the code and fails when a file is in neither.
 //
-// `who` is { id, names, until }. `names` are for the places where only a username is
-// saved. With `until` (a time) only what is from before it goes: a boot uses that, so that
-// what somebody sends after they were forgotten is treated like anybody's.
+// `who` is { id, names, marks, until }. `names` are for the places where only a username is
+// saved, `marks` are names they had when they were forgotten, see markOf(). With `until` (a
+// time) only what is from before it goes: a boot uses that, so that what somebody sends
+// after they were forgotten is treated like anybody's.
 
+const crypto = require('crypto');
 const { NAMELESS } = require('./contributions');
 const { monthLabel } = require('./monthly-award');
 
-/** Who is not counted: { [id]: { at, back?, names? } }. The file with this list is the only one that has to keep the id. */
+/** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
 const AN_OFFICIAL = 'an official';
 /** In the place of the id of whoever approved a suggestion. Empty would not do: the boot writes the owner's id into empty ones. */
@@ -27,9 +29,19 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const without = (object, key) => Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
 const mapValues = (object, fn) => Object.fromEntries(Object.entries(object || {}).map(([k, v]) => [k, fn(v, k)]));
 
+/** The id as a whole number: a mistyped one with a digit missing is inside the real one. */
+const holdsId = (text, id) => new RegExp(`(?<!\\d)${id}(?!\\d)`).test(text);
+
+/**
+ * A username in the form the list keeps it. It cannot be read there, but the bot knows the name again when it sees it:
+ * a backup of the facts that is put back has only names, and the bot must not need them in plain text for that.
+ */
+const markOf = (id, name) => crypto.createHash('sha256').update(`${id} ${name}`).digest('hex').slice(0, 16);
+
 /** "ana (via suggestion)" and "ana (at approval)" are both ana. */
 const nameIn = (credit) => String(credit || '').replace(/ \((?:via [^)]*|at approval)\)$/, '');
-const isTheirName = (who, credit) => typeof credit === 'string' && who.names.includes(nameIn(credit));
+const isName = ({ id, names, marks = [] }, name) => names.includes(name) || (marks.length > 0 && marks.includes(markOf(id, name)));
+const isTheirName = (who, credit) => typeof credit === 'string' && credit !== '' && isName(who, nameIn(credit));
 const renamed = (credit, to) => to + String(credit || '').slice(nameIn(credit).length);
 /** From before they were forgotten, or without a date. A day like 2026-12-23 counts from its start. */
 const isOld = (who, when) => who.until === undefined || !(new Date(when ?? NaN).getTime() > who.until);
@@ -59,18 +71,29 @@ const tags = (data, who) => {
     return { key: 'tags', n, text: `${count(n, 'text')} with a tag of them` };
 };
 
+/** Every way a fact names who it is from: `added_by`, and what topics have beside it: `all_star_added_by`, `added_by_community`. */
+const isCredit = (key) => /(?:^|_)added_by(?:_|$)/.test(key);
+
+/** Not looked for inside a sentence: they are in too many ordinary words. The answer says so. */
+const isShort = (name) => name.length <= 3;
 /** Their name inside a sentence. Nobody but a person can say whether it is them, so it is only pointed out. */
 function named(data, who, where) {
-    const names = who.names.filter((n) => n.length > 3).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const names = who.names.filter((n) => !isShort(n)).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     if (!names.length) return { key: 'named', n: 0 };
     const inText = new RegExp(`(?<![\\p{L}\\p{N}_.])(?:${names.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
-    const found = [...new Set(findTexts(data, (text, key) => !/(?:^|_)by(?:Name)?$|^approvedByName$/.test(key) && inText.test(text)).map(where))];
+    const found = [...new Set(findTexts(data, (text, key) => !isCredit(key) && !/(?:^|_)by$|^username$|ByName$/.test(key) && inText.test(text)).map(where))];
     return { key: 'named', n: found.length, stays: true, text: `their name in the words of ${count(found.length, 'entry', 'entries')} (${found.slice(0, 5).join(', ')}${found.length > 5 ? ', …' : ''}): change these by hand` };
 }
 
 // ── The places ──────────────────────────────────────────────────────────────
 // look(data, who): items { key, n, text }, and `stays: true` for what is left on purpose, `byName: true` for
 // what was found by a username alone. clean(data, who): the new content. Neither changes `data`.
+
+/** "ana>ben" is that ana thanked ben today. Ben keeps his point, so the pair stays, without ana. See countable(). */
+function withoutGiver(pair, id) {
+    const [giver, thanked] = pair.split('>');
+    return thanked === id ? [] : [giver === id ? `>${thanked}` : pair];
+}
 
 const achievementsPlace = {
     title: 'Badges and counts',
@@ -90,7 +113,7 @@ const achievementsPlace = {
         ...data,
         tracks: mapValues(data.tracks, (t) => (t.users ? { ...t, users: without(t.users, id) } : t)),
         ...(data.perkUse ? { perkUse: without(data.perkUse, id) } : {}),
-        ...(data.thanksToday ? { thanksToday: mapValues(data.thanksToday, (pairs) => (Array.isArray(pairs) ? pairs.filter((p) => !String(p).split('>').includes(id)) : pairs)) } : {}),
+        ...(data.thanksToday ? { thanksToday: mapValues(data.thanksToday, (pairs) => (Array.isArray(pairs) ? pairs.flatMap((p) => withoutGiver(String(p), id)) : pairs)) } : {}),
     }),
 };
 
@@ -107,6 +130,8 @@ const awardPlace = {
 // The ledger. A record is never taken out: saveProblem() in lib/contributions.js refuses that, and the merge at the
 // next start would bring an archived one back. Its number and date stay, and that is how it is known again.
 const wroteIt = (r, who) => (r.userId ? r.userId === who.id : isTheirName(who, r.by)) && isOld(who, r.at);
+/** Only a username says that it was them. */
+const byNameOnly = (r, who) => r.approvedBy !== who.id;
 const checkedIt = (r, who) => ((r.approvedBy === who.id || (!r.approvedBy && isTheirName(who, r.approvedByName)) || isTheirName(who, r.reviewed_by)) && isOld(who, r.reviewed_at))
     || (isTheirName(who, r.edited_by) && isOld(who, r.edited_at));
 
@@ -128,15 +153,19 @@ function namelessRecord(record, who) {
 const suggestionsPlace = {
     title: 'Suggestions',
     look(data, who) {
-        const records = data.filter(Boolean), theirs = records.filter((r) => wroteIt(r, who));
+        const records = data.filter(Boolean), all = records.filter((r) => wroteIt(r, who));
+        const theirs = all.filter((r) => r.userId), loose = all.filter((r) => !r.userId);
         const of = (...states) => theirs.filter((r) => states.includes(r.status)).length;
         const waiting = of('pending'), accepted = of('approved'), down = theirs.length - waiting - accepted;
-        const checked = records.filter((r) => checkedIt(r, who)).length;
+        const looseWaiting = loose.filter((r) => r.status === 'pending').length;
+        const seen = records.filter((r) => checkedIt(r, who)), seenLoose = seen.filter((r) => byNameOnly(r, who)).length, checked = seen.length - seenLoose;
         return [
             { key: 'accepted', n: accepted, text: `${accepted} accepted` },
             { key: 'waiting', n: waiting, text: `${waiting} waiting for a decision` },
             { key: 'down', n: down, text: `${down} turned down` },
             { key: 'checked', n: checked, text: `${checked} that they checked or edited as an official` },
+            { key: 'loose', n: loose.length, byName: true, text: `${count(loose.length, 'suggestion')} with their name and no id${looseWaiting ? ` (${looseWaiting} waiting for a decision)` : ''}` },
+            { key: 'checkedLoose', n: seenLoose, byName: true, text: `their name on ${count(seenLoose, 'suggestion')} as the official who checked or edited it` },
             tags(records, who),
             named(records, who, ([i]) => `#${records[i].id}`),
         ];
@@ -144,8 +173,6 @@ const suggestionsPlace = {
     clean: (data, who) => untagged(data.map((r) => (r ? namelessRecord(r, who) : r)), who),
 };
 
-/** `added_by`, and the two that topics have beside it: `all_star_added_by` and `community_added_by`. */
-const isCredit = (key) => /(?:^|_)added_by$/.test(key);
 const creditsTo = (who) => (text, key, owner) => isCredit(key) && isTheirName(who, text) && isOld(who, owner.added_at);
 
 const knowledgePlace = {
@@ -165,7 +192,8 @@ const knowledgePlace = {
 
 const recordsPlace = {
     title: 'Server records',
-    look({ entries = [] }, { id }) {
+    look({ entries = [] }, who) {
+        const { id } = who;
         const theirs = entries.filter((e) => e.userId === id), of = (status) => theirs.filter((e) => e.status === status).length;
         const board = of('approved'), waiting = of('pending'), old = theirs.length - board - waiting;
         const checked = entries.filter((e) => e.reviewedBy === id || e.removedBy === id).length;
@@ -174,19 +202,23 @@ const recordsPlace = {
             { key: 'waiting', n: waiting, text: `${waiting} waiting for a decision` },
             { key: 'old', n: old, text: `${old} turned down, replaced or removed` },
             { key: 'checked', n: checked, text: `${checked} that they checked or removed as an official` },
+            // In the reason an official typed. Theirs go as a whole.
+            tags(entries.filter((e) => e.userId !== id), who),
+            named(entries, who, ([i]) => `R${entries[i].id}`),
         ];
     },
     /** The number stays, without anything else, so that no later record gets it. */
-    clean: (data, { id }) => ({
+    clean: (data, who) => untagged({
         ...data,
         entries: (data.entries || []).map((e) => {
+            const { id } = who;
             if (e.userId === id) return { id: e.id, type: e.type, status: 'deleted' };
             let kept = e;
             if (e.reviewedBy === id) kept = { ...without(kept, 'reviewedBy'), reviewedByName: AN_OFFICIAL };
             if (e.removedBy === id) kept = { ...without(kept, 'removedBy'), removedByName: AN_OFFICIAL };
             return kept;
         }),
-    }),
+    }, who),
 };
 
 // The picture vote. A pick in an open vote stays: it counts, it is secret, and it goes away when the vote closes.
@@ -198,6 +230,8 @@ const noMail = { over: true, refused: true };
 /** With the option to show who voted for what, a closed vote has `who`: one list of ids per choice. */
 const hasPicker = (vote, id) => Array.isArray(vote.who) && vote.who.some((ids) => Array.isArray(ids) && ids.includes(id));
 const withoutPicker = (vote, id) => (hasPicker(vote, id) ? { ...vote, who: vote.who.map((ids) => (Array.isArray(ids) ? ids.filter((x) => x !== id) : ids)) } : vote);
+
+const VOTE_KIND = { open: 'open vote', past: 'closed vote', trials: 'closed test vote', drafts: 'setup' };
 
 const picturePlace = {
     title: 'Picture votes',
@@ -214,6 +248,7 @@ const picturePlace = {
             { key: 'letters', n: letters, text: `${count(letters, 'note')} about private messages` },
             { key: 'setups', n: setups, text: `who set up ${count(setups, 'vote')}` },
             tags(data, who),
+            named(without(data, 'quiet'), who, ([list, i]) => `${VOTE_KIND[list] || list} ${i + 1}`),
             { key: 'picks', n: picks.length, stays: true, text: `their pick in ${count(picks.length, 'open vote')} (goes away when the vote closes${picks.some((v) => v.names) ? ', but one of them shows until then who voted for what' : ', and nobody sees it'})` },
             { key: 'quiet', n: listOf(data, 'quiet').includes(id) ? 1 : 0, stays: true, text: 'their wish to get no messages about votes' },
         ];
@@ -239,6 +274,29 @@ const picturePlace = {
     },
 };
 
+// Who rated an answer is in there since 3.49.3, and was until 3.49.1 without the id. The answers have names in them too: under an
+// opinion the AI is told "(by ana)" and says it like that, so these are credits and go. Any other mention is only pointed out.
+const ratedIt = (r, who) => (r.userId ? r.userId === who.id : isTheirName(who, r.username));
+const CREDIT_IN_ANSWER = /(\(by )([a-z0-9._]{2,32})(?=[ )]|$)/g;
+const uncredited = (text, who) => text.replace(CREDIT_IN_ANSWER, (all, by, name) => (isName(who, name) ? by + NAMELESS : all));
+
+const ratingsPlace = {
+    title: 'Rated answers',
+    look(data, who) {
+        const ratings = data.filter(isObject), theirs = ratings.filter((r) => ratedIt(r, who)), loose = theirs.filter((r) => !r.userId).length;
+        const credits = findTexts(data, (text) => uncredited(text, who) !== text).length;
+        return [
+            { key: 'rated', n: theirs.length - loose, text: `${count(theirs.length - loose, 'answer')} they rated` },
+            { key: 'ratedLoose', n: loose, byName: true, text: `their name on ${count(loose, 'rating')}` },
+            { key: 'credits', n: credits, byName: true, text: `their name as the source in ${count(credits, 'answer')}` },
+            tags(data, who),
+            named(mapTexts(data, (text) => uncredited(text, who)), who, ([i]) => `rating ${i + 1}`),
+        ];
+    },
+    /** The rating stays: it says something about an answer. */
+    clean: (data, who) => untagged(mapTexts(data.map((r) => (isObject(r) && ratedIt(r, who) ? without(without(r, 'userId'), 'username') : r)), (text) => uncredited(text, who)), who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -256,11 +314,7 @@ const PLACES = {
         look: (data, { id }) => [{ key: 'notice', n: Object.hasOwn(data, id) ? 1 : 0, text: 'when they got it last' }],
         clean: (data, { id }) => without(data, id),
     },
-    feedback: {
-        title: 'Rated answers',
-        look: (data, who) => [tags(data, who)],
-        clean: untagged,
-    },
+    feedback: ratingsPlace,
     // Not written since 3.35.0, but it may still be on the volume.
     activity: {
         title: 'Old activity points',
@@ -300,11 +354,11 @@ const MAY_STAY = { 'picture-vote': /^(?:open\.\d+\.(?:ballots|letters)\.ID|quiet
 /** Is the id somewhere in a file that clean() does not reach? Then the bot saves something this file knows nothing about. */
 function hasStray(store, data, who) {
     const holds = (value, at) => {
-        if (typeof value === 'string') return value.includes(who.id) && !(MAY_STAY[store] || /^$/).test(at.join('.'));
+        if (typeof value === 'string') return holdsId(value, who.id) && !(MAY_STAY[store] || /^$/).test(at.join('.'));
         if (!value || typeof value !== 'object') return false;
         return Object.entries(value).some(([k, v]) => {
             const path = [...at, k === who.id ? 'ID' : k];
-            if (k.includes(who.id)) return !(MAY_STAY[store] || /^$/).test(path.join('.'));
+            if (holdsId(k, who.id)) return !(MAY_STAY[store] || /^$/).test(path.join('.'));
             return holds(v, path);
         });
     };
@@ -314,25 +368,28 @@ function hasStray(store, data, who) {
 /** Every username that stands beside an id, as [id, name]. */
 function namesInFiles(files) {
     const pairs = [];
+    const list = (data) => (Array.isArray(data) ? data.filter(Boolean) : []);
     const add = (id, name) => { if (id && id !== NO_ID && name && ![NAMELESS, AN_OFFICIAL].includes(nameIn(name))) pairs.push([String(id), nameIn(name)]); };
     for (const t of Object.values((files.achievements || {}).tracks || {})) for (const [id, u] of Object.entries(t.users || {})) add(id, u.username);
     for (const w of Object.values((files['monthly-award'] || {}).months || {})) if (w) add(w.userId, w.username);
-    for (const r of files.suggestions || []) if (r) { add(r.userId, r.by); add(r.approvedBy, r.approvedByName); }
-    for (const e of (files['server-records'] || {}).entries || []) { add(e.userId, e.username); add(e.reviewedBy, e.reviewedByName); add(e.removedBy, e.removedByName); }
-    for (const [, info] of files['welcome-dm-messages'] || []) if (info) add(info.userId, info.username);
+    for (const r of list(files.suggestions)) { add(r.userId, r.by); add(r.approvedBy, r.approvedByName); }
+    for (const r of list(files.feedback)) add(r.userId, r.username);
+    for (const e of list((files['server-records'] || {}).entries)) { add(e.userId, e.username); add(e.reviewedBy, e.reviewedByName); add(e.removedBy, e.removedByName); }
+    for (const [, info] of list(files['welcome-dm-messages'])) if (info) add(info.userId, info.username);
     for (const [id, u] of Object.entries(files.activity || {})) if (u) add(id, u.username);
     return pairs;
 }
 
 /**
- * The usernames to look for where no id is saved: { names, shared }. A name that also stands beside another account
- * is in `shared` and is not used: nobody can say whose facts those are.
+ * The usernames to look for where no id is saved: { names, shared, marks }. A name that also stands beside another account
+ * is in `shared` and is not used: nobody can say whose facts those are. The same goes for `marks`, names from an earlier deletion.
  */
-function knownNames(files, id, more = []) {
+function knownNames(files, id, more = [], marks = []) {
     const pairs = namesInFiles(files);
     const all = [...new Set([...more.filter(Boolean), ...pairs.filter(([other]) => other === id).map(([, name]) => name)])];
     const isShared = (name) => pairs.some(([other, theirs]) => other !== id && theirs === name);
-    return { names: all.filter((n) => !isShared(n)), shared: all.filter(isShared) };
+    const others = new Set(marks.length ? pairs.filter(([other]) => other !== id).map(([, theirs]) => markOf(id, theirs)) : []);
+    return { names: all.filter((n) => !isShared(n)), shared: all.filter(isShared), marks: marks.filter((m) => !others.has(m)) };
 }
 
 /** What stands in the public code: { facts, suggestions, key }. `people`: from CONTRIBUTORS, see lib/contributors.js. */
@@ -354,32 +411,41 @@ function isOut(list, id, ts) {
     return Boolean(entry) && !(entry.back && ts >= Date.parse(entry.back));
 }
 
-/** An event for the badges (lib/history.js), or null when it must not count. A thank-you to somebody on the list gives no point. */
+/** A message without its author. The badges only look at whom it thanked: that point belongs to somebody else. */
+const NOBODY = { userId: null, username: null, isReply: false, repliedToUserId: null, attachments: 0 };
+
+/**
+ * An event for the badges (lib/history.js), or null when it must not count. A thank-you to somebody on the list gives no
+ * point. One from them still does, as their reactions do, or a rebuild would take points from the people they thanked.
+ */
 function countable(evt, list) {
-    if (isOut(list, evt.type === 'reaction' ? evt.authorId : evt.userId, evt.ts)) return null;
-    return evt.thankedUserId && isOut(list, evt.thankedUserId, evt.ts) ? { ...evt, thankedUserId: null, thankedUsername: null } : evt;
+    const thanks = evt.thankedUserId && !isOut(list, evt.thankedUserId, evt.ts);
+    if (isOut(list, evt.type === 'reaction' ? evt.authorId : evt.userId, evt.ts)) return thanks && evt.thankedUserId !== evt.userId ? { ...evt, ...NOBODY } : null;
+    return evt.thankedUserId && !thanks ? { ...evt, thankedUserId: null, thankedUsername: null } : evt;
+}
+
+/** What stays on the list once everything is deleted. Names from an earlier deletion can come back with a backup too, so their marks stay. */
+function doneEntry(id, { at, names = [], marks = [] }) {
+    const all = [...new Set([...marks, ...names.map((n) => markOf(id, n))])];
+    return { at, ...(all.length ? { marks: all } : {}) };
 }
 
 /**
- * At every start: the facts and the ledger after the merge with seeds/, or after somebody put a backup back. Whatever came
- * back about somebody on the list goes again. `names` come from CONTRIBUTORS: the list itself does not keep them.
+ * The facts and the ledger without what a merge with seeds/ or a backup brought back about somebody on the list. Only by the
+ * id and by the names the deletion itself used: a name that was left alone then, because somebody else has it too, stays.
  */
-function keepOut(store, data, list, people = new Map()) {
-    return Object.entries(isObject(list) ? list : {}).reduce((kept, [id, entry]) => {
-        const credited = [...people.values()].find((p) => p.id === id);
-        const { names } = knownNames({ [store]: kept }, id, [...(entry.names || []), credited && credited.by]);
-        return clean(store, kept, { id, names, until: Date.parse(entry.at) });
-    }, data);
+function keepOut(store, data, list) {
+    return Object.entries(isObject(list) ? list : {}).reduce((kept, [id, { at, names = [], marks = [] }]) => clean(store, kept, { id, names, marks, until: Date.parse(at) }), data);
 }
 
 /**
  * A vote that was open when somebody was forgotten writes down who voted for what when it closes, if it has that option.
- * Called for every save of the picture vote. It changes `state` itself, because lib/picture-vote-desk.js goes on with it.
+ * A closed test vote does not say when it started, so the name goes from all of those. Called for every save of the picture vote. It changes `state` itself, because lib/picture-vote-desk.js goes on with it.
  */
 function keepOutOfVotes(state, list) {
     for (const [id, entry] of Object.entries(isObject(list) ? list : {})) {
         for (const key of ['past', 'trials']) {
-            if (Array.isArray(state[key])) state[key] = state[key].map((v) => (v && v.startedAt < Date.parse(entry.at) ? withoutPicker(v, id) : v));
+            if (Array.isArray(state[key])) state[key] = state[key].map((v) => (v && !(v.startedAt >= Date.parse(entry.at)) ? withoutPicker(v, id) : v));
         }
     }
     return state;
@@ -412,8 +478,12 @@ const text = {
     busy: () => '⏳ Member of the Month is being worked out right now. Nothing was changed. Try again in a few minutes.',
     stopped: () => '❌ That stopped halfway (the reason is in the log). `!forget @user` shows what is still there. Type the same command again to finish it.',
     notStarted: () => `❌ ${fileName(LIST_STORE)} could not be saved, so nothing was deleted. Try again in a minute.`,
+    /** `unread`: files that could not be read, so they may be in there. */
+    unknown: (unread) => ['❌ Discord knows no account with this number, and it is in none of the files. Nothing was changed. Is a digit missing?', ...text.unread(unread)],
+    listChanged: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is not the one the bot is working with. Nothing was changed, because saving it now would lose what is in the file. Restart the bot, then type it again.`,
     listBroken: () => `❌ ${fileName(LIST_STORE)}, the list of who is not counted, is damaged. Nothing was changed, because saving it now would lose everybody on it. See docs/FORGET-A-MEMBER.md.`,
     back: () => '✅ The bot counts them again. They start at zero: what they wrote before now stays out, also after `!achievements rebuild`.',
+    backNotYet: () => '❌ Their deletion is not finished, so they would not start at zero. Nothing was changed. Type `!forget @user real` first.',
     notOut: () => 'ℹ️ They are counted already, so nothing was changed.',
     backNotSaved: () => `❌ ${fileName(LIST_STORE)} could not be saved, so nothing was changed. Try again in a minute.`,
 
@@ -422,12 +492,13 @@ const text = {
         const { facts, suggestions, key } = publicCode;
         const inCode = [facts && count(facts, 'fact'), suggestions && count(suggestions, 'suggestion')].filter(Boolean).join(' and ');
         return [
-            `**Not reached:** posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there)` : ' (nothing of theirs found there)'}.`,
+            `**Not reached:** posts in channels, private messages, logs, the weekly backups, and the public code on GitHub${inCode ? ` (${inCode} of theirs there` : ' (nothing of theirs in the facts and suggestions there'}; its changelog, docs and tests were not searched).`,
             ...(key ? [`Their entry ${key} in \`CONTRIBUTORS\`, in Railway and in the \`.env\`, is not touched either. Leave it there until the public code is clean: docs/FORGET-A-MEMBER.md.`] : []),
             ...(copies.length ? [`Old copies on the volume still have them. Delete these by hand: ${copies.map((c) => `\`${c}\``).join(', ')}.`] : []),
         ];
     },
     shared: (names) => (names.length ? [`⚠️ ${names.map((n) => `**${plain(n)}**`).join(', ')} is also the name of another account in the files. Facts with only that name are left alone.`] : []),
+    short: (names) => (names.some(isShort) ? [`A name with three letters or fewer (${names.filter(isShort).map(plain).join(', ')}) is not looked for inside texts.`] : []),
     unread: (stores) => (stores.length ? [`❌ ${stores.map(fileName).join(', ')} could not be read, so nobody knows what is in there. See docs/FORGET-A-MEMBER.md.`] : []),
     roles: ({ mine, ask }) => [
         ...(mine.length ? [`Roles the bot gave them, which go too: ${bold(mine)}.`] : []),
@@ -445,11 +516,11 @@ const text = {
             `🔎 **Saved about ${name ? plain(name) : 'this account'}.** Nothing was changed.`,
             ...(deletes ? bullets(goes) : ['• Nothing that can be deleted.']),
             ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : []),
-            ...(byName.length ? [`Found by the username alone (${who.names.map(plain).join(', ')}), because no id is saved there: ${byName.join(', ')}.`] : []),
-            ...text.shared(shared), ...text.unread(unread), ...text.strays(strays),
+            ...(byName.length ? [`Found by the username alone${who.names.length ? ` (${who.names.map(plain).join(', ')})` : ''}, because no id is saved there: ${byName.join(', ')}.`] : []),
+            ...text.short(who.names), ...text.shared(shared), ...text.unread(unread), ...text.strays(strays),
             ...(entry && entry.names ? ['⚠️ A `!forget @user real` for them was not finished. Type it again.'] : []),
             '',
-            ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions and accepted suggestions stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board.'] : []),
+            ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board.'] : []),
             ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
@@ -458,7 +529,7 @@ const text = {
         ];
     },
 
-    done({ before, after, unread, failed, strays, listFailed, roles, memory, shared, publicCode, copies }) {
+    done({ who, before, after, unread, failed, strays, listFailed, roles, memory, shared, publicCode, copies }) {
         const deleted = gone(before, after), left = only(after, (i) => !i.stays), stays = only(after, (i) => i.stays);
         const finished = isFinished({ after, unread, failed, strays, listFailed });
         return [
@@ -470,13 +541,15 @@ const text = {
             ...(left.some((p) => p.items.some((i) => i.key === 'ideas')) ? ['An idea that is still there is on a post that could not be changed.'] : []),
             ...text.strays(strays),
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
-            ...(deleted.some((p) => ['knowledge', 'suggestions'].includes(p.store)) ? ['Facts, opinions and accepted suggestions are still in the bot, without the name.'] : []),
+            ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),
-            ...text.shared(shared),
+            ...text.short(who.names), ...text.shared(shared),
             ...(stays.length ? ['**Left on purpose:**', ...bullets(stays)] : []),
-            'The bot does not count them any more. For that it keeps the number of their account on a list, and nothing else. `!forget @user back` counts them again, from zero.',
+            finished
+                ? 'The bot does not count them any more. For that it keeps a list with the number of their account, the date, and a code made from their username, to know the name again in an old backup. `!forget @user back` counts them again, from zero.'
+                : `The bot does not count them any more.${who.names.length ? ' Until this is finished, the list it keeps for that has their username too.' : ''}`,
             '',
             ...text.notReached({ publicCode, copies }),
         ];
@@ -496,5 +569,6 @@ function pages(lines, max = 1900) {
 
 module.exports = {
     LIST_STORE, PLACES, STORES, NO_MEMBER_DATA,
-    look, clean, hasStray, knownNames, inPublicCode, isOut, countable, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
+    look, clean, hasStray, holdsId, markOf, isTheirName, knownNames, inPublicCode,
+    isOut, countable, doneEntry, keepOut, keepOutOfVotes, isFinished, isUnfinished, pages, text,
 };

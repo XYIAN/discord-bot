@@ -86,23 +86,23 @@ test('what it finds, place by place', () => {
     assert.deepStrictEqual(counts(F.look(files, ana)), {
         achievements: { badges: 2, counts: 2, thanks: 2, perks: 1 },
         'monthly-award': { wins: 1 },
-        suggestions: { accepted: 2, waiting: 1, down: 1, checked: 1, tags: 1, named: 2 },
-        knowledge: { facts: 4, opinions: 1, named: 1 },
-        'server-records': { board: 1, waiting: 1, old: 1, checked: 2 },
-        'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, picks: 2, quiet: 1 },
-        'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { tags: 1 }, activity: { points: 1 },
+        suggestions: { accepted: 2, waiting: 1, down: 1, checked: 1, loose: 1, checkedLoose: 1, tags: 1, named: 2 },
+        knowledge: { facts: 5, opinions: 1, named: 1 },
+        'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
+        'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
+        'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
 test('after cleaning only what stays on purpose is found, and the idea that is on a post', () => {
-    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'picture-vote': { ideas: 1, picks: 2, quiet: 1 } });
+    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, feedback: { named: 1 } });
     for (const p of F.look(cleaned, ana)) for (const i of p.items) assert.strictEqual(Boolean(i.stays), i.key !== 'ideas', i.key);
 });
 test('neither the number nor a name is left anywhere else', () => {
     for (const store of F.STORES.filter((s) => s !== 'picture-vote')) assert.ok(!JSON.stringify(cleaned[store]).includes(ANA), store);
     const { open, quiet, past, ...rest } = cleaned['picture-vote'];
-    assert.ok(!JSON.stringify([rest, past[1]]).includes(ANA));
+    assert.ok(!JSON.stringify([rest, past.slice(1)]).includes(ANA));
     const names = JSON.stringify(cleaned).match(/ana_(?:name|old)(?!\w)/g);
-    assert.strictEqual(names.length, 3, 'the text of suggestion 5, and the repair list with two texts');
+    assert.strictEqual(names.length, 6, 'the words of suggestion 5, of a record, of an idea and of a rating, and the repair list with two texts');
 });
 test('a corner of a known file that this does not know is noticed, and what stays on purpose is not', () => {
     for (const store of F.STORES) for (const data of [files[store], cleaned[store]]) assert.strictEqual(F.hasStray(store, data, ana), false, store);
@@ -123,13 +123,14 @@ test('somebody nothing is saved about: nothing is found and nothing changes', ()
 test('what belongs to others comes out as it went in', () => {
     const a = cleaned.achievements, before = files.achievements;
     assert.deepStrictEqual(a.tracks.community.users, { [BEN]: before.tracks.community.users[BEN] });
-    assert.deepStrictEqual([a.perkUse, a.thanksToday['2026-12-23'], a.rebuiltAt], [{ [BEN]: { cheer: '2026-12-21' } }, [`${BEN}>${CAL}`], before.rebuiltAt]);
+    assert.deepStrictEqual([a.perkUse, a.thanksToday['2026-12-23'], a.rebuiltAt], [{ [BEN]: { cheer: '2026-12-21' } }, [`>${BEN}`, `${BEN}>${CAL}`], before.rebuiltAt], 'the thank-you to Ben still counts for today');
     assert.deepStrictEqual(cleaned['monthly-award'].months['2026-11'], files['monthly-award'].months['2026-11']);
     assert.deepStrictEqual(cleaned.knowledge.runes.fire, files.knowledge.runes.fire);
     assert.deepStrictEqual(cleaned.knowledge.custom_facts.slice(1), files.knowledge.custom_facts.slice(1), 'also a name that only starts the same');
     assert.deepStrictEqual(cleaned['picture-vote'].open[0].ballots[BEN], files['picture-vote'].open[0].ballots[BEN]);
     assert.deepStrictEqual(cleaned['picture-vote'].open[0].letters[BEN], files['picture-vote'].open[0].letters[BEN]);
     assert.deepStrictEqual(cleaned['picture-vote'].drafts, [files['picture-vote'].drafts[1]]);
+    assert.deepStrictEqual(cleaned.feedback[0], { ...files.feedback[0], question: `is ${NAMELESS} right?` });
 });
 
 // ── single places ───────────────────────────────────────────────────────────
@@ -152,17 +153,51 @@ test('the boot does not write the owner into an approval that somebody forgotten
     const { records } = backfillApprovers(cleaned.suggestions, { ownerId: 'owner', ownerName: 'XYIAN' });
     assert.deepStrictEqual([records[3].approvedBy, records[3].approvedByName], ['removed', 'an official']);
 });
+test('a suggestion with only a name loses it too, and the answer says that the name was all there was to go by', () => {
+    const [, , , , , , loose, bens] = cleaned.suggestions;
+    assert.deepStrictEqual(loose, { id: 7, text: '', by: NAMELESS, at: '2026-03-07T00:00:00.000Z', status: 'rejected' });
+    assert.deepStrictEqual([bens.by, bens.userId, bens.reviewed_by, bens.reason], ['ben_name', BEN, 'an official', 'known already']);
+    const [{ items }] = F.look({ suggestions: files.suggestions }, ana);
+    assert.deepStrictEqual(items.filter((i) => i.byName).map((i) => i.text), ['1 suggestion with their name and no id (1 waiting for a decision)', 'their name on 1 suggestion as the official who checked or edited it']);
+});
+test('ratings: the rating stays without who gave it, and the AI\'s "(by …)" loses the name', () => {
+    const [, rated, older, words] = cleaned.feedback;
+    assert.deepStrictEqual(rated, { question: 'what is a rune?', answer: 'a rune', emoji: '👎', timestamp: '2026-12-02T00:00:00.000Z' });
+    assert.deepStrictEqual(older, { question: 'an older rating', answer: 'without an id', emoji: '👍' });
+    assert.deepStrictEqual(words, { question: 'what build does ana_name use?', answer: `Frost is best (by ${NAMELESS}). Fire too (by ben_name).`, emoji: '👍' }, 'a name in a sentence is not changed');
+    const cut = F.clean('feedback', [{ question: 'x', answer: 'Frost (by ana_old' }, { question: 'x', answer: 'Frost (by ana_name2) (by the way)' }], ana);
+    assert.deepStrictEqual(cut.map((r) => r.answer), [`Frost (by ${NAMELESS}`, 'Frost (by ana_name2) (by the way)'], 'the saved answer ends after 200 characters');
+});
 test('facts keep their words, and "(via suggestion)"', () => {
-    const { runes, game_modes: modes, privilege_cards: cards, custom_facts: facts, opinions } = cleaned.knowledge;
+    const { runes, game_modes: modes, privilege_cards: cards, gold, custom_facts: facts, opinions } = cleaned.knowledge;
     assert.deepStrictEqual(runes.frost, { text: 'cold', added_by: `${NAMELESS} (via suggestion)`, added_at: '2026-03-01' });
-    assert.deepStrictEqual([modes.arena.all_star_added_by, cards.community_added_by, facts[0].added_by, opinions[0].added_by], Array(4).fill(NAMELESS));
+    assert.deepStrictEqual([modes.arena.all_star_added_by, cards.community_added_by, gold.added_by_community, facts[0].added_by, opinions[0].added_by], Array(5).fill(NAMELESS));
     assert.strictEqual(facts[0].text, 'fact of ana');
+});
+test('THE REAL FACTS: whoever they credit, no field still has the name as a value after cleaning', () => {
+    const real = JSON.parse(fs.readFileSync(path.join(ROOT, 'seeds', 'knowledge.json'), 'utf8'));
+    const texts = (value, key = '') => (typeof value === 'string' ? [[key, value]] : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => texts(v, k)) : []);
+    const names = new Set(texts(real).filter(([key]) => key.includes('added_by')).map(([, name]) => name.replace(/ \(.*\)$/, '')));
+    assert.ok(names.size > 1, 'the search no longer finds a credit');
+    // By number: a failure must not print anybody's name.
+    for (const [i, name] of [...names].entries()) assert.deepStrictEqual(texts(F.clean('knowledge', real, { id: ANA, names: [name] })).filter(([, text]) => text === name || text.startsWith(`${name} (`)).map(([key]) => key), [], `contributor ${i + 1}`);
 });
 test('a name in the words of a fact is pointed out with its place, and never changed', () => {
     const [{ items }] = F.look({ knowledge: files.knowledge }, ana);
     assert.match(items.find((i) => i.key === 'named').text, /in the words of 1 entry \(fact 2\): change these by hand/);
     assert.strictEqual(cleaned.knowledge.custom_facts[1].text, 'thanks to Ana_Name for this');
     assert.deepStrictEqual(F.look({ knowledge: { x: { y: 'a tier list' } } }, { id: ANA, names: ['a', 'tie'] }), [], 'short names are ordinary words');
+});
+test('…also in the reason on a record, in an idea and in a rating, each with where it is', () => {
+    const where = Object.fromEntries(F.look(files, ana).map((p) => [p.store, (p.items.find((i) => i.key === 'named') || {}).text]));
+    assert.match(where['server-records'], /1 entry \(R5\)/);
+    assert.match(where['picture-vote'], /1 entry \(closed vote 2\)/);
+    assert.match(where.feedback, /1 entry \(rating 4\)/);
+    assert.strictEqual(cleaned['picture-vote'].past[1].ideas[0].text, 'ana_name for president');
+});
+test('a tag of them in the reason on somebody else\'s record goes, or the command could never finish', () => {
+    assert.strictEqual(cleaned['server-records'].entries[4].reason, `${NAMELESS} was first, ana_name has a picture of it`);
+    assert.strictEqual(cleaned['server-records'].entries[4].userId, BEN);
 });
 test('records: the board falls back, the numbers stay taken, and an official who left is only "an official"', () => {
     const { entries } = cleaned['server-records'];
@@ -189,14 +224,14 @@ test('an open vote: the pick still counts, the idea is gone, and no private mess
     assert.strictEqual(cleaned['picture-vote'].fixes[0].content, `✅ ${NAMELESS} started the run-off`);
 });
 test('a vote that shows who voted for what: the number leaves the closed ones', () => {
-    assert.deepStrictEqual([cleaned['picture-vote'].past[1].who, cleaned['picture-vote'].trials[0].who], [[[BEN], [CAL]], [[], []]]);
-    assert.strictEqual(cleaned['picture-vote'].past[1].total, 3, 'the votes still count');
+    assert.deepStrictEqual([cleaned['picture-vote'].past[2].who, cleaned['picture-vote'].trials[0].who], [[[BEN], [CAL]], [[], []]]);
+    assert.strictEqual(cleaned['picture-vote'].past[2].total, 3, 'the votes still count');
 });
 test('…and one that was open at that time does not bring it back when it closes; a later one is their own doing', () => {
     const list = { [ANA]: { at: '2026-12-23T00:00:00.000Z' } }, before = Date.parse('2026-12-22T00:00:00Z'), later = Date.parse('2026-12-24T00:00:00Z');
-    const state = { open: [], past: [{ id: 'x', startedAt: before, who: [[ANA, BEN]] }, { id: 'y', startedAt: later, who: [[ANA, BEN]] }], trials: [{ id: 'z', startedAt: before, who: [[ANA]] }] };
+    const state = { open: [], past: [{ id: 'x', startedAt: before, who: [[ANA, BEN]] }, { id: 'y', startedAt: later, who: [[ANA, BEN]] }], trials: [{ id: 'z', who: [[ANA], [BEN]] }] };
     assert.strictEqual(F.keepOutOfVotes(state, list), state, 'the same object: the desk goes on with it');
-    assert.deepStrictEqual([state.past[0].who, state.past[1].who, state.trials[0].who], [[[BEN]], [[ANA, BEN]], [[]]]);
+    assert.deepStrictEqual([state.past[0].who, state.past[1].who, state.trials[0].who], [[[BEN]], [[ANA, BEN]], [[], [BEN]]], 'a test vote does not say when it started, so it goes there in any case');
     assert.deepStrictEqual(F.keepOutOfVotes({ open: [], past: [] }, list), { open: [], past: [] });
 });
 
@@ -206,14 +241,28 @@ test('names: the current one and every one beside their id, but none that also s
     const { names, shared } = F.knownNames(files, ANA, ['ana_now', null, undefined]);
     assert.deepStrictEqual([names.sort(), shared], [['ana_name', 'ana_now', 'ana_old'], []]);
     const twice = { ...files, activity: { [BEN]: { username: 'ana_old' } } };
-    assert.deepStrictEqual(F.knownNames(twice, ANA), { names: ['ana_name'], shared: ['ana_old'] });
-    assert.deepStrictEqual(F.knownNames(cleaned, ANA), { names: [], shared: [] }, 'and "a member" is nobody\'s name');
-    assert.deepStrictEqual(F.knownNames({}, ANA, ['ana_name']), { names: ['ana_name'], shared: [] });
+    assert.deepStrictEqual(F.knownNames(twice, ANA), { names: ['ana_name'], shared: ['ana_old'], marks: [] });
+    assert.deepStrictEqual(F.knownNames(cleaned, ANA), { names: [], shared: [], marks: [] }, 'and "a member" is nobody\'s name');
+    assert.deepStrictEqual(F.knownNames({}, ANA, ['ana_name']), { names: ['ana_name'], shared: [], marks: [] });
+    assert.deepStrictEqual(F.knownNames({ feedback: [{ userId: ANA, username: 'ana_rates' }] }, ANA).names, ['ana_rates']);
+    assert.deepStrictEqual(F.knownNames({ suggestions: {}, feedback: 'x', 'server-records': { entries: 1 } }, ANA).names, [], 'files that are not what they should be');
+});
+test('a name from an earlier deletion is known again, but not when somebody else has it by now', () => {
+    const marks = ['ana_name', 'ana_old'].map((n) => F.markOf(ANA, n)), them = { id: ANA, names: [], marks };
+    assert.strictEqual(F.clean('knowledge', files.knowledge, them).opinions[0].added_by, NAMELESS);
+    assert.deepStrictEqual(F.clean('knowledge', files.knowledge, { id: BEN, names: [], marks }), files.knowledge, 'the mark only fits this account');
+    assert.deepStrictEqual(F.knownNames({ activity: { [BEN]: { username: 'ana_old' } } }, ANA, [], marks).marks, [marks[0]]);
+});
+test('a number is compared as a whole: one with a digit missing is not in the files', () => {
+    assert.deepStrictEqual([F.holdsId(`"${ANA}"`, ANA), F.holdsId(`<@${ANA}>`, ANA), F.holdsId(`${ANA}>${BEN}`, BEN), F.holdsId(ANA, ANA.slice(1)), F.holdsId(ANA, ANA.slice(0, 9))], [true, true, true, false, false]);
+    const typo = { id: ANA.slice(1), names: [] };
+    assert.deepStrictEqual(F.look(files, typo), []);
+    for (const store of F.STORES) assert.strictEqual(F.hasStray(store, files[store], typo), false, store);
 });
 test('what stands in the public code is counted by key and by name', () => {
     const people = new Map([['c1', { id: ANA, by: 'ana_name' }], ['c2', { id: BEN, by: 'ben_name' }]]);
     const seeds = { knowledge: files.knowledge, suggestions: [{ contributor: 'c1' }, { contributor: 'c1' }, { contributor: 'c2' }] };
-    assert.deepStrictEqual(F.inPublicCode(seeds, ana, people), { key: 'c1', facts: 5, suggestions: 2 });
+    assert.deepStrictEqual(F.inPublicCode(seeds, ana, people), { key: 'c1', facts: 6, suggestions: 2 });
     assert.deepStrictEqual(F.inPublicCode(seeds, { id: ID(4), names: [] }, people), { key: undefined, facts: 0, suggestions: 0 });
 });
 
@@ -227,6 +276,19 @@ test('the list: nothing of theirs counts, a thank-you to them gives no point, ev
     for (const evt of [{ type: 'message', userId: BEN, ts: T, thankedUserId: CAL }, { type: 'reaction', authorId: BEN, reactorId: ANA, ts: T }]) assert.strictEqual(F.countable(evt, list), evt);
     assert.strictEqual(F.countable({ type: 'message', userId: 'constructor', ts: T }, list).userId, 'constructor');
 });
+test('a thank-you FROM somebody on the list still counts for whoever was thanked, and says nothing about who gave it', () => {
+    const list = { [ANA]: { at: AT } }, A = require('../lib/achievements');
+    const TRACKS = { community: { name: 'Community', emoji: '', channels: { exclude: [] }, stats: ['msgs', 'days', 'replies', 'thanked', 'attachments'], achievements: [] } };
+    const thanks = (userId, thankedUserId, hours, n) => ({ type: 'message', messageId: `m${n}`, userId, username: `${userId[0]}_name`, channelId: '77', parentId: null, ts: T + hours * 3600e3, isReply: true, repliedToUserId: thankedUserId, attachments: 1, thankedUserId, thankedUsername: 'x_name' });
+    const events = [thanks(ANA, BEN, 0, 1), thanks(ANA, BEN, 1, 2), thanks(ANA, BEN, 48, 3), thanks(CAL, BEN, 0, 4), thanks(ANA, ANA, 0, 5)];
+    const before = A.rebuild(null, TRACKS, events, AT), after = A.rebuild(null, TRACKS, events.map((e) => F.countable(e, list)).filter(Boolean), AT);
+    assert.deepStrictEqual([before, after].map((s) => s.tracks.community.users[BEN].thanked), [3, 3], 'two from her, on two days, and one from Cal');
+    assert.ok(!JSON.stringify(after).includes(ANA) && JSON.stringify(after.thanksToday).includes(`">${BEN}"`));
+    assert.deepStrictEqual(Object.keys(after.tracks.community.users).sort(), [BEN, CAL], 'nobody without a number is counted either');
+    const again = F.countable(events[0], list);
+    assert.deepStrictEqual(F.countable(again, list), again, 'a rebuild looks at what came in meanwhile twice');
+    assert.strictEqual(F.countable(thanks(ANA, BEN, 0, 6), { ...list, [BEN]: { at: AT } }), null);
+});
 test('back: only what is newer counts, or a rebuild would bring everything back', () => {
     const list = { [ANA]: { at: AT, back: '2027-01-05T00:00:00.000Z' } }, back = Date.parse('2027-01-05T00:00:00Z');
     assert.deepStrictEqual([T - 1, T + 1, back - 1, back, back + 1].map((ts) => F.isOut(list, ANA, ts)), [true, true, true, false, false]);
@@ -238,26 +300,40 @@ test('a lost ledger: the start brings the records back from seeds/, without them
     const contributors = parseContributors(PEOPLE), list = { [ANA]: { at: AT } };
     const plan = restorePlan({ live: [], archived, contributors });
     assert.strictEqual(plan.records[0].userId, ANA, 'the merge alone does bring them back');
-    const kept = F.keepOut('suggestions', plan.records, list, contributors.people);
+    const kept = F.keepOut('suggestions', plan.records, list);
     assert.deepStrictEqual([kept[0].by, kept[0].userId, kept[0].text, kept[1].userId], [NAMELESS, undefined, 'accepted one', BEN]);
     const again = mergeLedgers(cleaned.suggestions, archived.map(({ contributor, ...r }) => ({ ...r, userId: ANA })));
     assert.strictEqual(again.restored, 0, 'and a cleaned record is known again, so it does not come twice');
 });
 test('facts from seeds/, or from a backup that was put back, lose the name again. What they send later keeps it', () => {
-    const { people } = parseContributors(PEOPLE), list = { [ANA]: { at: AT } };
+    const list = { [ANA]: F.doneEntry(ANA, { at: AT, names: ana.names }) };
     const seed = { custom_facts: [{ text: 'fact of ana', added_by: 'ana_name', added_at: '2026-04-01' }, { text: 'a new one from the public code', added_by: 'ana_name' }] };
     const { knowledge } = mergeCustomFacts(cleaned.knowledge, seed);
     assert.strictEqual(knowledge.custom_facts.length, 4, 'the fact without a name is still known');
     assert.strictEqual(knowledge.custom_facts[3].added_by, 'ana_name');
-    assert.strictEqual(F.keepOut('knowledge', knowledge, list, people).custom_facts[3].added_by, NAMELESS);
+    assert.strictEqual(F.keepOut('knowledge', knowledge, list).custom_facts[3].added_by, NAMELESS);
+    assert.deepStrictEqual(F.keepOut('knowledge', files.knowledge, list), cleaned.knowledge, 'every name she had, and nothing of the others');
     const later = { custom_facts: [{ text: 'sent on Christmas Eve', added_by: 'ana_name', added_at: '2026-12-24' }] };
-    assert.strictEqual(F.keepOut('knowledge', later, list, people), later);
+    assert.strictEqual(F.keepOut('knowledge', later, list), later);
     const mine = [{ id: 9, text: 'a new suggestion', by: 'ana_name', userId: ANA, at: '2026-12-24T00:00:00.000Z', status: 'pending' }];
-    assert.strictEqual(F.keepOut('suggestions', mine, list, people), mine);
-    assert.strictEqual(F.keepOut('knowledge', later, {}, people), later);
+    assert.strictEqual(F.keepOut('suggestions', mine, list), mine);
+    assert.strictEqual(F.keepOut('knowledge', later, {}), later);
     const tagged = (at) => [{ id: 9, text: `ask <@${ANA}>`, by: 'ben_name', userId: BEN, at, status: 'pending' }];
-    assert.strictEqual(F.keepOut('suggestions', tagged('2026-12-01T00:00:00.000Z'), list, people)[0].text, `ask ${NAMELESS}`);
-    assert.strictEqual(F.keepOut('suggestions', tagged('2026-12-24T00:00:00.000Z'), list, people)[0].text, `ask <@${ANA}>`);
+    assert.strictEqual(F.keepOut('suggestions', tagged('2026-12-01T00:00:00.000Z'), list)[0].text, `ask ${NAMELESS}`);
+    assert.strictEqual(F.keepOut('suggestions', tagged('2026-12-24T00:00:00.000Z'), list)[0].text, `ask <@${ANA}>`);
+});
+test('a name that was left alone because somebody else has it too is left alone at every start as well', () => {
+    const { names, shared } = F.knownNames({ activity: { [ANA]: { username: 'ana_now' }, [BEN]: { username: 'ana_name' } } }, ANA, ['ana_name']);
+    assert.deepStrictEqual([names, shared], [['ana_now'], ['ana_name']]);
+    const facts = { custom_facts: [{ text: 'a fact of ben', added_by: 'ana_name', added_at: '2026-11-20' }] };
+    assert.strictEqual(F.keepOut('knowledge', facts, { [ANA]: F.doneEntry(ANA, { at: AT, names }) }), facts);
+});
+test('the list: once it is finished a name is only a mark on it, and marks from before stay', () => {
+    const first = F.doneEntry(ANA, { at: AT, names: ['ana_name'], marks: [] });
+    assert.deepStrictEqual(first, { at: AT, marks: [F.markOf(ANA, 'ana_name')] });
+    assert.deepStrictEqual(F.doneEntry(ANA, { at: AT, names: ['ana_name', 'ana_old'], marks: first.marks }).marks, [F.markOf(ANA, 'ana_name'), F.markOf(ANA, 'ana_old')]);
+    assert.deepStrictEqual(F.doneEntry(ANA, { at: AT }), { at: AT });
+    assert.ok(!/ana_|1111/.test(first.marks.join()) && first.marks[0] !== F.markOf(BEN, 'ana_name'), 'the same name of another account has another mark');
 });
 test('a deletion that was stopped halfway has the names on the list, and only that one', () => {
     assert.deepStrictEqual([F.isUnfinished({ [ANA]: { at: AT, names: ['ana_old'] } }), F.isUnfinished({ [ANA]: { at: AT } }), F.isUnfinished(null)], [true, false, false]);
@@ -275,19 +351,19 @@ test('facts without a name do not make the boot distrust CONTRIBUTORS', () => {
 
 const publicCode = { key: 'c1', facts: 5, suggestions: 2 };
 const shown = (more = {}) => F.text.show({ who: ana, shared: [], found: F.look(files, ana), unread: [], strays: [], roles: { mine: ['Arch Adept'], ask: ['Arch Scholar'] }, memory: 1, publicCode, copies: [], entry: undefined, ...more }).join('\n');
-const doneWith = (more = {}) => F.text.done({ before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
+const doneWith = (more = {}) => F.text.done({ who: ana, before: F.look(files, ana), after: [], unread: [], failed: [], strays: [], listFailed: false, roles: { taken: [], failed: [], ask: [] }, memory: 0, shared: [], publicCode, copies: [], ...more }).join('\n');
 
 test('the first answer: every place, what stays, what goes, and what is not reached', () => {
     const text = shown();
     for (const { title } of F.look(files, ana)) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /^🔎 \*\*Saved about ana\\_name\.\*\* Nothing was changed\.\n• \*\*Badges and counts:\*\* 2 badges and ranks, counts for 2 groups of channels \(812 messages, 40 active days\)/);
     assert.match(text, /won it for October 2026/);
-    assert.match(text, /Found by the username alone \(ana\\_name, ana\\_old\), because no id is saved there: their name on 4 facts, their name on 1 opinion\./);
+    assert.match(text, /Found by the username alone \(ana\\_name, ana\\_old\), because no id is saved there: 1 suggestion with their name and no id \(1 waiting for a decision\), their name on 1 suggestion as the official who checked or edited it, their name on 5 facts, their name on 1 opinion, their name on 1 rating, their name as the source in 1 answer\./);
     assert.match(text, /which go too: \*\*Arch Adept\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/);
     assert.match(text, /\*\*Stays:\*\*[\s\S]*their pick in 2 open votes \(goes away when the vote closes, but one of them shows until then who voted for what\), their wish to get no messages about votes/);
-    assert.match(text, /\*\*Not reached:\*\* posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
+    assert.match(text, /\*\*Not reached:\*\* posts in channels, private messages, logs, the weekly backups, and the public code on GitHub \(5 facts and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)\.\nTheir entry c1 in `CONTRIBUTORS`/);
     const nobody = shown({ who: { id: ANA, names: [] }, found: [], roles: { mine: [], ask: [] }, memory: 0, publicCode: { facts: 0, suggestions: 0 } });
-    assert.match(nobody, /Saved about this account[\s\S]*Nothing that can be deleted[\s\S]*\*\*Not reached:\*\*[^\n]*nothing of theirs found there/);
+    assert.match(nobody, /Saved about this account[\s\S]*Nothing that can be deleted[\s\S]*\*\*Not reached:\*\*[^\n]*\(nothing of theirs in the facts and suggestions there; its changelog, docs and tests were not searched\)\./);
 });
 test('the last answer comes from the two looks: what is still there is never called deleted', () => {
     const before = F.look(files, ana), after = F.look({ ...cleaned, suggestions: files.suggestions }, ana);
@@ -303,10 +379,22 @@ test('the last answer comes from the two looks: what is still there is never cal
     assert.match(doneWith(), /^🧹 \*\*Forgotten\.\*\* Checked again in the files\.[\s\S]*\*\*Not reached:\*\*/);
     assert.match(doneWith({ after: F.look({ knowledge: cleaned.knowledge }, ana) }), /Forgotten/, 'what stays on purpose does not keep it from being finished');
 });
+test('a name too short to look for in texts: both answers say that nobody looked', () => {
+    const who = { id: ANA, names: ['ana_name', 'tie'] };
+    for (const text of [shown({ who }), doneWith({ who })]) assert.match(text, /A name with three letters or fewer \(tie\) is not looked for inside texts/);
+    for (const text of [shown(), doneWith()]) assert.ok(!/three letters/.test(text));
+});
+test('what the answer says about the list is what is on it', () => {
+    assert.match(doneWith(), /keeps a list with the number of their account, the date, and a code made from their username/);
+    const half = doneWith({ failed: ['x'] });
+    assert.match(half, /Until this is finished, the list it keeps for that has their username too/);
+    assert.ok(!/a code made from/.test(half));
+    assert.ok(!/has their username/.test(doneWith({ failed: ['x'], who: { id: ANA, names: [] } })));
+});
 test('no answer has an id or a tag in it, and every page fits into a message', () => {
     const many = { ...files, suggestions: Array.from({ length: 900 }, (_, i) => ({ id: i, text: 'ana_name', by: 'ana_name', userId: ANA, at: 'x', status: 'approved' })) };
     const all = [shown(), shown({ found: F.look(many, ana), copies: Array(30).fill('suggestions.before-restore-1.json'), unread: ['feedback'], shared: ['ben_name'], strays: ['x'] }), doneWith({ after: F.look(files, ana), copies: ['a'], shared: ['b'] }),
-        ...['usage', 'owner', 'bot', 'noAnswer', 'busy', 'notStarted', 'stopped', 'listBroken', 'back', 'notOut', 'backNotSaved'].map((k) => F.text[k]())];
+        ...['usage', 'owner', 'bot', 'noAnswer', 'busy', 'notStarted', 'stopped', 'listBroken', 'listChanged', 'back', 'backNotYet', 'notOut', 'backNotSaved'].map((k) => F.text[k]()), F.text.unknown(['feedback']).join('\n')];
     for (const text of all) {
         assert.ok(!/<@|\d{17,20}|undefined|NaN|null/.test(text), text);
         for (const page of F.pages(text.split('\n'))) assert.ok(page.length <= 1900, String(page.length));

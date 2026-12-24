@@ -7,12 +7,14 @@
 // THE ORDER MATTERS. Their id goes on the list of who is not counted first, so that no
 // message brings anything back meanwhile. The names stand there too until all is done:
 // a second try needs them for the facts, and the files that had them may be clean by then.
+// Afterwards only a mark of each is left, see markOf() in lib/forget-member.js.
 // Then what Discord has to do (posts with typed ideas, roles), because the files say which.
 // Then every file in one go, without waiting for anything. The answer comes from reading
 // the files again, never from what should have happened.
 
 const fs = require('fs');
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 const F = require('./forget-member');
 const { parseTarget } = require('./moderation');
 
@@ -55,10 +57,15 @@ function createForgetDesk(deps) {
         return { raw, broken };
     }
 
-    /** The bot goes on with an empty list then, and the first save would write that over the others on it. */
-    function listIsBroken() {
-        try { JSON.parse(fs.readFileSync(path.join(deps.dataDir, `${F.LIST_STORE}.json`), 'utf8')); return false; }
-        catch (e) { return e.code !== 'ENOENT'; }
+    /**
+     * Why the list on the disk must not be written over, as a text, or null. After a start with a damaged one the bot goes on
+     * with an empty list, and its first save would lose everybody who was on the other, also when that one is repaired by then.
+     */
+    function listProblem() {
+        try {
+            const saved = JSON.parse(fs.readFileSync(path.join(deps.dataDir, `${F.LIST_STORE}.json`), 'utf8'));
+            return isDeepStrictEqual(saved, deps.list()) ? null : F.text.listChanged();
+        } catch (e) { return e.code === 'ENOENT' ? null : F.text.listBroken(); }
     }
 
     /** What the files say right now. `who`: from an earlier look, because the names go with what is deleted. */
@@ -72,19 +79,20 @@ function createForgetDesk(deps) {
             try { files[store] = JSON.parse(raw[file]); } catch { unread.push(store); }
         }
         const credited = [...deps.people().values()].find((p) => p.id === id);
-        const { names, shared } = F.knownNames(files, id, [username, credited && credited.by, ...((deps.list()[id] || {}).names || [])]);
-        const them = who || { id, names };
+        const listed = deps.list()[id] || {};
+        const { names, shared, marks } = F.knownNames(files, id, [username, credited && credited.by, ...(listed.names || [])], listed.marks);
+        const them = who || { id, names, marks };
 
         const found = F.STORES.filter((store) => files[store]).flatMap((store) => {
             try { return F.look({ [store]: files[store] }, them); }
             catch (e) { console.error(`❌ !forget: ${store}.json is not what it should be: ${e.message}`); unread.push(store); return []; }
         });
         // Whatever the places above do not know: the number itself, and in old copies the name too.
-        const holds = (text) => text.includes(id) || them.names.some((n) => text.includes(`"${n}"`) || text.includes(`"${n} (`));
+        const holds = (text) => F.holdsId(text, id) || [...text.matchAll(/"([^"\\]*(?:\\.[^"\\]*)*)"/g)].some(([, word]) => word.length < 80 && F.isTheirName(them, word));
         const others = Object.keys(raw).filter((file) => file !== `${F.LIST_STORE}.json`);
         const storeOf = (file) => file.replace(/\.json$/, '');
         /** In a file or a corner of one that lib/forget-member.js does not know. */
-        const isStray = (store, text) => text.includes(id) && !unread.includes(store) && !(files[store] && !F.hasStray(store, files[store], them));
+        const isStray = (store, text) => F.holdsId(text, id) && !unread.includes(store) && !(files[store] && !F.hasStray(store, files[store], them));
         return {
             who: them, shared, files, found, unread,
             copies: others.filter((file) => OLD_COPY.test(file) && holds(raw[file])),
@@ -120,12 +128,16 @@ function createForgetDesk(deps) {
         return done;
     }
 
+    /** A number that Discord does not know and that stands nowhere: a typing mistake. On the list it would stay for good. */
+    const isTypo = (id, username, { who, found, strays, copies }) => !username && !deps.list()[id] && !who.names.length && !found.length && !strays.length && !copies.length;
+
     const names = (roles) => roles.map((r) => r.name);
     const publicCode = (who) => F.inPublicCode(deps.seeds(), who, deps.people());
     const inMemory = (id) => deps.memory.filter((m) => m.has(id)).length;
 
     async function show(message, id, username) {
         const { files, ...seen } = look(id, username);
+        if (isTypo(id, username, seen)) return F.text.unknown(seen.unread);
         const { mine, ask } = await deps.rolesOf(message, id, files);
         return F.text.show({ ...seen, roles: { mine: names(mine), ask: names(ask) }, memory: inMemory(id), publicCode: publicCode(seen.who), entry: deps.list()[id] });
     }
@@ -133,9 +145,11 @@ function createForgetDesk(deps) {
     async function forget(message, id, username) {
         if (deps.isBusy()) return [F.text.busy()];
         const before = look(id, username), { who } = before;
+        if (isTypo(id, username, before)) return F.text.unknown(before.unread);
         const { mine, ask, member } = await deps.rolesOf(message, id, before.files);
-        const at = () => new Date(now()).toISOString();
-        if (!setEntry(id, { at: at(), names: who.names })) return [F.text.notStarted()];
+        // The time of the end, not of the start: what they do while this runs goes too.
+        const entry = () => ({ at: new Date(now()).toISOString(), names: who.names, marks: (deps.list()[id] || {}).marks || [] });
+        if (!setEntry(id, entry())) return [F.text.notStarted()];
 
         const has = (key) => before.found.some((p) => p.store === 'picture-vote' && p.items.some((i) => i.key === key));
         if (has('ideas')) await deps.hideIdeas(id);
@@ -147,14 +161,15 @@ function createForgetDesk(deps) {
         const failed = cleanFiles(who, look(id, username, who).files);
         const after = look(id, username, who);
         const result = { after: after.found, unread: after.unread, strays: after.strays, failed };
-        const listFailed = F.isFinished(result) && !setEntry(id, { at: at() });
+        const listFailed = F.isFinished(result) && !setEntry(id, F.doneEntry(id, entry()));
         console.log(`🧹 !forget: ${F.isFinished({ ...result, listFailed }) ? 'finished' : 'not finished'}`);
-        return F.text.done({ ...result, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
+        return F.text.done({ ...result, who, before: before.found, listFailed, roles: { ...roles, ask: names(ask) }, memory, shared: before.shared, copies: after.copies, publicCode: publicCode(who) });
     }
 
     function back(id) {
         const entry = deps.list()[id];
         if (!entry || entry.back) return F.text.notOut();
+        if (entry.names) return F.text.backNotYet();
         return setEntry(id, { ...entry, back: new Date(now()).toISOString() }) ? F.text.back() : F.text.backNotSaved();
     }
 
@@ -163,7 +178,8 @@ function createForgetDesk(deps) {
         const { userId: id, rest } = parseTarget(argText), word = rest.toLowerCase();
         if (!id || !['', 'real', 'back'].includes(word)) return F.text.usage();
         if (id === deps.ownerId()) return F.text.owner();
-        if (word && listIsBroken()) return F.text.listBroken();
+        const problem = word && listProblem();
+        if (problem) return problem;
         if (word === 'back') return back(id);
         try {
             const user = await deps.fetchUser(id).catch((e) => { if (isNobody(e)) return null; throw Object.assign(e, { discord: true }); });

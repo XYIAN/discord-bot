@@ -485,7 +485,7 @@ function readLedgerFile() {
 function loadSuggestions() {
     const ledger = readLedgerFile();
     if (ledger.damaged || ledger.unreadable) console.error(`❌ The suggestions ledger cannot be used: ${ledger.problem}`);
-    return ledger.records;
+    return keepForgotten('suggestions', ledger.records);            // a backup can be put back at any moment, without a restart
 }
 
 function saveSuggestions(suggestions) {
@@ -634,7 +634,7 @@ const wasForgotten = (userId) => Object.hasOwn(forgottenList, userId);
 /** The event, or null when whoever did it is not counted. */
 const counted = (evt) => forgetMember.countable(evt, forgottenList);
 /** Facts or the ledger without what a merge with seeds/ or a restored backup brought back about them. */
-const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgottenList, parseContributors(process.env.CONTRIBUTORS).people);
+const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgottenList);
 
 // ── Community achievements ──────────────────────────────────────────────────
 // Replaces the activity XP ladder, which had 0/0/0/0 holders after five months
@@ -724,6 +724,7 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
     for (const [userId, { username, items }] of byUser) {
         const forThanks = Boolean(thanks && thanks.userId === userId);
         const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
+        if (isForgotten(userId)) continue;                                      // since this message was counted
         // Roles: loud on failure. The old ladder's silent `continue` is how a dead feature hid.
         for (const it of items) {
             const roleName = it.achievement.role;
@@ -838,6 +839,7 @@ async function reconcileAchievementRoles(guild, { dryRun = false, reason = 'sche
         const member = await guild.members.fetch(entry.userId).catch(() => null);
         if (!member) continue;
         for (const roleName of entry.missing) {
+            if (isForgotten(entry.userId)) break;                               // `!forget` can run at the same time, or was stopped before it got to the counts
             const role = guild.roles.cache.find((r) => r.name === roleName);
             if (!role) { console.error(`❌ Achievement reconcile: role "${roleName}" not found — cannot grant to ${entry.username}`); continue; }
             if (dryRun) { granted.push({ ...entry, roleName, dryRun: true }); continue; }
@@ -1258,6 +1260,8 @@ async function reconcileContributorRoles(guild, { dryRun = false, reason = 'sche
                 continue;
             }
             if (dryRun) { granted.push({ ...entry, roleName, dryRun: true }); continue; }
+            // `!forget` may have emptied their records since the plan was made.
+            if (!earnedTierNames(CONFIG.roleTiers, getApprovedCountForUser(entry.userId)).includes(roleName)) continue;
             try {
                 await rec.member.roles.add(role);
                 granted.push({ ...entry, roleName });
@@ -1313,7 +1317,8 @@ async function restoreSuggestionsLedger() {
     const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id).filter((id) => !wasForgotten(id)));
 
     // From here to the save nothing may wait: a !suggest in between would be lost.
-    const live = loadSuggestions();
+    // As it is in the file, so that somebody a backup brought back leaves the file too.
+    const live = readLedgerFile().records;
     const plan = restorePlan({ live, archived, contributors, knowledge, accounts, tiers: CONFIG.roleTiers });
     const records = keepForgotten('suggestions', plan.records);
     plan.raised = plan.raised.filter(({ key }) => !wasForgotten(contributors.people.get(key).id));

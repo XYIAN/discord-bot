@@ -29,8 +29,9 @@ It also keeps small helper lists, for example who switched off vote messages and
 
 **Ask an official, and the bot's owner deletes or corrects what the bot saved about you.** Your badges, records and the roles the bot gave you for them go with it. This works for people who left, too.
 
-- **What stays:** accepted facts, opinions and suggestions, without your name. A pick in an open vote, until the vote closes. If you switched off vote messages, that too.
-- **After that the bot does not count you any more.** For this it keeps your id and the date on a list, and nothing else. If you want to be counted again, tell an official. You then start at zero.
+- **What stays:** accepted facts, opinions, suggestions and ratings, without your name. If your name is inside the words of one, it is taken out by hand. A pick in an open vote, until the vote closes. If you switched off vote messages, that too.
+- **After that the bot does not count you any more.** For this it keeps a list with your id, the date, and a code made from your username, so that it knows your name again if an old backup brings it back. If you want to be counted again, tell an official. You then start at zero.
+- **What you do later is saved like anybody's,** for example if you join again or send a suggestion.
 
 Some things you can do yourself or get done faster:
 

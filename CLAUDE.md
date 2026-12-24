@@ -261,8 +261,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `test/fixtures/forget-member.js` yourself; the command only notices at run time, and
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
-  rest. Seeds and restored backups are cleaned at every start (`keepForgotten`). A record
-  in the ledger is never taken out, only emptied, or the merge brings it back.
+  rest, also right before a role is given after an `await`. The ledger is cleaned whenever it
+  is read (`loadSuggestions`), and both the ledger and the facts at every start
+  (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the
+  deletion used, hashed. Never by the username in `CONTRIBUTORS`: somebody else may have it by
+  now. A record in the ledger is never taken out, only emptied, or the merge brings it back.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

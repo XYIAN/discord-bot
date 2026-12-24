@@ -27,10 +27,12 @@ const SAMPLES = () => ({
         { id: 4, text: 'one of ben', by: 'ben_name', userId: BEN, at: '2026-03-04T00:00:00.000Z', status: 'approved', reviewed_by: 'ana_name', approvedBy: ANA, approvedByName: 'ana_name', edited_by: 'ana_name (at approval)' },
         { id: 5, text: `ask <@${ANA}> about it, ana_name knows`, by: 'ben_name', userId: BEN, at: '2026-03-05T00:00:00.000Z', status: 'pending' },
         { id: 6, text: 'from the archive', by: 'ana_name', userId: ANA, at: '2026-03-06T00:00:00.000Z', status: 'approved', approvedVia: 'fact_sync', restoredFromArchive: true, archiveId: 60 },
+        { id: 7, text: 'waiting, and saved without an id', by: 'ana_name', at: '2026-03-07T00:00:00.000Z', status: 'pending' },
+        { id: 8, text: 'another one of ben', by: 'ben_name', userId: BEN, at: '2026-03-08T00:00:00.000Z', status: 'rejected', reviewed_by: 'ana_name', reason: 'known already' },
     ],
     knowledge: {
         runes: { frost: { text: 'cold', added_by: 'ana_name (via suggestion)', added_at: '2026-03-01' }, fire: { text: 'hot', added_by: 'ben_name' } },
-        game_modes: { arena: { best: 'x', all_star_added_by: 'ana_old' } }, privilege_cards: { community_added_by: 'ana_name', a: 1 },
+        game_modes: { arena: { best: 'x', all_star_added_by: 'ana_old' } }, privilege_cards: { community_added_by: 'ana_name', a: 1 }, gold: { added_by_community: 'ana_name' },
         custom_facts: [{ text: 'fact of ana', added_by: 'ana_name', added_at: '2026-04-01' }, { text: 'thanks to Ana_Name for this', added_by: 'ben_name' }, { text: 'fact of another one', added_by: 'ana_name2' }],
         opinions: [{ text: 'opinion of ana', added_by: 'ana_old', added_at: '2026-04-02' }],
         _custom_facts_repairs: [{ match_text: 'ana_name old', text: 'ana_name new' }],
@@ -41,7 +43,7 @@ const SAMPLES = () => ({
             { id: 2, type: 'tower', value: 4100, userId: ANA, username: 'ana_name', link: 'l2', channelId: '5', at: 3, status: 'approved', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 4 },
             { id: 3, type: 'tide', value: 1e12, userId: ANA, username: 'ana_name', link: 'l3', channelId: '5', at: 5, status: 'pending' },
             { id: 4, type: 'tide', value: 1e11, userId: ANA, username: 'ana_name', link: 'l4', channelId: '5', at: 5, status: 'rejected', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 6, reason: 'blurred' },
-            { id: 5, type: 'tide', value: 1e10, userId: BEN, username: 'ben_name', link: 'l5', channelId: '5', at: 7, status: 'removed', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 8, removedBy: ANA, removedByName: 'ana_name', removedAt: 9 },
+            { id: 5, type: 'tide', value: 1e10, userId: BEN, username: 'ben_name', link: 'l5', channelId: '5', at: 7, status: 'removed', reviewedBy: CAL, reviewedByName: 'cal_name', reviewedAt: 8, removedBy: ANA, removedByName: 'ana_name', removedAt: 9, reason: `<@${ANA}> was first, ana_name has a picture of it` },
         ],
     },
     'picture-vote': {
@@ -51,9 +53,10 @@ const SAMPLES = () => ({
         ],
         past: [
             { id: 'p1', question: 'Old?', startedAt: 1, closedAt: 2, total: 2, rows: [], ideas: [{ userId: ANA, text: 'my idea' }, { userId: BEN, text: 'his idea' }], url: 'u', channelId: '5', resultId: '6', pictures: [] },
+            { id: 'p3', question: 'Who next?', startedAt: 1, closedAt: 2, total: 1, rows: [], ideas: [{ userId: BEN, text: 'ana_name for president' }], url: 'u', channelId: '5', resultId: '7', pictures: [] },
             { id: 'p2', question: 'With names?', startedAt: 1, closedAt: 2, total: 3, rows: [], ideas: [], names: true, who: [[ANA, BEN], [CAL]] },
         ],
-        trials: [{ id: 't1', names: true, who: [[ANA], []], startedAt: 1 }],
+        trials: [{ id: 't1', question: 'Try?', total: 1, rows: [], who: [[ANA], []], names: true }],            // as trialOf() in lib/picture-vote.js writes it, so without a time
         drafts: [{ id: 'd1', by: ANA, at: 1 }, { id: 'd2', by: CAL, at: 1 }],
         mailings: [{ id: 'm1', left: [ANA, BEN], voters: 3, sent: 1, refused: 0, failed: 0, at: 1 }],
         quiet: [ANA, BEN],
@@ -61,7 +64,12 @@ const SAMPLES = () => ({
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },
-    feedback: [{ question: `is <@${ANA}> right?`, answer: 'yes', emoji: '👍' }, { question: 'what is a rune?', answer: 'a rune', emoji: '👎' }],
+    feedback: [
+        { question: `is <@${ANA}> right?`, answer: 'yes', emoji: '👍', userId: BEN, username: 'ben_name', timestamp: '2026-12-01T00:00:00.000Z' },
+        { question: 'what is a rune?', answer: 'a rune', emoji: '👎', userId: ANA, username: 'ana_name', timestamp: '2026-12-02T00:00:00.000Z' },
+        { question: 'an older rating', answer: 'without an id', emoji: '👍', username: 'ana_old' },
+        { question: 'what build does ana_name use?', answer: 'Frost is best (by ana_name). Fire too (by ben_name).', emoji: '👍' },
+    ],
     activity: { [ANA]: { points: 64, lastPointAt: 1, username: 'ana_name' }, [BEN]: { points: 3, lastPointAt: 1, username: 'ben_name' } },
 });
 

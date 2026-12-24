@@ -159,7 +159,8 @@ since the last fact sync, so do not delete them. The rules are in
 4. **The ledger:** no restart needed, the bot reads it each time. The script says how many
    approved records it has, and `!contributions` must show the same total. (The backup
    may have more records than that: it also has the pending and rejected ones.) Then type
-   `!reconcile dry`, which lists the roles that `!reconcile` would give.
+   `!reconcile dry`, which lists the roles that `!reconcile` would give. If anybody was ever
+   deleted with `!forget`, restart all the same: that takes them out of the file again.
    **The knowledge base:** restart the service at once. The bot holds this file in memory,
    and its next save would write the old content back.
 
@@ -320,8 +321,8 @@ itself. To repair it:
 
 **Somebody who asked to be forgotten** (`!forget`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md))
 keeps their key in `CONTRIBUTORS` until nothing of theirs is in `seeds/` any more. The bot
-needs it to know them again: at every start it takes the id and the name out of whatever
-`seeds/` or a restored backup brought back. The record itself stays in the live ledger,
+needs it to know whose records those are: at every start it takes the id and the name out of
+whatever `seeds/` or a restored backup brought back. The record itself stays in the live ledger,
 with `a member` in place of the name, and counts for nobody.
 
 The history of this repo was deliberately not rewritten. Usernames stay where they are

@@ -8,7 +8,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 Want the bot to forget you? Ask an official.
 
-- 🧹 The bot's owner can now see everything XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.
+- 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.
 
 ## [3.49.1] - 2026-12-23
 
