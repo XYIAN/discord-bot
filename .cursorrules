@@ -13,15 +13,15 @@
 
 - Bot runs 24/7 on Railway. `npm start` runs `node xyian-bot-project/bot.js`.
 - Daily reset (4pm Pacific) and guild recruit (every other day) run inside that process via setTimeout/setInterval.
-- **Env vars** (set in Railway dashboard): `DISCORD_TOKEN`, `GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK`, `ADMIN_WEBHOOK`, `OPENAI_API_KEY` (optional), `OWNER_ID` (optional).
+- **Env vars** (set in Railway dashboard): `DISCORD_TOKEN`; optional `OPENAI_API_KEY`, `OWNER_ID`, `CONTRIBUTORS`. Reference: `xyian-bot-project/docs/ENV-AND-CHANNELS.md`. There are no channel webhooks: every post goes out with the bot token.
 - Do not remove the Express server or `/health` route (Railway healthcheck uses it).
 
 ## Channel behavior
 
 - **#arch-ai** (ID `1424322391160393790`): Only channel where bot replies to normal messages. Requires verified role.
-- **Guild recruit** (ID `1419944464608268410`): Bot never replies here. Only scheduled recruitment is sent via webhook.
+- **Guild recruit** (ID `1419944464608268410`): Bot never replies here. Only the scheduled recruitment ad is posted here.
 - **General chat**: Only `!help`, `!menu`, `!ping` commands. No free-form replies.
-- **Admin/debug**: Errors and events go to `ADMIN_WEBHOOK`.
+- **Admin/debug**: Errors and events go to `#debug-logs`.
 
 ## Roles
 

@@ -28,4 +28,10 @@ function chatSettings(maxTokens) {
     return { model: CHAT_MODEL, max_completion_tokens: maxTokens, temperature: 0.4, reasoning_effort: 'none' };
 }
 
-module.exports = { CHAT_MODEL, chatSettings };
+/**
+ * How long one request may take, and how often the library tries again by itself. Its own defaults are 10 minutes and
+ * 2 retries, so a member could wait half an hour for "something went wrong". This way it is two minutes at most.
+ */
+const CLIENT_SETTINGS = { timeout: 60 * 1000, maxRetries: 1 };
+
+module.exports = { CHAT_MODEL, CLIENT_SETTINGS, chatSettings };
