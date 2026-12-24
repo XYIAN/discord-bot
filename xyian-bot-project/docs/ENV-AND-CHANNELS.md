@@ -1,6 +1,6 @@
 # Env vars and channel IDs (single reference)
 
-Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` from the directory it is started in, normally the repo root. The scripts in `scripts/` load `xyian-bot-project/.env`, and several also load `.env.local` beside it as an override. A template is in `xyian-bot-project/.env.example`. See **RESTART-PLAN.md** for how each is used.
+Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` from the directory it is started in, normally the repo root. The scripts in `scripts/` load `xyian-bot-project/.env`, and several also load `.env.local` beside it as an override. A template is in `xyian-bot-project/.env.example`.
 
 ## Required to run the bot
 
@@ -8,11 +8,12 @@ Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` f
 |----------|-------------|
 | `DISCORD_TOKEN` | Bot token from Discord Developer Portal → Bot |
 
-That is the only credential. Since v3.39.0 the bot posts the daily reset, the
-recruitment ad and its `#debug-logs` lines with the bot token, to channel IDs.
-`GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK` and `ADMIN_WEBHOOK` are no
-longer read and can be removed from Railway. Do not add a webhook for a new
-channel: add its ID to `CONFIG.channels` and post as the bot.
+That is the only credential it needs to start. Since v3.39.0 the bot posts the daily
+reset, the recruitment ad and its `#debug-logs` lines with the bot token, to channel IDs.
+The old settings `GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK` and `ADMIN_WEBHOOK`
+are gone: no code reads them, and on 2026-12-23 they were removed from Railway and the
+webhooks from Discord. Do not add a webhook for a new channel: add its ID to
+`CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
 `#general`, the recruit channel, `#debug-logs` and `#leadership-roundtable`, plus **Read Message
