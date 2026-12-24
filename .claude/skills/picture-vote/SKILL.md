@@ -44,6 +44,10 @@ choices, then type:
    whole and beside its own name?
 3. `!picvote close test`. The result has to show the winning picture.
 
+**Who voted for what:** `!picvote test` has no options. To try it, tick **Show who voted for
+what** in the panel of `!picvote new` and press **Try it here**. Press **Who voted?** before you
+vote, after it, after a change, and under the result.
+
 The private messages of a test are real, and so is **No more vote messages**. If you
 pressed it, press **Turn them back on** before you close the test.
 
@@ -56,14 +60,18 @@ The panel explains its menus. What it leaves out: a question has at most 200 cha
 choice 60, a vote runs 1 to 14 days (7 unless changed), and typed ideas are public at once
 with the name.
 
+**Show who voted for what** is off unless you tick it. Then voters see each other's picks, the
+result shows them to everybody, and they stay in the history. The post says so. It cannot be
+changed once the vote is open, only by `!picvote cancel real` and a new vote.
+
 **Try it here** opens a test vote. Do not press **Start the vote** yet: it posts in
 `#community-votes` at once. So does `!picvote start …`, the way without a panel.
 
 ## 4. Ask Kyle once
 
 Send the pictures side by side. Then one picker: question, choices, closing day, the
-options you changed, the text of the intro, and whether it pings `@everyone`. That ping
-needs its own clear yes.
+options you changed (**Show who voted for what** by name), the text of the intro, and whether
+it pings `@everyone`. That ping needs its own clear yes.
 
 ## 5. Start, and prove it
 
