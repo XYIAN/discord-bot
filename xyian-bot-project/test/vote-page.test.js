@@ -998,6 +998,13 @@ test('the texts about pictures from members fit, with and without pages', () => 
     for (const web of [true, false]) for (const entry of [e, { ...e, web: true }, { ...e, web: true, picked: undefined, replaces: { name: 'y'.repeat(60), picked: true } }]) C.fits(collect.review({ ...c, question: 'Q'.repeat(200) }, entry, { web }), 'the message to the officials');
     C.fits(collect.post({ ...c, question: 'Q'.repeat(200) }, { now: T0, web: true }), 'the post');
 });
+test('the privacy page and the terms say what everybody on the web can see', () => {
+    const page = (name) => require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'legal', name), 'utf8').split('\n');
+    const line = page('xy-elder-privacy.md').find((l) => l.startsWith('- **Everyone on the web**')) || '';
+    for (const part of [/pictures with their names/, /who won and the numbers/, /Never who voted/, /what somebody typed/]) assert.match(line, part);
+    assert.match(page('xy-elder-privacy.md').find((l) => l.startsWith('| A picture you send in')), /public web page/);
+    assert.match(page('xy-elder-terms.md').find((l) => l.startsWith('- **What you share.**')), /public web page/);
+});
 test('every new text is plain: no dash as a sign, no name of a part inside the bot, and short', () => {
     const page = { id: 'mjsecret', question: 'Best cake?', name: 'best-cake-mjsecret' }, texts = [...Object.values(W.text)].flatMap((f) => [f({ ...page, link: 'L', how: '`!picvote page`', n: 2, why: 'no', up: true }), f({ ...page, link: 'L', how: '`!picvote page`', n: 1, why: 'no', up: false })]);
     assert.ok(texts.length > 10);

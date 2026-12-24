@@ -14,6 +14,7 @@ are linked below. Read the page again before you build on a limit.
 | **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
 | **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js` and `lib/open-requests-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
+| **A web page with a preview,** for people outside Discord. The bot sends the facts and the pictures to a program of its own, which is not in this repo | The link "Web page to share" of a picture vote | `lib/vote-page.js`, `lib/vote-page-desk.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way | `whisper` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
@@ -100,7 +101,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
-| share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
+| share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of every real vote, unless the setup says no. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
