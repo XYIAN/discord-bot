@@ -7,7 +7,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote
 - 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
-- 👀 The officials look at every picture first and pick up to 6. Not every one gets in, and the bot does not tell you if yours did. You see it when the vote starts.
+- 👀 The officials look at every picture first, see who sent it, and pick up to 6. Not every one gets in, and the bot does not tell you if yours did. You see it when the vote starts.
 - 🔁 One picture each. Changed your mind? Send a new one and it takes the place of the old one. You have 3 tries.
 - 🖼️ PNG, JPG or WebP, up to 4 MB, and 256 to 4096 pixels on each side. Square ones look best. GIFs do not work.
 - 📍 Phones often write into a photo where it was taken. The bot cuts that out before it passes your picture on.

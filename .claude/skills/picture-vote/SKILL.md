@@ -33,15 +33,23 @@ where they may not write. If it fails, set `CONFIG.channels.pictureCollect` in `
 
 1. With Kyle's yes to the question and the days: `!picvote collect New server icon? | 5 days`.
    It posts in `#community-votes` **at once**, and one can run at a time. `!picvote collect`
-   shows where it stands, `!picvote collect close` ends it early.
+   shows where it stands, `!picvote collect close` ends it early. A post that was a mistake:
+   `close`, then `!picvote collect drop`, which deletes it if nobody has sent in a picture.
+   Never delete the post by hand while it is open: the bot does not notice, and goes on
+   sending members there.
 2. Every picture comes to `#leadership-roundtable`, blurred: click it to see it. **Put it in
    the vote** picks it, 2 to 6 in all, in the order in which they get into the vote. **No**
-   deletes it. The member is not told. A new picture from the same member has to be picked
+   deletes it. The member is not told. Only **No** does that: a message deleted by hand still
+   counts, and its name stays taken. A new picture from the same member has to be picked
    again, and the message says so.
 3. `!picvote new` **without a picture** and without words opens the panel with the picked
    ones, their names and the question. Go on with step 3 below. Names can still be changed.
+   If one of its pictures is refused, taken out or replaced after that, the panel does not
+   start any more. Type `!picvote new` again.
 4. Once that vote has started, the messages go away and the bot forgets who sent what.
    Without a vote that happens 7 days after the end, so save a picture you want to keep.
+   **Then the post of the vote has the only copies:** save them before `!picvote cancel real`,
+   or nobody can set that vote up again.
 
 ## 2. Try it in #beta-testing
 
