@@ -211,6 +211,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
   vote, the one with the result links to the result, and that has to stay so. Typed ideas
   are never in the message with the result, because `hide` could not take them out of it.
   The switch (`pv:dm:off`, `pv:dm:on`) is pressed where there is no server and no member.
+  There is one switch for all votes, so on a `!picvote test` it is real too: press "Turn
+  them back on" before you close the test, or you get neither its result nor the next real
+  one. The message about a vote is not corrected when that vote is cancelled or closed
+  early, so its words have to be true then as well. It stays in the private chat and goes
+  on naming the picture; only the bot's own records forget who picked what.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can

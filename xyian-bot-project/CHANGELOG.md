@@ -9,7 +9,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 📬 **Vote in a picture vote, and XY Elder sends you a private message** with what you picked and until when you can change it. Change your vote, and the same message changes with it. No second ping.
 - 🏆 **When the vote closes, the result comes to you too:** who won, all the numbers and the winning picture. That goes for everybody who voted in the vote that is open right now.
 - 🔕 Rather not? Press **No more vote messages** under any of them. It stays off for every later vote, until you press **Turn them back on** in the same place.
-- 🙈 Which picture you picked stays between you and XY Elder, and is forgotten when the vote closes.
+- 🙈 Which picture you picked stays between you and XY Elder. When the vote closes, the bot deletes it from its records. After that, only the message in your own private chat still shows it.
 - 🛡️ **Officials:** the options in `!picvote new` have **Message the voters**. Untick it for a vote without private messages.
 
 ## [3.47.0] - 2026-12-23
