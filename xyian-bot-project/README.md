@@ -179,7 +179,7 @@ The bot sends personal DMs to users on key events:
 |-------|-----------|
 | New member joins | Full community rundown, channels, AI access, tiers, commands, ⚔️ guild verification, and thank-you |
 | React 🤖 for role | Welcome + how to use #arch-ai |
-| React ⚔️ on welcome DM | Whether the guild verification request reached the officials in #leadership-roundtable, and what to do if not |
+| React ⚔️ on welcome DM | Whether the guild verification request reached the officials in #leadership-roundtable, and what to do if not. Or that they have it already, or that the member is verified already |
 | `!grant` by admin | Onboarding + commands + tier path |
 | Suggestion approved | Which text was approved, progress to next tier |
 | Suggestion rejected | The text, reason, encouragement to try again |

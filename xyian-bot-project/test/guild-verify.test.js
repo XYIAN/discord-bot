@@ -3,7 +3,7 @@
 // Tests for guild-verification argument parsing. Run:
 //   node xyian-bot-project/test/guild-verify.test.js
 const assert = require('assert');
-const { GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, mismatchReply } = require('../lib/guild-verify');
+const { GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply } = require('../lib/guild-verify');
 
 let passed = 0;
 function test(name, fn) {
@@ -66,7 +66,8 @@ const everyText = () => [
     ...ALL.map((guild) => verifiedReply({ displayName: 'Name', username: 'name', guild })),
     ...ALL.map((guild) => verifiedDm(guild, 'ARCH2 Addicts')),
     ...ALL.map((guild) => verifiedDm(guild)),
-    requestSentDm(), requestFailedDm(),
+    requestSentDm(), requestFailedDm(), alreadyAskedDm(),
+    ...ALL.map((guild) => alreadyVerifiedDm(guild)),
     ...MISMATCHES,
     usageLine(),
 ];
@@ -137,8 +138,14 @@ test('the answer to a ⚔️ says whether the request was sent, and what to do i
     assert.match(requestFailedDm(), /add it again/, 'the welcome DM stays open, so a second try works');
 });
 
-test('both answers end with a thank-you, like every private message to a member', () => {
-    for (const dm of [requestSentDm(), requestFailedDm()]) assert.match(dm.split('\n').at(-1), /^💜 Thank you /, dm);
+test('the other two answers to a ⚔️: asked already, verified already', () => {
+    assert.match(alreadyAskedDm(), /already have your guild verification request/);
+    assert.match(alreadyAskedDm(), /Ask an official in the server/, 'who waits for long must have a way on');
+    for (const guild of ALL) assert.ok(alreadyVerifiedDm(guild).includes(`**${guild.roleName}**`));
+});
+
+test('every answer to a ⚔️ ends with a thank-you, like every private message to a member', () => {
+    for (const dm of [requestSentDm(), requestFailedDm(), alreadyAskedDm(), alreadyVerifiedDm(GUILDS.xyian)]) assert.match(dm.split('\n').at(-1), /^💜 Thank you /, dm);
 });
 
 test('the wrong-guild error, both directions: guilds as guilds, and the role each command gives', () => {

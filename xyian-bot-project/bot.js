@@ -2098,10 +2098,11 @@ const client = new Client({
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
         GatewayIntentBits.GuildMessageReactions,
-        // For the ⚔️ under the welcome DM. Not DirectMessages: the bot does not read private messages.
+        // For the ⚔️ under the welcome DM. Not DirectMessages, so Discord does not send the bot what members write there.
         GatewayIntentBits.DirectMessageReactions,
     ],
-    partials: [Partials.Message, Partials.Reaction, Partials.User, Partials.Channel],
+    // Not Partials.Channel, also not for private chats: lib/private-chats.js says why.
+    partials: [Partials.Message, Partials.Reaction, Partials.User],
 });
 privateChats.hearReactions(client);
 
@@ -2188,7 +2189,7 @@ function trackReactionRoleMessage(messageId) {
 }
 
 /**
- * Welcome-DM message ids awaiting a possible ⚔️ verification reaction.
+ * The newest 500 welcome DMs, and whether their ⚔️ was pressed already (`asked`).
  *
  * PERSISTED — this was an in-memory Map, and that is why ZERO guild
  * verification requests exist in the entire admin channel history: every
@@ -2197,45 +2198,84 @@ function trackReactionRoleMessage(messageId) {
  * The welcome DM promised a flow that structurally could not hear them.
  * That was half of it: until v3.49.3 no reaction in a private chat reached
  * the bot at all (lib/private-chats.js).
+ *
+ * A welcome DM that is not in here still works: one from before the ids were saved
+ * (v3.30.1), or one that 500 newer ones pushed out. It is recognized by its title.
  */
 const WELCOME_DM_STORE = 'welcome-dm-messages';
 const welcomeDmMessages = new Map(stateStore.loadState(WELCOME_DM_STORE, []));
 
-function saveWelcomeDmMessages() {
+function saveWelcomeDm(messageId, info) {
+    welcomeDmMessages.set(messageId, info);
+    if (welcomeDmMessages.size > 500) {
+        const oldest = welcomeDmMessages.keys().next().value;
+        welcomeDmMessages.delete(oldest);
+    }
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-/** Welcome DMs whose request is on its way right now, so that a second press does not make a second one. */
-const verificationsOnTheWay = new Set();
-
 /**
- * Somebody pressed ⚔️ on their welcome DM: ask the officials to verify them.
+ * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
  * The request is made once it stands in #leadership-roundtable, which every official
- * reads. Only then is the id forgotten and the member told so. Until then the id stays,
- * and the same ⚔️ can be pressed again. #debug-logs gets a copy.
+ * reads. Only then is the welcome DM marked as asked and the member told so. Until then
+ * the same ⚔️ can be pressed again. #debug-logs gets a copy.
+ *
+ * Returns what to tell the member, or null for nothing.
  */
-async function requestVerification(messageId, user) {
-    if (verificationsOnTheWay.has(messageId)) return;
-    verificationsOnTheWay.add(messageId);
-    const info = welcomeDmMessages.get(messageId);
+async function requestVerification(message, user) {
+    const known = welcomeDmMessages.get(message.id);
+    if (!known && !welcomeCopy.isDmWelcome(await message.fetch(), client.user.id)) {
+        // Visibility, mirroring the 🤖 fix: the silent path is how a dead flow went
+        // unnoticed for its entire life. log, not warn: only that reaches #debug-logs.
+        console.log(`⚠️  ⚔️ in a private chat, by ${user.tag || user.id}, on message ${message.id}: not a welcome DM, so no verification request sent`);
+        return null;
+    }
+
+    const member = await home.of(client).members.fetch(user.id).catch((e) => {
+        if (e.code === 10007) return null;                 // Unknown Member
+        throw e;
+    });
+    if (!member) {
+        console.log(`⚔️ ${user.tag || user.id} is not in the server any more, so no verification request sent`);
+        return null;
+    }
+    const verified = Object.values(guildVerify.GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
+    if (verified) return guildVerify.alreadyVerifiedDm(verified);
+    if (known?.asked) return guildVerify.alreadyAskedDm();
+
+    const { username } = member.user;                      // the one of today: the commands below look for it
+    const request = `⚔️ **Guild verification request**\n` +
+        `User: <@${user.id}> (\`${username}\`)\n` +
+        `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`). If you can't tell, ask them for their name in the game. ` +
+        `Then run \`!newxy @${username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
+    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a second post.
+    if (!await sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true })) {
+        console.error(`❌ Guild verification request from ${username} (${user.id}) did not reach the officials. They can press ⚔️ again`);
+        return guildVerify.requestFailedDm();
+    }
+    saveWelcomeDm(message.id, { userId: user.id, username, asked: true });
+    await sendToAdmin({ content: request });
+    return guildVerify.requestSentDm();
+}
+
+/** Messages whose ⚔️ is being dealt with right now, so that a second press does not make a second request. */
+const verificationsOnTheWay = new Set();
+
+async function answerVerification(message, user) {
+    if (verificationsOnTheWay.has(message.id)) return;
+    verificationsOnTheWay.add(message.id);
     try {
-        const request = `⚔️ **Guild verification request**\n` +
-            `User: <@${info.userId}> (\`${info.username}\`)\n` +
-            `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`) and run \`!newxy @${info.username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${info.username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
-        const sent = await sendToChannel('officials', null, { content: request });
-        if (sent) {
-            welcomeDmMessages.delete(messageId);
-            saveWelcomeDmMessages();
-            await sendToAdmin({ content: request });
-        } else {
-            console.error(`❌ Guild verification request from ${info.username} (${info.userId}) did not reach the officials. The welcome DM stays open, so they can press ⚔️ again`);
-        }
-        await user.send(sent ? guildVerify.requestSentDm() : guildVerify.requestFailedDm());
+        const answer = await requestVerification(message, user).catch((e) => {
+            console.error('❌ Guild verify request error:', e.message);
+            return guildVerify.requestFailedDm();
+        });
+        if (answer) await user.send(answer);
     } catch (e) {
-        console.error('❌ Guild verify request error:', e.message);
+        const asked = welcomeDmMessages.get(message.id)?.asked;
+        console.log(`⚠️  ${user.tag || user.id} could not be told about their ⚔️ (${e.message}).${asked ? ' The officials have the request' : ''}`);
     } finally {
-        verificationsOnTheWay.delete(messageId);
+        verificationsOnTheWay.delete(message.id);
     }
 }
 
@@ -2245,14 +2285,10 @@ client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (react
     try { await recordReactionActivity(reaction, user); }
     catch (e) { console.error(`❌ Achievement reaction hook: ${e.message}`); }
 
-    // ⚔️ Guild verification request via DM
-    if (reaction.emoji.name === '⚔️') {
-        if (welcomeDmMessages.has(reaction.message.id)) return requestVerification(reaction.message.id, user);
-        // Visibility, mirroring the 🤖 fix: the silent path is how a dead flow
-        // went unnoticed for its entire life. On a server message a ⚔️ is no mistake.
-        if (!reaction.message.guildId) {
-            console.warn(`⚠️  ⚔️ in a private chat, by ${user.tag || user.id}, on message ${reaction.message.id}: not a welcome DM with an open request, so no verification request sent`);
-        }
+    // ⚔️ Guild verification request via DM, also when the emoji comes without its variation
+    // selector. On a server message a ⚔️ asks for nothing.
+    if (reaction.emoji.name?.replace('\uFE0F', '') === '⚔') {
+        if (!reaction.message.guildId) await answerVerification(reaction.message, user);
         return;
     }
 
@@ -2393,12 +2429,7 @@ client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
             .setFooter({ text: dm.footer });
     try {
         const dmMsg = await member.user.send({ embeds: [dmEmbed] });
-        welcomeDmMessages.set(dmMsg.id, { userId: member.id, username: member.user.username });
-        if (welcomeDmMessages.size > 500) {
-            const oldest = welcomeDmMessages.keys().next().value;
-            welcomeDmMessages.delete(oldest);
-        }
-        saveWelcomeDmMessages();
+        saveWelcomeDm(dmMsg.id, { userId: member.id, username: member.user.username });
         await dmMsg.react('⚔️');           // last: the message asks for a ⚔️ also when the bot could not put one there
     } catch { /* DMs disabled */ }
 }));

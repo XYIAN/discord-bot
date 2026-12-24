@@ -537,9 +537,9 @@ test('private messages, through the real discord.js: the vote, a change, the swi
     // The same switch under a result, where only the buttons may change. After a restart discord.js has never heard of this private chat.
     const late = chat(sam)[0], before = wire.length;
     client.channels.cache.delete(late.channel_id);
-    client.actions.InteractionCreate.handle({ id: '991', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: late.channel_id, type: 1, recipients: [{ id: sam, username: 'sam' }] }, channel_id: late.channel_id, message: late, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: sam, username: 'sam', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:off' } });
+    client.actions.InteractionCreate.handle({ id: '991', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: late.channel_id, type: 1 }, channel_id: late.channel_id, message: late, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: sam, username: 'sam', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:off' } });
     await until('the press is answered', () => wire.length > before);
-    assert.ok(client.channels.cache.get(late.channel_id).partial, 'made from the press alone: Partials.Channel');
+    assert.ok(!client.channels.cache.has(late.channel_id));
     const { data } = wire.at(-1).body;
     assert.deepStrictEqual([data.embeds, data.content, data.attachments], [undefined, undefined, undefined]);
     assert.deepStrictEqual(data.components[0].components.map((c) => c.label), ['See the result', 'Turn them back on']);

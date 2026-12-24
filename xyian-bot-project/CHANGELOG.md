@@ -8,9 +8,10 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 The ⚔️ in the welcome message works now.
 
-- ⚔️ **Are you in one of our guilds?** React with ⚔️ on the private message XY Elder sent you when you joined, and the officials get your request to be verified. Before, that reaction never reached the bot.
-- 📬 XY Elder now writes back whether your request was sent.
-- **Did you press it before and nothing happened?** Take your ⚔️ off and add it again. If no answer comes, ask an official.
+- ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. The officials then get your request. Before, that reaction never reached the bot.
+- 📬 XY Elder now writes back whether your request was sent. If you have the role already, you don't need to do anything.
+- **Did you press it before and nothing happened?** Press the ⚔️ twice: once to take yours off, once to add it again. The one from XY Elder stays there.
+- **No private message from XY Elder, or no answer?** Ask an official.
 
 ## [3.49.2] - 2026-12-23
 

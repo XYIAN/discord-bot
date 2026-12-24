@@ -2,7 +2,7 @@
 
 Latest version: December 23, 2026 · [Terms](xy-elder-terms.md)
 
-XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in channels it can open, and keeps this ("id" is your Discord account's number):
+XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in channels it can open. In your private chat with it, it sees the buttons you press and the reactions you add. It keeps this ("id" is your Discord account's number):
 
 | What | Why | How long |
 |---|---|---|
@@ -14,7 +14,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
-It also keeps small helper lists, for example who switched off vote messages and who thanked whom lately.
+It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.
 
 ## Who else gets data
 

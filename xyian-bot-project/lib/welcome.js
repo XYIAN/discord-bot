@@ -82,6 +82,15 @@ function publicWelcome({ memberMention, username, emoji, roleName }) {
 }
 
 /**
+ * The title of the join DM, the same since it first offered the ⚔️ (v3.7.0). Older ones are
+ * recognized by it, so keep it, or accept both.
+ */
+const DM_TITLE = 'Welcome to Arch 2 Addicts!';
+
+/** Is this message a join DM from the bot? */
+const isDmWelcome = (message, botId) => message.author?.id === botId && message.embeds[0]?.title === DM_TITLE;
+
+/**
  * The join DM. The full map: everything the public welcome says, plus the
  * knowledge-base pitch, role tiers, commands, and guild verification.
  * `guildId` builds the recruit link as a URL — channel mentions usually
@@ -90,7 +99,7 @@ function publicWelcome({ memberMention, username, emoji, roleName }) {
  */
 function dmWelcome({ username, emoji, roleName, guildId }) {
     return {
-        title: 'Welcome to Arch 2 Addicts!',
+        title: DM_TITLE,
         description:
             `Hey ${username}, thanks for joining — seriously. This community is small but it's full of people who genuinely help each other out, and that's what makes it special.\n\n` +
             `We're building something here that doesn't really exist for Archero 2 — a real, accurate knowledge base powered by the players themselves. No outdated wikis, no scattered info, no guesswork. Every fact in the bot was verified by someone in this community. And we'd love your help making it even better.\n\n` +
@@ -125,4 +134,4 @@ function dmWelcome({ username, emoji, roleName, guildId }) {
     };
 }
 
-module.exports = { CHANNELS, publicWelcome, dmWelcome, strategyLine };
+module.exports = { CHANNELS, publicWelcome, dmWelcome, isDmWelcome, strategyLine };
