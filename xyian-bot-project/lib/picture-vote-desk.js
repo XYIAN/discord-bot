@@ -1,8 +1,8 @@
 'use strict';
 
 // ── Picture vote: the Discord half ──────────────────────────────────────────
-// `!picvote`, the buttons, the text box and the closing time. The rules and every
-// text are in lib/picture-vote.js; bot.js routes commands and clicks here.
+// `!picvote`, the setup panel, the buttons, the text boxes and the closing time. The
+// rules and every text are in lib/picture-vote.js; bot.js routes commands and clicks here.
 //
 // A click is checked and saved before the first `await`, so two people clicking
 // at the same moment are handled one after the other.
@@ -10,15 +10,19 @@
 // NEVER TWICE. Railway can stop the bot between a send and the save that records
 // it. So the vote, and the time its result is about to be sent, are saved first,
 // and after a restart the bot looks in the channel before it sends again. Same
-// approach as lib/hero-vote.js.
+// approach as lib/hero-vote.js. A vote started from a panel has the id of its draft,
+// and the draft goes in the same save that records the post. So a second press finds
+// the vote instead of opening another one.
 
 const path = require('path');
 const P = require('./picture-vote');
 const { idAt } = require('./hero-vote');
 
-const NEEDS = { start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', hide: 'moderator' };
+const NEEDS = { new: 'admin', start: 'admin', test: 'admin', preview: 'admin', close: 'admin', cancel: 'admin', hide: 'moderator', history: null };
+/** What the parts of a panel are, by the last word of their custom id. */
+const PANEL = { edit: 'button', start: 'button', test: 'button', drop: 'button', days: 'menu', color: 'menu', options: 'menu', words: 'box' };
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
-const PAST_KEPT = 50;
+const PAST_KEPT = 200;
 const OTHER_TILE = path.join(__dirname, '..', 'assets', 'picture-vote-other.png');
 
 /** Numbers on the post: soon after the first click, then at most one edit every 5 seconds. Discord allows about one a second. */
@@ -29,20 +33,25 @@ const LOOK_EVERY_MS = 60 * 60 * 1000;
 
 /** Discord's "Unknown Channel" and "Unknown Message": deleted, so asking again will not help. */
 const isGone = (e) => e.code === 10003 || e.code === 10008;
+/** Discord's "Missing Access": the channel is there, but the bot may no longer look into it. */
+const isClosedOff = (e) => e.code === 50001;
+/** Discord understood and refused, so nothing was posted. After any other error that is not known. */
+const isNo = (e) => e.status >= 400 && e.status < 500;
 
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string} deps.channelId      where real votes go
- * @param {object} deps.state          as loaded: { open, past }
+ * @param {object} deps.state          as loaded: { open, past, drafts }; there are no drafts before the first `!picvote new`
  * @param {(state: object) => boolean} deps.save       false when the write failed
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(attachment: object) => Promise<Buffer>} deps.download
  * @param {(channel: object) => boolean} deps.isGeneral
+ * @param {(interaction: object) => boolean} [deps.mayStart]   asked again on every use of a panel: a role can be taken away in the meantime
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -58,6 +67,21 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const without = (id) => ({ ...state, open: state.open.filter((v) => v.id !== id) });
     /** Always from the newest state: a click may have come in while we were waiting for Discord. */
     const patch = (id, change) => { mustCommit(withVote({ ...find(id), ...change })); return find(id); };
+
+    const drafts = () => (Array.isArray(state.drafts) ? state.drafts : []);
+    /** One entry for each Start or Try that is under way. */
+    const starting = new Set();
+    /** Such a draft neither runs out nor is pushed out, and neither does one whose post may be up without the bot knowing it yet. */
+    const inUse = (id) => [...starting].some((run) => run.id === id) || state.open.some((v) => v.id === id && !v.messageId);
+    const isOver = (draft) => P.draftIsOver(draft, now()) && !inUse(draft.id);
+    const draftOf = (id) => drafts().find((d) => d.id === id && !isOver(d)) || null;
+    const withoutDraft = (id) => (drafts().length ? { ...state, drafts: drafts().filter((d) => d.id !== id) } : state);
+
+    /** The post is up. One save for both: from now on the panel leads to this vote. */
+    function posted(id, messageId) {
+        mustCommit({ ...withoutDraft(id), open: withVote({ ...find(id), messageId }).open });
+        return find(id);
+    }
 
     const urlOf = (vote) => `https://discord.com/channels/${vote.guildId}/${vote.channelId}${vote.messageId ? `/${vote.messageId}` : ''}`;
     const nameOf = (vote) => `🖼️ **Picture vote${vote.test ? ' (test)' : ''}** — “${vote.question}”`;
@@ -123,20 +147,29 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** Saved without a message id: the bot stopped while posting, or Discord's answer got lost. Is the post there? */
     async function settle(id) {
         const vote = find(id);
-        const sent = await findSent(vote, vote.startedAt, (m) => JSON.stringify(m.components || []).includes(`"pv:${id}:other"`))
-            // 50001: the bot may no longer look into that channel. A test vote must not stay stuck there.
-            .catch((e) => { if (isGone(e) || (vote.test && e.code === 50001)) return null; throw e; });
-        if (sent) return patch(id, { messageId: sent.id });
+        const sent = await findSent(vote, vote.startedAt, (m) => JSON.stringify(m.components || []).includes(`"pv:${id}:0"`))
+            // A test vote must not stay stuck in a channel the bot has lost.
+            .catch((e) => { if (isGone(e) || (vote.test && isClosedOff(e))) return null; throw e; });
+        if (sent) return posted(id, sent.id);
         mustCommit(without(id));
         edits.delete(id);
         return null;
     }
 
+    /** The pictures of a post, with the tile when it shows one. */
+    const withTile = (files, vote) => [...files, ...(vote.tile ? [{ attachment: OTHER_TILE, name: vote.tile }] : [])];
+
     async function open(vote, files) {
+        const opened = await put(vote, files);
+        if (!vote.test) await tell(`${nameOf(opened)} is open in <#${opened.channelId}> until ${P.stamp(opened.closesAt, 'F')}`);
+        return opened;
+    }
+
+    async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
         try {
-            const message = await send(vote, { ...P.render(vote, { state: 'open' }), files }, `pv-${vote.id}`);
-            return patch(vote.id, { messageId: message.id });
+            const message = await send(vote, { ...P.render(vote, { state: 'open' }), files: withTile(files, vote) }, `pv-${vote.id}`);
+            return posted(vote.id, message.id);
         } catch (e) {
             // Still unknown after settle() itself fails: tick() asks again.
             const found = find(vote.id) && await settle(vote.id).catch(() => null);
@@ -154,18 +187,22 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     const twice = (fn) => fn().catch(fn);
 
-    /**
-     * The winner's picture for the result: { files, pictures }. Read from the post, whose links are fresh; the ones
-     * from the start of the vote have expired. A result without a picture is better than no result.
-     */
+    /** New copies of the pictures on one of our own messages. Its links are fresh; the ones from an earlier day have expired. */
+    async function copies({ channelId: where, messageId }, names) {
+        const message = await client.rest.get(`/channels/${where}/messages/${messageId}`);
+        return Promise.all(names.map(async (name) => {
+            const media = P.mediaOf(message, name);
+            if (!media) throw new Error('a picture is no longer there');
+            return { attachment: await twice(() => download(media)), name };
+        }));
+    }
+
+    /** The winner's picture for the result: { files, pictures }. A result without a picture is better than no result. */
     async function winnersOf(vote) {
         const pictures = P.winnerPictures(vote);
         try {
             if (!pictures.length) return { files: [], pictures };
-            const post = await client.rest.get(`/channels/${vote.channelId}/messages/${vote.messageId}`);
-            const shown = post.components.flatMap((c) => c.components || []).filter((c) => c.type === 12).flatMap((g) => g.items);
-            const files = await Promise.all(pictures.map(async ({ name }) => ({ attachment: await twice(() => download(shown[vote.images.indexOf(name)].media)), name })));
-            return { files, pictures };
+            return { files: await copies(vote, pictures.map((p) => p.name)), pictures };
         } catch (e) {
             console.warn(`⚠️  Picture vote ${vote.id}: the result goes out without a picture: ${e.message}`);
             return { files: [], pictures: [] };
@@ -189,7 +226,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
                 const post = (files) => send(vote, { ...P.resultPayload(vote, urlOf(vote), pictures), files }, `pv-${id}-r`);
                 message = await post(winners.files).catch((e) => {
                     // A plain no from Discord means nothing was posted, for example without the right to attach files. Then the words go alone.
-                    if (!winners.files.length || isGone(e) || !(e.status >= 400 && e.status < 500)) throw e;
+                    if (!winners.files.length || isGone(e) || !isNo(e)) throw e;
                     console.warn(`⚠️  Picture vote ${id}: the result goes out without a picture: ${e.message}`);
                     pictures = [];
                     return post([]);
@@ -229,8 +266,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         else if (await refresh(id)) await endGone(id);
     }
 
+    let cleanUpAt = 0;
     /** Call every minute: it costs nothing unless something is due. Never throws. After an error that vote waits 1 minute, then longer, up to an hour. */
     const tick = () => inTurn(async () => {
+        // Nothing waits for this one, and every failed save is a line in #debug-logs.
+        if (now() >= cleanUpAt && drafts().some(isOver) && !commit({ ...state, drafts: drafts().filter((d) => !isOver(d)) })) cleanUpAt = now() + LOOK_EVERY_MS;
         for (const vote of [...state.open]) {
             const e = editsOf(vote.id);
             if (now() < (e.retryAt || 0)) continue;
@@ -252,17 +292,20 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     const reply = (message, payload) => message.reply({ ...(typeof payload === 'string' ? { content: payload } : payload), allowedMentions: { ...P.NO_PINGS, repliedUser: true } });
 
+    /** What is attached to the command, or else to the message it replies to. */
+    async function attachedTo(message) {
+        const own = [...message.attachments.values()];
+        if (own.length || !message.reference) return own;
+        const other = await message.fetchReference().catch(() => null);
+        return other ? [...other.attachments.values()] : [];
+    }
+
     /** The pictures of a command: { files, images } or { error }. */
-    async function picturesFor(message, choices) {
-        let found = [...message.attachments.values()];
-        if (!found.length && message.reference) {
-            const other = await message.fetchReference().catch(() => null);
-            found = other ? [...other.attachments.values()] : [];
-        }
+    async function picturesFor(found, choices, mode) {
         const typeOf = (a) => IMAGE_TYPES[String(a.contentType || '').split(';')[0].trim().toLowerCase()];
-        if (!found.length) return { error: P.text.noPictures() };
+        if (!found.length) return { error: P.text.noPictures(mode) };
         if (!found.every(typeOf)) return { error: P.text.pictureType() };
-        if (found.length !== 1 && found.length !== choices.length) return { error: P.text.pictureCount(found.length, choices.length) };
+        if (!P.picturesFit(found.length, choices.length)) return { error: P.text.pictureCount(found.length, choices.length) };
         if (found.some((a) => a.size > P.LIMITS.imageBytes)) return { error: P.text.pictureSize() };
         const together = found.reduce((sum, a) => sum + a.size, 0);
         if (together > P.LIMITS.totalBytes) return { error: P.text.totalSize(together) };
@@ -271,27 +314,46 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return { files, images: files.map((f) => f.name) };
     }
 
-    const newId = () => { let t = now(); while (find(t.toString(36))) t++; return t.toString(36); };
+    function newId() {
+        const taken = new Set([...state.open, ...state.past, ...drafts()].map((x) => x.id));
+        let t = now();
+        while (taken.has(t.toString(36))) t++;
+        return t.toString(36);
+    }
 
     async function begin(message, argText, mode) {
         const test = mode === 'test';
         if (test && isGeneral(message.channel)) return P.text.notInGeneral();
-        const already = mode === 'preview' ? null : state.open.find((v) => v.test === test);
+        const already = mode === 'preview' || mode === 'new' ? null : state.open.find((v) => v.test === test);
         if (already) return P.text.alreadyOpen(already, urlOf(already));
-        const asked = P.parseStart(argText);
-        if (!asked.ok) return P.text.parse[asked.reason]();
-        const pictures = await picturesFor(message, asked.choices);
+        const found = await attachedTo(message);
+        const asked = mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText);
+        if (!asked.ok) return P.text.parse[asked.reason](mode);
+        const pictures = await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
+
+        if (mode === 'new') {
+            const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, by: message.author.id, now: now() });
+            mustCommit({ ...state, drafts: [...drafts(), draft] });
+            try {
+                await reply(message, { ...P.panel(draft, now()), files: withTile(pictures.files, P.previewOf(draft, now())) });
+            } catch (e) {
+                if (isNo(e)) commit(withoutDraft(draft.id));                   // after any other error the panel may be there
+                throw e;
+            }
+            // Only now, so that a panel nobody ever saw does not end somebody's working one.
+            const kept = P.newestDrafts(drafts(), inUse);
+            if (kept.length < drafts().length) commit({ ...state, drafts: kept });
+            return null;
+        }
 
         const target = mode === 'start' ? await client.channels.fetch(channelId) : message.channel;
         const vote = P.createVote({
             ...asked, id: newId(), images: pictures.images, test, by: message.author.id, now: now(),
             guildId: target.guildId || message.guildId, channelId: target.id || channelId,
         });
-        const files = [...pictures.files, ...(vote.tile ? [{ attachment: OTHER_TILE, name: vote.tile }] : [])];
-        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files };
-        const opened = await open(vote, files);
-        if (!test) await tell(`${nameOf(opened)} is open in <#${opened.channelId}> until ${P.stamp(opened.closesAt, 'F')}`);
+        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: withTile(pictures.files, vote) };
+        const opened = await open(vote, pictures.files);
         return P.text.started(opened, urlOf(opened));
     }
 
@@ -312,22 +374,37 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return { answer: testVote() ? P.text.elsewhere(testVote()) : P.text.noneOpen() };
     }
 
-    /** Take an idea off the last result. The post first: if that fails, the same command can be typed again. */
+    const typedBy = (userId) => (past) => past.ideas.some((x) => x.userId === userId);
+
+    /** Take their ideas off every result that has one, the newest first. Each time the post first: if that fails, the same command can be typed again. */
     async function hideLater(userId) {
-        const last = state.past.at(-1);
-        if (!last || !last.ideas.some((x) => x.userId === userId)) return P.text.nothingToHide(userId);
-        const cleaned = { ...last, ideas: last.ideas.filter((x) => x.userId !== userId) };
-        await client.channels.fetch(last.channelId)
-            .then((channel) => channel.messages.edit(last.resultId, P.result(cleaned)))
-            .catch((e) => { if (!isGone(e)) throw e; });
-        mustCommit({ ...state, past: [...state.past.slice(0, -1), cleaned] });
-        return P.text.hiddenLater(userId, last);
+        const found = state.past.filter(typedBy(userId)).reverse();
+        if (!found.length) return P.text.nothingToHide(userId);
+        const done = [], failed = [], closedOff = new Set();
+        for (const entry of found) {
+            const cleaned = { ...entry, ideas: entry.ideas.filter((x) => x.userId !== userId) };
+            // The results of 3.46.0 have no pictures on record and are embeds, which cannot stay beside the new form.
+            const payload = { ...P.result(cleaned), ...(entry.pictures ? {} : { embeds: [] }) };
+            try {
+                await client.channels.fetch(entry.channelId)
+                    .then((channel) => channel.messages.edit(entry.resultId, payload))
+                    // `!picvote history` shows what is stored, so a channel the bot has lost must not keep the idea in there.
+                    .catch((e) => { if (isClosedOff(e)) closedOff.add(entry.channelId); else if (!isGone(e)) throw e; });
+                mustCommit({ ...state, past: state.past.map((p) => (p === entry ? cleaned : p)) });
+                done.push(entry);
+            } catch (e) {
+                console.error(`❌ Picture vote ${entry.id}: could not take an idea off the result: ${e.message}`);
+                failed.push(entry);
+            }
+        }
+        return P.text.hiddenLater(userId, done, failed, [...closedOff]);
     }
 
     const actions = {
         start: (message, rest) => begin(message, rest, 'start'),
         test: (message, rest) => begin(message, rest, 'test'),
         preview: (message, rest) => begin(message, rest, 'preview'),
+        new: (message, rest) => begin(message, rest, 'new'),
         async close(message, rest) {
             const { vote, answer } = target(message, 'close', rest);
             if (!vote) return answer;
@@ -339,7 +416,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             const { vote, answer } = target(message, 'cancel', rest);
             if (!vote) return answer;
             const posted = vote.messageId ? vote : await settle(vote.id);
-            const unlessGone = (e) => { if (!isGone(e) && !(vote.test && e.code === 50001)) throw e; };
+            const unlessGone = (e) => { if (!isGone(e) && !(vote.test && isClosedOff(e))) throw e; };
             if (posted) {
                 const channel = await client.channels.fetch(posted.channelId).catch(unlessGone);
                 if (channel) await channel.messages.delete(posted.messageId).catch(unlessGone);
@@ -349,26 +426,60 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (!vote.test) await tell(`${nameOf(vote)} was cancelled by <@${message.author.id}> with ${P.count(P.tally(vote).total)}.`);
             return P.text.cancelled(vote);
         },
-        hide(message, rest) {
+        async hide(message, rest) {
             const userId = (/^(?:<@!?)?(\d+)>?$/.exec(rest.trim()) || [])[1];
             if (!userId) return P.text.hideUsage();
-            const done = [testHere(message), real()].filter(Boolean).map((vote) => P.hideIdea(vote, userId)).filter((x) => x.ok)
-                .sort((a, b) => b.showing - a.showing)[0];                       // the one everybody can see comes first
+            const [done, next] = [testHere(message), real()].filter(Boolean).map((vote) => P.hideIdea(vote, userId)).filter((x) => x.ok)
+                .sort((a, b) => b.showing - a.showing);                          // the one everybody can see comes first
             if (!done) return hideLater(userId);
             mustCommit(withVote(done.vote));
             touch(done.vote.id);
-            return done.showing ? P.text.hidden(userId) : P.text.hiddenAway(userId, done.vote);
+            const answer = done.showing ? P.text.hidden(userId, done.vote) : P.text.hiddenAway(userId, done.vote);
+            const older = state.past.filter(typedBy(userId)).reverse();
+            if (!done.vote.test) return older.length ? `${answer}\n${await hideLater(userId)}` : answer;
+            // Somebody trying `hide` out on a test vote must not change real votes with it.
+            const left = [...(next ? [next.vote] : []), ...older];
+            return left.length ? `${answer}\n${P.text.hidesMore(left)}` : answer;
         },
     };
+
+    /** Every member can ask for these, so only one answer at a time carries pictures. Up to 24 MB each would fill the memory. */
+    let showing = false;
+    /** For everybody, and not in turn: it changes nothing, and a closing must not wait for its downloads. */
+    async function history(message, rest) {
+        if (!state.past.length) return real() ? P.text.noPastYet() : P.text.noneYet();
+        if (!rest.trim()) return P.historyList(state.past);
+        const n = /^\d{1,3}$/.test(rest.trim()) ? Number(rest) : 0;
+        const past = n ? state.past.at(-n) : null;
+        if (!past) return P.text.noSuchPast(state.past.length);
+        const pictures = past.pictures || [];
+        // The newest one again: an idea can have been taken off while the pictures came in.
+        const answer = (more) => P.result({ ...(state.past.find((p) => p.id === past.id) || past), ...more });
+        if (pictures.length && !showing) {
+            showing = true;
+            try {
+                const files = await copies({ ...past, messageId: past.resultId }, pictures.map((p) => p.name)).catch(() => null);
+                if (files) {
+                    await reply(message, { ...answer({ pictures }), files });
+                    return null;
+                }
+            } catch (e) {
+                if (!isNo(e)) throw e;
+            } finally {
+                showing = false;
+            }
+        }
+        return answer({ pictures: [] });
+    }
 
     function status() {
         const vote = state.open.find((v) => !v.test && v.messageId);
         if (vote && now() < vote.closesAt) {
-            return { embeds: [{ title: '🖼️ Picture vote', description: `**${vote.question}**\n${P.count(P.tally(vote).total)} so far, closes ${P.stamp(vote.closesAt, 'R')}.\n\n[Look at the pictures and vote](${urlOf(vote)})`, color: 0x9b59b6 }] };
+            return { embeds: [{ title: '🖼️ Picture vote', description: `**${vote.question}**\n${P.count(P.tally(vote).total)} so far, closes ${P.stamp(vote.closesAt, 'R')}.\n\n[Look at the pictures and vote](${urlOf(vote)})`, color: P.colorOf(vote).accent }] };
         }
         if (vote) return `The vote is closed. The result is on its way to <#${vote.channelId}>.`;
         const last = state.past.at(-1);
-        return last ? P.result({ ...last, pictures: [] }) : 'There has been no picture vote yet.';
+        return last ? P.result({ ...last, pictures: [] }) : P.text.noneYet();
     }
 
     function split(argText) {
@@ -381,10 +492,110 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function command(message, argText) {
         const { action, rest } = split(argText);
         try {
-            return await reply(message, action ? await inTurn(() => actions[action](message, rest)) : status());
+            const answer = action === 'history' ? await history(message, rest) : action ? await inTurn(() => actions[action](message, rest)) : status();
+            return answer && await reply(message, answer);
         } catch (e) {
             console.error(`❌ !picvote ${action || ''} failed: ${e.message}`);
             return reply(message, P.text.failed(e)).catch((x) => console.error(`⚠️  !picvote: could not reply: ${x.message}`));
+        }
+    }
+
+    // ── The panel of `!picvote new` ─────────────────────────────────────────
+
+    /** An answer only that person sees. */
+    const whisper = (i, content) => i[i.deferred || i.replied ? 'followUp' : 'reply']({ content, flags: 64, allowedMentions: P.NO_PINGS });
+    /** Discord wants an answer within 3 seconds. What was pressed counts without it too. */
+    const seen = (i) => i.deferUpdate().catch((e) => console.warn(`⚠️  Picture vote: could not answer a panel: ${e.message}`));
+
+    /** The panel becomes one line. When that fails, the next press on it tries again. */
+    async function finish(at, line) {
+        try { await (await client.channels.fetch(at.channelId)).messages.edit(at.messageId, P.panelLine(line)); }
+        catch (e) { if (!isGone(e)) console.warn(`⚠️  Picture vote: could not finish a panel: ${e.message}`); }
+    }
+
+    /** The panel was deleted by hand. Its pictures were the only copy. */
+    async function panelGone(i, id) {
+        commit(withoutDraft(id));
+        await whisper(i, P.text.panelGone());
+    }
+
+    /** Always the newest draft. When there is none any more, whoever ended it has changed the panel already. */
+    async function redraw(at, { id, images }) {
+        const channel = await client.channels.fetch(at.channelId);
+        const edit = async (files) => {
+            const draft = draftOf(id);
+            if (draft) await channel.messages.edit(at.messageId, { ...P.panel(draft, now()), ...(files ? { files: withTile(files, P.previewOf(draft, now())) } : {}) });
+        };
+        await edit().catch(async (e) => {
+            if (isGone(e) || !isNo(e)) throw e;
+            // The tile was off the panel for a while, and Discord may have dropped the file. Then all pictures go up again.
+            await edit(await copies(at, images));
+        });
+    }
+
+    /** Start and Try. Runs in turn. */
+    async function launch(i, at, id, test) {
+        const pressedBefore = find(id);                                        // and it is unknown whether the post went out
+        const mine = pressedBefore && !pressedBefore.messageId ? await settle(id) : pressedBefore;
+        if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
+        if (!draftOf(id)) return;                                              // thrown away while this press waited, and the panel says so
+        const target = await client.channels.fetch(test ? at.channelId : channelId);
+        if (test && isGeneral(target)) return whisper(i, P.text.notInGeneral());
+        const already = state.open.find((v) => v.test === test);
+        if (already) return whisper(i, P.text.alreadyOpen(already, urlOf(already)));
+        let files;
+        try { files = await copies(at, draftOf(id).images); }
+        catch (e) { if (isGone(e)) return panelGone(i, id); throw e; }
+
+        const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
+        if (!draft) return;
+        const vote = await open(P.createVote({
+            ...draft, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
+        }), files);
+        if (test) return whisper(i, P.text.started(vote, urlOf(vote)));
+        await finish(at, P.text.panelStarted(vote, urlOf(vote)));
+    }
+
+    async function usePanel(i, id, what) {
+        const at = { channelId: i.channelId, messageId: i.message.id };
+        const draft = draftOf(id);
+        if (!draft) {
+            const vote = find(id);
+            await seen(i);
+            return finish(at, vote ? P.text.panelStarted(vote, urlOf(vote)) : P.text.panelOver());
+        }
+        if (draft.by !== i.user.id) return whisper(i, P.text.notYours());
+        if (!mayStart(i)) return whisper(i, P.text.noLongerAllowed());
+        if (what === 'edit') return i.showModal(P.wordsModal(draft));
+        if (what === 'start' || what === 'test') {
+            const run = { id };
+            starting.add(run);
+            try {
+                await seen(i);
+                return await inTurn(() => launch(i, at, id, what === 'test'));
+            } catch (e) {
+                console.error(`❌ Picture vote: a panel could not start its vote: ${e.message}`);
+                return await whisper(i, P.text.failed(e));
+            } finally {
+                starting.delete(run);
+            }
+        }
+        if (find(id)) return whisper(i, P.text.onItsWay());                     // its post is being sent, so a change would come too late
+        if (what === 'drop') {
+            if (!commit(withoutDraft(id))) return whisper(i, P.text.notSaved());
+            await seen(i);
+            return finish(at, P.text.panelDropped());
+        }
+        const typed = (key) => i.fields.getTextInputValue(key);
+        const { why, draft: changed } = what === 'words' ? P.setWords(draft, { question: typed('question'), choices: typed('choices') }) : { draft: P.pick(draft, what, i.values) };
+        if (!commit({ ...state, drafts: drafts().map((d) => (d.id === id ? changed : d)) })) return whisper(i, P.text.notSaved());
+        if (why) return whisper(i, P.text.wrongWords(why));
+        await seen(i);
+        try { await redraw(at, draft); }
+        catch (e) {
+            if (isGone(e)) return panelGone(i, id);
+            console.warn(`⚠️  Picture vote: could not redraw a panel: ${e.message}`);
+            await whisper(i, P.text.notRedrawn());
         }
     }
 
@@ -408,13 +619,17 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     /** For every `interactionCreate`. Ignores what is not ours. Never throws. */
     async function interaction(i) {
         try {
-            if (!(i.isButton() || i.isModalSubmit()) || !i.customId.startsWith('pv:')) return;
+            const kind = i.isButton() ? 'button' : i.isModalSubmit() ? 'box' : i.isStringSelectMenu() ? 'menu' : null;
+            if (!kind || !i.customId.startsWith('pv:')) return;
+            const [, draftId, part] = /^pv:([a-z0-9]+):([a-z]+)$/.exec(i.customId) || [];
+            if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, draftId, part);
+            if (kind === 'menu') return;                                        // a vote has none
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];
             const vote = find(id);
             const isOpen = vote && now() < vote.closesAt;
-            if (isOpen && i.isButton() && what === 'other') return await i.showModal(P.ideaModal(vote, i.user.id));
+            if (isOpen && kind === 'button' && what === 'other' && vote.other !== false) return await i.showModal(P.ideaModal(vote, i.user.id));
             const content = isOpen ? take(i, vote, what) : P.text.voteClosed();
-            await i.reply({ content, flags: 64, allowedMentions: P.NO_PINGS });
+            await whisper(i, content);
         } catch (e) {
             console.error(`⚠️  Picture vote: could not answer a click: ${e.message}`);   // a vote that was saved still counts
         }
