@@ -24,6 +24,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Reaction-role access** — React with 🤖 on the pinned message in #community-ai-discussion, or on your welcome message, to get AI Enabled
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
 - **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
+- **Game events in Discord's event list** — The same dated events as in the daily reset, as events of the server: members see the start in their own time and can press "Interested". Made 14 days ahead, changed when the calendar changes, and never touching an event a person made. Most game events have no printed end; those are shown for their first day, and the text says why. Off until the owner types `!events on`
 - **Guild recruitment** — Every other day in the recruit channel
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
@@ -152,6 +153,9 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!achievements recalibrate [dry]` | Owner only | After raising a rank threshold: demote members now below it |
 | `!motm preview` | Owner only | This month so far, sent to #debug-logs |
 | `!herovote on` / `off` | Owner only | The automatic hero vote |
+| `!events` | Owner only | What is in the server's event list: the bot's own events with how many are interested, and how many others there are |
+| `!events preview [n]` | Owner only | What the bot would make, change and remove, without doing it. With a number, the words and times of that event |
+| `!events on` / `off` / `off clear` | Owner only | Put the dated events of `lib/event-calendar.js` into Discord's event list and keep them right, once a day and after every start. `off` leaves the events that are there, `off clear` also removes the bot's own ones. `on` typed again brings back what somebody removed by hand. Needs the right Create Events |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 

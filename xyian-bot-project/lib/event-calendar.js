@@ -23,6 +23,9 @@
  *   told       optional, only with `end: null`: the last day on which the AI is told "has started". Without it that is
  *              four weeks, because after that nobody can say whether it still runs. 'always' for a change that stays.
  * Old entries drop out of the post by themselves and can be deleted any time.
+ *
+ * The same entries are the events in Discord's own event list (lib/event-list.js), once `!events on` was typed. There a
+ * corrected date changes the event, but a new `name` makes a new one, and whoever pressed "Interested" has to press again.
  */
 
 const V120 = 'docs/game-knowledge/updates/2026-12-07-version-1.2.0.md';
@@ -251,4 +254,4 @@ function sentence(text) {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };
+module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };

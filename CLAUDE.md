@@ -294,6 +294,15 @@ a message box unless Kyle asked for that post; add new traps to the list.
   announces. Taking one back with `!removerecord` is one of the two things that can
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
+- **Game events in Discord's event list** (`lib/event-list.js` rules and texts, `lib/event-list-desk.js` the
+  Discord half, v3.57.0): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
+  after a start. Off until `!events on`. Discord demands an end; for `end: null` that is 24 hours after the
+  start, and **no text may ever call it the end of the event.** An event is ours when its id is in our state,
+  or when the bot made it and the last line of its text is `Made by XY Elder · code <code>`: keep reading that
+  line in its old form when you change it, or events that are up are made twice. discord.js repeats a request
+  by itself when the answer is lost, and Discord has no nonce for events, so making one goes through `post()`
+  with `retries: 0`, never `guild.scheduledEvents.create()`. What somebody removed by hand stays away until
+  `!events on` is typed again.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

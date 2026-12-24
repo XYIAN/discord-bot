@@ -42,6 +42,7 @@ const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
+const { createEventList } = require('./lib/event-list-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2175,6 +2176,23 @@ function setupPictureVote() {
     pictureCollect.tick();
 }
 
+// ── Event list ──────────────────────────────────────────────────────────────
+// The dated entries of lib/event-calendar.js as events in Discord's own event list. What belongs in it is in
+// lib/event-list.js, the Discord half in lib/event-list-desk.js. Off until the owner types `!events on`.
+
+const eventList = createEventList({
+    client,
+    state: stateStore.loadState('event-list', {}),
+    save: (state) => stateStore.saveState('event-list', state),
+    report: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+});
+
+function setupEventList() {
+    setInterval(eventList.tick, 60 * 1000);
+    eventList.tick();
+    console.log(eventList.isOn() ? '✅ Event list is on' : 'ℹ️  Event list is off until the owner types !events on');
+}
+
 // ── Reaction-role system ────────────────────────────────────────────────────
 
 /**
@@ -2608,7 +2626,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote'
+                        '`!herovote on` / `off` — The automatic hero vote\n' +
+                        '`!events` — Game events in the event list'
                     )
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
@@ -2788,6 +2807,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await heroVote.command(argText));
+            }
+            case 'events': {
+                if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!events\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                return message.reply(await eventList.command(argText));
             }
             case 'picvote':
             case 'picturevote': {
@@ -3911,6 +3934,7 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    setupEventList();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

@@ -17,6 +17,7 @@ are linked below. Read the page again before you build on a limit.
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
+| **Events of the server,** the kind that is in no voice channel | "Events" at the top of the channel list, once Kyle has typed `!events on`: the dated entries of the game calendar | `lib/event-list.js`, `lib/event-list-desk.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
@@ -61,6 +62,11 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
 | Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
 | Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
+| An event of the server without an end, or with a start in the past | An event without a printed end is shown for its first 24 hours, and its text says that the game does not say when it ends. What has begun already is not put in the list | [Events][event], `scheduledEndTime` in `GuildScheduledEventManager` of discord.js |
+| A new start for an event that has begun, any change to one that is over. Discord starts and ends these events by itself | Only what changed is sent. Moved after it began: removed and made again | [Events][event], error 180000 in the package `discord-api-types` |
+| More than 100 planned and running events in one server, those of people included. A name over 100 characters, a text over 1,000 | The next ones first, the rest is named in `#debug-logs` | [Events][event], error 30038 |
+| Making a new event without anybody noticing. Members can be shown new ones, and each of them can switch that off with **Mute New Events** | The first `!events on` makes about ten at once. It is one burst, not ten days of news | [Notification settings][mute] |
+| Asking Discord to refuse the same event a second time, as it does for a message with a nonce | A line with a code at the end of its text, and the library must not repeat the request (`post` in `lib/event-list-desk.js`) | `@discordjs/rest`, option `retries` |
 | An install link on a private bot, and verification without one | The bot stays private, so that nobody else can add it. Its verification page keeps one yellow mark. Verification is for bots in more than 100 servers | Developer portal, 23 December 2026 |
 
 **Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
@@ -68,12 +74,20 @@ picture is bigger, and four are cut to a wide strip. One, or two square ones sid
 side, stay whole. Letters such as ▰ and ▱ are not equally wide, so bars are made of
 emoji squares.
 
+**Rights for events:** Create Events is enough to make some, and to change and remove the
+bot's own ones. Manage Events would also open those of other people, and the bot does not
+need it. **Not tried on a real server yet** (23 December 2026): how loud a new event is, and
+whether people who pressed "Interested" hear of it when one is moved or removed. The page on
+events was read through a web search, not opened.
+
 [poll]: https://docs.discord.com/developers/resources/poll
 [faq]: https://support.discord.com/hc/en-us/articles/22163184112407-Polls-FAQ
 [comp]: https://docs.discord.com/developers/components/reference
 [msg]: https://docs.discord.com/developers/resources/message
 [inter]: https://docs.discord.com/developers/interactions/receiving-and-responding
 [user]: https://docs.discord.com/developers/resources/user#create-dm
+[event]: https://docs.discord.com/developers/resources/guild-scheduled-event
+[mute]: https://support.discord.com/hc/en-us/articles/215253258
 [perm]: https://docs.discord.com/developers/topics/permissions#permission-hierarchy
 
 ## I want to …
@@ -95,6 +109,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
+| show the game's events in the server's event list | `!events preview` first, then `!events on` (**members notice it at once**). The dates are changed in `lib/event-calendar.js`, never in Discord: the next comparison puts them back |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

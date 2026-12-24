@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.57.0] - 2026-12-23
+### Game events in the server's event list
+- 📅 **XY Elder can now put the events of the game into Discord's own event list.** You find it under **Events**, at the top of the channel list. It is not switched on yet.
+- 🕛 Once it is, you see every start in your own time, up to 14 days ahead. Press **Interested** on an event and Discord tells you when it starts.
+- ❓ For most events the game does not say when they end. Those are in the list for their first day only, and the text says so. The event itself can go on after that.
+- 🔁 Of something that comes back every week, like the Guild Expedition sign-up, only the next one is in the list.
+- 🔕 **No news about new events, please?** Open the notification settings of this server and switch on **Mute New Events**.
+- 🛡️ **Owner:** `!events preview` shows what the bot would make, change and remove, without doing it. `!events on` starts it, `!events off` stops it, and `!events off clear` also takes the bot's own events away. It never touches an event that a person made.
+
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote
 - 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
