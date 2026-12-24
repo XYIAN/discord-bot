@@ -51,7 +51,7 @@ test('nothing to compare with, or everything agrees: no key is wrong', () => {
 test('one contribution that the live ledger credits to another account is enough', () => {
     const ids = [{ key: 'c1', any: [ID(1)] }, { key: 'c1', any: [ID(9)] }];
     assert.deepStrictEqual(wrong({ ids }), ['c1']);
-    assert.match(wrongKeys(people, { ids }).get('c1'), /another account in 1 of 2 records/);
+    assert.match(wrongKeys(people, { ids }).get('c1'), /another account in 1 of 2 records \(the others agree/);
 });
 test('the same text sent by two members counts for either of them', () => {
     assert.deepStrictEqual(wrong({ ids: [{ key: 'c1', any: [ID(9), ID(1)] }] }), []);

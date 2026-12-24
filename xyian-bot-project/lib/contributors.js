@@ -53,7 +53,8 @@ function parseContributors(raw) {
  *    key. Any other name is taken for a member who renamed, and only reported.
  *
  * What it cannot catch: the id of a stranger beside the right username, for a key the
- * live ledger has no contribution of (after a lost volume). That is only reported.
+ * live ledger has no contribution of (a new one, or anybody after a lost volume).
+ * That is only reported.
  *
  * @param {Map} people from parseContributors
  * @param {Array<{key: string, any: string[]}>} evidence.ids    per contribution, every account credited for it
@@ -74,7 +75,7 @@ function wrongKeys(people, { ids = [], names = [], authors = [], accounts = new 
         const credit = of(names, person.by);
         const wrote = of(authors, person.id);
         const twin = [...people].find(([other, p]) => other !== key && p.by === accounts.get(person.id));
-        if (live.differ) wrong.set(key, `the same contribution belongs to another account in ${live.differ} of ${live.agree + live.differ} records`);
+        if (live.differ) wrong.set(key, `the same contribution belongs to another account in ${live.differ} of ${live.agree + live.differ} records${live.agree ? ' (the others agree, so look at that live record first)' : ''}`);
         else if (credit.differ && !credit.agree) wrong.set(key, `knowledge.json credits another username for ${credit.differ} of its contributions`);
         else if (wrote.differ && !wrote.agree) wrong.set(key, `another account wrote ${wrote.differ} of its contributions in Discord`);
         else if (accounts.get(person.id) === null) wrong.set(key, 'Discord knows no account with this id');
