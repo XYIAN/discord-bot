@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.47.0] - 2026-12-23
+### Look back at past picture votes
+- 📜 **`!picvote history`** lists the last 10 picture votes: what was asked, what won, how many voted, and a link.
+- 🔎 **`!picvote history 3`** shows the third one on that list again, with its bars, the ideas people typed and the winning picture.
+- 🎨 Picture votes can now come in purple, gold, blue, green or red.
+- 🤫 Some votes will keep the numbers hidden until they close, so nobody just follows the crowd. Some will have no Other button.
+- 🛡️ **Officials:** `!picvote new` with the pictures attached shows the vote as members will see it, with buttons and menus for the words, the days, the color and the options. Try it out, start it, or throw it away. It keeps for 24 hours.
+- 🧹 **Moderators:** `!picvote hide @user` now also takes typed ideas off older results.
+
 ## [3.46.2] - 2026-12-23
 ### Arch AI knows Gilgamesh's skins
 - 👑 **Royal Soiree:** ask what this Gilgamesh skin does. With 6 or more enemies on the map, his Dominion Blades always use Conquest Form, and Conquest Form hits 75% harder.

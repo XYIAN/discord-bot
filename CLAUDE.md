@@ -179,16 +179,27 @@ a message box unless Kyle asked for that post; add new traps to the list.
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
-  the Discord half): `!picvote start` with pictures attached. The only feature with
-  buttons and a text box, so the only `interactionCreate` listener; its ids start
-  with `pv:`. Ideas typed under "Other" are public at once (Kyle's decision);
-  `!picvote hide @user` takes one off, also from the last result. After closing, the
-  totals and the typed ideas with their member ids are kept; who pressed which
-  picture is not. Closing or cancelling a real vote needs the word `real`, because
-  neither can be undone. Try changes out with `!picvote test` in #beta-testing.
-  The pictures go up in pairs because Discord crops or shrinks any other number, with
-  `assets/picture-vote-other.png` beside an odd one. The bot recognizes a result it
-  already posted by the link in its button, so keep that link when changing the result.
+  the Discord half): `!picvote new` with pictures attached opens a setup panel,
+  `!picvote start` posts a plain one at once, from one line. The only feature with
+  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
+  with `pv:`. A panel's draft is in the vote's state file (24 hours, 5 at most) and its
+  pictures are read from the panel message. The vote gets the id of its draft, and the
+  save that records the post removes the draft: that is why Start can never post twice.
+  A draft whose vote is being posted neither runs out nor is pushed out. Options
+  (`other: false`, `hideNumbers`, `color`) are stored only when they differ from a plain
+  vote; `test/fixtures/picture-vote-3.46.2.json` pins what an older vote looks like.
+  Ideas typed under "Other" are public at once (Kyle's decision); `!picvote hide @user`
+  takes them off the open vote and every past result, but on a test vote only off that
+  one, so that trying it out changes nothing real. After closing, the totals and the
+  typed ideas with their member ids are kept, 200 votes back, for `!picvote history`;
+  who pressed which picture is not. Closing or cancelling a real vote needs the word
+  `real`, because neither can be undone. Try changes out with `!picvote test` in
+  #beta-testing. The pictures go up in pairs because Discord crops or shrinks any other
+  number, with `assets/picture-vote-other.png` beside an odd one; without Other, an odd
+  number is shown small beside the choices. A post whose answer got lost is found again
+  by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
+  result it already posted by the link in its button, so keep that link when changing
+  the result.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
