@@ -266,18 +266,17 @@ the username back and adds the records that the live ledger lacks
   reaches 5 or 15 with it. Those roles are given without a public post or a DM.
 
 **Swapped or wrong keys.** The bot does not use a key when the live ledger credits the
-same contribution to another account (one record is enough: if all others agree, look
-at that live record first), when `knowledge.json` credits another username
-for all of its contributions, or when Discord knows no such account or calls it by the
-username of another key. What this cannot see: a stranger's id beside the right
-username, for a key that has nothing in the live ledger yet (a new contributor, or
-anybody after the volume was lost). The bot then only warns that Discord shows another
-username. It also believes the live ledger, so it cannot see a mistake that is already in there.
+same contribution to another account (one record is enough: if all others agree, look at
+that live record first), when `knowledge.json` credits another username for all of its
+contributions, or when Discord knows no such account or calls it by the username of
+another key. What this cannot see: a stranger's id beside the right username, for a key
+that has nothing in the live ledger yet (a new contributor, or anybody after the volume
+was lost). The bot then only warns that Discord shows another username. It also believes
+the live ledger, so it cannot see a mistake that is already in there.
 
-**The git history still holds the ids.** Until December 2026 this file, a copy of it
-in `data/` and a few scripts had the Discord ids of four contributors in them, and
-those old versions can still be read. Not rewriting the history was a decision: it
-would change nearly every commit, break clones and links to commits, and not reach
-copies made before. So this
-keeps new ids out; it does not make the old ones secret. Usernames stay where they are
-public credit: `knowledge.json`, the changelog and these docs.
+**The git history still holds the ids.** Until December 2026 this file, a copy of it in
+`data/` and a few scripts had the Discord ids of four contributors in them, and those
+old versions can still be read. Not rewriting the history was a decision: it would
+change nearly every commit, break clones and links to commits, and not reach copies made
+before. So this keeps new ids out; it does not make the old ones secret. Usernames stay
+where they are public credit: `knowledge.json`, the changelog and these docs.
