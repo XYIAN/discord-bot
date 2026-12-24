@@ -1,0 +1,12 @@
+{
+  "_meta": {
+    "source": "The unit was missing in the bot's own entry. That skins in the Skin Exchange Shop are bought with skin cores, for 6 or 12, is already recorded in skin_cores_events. XYIAN approved adding the unit on 23 December 2026.",
+    "confidence": "Same number as before, now with its unit. Nothing else in the entry changed.",
+    "conflictsWithLive": [
+      "skins.wukong_awakened_stone_monkey"
+    ]
+  },
+  "skins": {
+    "wukong_awakened_stone_monkey": "Awakened Stone Monkey is Wukong's green jade character skin, and the skin that makes him the best hero for PvE and PvP. With it you do not need the Oracle Helmet: wear the Dragoon Helmet (community advice, December 2026). It costs 12 skin cores in the Skin Exchange Shop. In-game panel, shown before owning it: Collectible Stats ATK PWR +114, Max HP +459. Skin Skill: 'The initial three [Monkey Mirages] each gain one of the following abilities: Attacks have 10% chance to restore 1% Max HP (triggers at most once per second); attacks have 10% chance to dispel 1 debuff and grant +9 projectiles to the' — the rest was cut off in the capture, so the third ability and the star upgrades are not documented."
+  }
+}
