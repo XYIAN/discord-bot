@@ -5730,6 +5730,15 @@ test('junk where the new state should be: votes open and close as if it was not 
         assert.strictEqual(w.results()[0].at, end, JSON.stringify(junk));
         assert.deepStrictEqual([runoffs(w).length, w.state().offers, w.state().fixes, w.reports.filter((r) => /❌/.test(r))], [1, [], [], []], JSON.stringify(junk));
     }
+    // An entry in the list of past votes that is none. Nothing the bot writes looks like that, but a closing must not depend on it.
+    for (const voters of [[['1001', 0], ['1002', 2]], [['1001', 0]], []]) {
+        const w = await opened({}, START, pics(3));
+        for (const [id, choice] of voters) await w.click(id, choice);
+        w.disk = JSON.stringify({ ...w.state(), past: [null] });
+        w.restart();
+        await quietly(() => w.run(T0 + 8 * DAY, 30 * MINUTE));
+        assert.deepStrictEqual([w.results().map((m) => m.at - T0), w.state().open, w.state().past.length, w.reports.filter((r) => /❌/.test(r))], [[7 * DAY], [], 2, []], `${voters.length} votes`);
+    }
     for (const call of [null, 5, 'x', {}, { triedAt: 'x' }, { messageId: 7 }, []]) {
         const w = await opened();
         w.disk = JSON.stringify({ ...w.state(), open: [{ ...w.state().open[0], call }] });

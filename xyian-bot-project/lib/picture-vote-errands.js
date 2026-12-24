@@ -69,11 +69,14 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         return [{ id: `call-${vote.id}`, channelId: call.channelId, messageId: call.messageId || null, since: call.triedAt, url: urlOf(vote), content, ...about(vote) }];
     }
 
-    /** `done`: what goes into the past. `id`: for the run-off, if there is one. */
-    const atClose = (vote, done, id) => {
+    /** `done`: what goes into the past. `newId()`: for the run-off, and only asked if there is one. */
+    const atClose = (vote, done, newId) => {
         const url = urlOf({ ...vote, messageId: done.resultId });
         const line = comfort('the last call stays as it is', () => withFixes(...callFix(vote, P.callResult(done, url))));
-        const offer = comfort('nobody is asked about a run-off', () => ({ offer: P.createOffer(vote, { id, url, now: now() }) })).offer;
+        const { offer } = comfort('nobody is asked about a run-off', () => {
+            const tie = P.createOffer(vote, { id: null, url, now: now() });
+            return { offer: tie && { ...tie, id: newId() } };
+        });
         return { ...line, ...(offer ? { offers: [...offers(), offer] } : {}) };
     };
 
@@ -90,13 +93,15 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     const atStart = (vote) => {
         const offer = vote.runoffOf && offers().find((o) => o.id === vote.id);
         if (!offer) return {};
-        const tied = state().past.find((p) => p.id === vote.runoffOf), url = urlOf(vote);
         return {
             offers: offers().filter((o) => o !== offer),
-            ...comfort('nothing leads to the run-off', () => ({
-                ...withFixes(...offerFix(offer, P.text.runoff.by(vote.by, url)), ...(tied ? [resultFix(tied)] : [])),
-                ...(tied ? { past: state().past.map((p) => (p === tied ? { ...p, runoff: url } : p)) } : {}),
-            })),
+            ...comfort('nothing leads to the run-off', () => {
+                const tied = state().past.find((p) => p.id === vote.runoffOf), url = urlOf(vote);
+                return {
+                    ...withFixes(...offerFix(offer, P.text.runoff.by(vote.by, url)), ...(tied ? [resultFix(tied)] : [])),
+                    ...(tied ? { past: state().past.map((p) => (p === tied ? { ...p, runoff: url } : p)) } : {}),
+                };
+            }),
         };
     };
     /** The message to the officials without its button. */

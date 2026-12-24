@@ -271,7 +271,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId, pictures: vote.result.pictures };
         const rest = without(id);
-        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done), ...errands.atClose(find(id), done, newId()) });
+        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done), ...errands.atClose(find(id), done, newId) });
         edits.delete(id);
         notes.delete(id);                                                       // the result does not wait because of the messages about the votes
         writeSoon(0);
