@@ -12,6 +12,13 @@ Arch AI no longer says that something is coming when it is already here.
 - It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
 - **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
 
+## [3.49.3] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
+
 ## [3.49.2] - 2026-12-23
 
 XY Elder now works for this server only.

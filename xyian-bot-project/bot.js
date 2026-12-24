@@ -455,16 +455,9 @@ function getRandomFact() {
 // Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
 const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
 
-/** Which answer got 👍 or 👎. Without the name of who pressed it. */
-function logFeedback(question, answer, emoji) {
-    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji }));
-}
-
-// Entries from before v3.49.1 still name who rated. Written back once, without the names.
-{
-    const saved = stateStore.loadState('feedback', []);
-    const clean = feedbackLog.withoutNames(saved);
-    if (Array.isArray(saved) && clean !== saved && stateStore.saveState('feedback', clean)) console.log(`🧹 Took the usernames out of ${clean.length} saved ratings`);
+/** Which answer got 👍 or 👎, and from whom. */
+function logFeedback(question, answer, emoji, user) {
+    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji, user }));
 }
 
 // ── Suggestions system ──────────────────────────────────────────────────────
@@ -3689,8 +3682,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
         const filter = (reaction, user) => ['👍', '👎'].includes(reaction.emoji.name) && !user.bot;
         const collector = reply.createReactionCollector({ filter, time: 5 * 60 * 1000 });
-        collector.on('collect', (reaction) => {
-            logFeedback(message.content, answer, reaction.emoji.name);
+        collector.on('collect', (reaction, user) => {
+            logFeedback(message.content, answer, reaction.emoji.name, user);
             console.log(`${reaction.emoji.name} on: "${message.content.substring(0, 50)}"`);
         });
 
