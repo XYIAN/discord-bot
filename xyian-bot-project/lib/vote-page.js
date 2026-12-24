@@ -19,13 +19,13 @@ const P = require('./picture-vote');
 const NAME_MOST = 30;
 /** Discord's ids have 17 digits or more. The program refuses every text with that many, so that no id gets on a page by mistake. */
 const ID_LIKE = /\d{17,}/;
-/** Letters that do not come apart into a plain one and a mark. */
-const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ł: 'l', ı: 'i' };
+/** An é comes apart into a plain letter and a mark. These do not. */
+const PLAIN = [[/ß/g, 'ss'], [/æ/g, 'ae'], [/œ/g, 'oe'], [/ø/g, 'o'], [/đ/g, 'd'], [/ł/g, 'l'], [/ı/g, 'i']];
 
 /** The end of the link: the first words of the question and the id of the vote. Made once and kept, also when the question changes, or a link that is out would lead nowhere. */
-function nameFor(question, id) {
-    const letters = question.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]/g, (c) => LETTERS[c] ?? ' ');
-    const [first, ...others] = letters.trim().split(/ +/);
+function linkEnd(question, id) {
+    const unmarked = question.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
+    const [first, ...others] = PLAIN.reduce((s, [letter, plain]) => s.replace(letter, plain), unmarked).replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
     let name = first.slice(0, NAME_MOST);
     for (const word of others) {
         if (name.length + 1 + word.length > NAME_MOST) break;
@@ -35,7 +35,7 @@ function nameFor(question, id) {
 }
 
 /** The page is purple itself, so the bot's normal purple would not be seen on it. That one becomes orange. */
-const accentFor = (color) => (color === P.colorOf({}).accent ? '#d9791f' : `#${color.toString(16).padStart(6, '0')}`);
+const pageColor = (color) => (color === P.colorOf({}).accent ? '#d9791f' : `#${color.toString(16).padStart(6, '0')}`);
 
 const NAMES_OF_IDS = [
     [/\\?<@&\d+>/g, 'a role'], [/\\?<@!?\d+>/g, 'a member'], [/\\?<(?:#\d+|id:\w+)>/g, 'a channel'],
@@ -74,7 +74,7 @@ function facts({ question, choices, fromMembers, other, color, closesAt, url, ro
         state: rows ? 'closed' : 'open',
         question: clean(question, P.LIMITS.question, 'Community vote'),
         choices: choices.map((name, i) => clean(name, P.LIMITS.choice, `Picture ${i + 1}`, { signs: !fromMembers })),
-        other: other !== false, closes: seconds(closesAt), accent: accentFor(P.colorOf({ color }).accent), vote: url,
+        other: other !== false, closes: seconds(closesAt), accent: pageColor(P.colorOf({ color }).accent), vote: url,
         ...(rows ? { result: resultOf(rows, other) } : {}),
     };
 }
@@ -158,21 +158,23 @@ const text = {
     down: () => ': its web page is down.',
     /** `up`: an older version of it is there. `how`: the command. */
     failed: ({ up, how, why }) => (up ? `: its web page could not be changed, so it still shows how things were before. The vote is not affected. ${how} tries again. ${why}` : `: its web page could not be made. The vote is not affected. ${how} tries again. ${why}`),
-    /** The vote was cancelled, or its post was deleted by hand. */
-    stays: ({ why }) => ` ended without a result, but its web page still shows it. The bot keeps trying to change that. ${why}`,
-    staysForGood: ({ why }) => ` ended without a result, but its web page still shows it, and trying again does not help. ${why}`,
-    stillUp: ({ why }) => `: its web page could not be taken down so far. The bot keeps trying. ${why}`,
-    stillUpForGood: ({ how, why }) => `: its web page could not be taken down. ${how} tries again. ${why}`,
+    /** The vote was cancelled, or its post was deleted by hand. `up`: the page was up for sure. Otherwise every answer about it was lost, or it never came up. */
+    stays: ({ up, why }) => (up ? ` ended without a result, but its web page still shows it. The bot keeps trying to change that. ${why}` : ` ended without a result. It is not known if its web page is up, so the bot keeps trying to change it. ${why}`),
+    staysForGood: ({ up, why }) => (up ? ` ended without a result, but its web page still shows it, and trying again does not help. ${why}` : ` ended without a result. It is not known if its web page is up, and trying again does not help. ${why}`),
+    stillUp: ({ up, why }) => (up ? `: its web page could not be taken down so far. The bot keeps trying. ${why}` : `: it is not known if its web page is up. The bot keeps trying to take it down. ${why}`),
+    stillUpForGood: ({ up, how, why }) => (up ? `: its web page could not be taken down. ${how} tries again. ${why}` : `: it is not known if its web page is up. ${how} tries again to take it down. ${why}`),
     noDrawing: ({ why }) => `⚠️ Web pages of picture votes cannot be drawn right now: ${why}`,
 
     // The answers to `!picvote page`.
     making: ({ question, link }) => `🔗 The bot is making the web page of “${question}” again, with the pictures that are on its post now. Look at it in a minute: <${link}>`,
     /** The post of a vote that is over cannot be drawn again. */
-    taking: ({ question, link, how, past }) => `🗑️ The bot is taking the web page of “${question}” down. ${past ? 'The link on the result goes too. If the closed post has one, it stays, and leads to a page that says it is gone.' : 'The link on the post goes too, and the one in the last call.'} Look in a minute if the page is gone: <${link}>\nWhoever saw it before can still have the pictures for up to a day, and Discord and other apps keep their own copy of the preview.\n${how} brings it back.`,
+    taking: ({ question, link, how, past }) => `🗑️ The bot is taking the web page of “${question}” down. ${past ? 'The link on the result goes too. If the closed post has one, it stays, and leads to a page that says it is gone.' : 'The link on the post goes too, and the one in the last call.'} Look in a minute if the page is gone: <${link}>\nThe pictures can still open for up to a day for whoever has their address, and Discord and other apps keep their own copy of the preview.\n${how} brings it back.`,
+    /** It never came up, or it is down already. */
+    notUp: ({ question, link, how }) => `🗑️ The web page of “${question}” is not up, as far as the bot knows. If it is up after all, the bot takes it down: <${link}>\n${how} makes it.`,
     none: () => 'The bot makes no web page for this vote. That is decided when a vote starts.',
     onlyReal: () => 'A test vote never gets a web page. For a past vote, add its number from `!picvote history`, for example `!picvote page 1`.',
     noneOpen: () => 'There is no open picture vote. For a past one, add its number from `!picvote history`, for example `!picvote page 1` or `!picvote page remove 1`.',
     usage: () => '`!picvote page` makes the web page of the open vote again. `!picvote page remove` takes it down. For a past vote, add its number from `!picvote history`, for example `!picvote page 1`.',
 };
 
-module.exports = { nameFor, accentFor, clean, factsOf, pastFacts, createVotePages, text };
+module.exports = { linkEnd, pageColor, clean, factsOf, pastFacts, createVotePages, text };

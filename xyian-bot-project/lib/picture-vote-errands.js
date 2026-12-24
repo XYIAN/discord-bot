@@ -203,11 +203,8 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (await inTurn(() => pastOf(id) !== past)) await redrawResult(id);    // once every command before this one is through
     }
 
-    /** A result has to be drawn again because of its link to the web page. Never throws. */
-    function redraw(id) {
-        try { if (pastOf(id)) mustCommit({ ...state(), ...withFixes(resultFix(pastOf(id))) }); }
-        catch (e) { console.warn(`⚠️  Picture vote ${id}: its result keeps the old link: ${e.message}`); }
-    }
+    /** What goes into the save that changes the link to the web page of a vote: its result is drawn again. Nothing while it has none. */
+    const redrawing = (id) => comfort('a result keeps the old link to its web page', () => (pastOf(id) ? withFixes(resultFix(pastOf(id))) : {}));
 
     const fixJob = (fix) => ({
         key: `fix-${fix.id}-${fix.at}`, until: fix.at + P.ERRANDS.ms,
@@ -315,7 +312,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         }
     }
 
-    return { run, atClose, atEnd, atStart, latePosts, redraw, offers, offerOf, setOffer, endOffer };
+    return { run, atClose, atEnd, atStart, latePosts, redrawing, offers, offerOf, setOffer, endOffer };
 }
 
 module.exports = { createErrands };

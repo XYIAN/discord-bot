@@ -2738,7 +2738,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
-                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
                         (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
                         '`!picvote collect <question>` — Let members send in the pictures'

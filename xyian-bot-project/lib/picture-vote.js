@@ -243,8 +243,9 @@ const isPostOf = ({ components }, id) => JSON.stringify(components || []).includ
 /**
  * `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.52.0 has neither.
  * `told`: every member whose picture is in it has read that it can be on a public web page. Then it gets one, unless that is switched off.
+ * `untold`: the pictures are from a message of somebody else, who has read nothing. Then it gets one only when that is switched on.
  */
-const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers, told }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}), ...(fromMembers && told ? { web: true, told } : {}) });
+const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers, told, untold }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}), ...(fromMembers && told ? { web: true, told } : {}), ...(untold ? { web: false, untold } : {}) });
 /** The panel shows no board yet, or one that does not fit any more. */
 const needsBoard = (draft) => draft.board !== false && Boolean(boardName(draft)) && draft.board !== boardName(draft);
 const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
@@ -396,6 +397,8 @@ const whoButton = ({ id }) => ({ type: TYPE.button, style: 2, label: 'Who voted?
 /** On everything that says who won or what somebody picked. Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
 const REWORDED_NOTE = 'An official changed the wording after the first votes were in.';
 
+/** In the answer to `!picvote preview`: whoever uses `start` has to know it before. */
+const GOES_PUBLIC = '🔗 `!picvote start` also makes a public web page with these pictures. `!picvote new` can leave it off.';
 /** The link to the web page of a vote, on its post and its result. A line of its own, so that nobody takes it for the link to the vote. */
 const pageLine = (page) => (page ? `\n🔗 [Web page to share](${page})` : '');
 
@@ -403,8 +406,9 @@ const pageLine = (page) => (page ? `\n🔗 [Web page to share](${page})` : '');
  * The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there
  * `hide` can still take one off). `buttons: false` leaves them out of a preview that has no room for them.
  * The link to the web page is in the last text, because scripts/swap-vote-pictures.js reads the closing time there.
+ * `goesPublic`: only for `!picvote preview`, when the vote would get a web page. A panel has an option that says it.
  */
-function render(vote, { state, buttons: withButtons = true, page }) {
+function render(vote, { state, buttons: withButtons = true, page, goesPublic = false }) {
     const { total, rows, ideas } = tally(vote);
     const closed = state === 'closed';
     const secret = Boolean(vote.hideNumbers) && !closed;
@@ -443,7 +447,7 @@ function render(vote, { state, buttons: withButtons = true, page }) {
             type: TYPE.container,
             accent_color: accent,
             components: [
-                text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}`),
+                text(`## 🖼️ ${vote.question}${state === 'preview' ? `\n-# 👀 Preview. Nothing is posted yet.${goesPublic ? `\n-# ${GOES_PUBLIC}` : ''}` : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}`),
                 ...(vote.board ? [boardOf(vote)] : !own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
                 ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),
@@ -481,7 +485,8 @@ const previewOf = (draft, now) => createVote({ ...draft, id: 'preview', now });
 /** The entry about the web page. What it says about pictures from members has to be true whether it is ticked or not. */
 const pageOption = (draft) => ({
     label: 'Make a web page to share', value: 'web', default: wantsPage(draft),
-    description: !draft.fromMembers ? 'Anybody with the link sees the pictures, and later the result. It names no member'
+    description: draft.untold ? 'Puts the pictures on the public web. They are from somebody else, so ask them first'
+        : !draft.fromMembers ? 'Anybody with the link sees the pictures, and later the result. It names no member'
         : draft.told ? 'Puts the pictures on the public web. The members read that when they sent them in'
             : 'Puts the pictures on the public web. Not every member was told that, so ask them first',
 });
@@ -928,11 +933,14 @@ const how = (mode) => `\`!picvote ${mode} New server icon? | Thor | Wukong | 7 d
 const copyBlock = (s, most) => (oneLine(s) ? `\n\`\`\`\n${String(s).slice(0, most).replaceAll('```', "'''")}\n\`\`\`` : '');
 const besidesOther = ({ other }) => (other === false ? '' : ' besides Other');
 
+const GETS_PAGE = '🔗 It gets a public web page to share. The link shows up on the post as soon as the page is there. `!picvote page remove` takes the page down.';
+
 /** The answers to a command or a click. */
 const text = {
-    usage: (mode) => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${how(mode)}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in. \`!picvote new\` with the pictures sets it up with buttons and menus.`,
+    /** `web`: the bot makes web pages. */
+    usage: (mode, web = false) => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${how(mode)}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in. \`!picvote new\` with the pictures sets it up with buttons and menus.${web ? '\nA real vote also gets a public web page with the pictures, unless they are from somebody else\'s message. `!picvote new` lets you choose.' : ''}`,
     parse: {
-        usage: (mode) => (mode === 'new' ? text.parse.few(mode) : text.usage(mode)),
+        usage: (mode, web) => (mode === 'new' ? text.parse.few(mode) : text.usage(mode, web)),
         few: (mode) => `❌ That needs a question and at least ${LIMITS.minChoices} choices besides Other, with \`|\` between them:\n${how(mode)}`,
         many: () => `❌ That is too many choices. The most is ${LIMITS.maxChoices}, and Other is added to them.`,
         twice: () => '❌ Two of the choices are the same.',
@@ -959,8 +967,8 @@ const text = {
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
     /** For a panel in #general: the command is already typed there, so "type it elsewhere" would not say what to do. */
     notTriedInGeneral: () => '❌ A test vote does not go in #general. Type `!picvote new` with the pictures in #beta-testing and try it there. **Start the vote** works from here.',
-    /** `page`: it gets a web page, which is made after the post. */
-    started: (vote, url, page = false) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.${page ? '\n🔗 It gets a public web page to share. The link shows up on the post as soon as the page is there. `!picvote page remove` takes the page down.' : ''}`,
+    /** `page`: it gets a web page, which is made after the post. `borrowed`: it gets none, because of whose pictures they are. */
+    started: (vote, url, { page = false, borrowed = false } = {}) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.${page ? `\n${GETS_PAGE}` : borrowed ? '\n🔗 It gets no web page, because the pictures are from somebody else\'s message. For a vote with a page, ask them first and use `!picvote new`.' : ''}`,
     /** Discord answered the post with an error, so it may be up or not, see LATE. For officials, whatever they just tried to do with that vote. */
     unsure: (vote) => `⏳ Discord did not say if the ${vote.test ? 'test ' : ''}vote got through. The bot keeps looking for it in <#${vote.channelId}>, which can take ${LATE.ms / 60000} minutes. If it is there, it works like any other vote. If it never shows up, you can start it again after that. \`!picvote cancel ${word(vote)}\` removes it right away.`,
     /** The same for everybody, who can ask with `!picvote`. Also true in the second before a post is up. */
@@ -995,7 +1003,8 @@ const text = {
     noLongerAllowed: () => '❌ Only officials and admins can start a vote.',
     wrongWords: (why) => `${why}\nNothing changed. Press **Edit the words** to fix it, with one choice per line. What you typed is still there.`,
     onItsWay: () => 'The vote is on its way. Give it a moment.',
-    panelStarted: (vote, url) => `✅ The vote is open until ${stamp(vote.closesAt, 'F')}: ${url}`,
+    /** `page`: as in started(). The setup can be from before there were pages, and then its options did not say so. */
+    panelStarted: (vote, url, { page = false } = {}) => `✅ The vote is open until ${stamp(vote.closesAt, 'F')}: ${url}${page ? `\n${GETS_PAGE}` : ''}`,
     panelDropped: () => '🗑️ Thrown away. The real vote was not started.',
     panelOver: () => `⌛ This setup is over. A setup lasts ${DRAFTS.ms / 3600000} hours, and only the newest ${DRAFTS.kept} are kept. \`!picvote new\` with the pictures makes a new one.`,
     panelGone: () => '❌ The setup was deleted, and the pictures with it. `!picvote new` with the pictures makes a new one.',

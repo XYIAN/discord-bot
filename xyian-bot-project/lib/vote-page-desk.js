@@ -23,16 +23,19 @@
 //     n, at    the newest version and when it was made. 0: none yet
 //     sent     the version that the page has for sure
 //     says     the facts in version n. end: 'removed' or 'called-off' instead, when nothing of the vote is left on it
-//     v        the version in our links to it. Without it there is no link
+//     v        the version in our links to it. Without it there is no link, and nobody knows if the page is up
 //     down     an official took it down. asked: the officials have to hear when it is up, or down
 //     gave     the version that is not tried any more. warned: the one about which the officials have heard that it takes long
 //     over     it says how a past vote ended, and nothing more is to come
 // A vote without an entry has no page. The entry is made when its post is up, and never later.
+// A run-off has the same pictures as the vote before it, so it only gets a page when that one has one. See atStart().
 
 const P = require('./picture-vote');
 const W = require('./vote-page');
 
 const HOUR_MS = 60 * 60 * 1000;
+/** A page is given up after a day, and not before this many tries: the bot itself can have been away that long. */
+const MOST_TRIES = 5;
 /** A page that shows a vote which is gone, or a picture that has to go: the officials hear of it after this long. */
 const WARN_MS = HOUR_MS;
 
@@ -42,7 +45,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const isPage = (p) => Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string' && /^[a-z0-9-]+$/.test(p.name) && p.name.endsWith(`-${p.id}`) && Number.isInteger(p.n) && p.n >= 0 && Array.isArray(p.images));
 
 /** Without the two variables: no page, no link, no save, no command. */
-const NO_PAGES = { on: false, ids: () => [], linkOf: () => undefined, atStart: () => ({}), closing: () => {}, run: async () => {}, command: () => W.text.none() };
+const NO_PAGES = { on: false, ids: () => [], makes: () => false, linkOf: () => undefined, atStart: () => ({}), closing: () => {}, run: async () => {}, command: () => W.text.none() };
 
 /**
  * @param {object} deps
@@ -55,10 +58,11 @@ const NO_PAGES = { on: false, ids: () => [], linkOf: () => undefined, atStart: (
  * @param {(vote: object) => string} deps.nameOf
  * @param {(line: string, options?: { act?: boolean }) => Promise<*>} deps.tell   one line for the log; `act`: for the officials
  * @param {(id: string) => void} deps.relink         the link to the page of this vote is another one now, or gone
+ * @param {(id: string) => object} deps.redrawing    what goes into the save of that, so that no stop of the bot leaves an old link on a result
  * @param {(e: Error) => boolean} deps.isGone
  * @param {() => number} deps.now
  */
-function createPageDesk({ pages: maker, client, state, commit, download, urlOf, nameOf, tell, relink, isGone, now }) {
+function createPageDesk({ pages: maker, client, state, commit, download, urlOf, nameOf, tell, relink, redrawing, isGone, now }) {
     if (!maker) return NO_PAGES;
 
     const pages = () => (Array.isArray(state().pages) ? state().pages.filter(isPage) : []);
@@ -68,24 +72,27 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
 
     const addressOf = ({ name }) => `${maker.site}/${name}/`;
     /** For our own messages, or undefined when there is nothing to lead to. */
-    function linkOf(id) {
-        const page = find(id);
-        return page && page.v && !page.down ? `${addressOf(page)}${page.v > 1 ? `?v=${page.v}` : ''}` : undefined;
-    }
+    const linkTo = (page) => (page && page.v && !page.down ? `${addressOf(page)}${page.v > 1 ? `?v=${page.v}` : ''}` : undefined);
+    const linkOf = (id) => linkTo(find(id));
+    /** It has a page, or gets one. */
+    const makes = (id) => Boolean(find(id) && !find(id).down);
 
     /** Memory follows the disk, as for a vote. Whatever shows the link is drawn again when it is another one now. */
     function change(id, what) {
-        const before = linkOf(id);
-        if (!commit({ ...state(), pages: pages().map((p) => (p.id === id ? { ...p, ...what } : p)) })) throw new Error('could not save data/picture-vote.json');
-        if (linkOf(id) !== before) relink(id);
+        const before = find(id), after = { ...before, ...what }, isOther = linkTo(after) !== linkTo(before);
+        if (!commit({ ...state(), ...(isOther ? redrawing(id) : {}), pages: pages().map((p) => (p === before ? after : p)) })) throw new Error('could not save data/picture-vote.json');
+        if (isOther) relink(id);
     }
     const drop = (id) => { if (!commit({ ...state(), pages: pages().filter((p) => p.id !== id) })) throw new Error('could not save data/picture-vote.json'); };
 
-    /** What goes into the save that records the post of a vote. Never throws. Twice does no harm. */
+    /**
+     * What goes into the save that records the post of a vote. Never throws. Twice does no harm. A run-off has none when the vote before it has none, or
+     * a page that an official took down would be back at another address. What that vote says about it is not enough: older versions drop its `web`.
+     */
     function atStart(vote) {
         try {
-            if (!P.wantsPage(vote) || find(vote.id)) return {};
-            return { pages: [...pages(), { id: vote.id, name: W.nameFor(W.clean(vote.question, P.LIMITS.question, ''), vote.id), question: vote.question, images: vote.images, at: now(), n: 0, sent: 0, says: null, asked: true }] };
+            if (!P.wantsPage(vote) || find(vote.id) || (vote.runoffOf && !makes(vote.runoffOf))) return {};
+            return { pages: [...pages(), { id: vote.id, name: W.linkEnd(W.clean(vote.question, P.LIMITS.question, ''), vote.id), question: vote.question, images: vote.images, at: now(), n: 0, sent: 0, says: null, asked: true }] };
         } catch (e) {
             console.warn(`⚠️  Picture vote ${vote.id}: it gets no web page: ${e.message}`);
             return {};
@@ -100,7 +107,7 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
         try {
             const page = find(vote.id), says = page && W.factsOf(vote, urlOf(vote), { closed: true });
             if (!page || same(says, page.says)) return;
-            commit({ ...state(), pages: pages().map((p) => (p !== page ? p : page.down ? { ...p, says } : { ...p, says, n: p.n + 1, at: now(), ...(p.v ? { v: p.n + 1 } : {}) })) });
+            commit({ ...state(), pages: pages().map((p) => (p !== page ? p : { ...p, says, question: vote.question, ...(p.down ? {} : { n: p.n + 1, at: now(), ...(p.v ? { v: p.n + 1 } : {}) }) })) });
         } catch (e) {
             console.warn(`⚠️  Picture vote ${vote.id}: its web page does not know the result yet: ${e.message}`);
         }
@@ -120,6 +127,13 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
 
     /** Per page: { n, tries, retryAt }, for that version. Only in memory: after a restart everything gets one more try. */
     const pauses = new Map();
+    const waits = (id, n) => { const pause = pauses.get(id); return Boolean(pause && pause.n === n && now() < pause.retryAt); };
+    /** Before a try, so that nothing it does can lead to the next one right after it. How many there were before this one. */
+    function pause(id, n) {
+        const { tries } = pauses.get(id)?.n === n ? pauses.get(id) : { tries: 0 };
+        pauses.set(id, { n, tries: tries + 1, retryAt: now() + Math.min(60, 2 ** tries) * 60000 });
+        return tries;
+    }
     /** Pages of past votes that only go out again because the program had lost them. Nobody has to hear of it, or it could be 200 lines. */
     const again = new Set();
 
@@ -127,19 +141,16 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
     function jobFor(page) {
         const { id } = page, isLeft = openVote(id) || pastVote(id);
         // The oldest of the past votes leave their list, and their pages stay. And of a vote that ended before anybody tried to make its page nothing is there.
-        if (!isLeft && (page.over || (page.end && page.sent === page.n) || !page.n)) return () => drop(id);
+        if (!isLeft && (page.over || (page.end && page.sent === page.n) || !page.n)) return waits(id, 'drop') ? null : () => { pause(id, 'drop'); drop(id); pauses.delete(id); };
         const want = wanted(page);
         if (!want) return null;
         const fresh = isNew(page, want), n = fresh ? page.n + 1 : page.n;
         if (!fresh && (page.sent === n || page.gave === n)) return null;
-        const pause = pauses.get(id);
-        return pause && pause.n === n && now() < pause.retryAt ? null : () => bring(id, want, n, fresh);
+        return waits(id, n) ? null : () => bring(id, want, n, fresh);
     }
 
     async function bring(id, want, n, fresh) {
-        const { tries } = pauses.get(id)?.n === n ? pauses.get(id) : { tries: 0 };
-        // First, so that nothing below can lead to a try right after this one.
-        pauses.set(id, { n, tries: tries + 1, retryAt: now() + Math.min(60, 2 ** tries) * 60000 });
+        const tries = pause(id, n);
         if (fresh) change(id, { n, at: now(), end: want.end, ...(want.says ? { says: want.says } : {}), question: (openVote(id) || find(id)).question });
         try {
             const page = find(id), files = want.end ? [] : await picturesOf(page);
@@ -187,12 +198,13 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
             // Something is on the web that should not be there. So this is never given up, only what cannot work.
             if (!forGood && (took < WARN_MS || page.warned === n)) return;
             change(id, forGood ? { gave: n } : { warned: n });
-            const words = page.end === 'removed' ? (forGood ? 'stillUpForGood' : 'stillUp') : forGood ? 'staysForGood' : 'stays';
-            line(W.text[words]({ why: e.message, how: howFor(id, ' remove') }));
+            const up = Boolean(page.v), words = page.end === 'removed' ? (forGood ? 'stillUpForGood' : 'stillUp') : forGood ? 'staysForGood' : 'stays';
+            // An official took it down and waits for this. The page of a cancelled vote is nobody's work when its link was never on a post.
+            line(W.text[words]({ up, why: e.message, how: howFor(id, ' remove') }), up || page.end === 'removed');
             if (forGood && !openVote(id) && !pastVote(id)) drop(id);
             return;
         }
-        if (!forGood && took < P.ERRANDS.ms) return;
+        if (!forGood && (took < P.ERRANDS.ms || tries + 1 < MOST_TRIES)) return;
         change(id, { gave: n, ...(pastVote(id) ? { over: true } : {}) });
         line(W.text.failed({ up: Boolean(page.v && page.sent), why: e.message, how: howFor(id) }));
         again.delete(id);
@@ -227,10 +239,8 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
     let compared = false;
     /** Once after a start: what the program has lost goes out again, with the same number and without a word. */
     async function compare() {
-        const pause = pauses.get('');
-        if (compared || (pause && now() < pause.retryAt)) return;
-        const tries = pause ? pause.tries : 0;
-        pauses.set('', { tries: tries + 1, retryAt: now() + Math.min(60, 2 ** tries) * 60000 });
+        if (compared || waits('', 'list')) return;
+        pause('', 'list');
         const { votes, drawing } = await maker.list();
         compared = true;
         pauses.delete('');
@@ -296,7 +306,7 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
         if (remove) {
             change(page.id, { down: true, asked: true, gave: undefined, over: undefined });
             run();
-            return W.text.taking({ question, link, how: howFor(page.id), past: Boolean(past) });
+            return W.text[page.v ? 'taking' : 'notUp']({ question, link, how: howFor(page.id), past: Boolean(past) });
         }
         // The same facts under a new number: the pictures can be other ones.
         change(page.id, { ...(page.down ? { down: undefined, v: undefined } : {}), ...(page.end ? {} : { n: page.n + 1, at: now() }), asked: true, gave: undefined, over: undefined });
@@ -304,7 +314,7 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
         return W.text.making({ question, link });
     }
 
-    return { on: true, ids: () => pages().map(({ id }) => ({ id })), linkOf, atStart, closing, run, command };
+    return { on: true, ids: () => pages().map(({ id }) => ({ id })), makes, linkOf, atStart, closing, run, command };
 }
 
 module.exports = { createPageDesk };

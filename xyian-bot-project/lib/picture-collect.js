@@ -189,7 +189,7 @@ function modal(collection, { web = false } = {}) {
             field('Your picture', `PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. If you sent one in before, this one takes its place.`, {
                 type: TYPE.upload, custom_id: 'picture', min_values: 1, max_values: 1, required: true, file_types: ['.png', '.jpg', '.jpeg', '.webp'],
             }),
-            field('Its name', web ? 'If picked, everyone sees both, maybe also on a public web page. Only officials see who sent them.' : 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
+            field('Its name', web ? 'If picked, all see the picture and name, maybe on a public web page. Only officials see who sent it.' : 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
             field('Is it yours?', 'Pictures you may not use cannot go into a vote.', {
                 type: TYPE.checkboxes, custom_id: 'mine', min_values: 1, max_values: 1, required: true, options: [{ value: 'yes', label: 'I made it, or I may use it' }],
             }),

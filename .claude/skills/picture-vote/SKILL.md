@@ -107,7 +107,9 @@ members, cancelling deletes the only copies, so look at this option twice before
 
 **Make a web page to share** is on. Anybody with the link sees the pictures, also outside Discord,
 and at the end who won and the numbers. Take the tick off if the pictures are not for everybody. A vote
-without a page cannot get one later. `!picvote start` has no such switch: it always makes a page.
+without a page cannot get one later. `!picvote start` has no such switch: it makes a page. **Pictures from a
+message of somebody else** (you typed the command as a reply to it): the tick is off, and `start` makes no
+page, because nobody told them. Ask them first, then tick it.
 
 **Try it here** opens a test vote. Do not press **Start the vote** yet: it posts in
 `#community-votes` at once. So does `!picvote start …`, the way without a panel.
@@ -167,12 +169,15 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
   vote still counts.
 - **A typo, or more time:** `!picvote edit real`. New words show on the post and in the private
   messages at once, and voters read that the wording changed. Added days cannot be taken back,
-  and a vote never closes more than 14 days from today.
+  and a vote never closes more than 14 days from today. The link to the web page keeps the first words of the
+  old question for good, also after `!picvote page remove`. So if a name or a wrong word is in them, cancel and start again, with Kyle's yes.
 - **Better pictures:** skill `vote-picture-swap`. No vote is lost. Then `!picvote page`, because the
   web page keeps the old ones until somebody says so.
 - **A picture has to go from the web page:** `!picvote page remove` deletes the page with all its pictures,
-  and the link goes from the post. Copies that people or apps already have stay with them. After the swap,
-  `!picvote page` makes it again. The same works for a past vote, with its number from
+  and the link goes from the post. Copies that people or apps already have stay with them, and for up to a day the
+  pictures still open for whoever has their address. If that is too long, tell Kyle: the steps to empty that
+  cache are in the private repo with the vote pages. After the swap, `!picvote page` makes it again. A run-off has a
+  page of its own, so remove that one too. A run-off that starts after the removal gets none. The same works for a past vote, with its number from
   `!picvote history`. Typed ideas are never on the page, so `hide` has nothing to do there.
 - **Last call:** 12 hours before a vote of 2 days or more closes, one line goes to `#general`
   by itself, without a ping. A test vote has none, so look at the first real one.
@@ -189,8 +194,8 @@ messages, `result sent to … of … voters` follows, after about a second for e
 The web page shows the result about a minute later, and the link under the result leads to it.
 
 - **A tie:** the officials get a message in `#leadership-roundtable` with **Vote again (2 days)**.
-  It works once, for 7 days, and opens a real vote with only the tied pictures at once. If that
-  one ties too, or **Other ideas got the most votes**, the bot names no winner and Kyle decides.
+  It works once, for 7 days, and opens a real vote with only the tied pictures at once. It gets a web page if the
+  first vote has one. If that one ties too, or **Other ideas got the most votes**, the bot names no winner and Kyle decides.
   The result shows the tied pictures small, each beside its name.
 - **A winner:** show Kyle the exact picture that would go up, border included. A server icon
   is then changed from the private icons repo.
@@ -205,6 +210,7 @@ The web page shows the result about a minute later, and the link under the resul
 | `may be up or not, and the bot cannot look for it right now`, in `#debug-logs` | The same, but Discord is down. The bot looks until it gets an answer |
 | `could not be posted and is dropped`, in `#leadership-roundtable` | Nothing is public. Start it again |
 | `its web page could not be made`, or `changed` | The vote is not affected. The bot tried for a day, or the reason behind it will not go away by itself. Tell Kyle the reason, and type `!picvote page` once it is fixed |
+| `It is not known if its web page is up` | The page was never up as far as the bot knows, for example because the program that makes the pages is down. The bot goes on trying. Nobody has its link, so there is no hurry. If the line comes after `!picvote page remove`, open the link in that answer: if there are pictures, do as in the next row |
 | `its web page still shows it`, or `could not be taken down` | Something is on the web that should be gone. The bot keeps trying unless the line says that it does not help. Tell Kyle at once: the program that makes the pages has to be looked at. How it works is in its private repo, the one with the vote pages |
 | Nothing at all, but the post has no link | Look at the start of the log in Railway: `Picture votes get a web page` has to be there. If it is not, the two variables are missing, see `docs/ENV-AND-CHANNELS.md` |
 | `did not go through and is retried`, in `#debug-logs` | It tries again by itself. Look at the channel before you do anything |

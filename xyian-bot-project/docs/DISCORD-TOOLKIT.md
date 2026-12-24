@@ -101,7 +101,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
-| share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of every real vote, unless the setup says no. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
+| share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of a real vote, unless the setup says no, the pictures of `!picvote start` are from somebody else's message, or it is the run-off of a vote without a page. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |

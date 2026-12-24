@@ -104,17 +104,17 @@ const acts = (w) => w.reports.filter((_, i) => w.acts[i]);
 
 test('the end of the link: the first words of the question in small letters and digits, then the id', () => {
     for (const [question, name] of [
-        ['New server icon?', 'new-server-icon-my0tr1fz'], ['Which banner for January?', 'which-banner-for-january-my0tr1fz'],
-        ['Which of these six pictures should greet everybody', 'which-of-these-six-pictures-my0tr1fz'], ['Exactly thirty characters here', 'exactly-thirty-characters-here-my0tr1fz'], ['Exactly thirty characters heres', 'exactly-thirty-characters-my0tr1fz'],
-        ['Donaudampfschifffahrtsgesellschaftskapitän', 'donaudampfschifffahrtsgesellsc-my0tr1fz'], ['Größte Übung für Ægir? Łódź!', 'grosste-ubung-fur-aegir-lodz-my0tr1fz'], ['Best holiday look? 🎄', 'best-holiday-look-my0tr1fz'],
-        ['最好的图标是哪个?', 'vote-my0tr1fz'], ['???', 'vote-my0tr1fz'], ['', 'vote-my0tr1fz'], ['  -- A   B --', 'a-b-my0tr1fz'], ['ＦＵＬＬ ｗｉｄｔｈ ①', 'full-width-1-my0tr1fz'],
-        ['10000000000000000042 what', 'vote-my0tr1fz'], ['İstanbul', 'istanbul-my0tr1fz'],
-    ]) assert.strictEqual(W.nameFor(question, 'my0tr1fz'), name, question);
+        ['New server icon?', 'new-server-icon-cake42'], ['Which banner for January?', 'which-banner-for-january-cake42'],
+        ['Whose cake was the best at our summer party', 'whose-cake-was-the-best-at-our-cake42'], ['Exactly thirty characters here', 'exactly-thirty-characters-here-cake42'], ['Exactly thirty characters heres', 'exactly-thirty-characters-cake42'],
+        ['Donaudampfschifffahrtsgesellschaftskapitän', 'donaudampfschifffahrtsgesellsc-cake42'], ['Größte Übung für Ægir? Łódź!', 'grosste-ubung-fur-aegir-lodz-cake42'], ['Pie or cake? 🥧', 'pie-or-cake-cake42'],
+        ['最好的图标是哪个?', 'vote-cake42'], ['???', 'vote-cake42'], ['', 'vote-cake42'], ['  -- A   B --', 'a-b-cake42'], ['ＦＵＬＬ ｗｉｄｔｈ ①', 'full-width-1-cake42'],
+        ['10000000000000000042 what', 'vote-cake42'], ['İstanbul', 'istanbul-cake42'],
+    ]) assert.strictEqual(W.linkEnd(question, 'cake42'), name, question);
 });
 test('the color of a page is the one of the vote, and orange for the normal purple', () => {
     const of = (color) => W.factsOf({ ...vote({ color }), messageId: '1' }, 'x').accent;
     assert.deepStrictEqual([undefined, 'gold', 'blue', 'green', 'red', 'nonsense'].map(of), ['#d9791f', '#f1c40f', '#3498db', '#2ecc71', '#e74c3c', '#d9791f']);
-    assert.strictEqual(W.accentFor(0x00000a), '#00000a', 'six digits also for a dark color');
+    assert.strictEqual(W.pageColor(0x00000a), '#00000a', 'six digits also for a dark color');
 });
 test('the texts are written for Discord, and a page gets them without its signs, without a member and without an id', () => {
     const id = '100000000000000042';
@@ -163,7 +163,7 @@ test('whatever the texts are, the facts are what the helper takes', () => {
     for (let k = 0; k < 4000; k++) {
         const n = 2 + rnd(5), v = { ...vote({ question: some(200), choices: Array.from({ length: n }, () => some(60)), images: ['1.png'], fromMembers: rnd(2) === 1, other: rnd(2) === 1 }), id: 'mj3k9x2a', messageId: '1' };
         const facts = W.factsOf(v, 'https://discord.com/channels/g/votes/10000000000000042', { closed: rnd(2) === 1 });
-        assert.strictEqual(wrong({ v: 1, id: v.id, name: W.nameFor(v.question, v.id), n: 1, ...facts }, v.id, 1), null, JSON.stringify([v.question, v.choices]));
+        assert.strictEqual(wrong({ v: 1, id: v.id, name: W.linkEnd(v.question, v.id), n: 1, ...facts }, v.id, 1), null, JSON.stringify([v.question, v.choices]));
     }
 });
 test('without both variables there are no pages, and with a wrong one neither', () => {
@@ -304,6 +304,61 @@ test('a panel from the version before has no such entry: what is picked there sa
     assert.ok(chosen(w.panel.body, 'options').includes('web'), 'the new one shows it');
     await w.use('start'); await quiet(w);
     assert.strictEqual(h.votes.size, 1);
+});
+test('PICTURES FROM THE MESSAGE OF SOMEBODY ELSE, who was not asked: no page by itself, and whoever starts the vote reads why', async () => {
+    const h = helper(), words = 'Best fan art? | Apple | Berry';
+    const plain = world({ pages: h.pages });
+    const told = await plain.say(`start ${words}`, { reference: pics(2), referenceBy: '1001' }); await quiet(plain);
+    assert.match(told, /✅ The vote is open until[^]*no web page, because the pictures are from somebody else's message/);
+    assert.deepStrictEqual([h.sent, pagesOf(plain), shared(plain.posts()[0])], [[], [], null]);
+
+    const w = await panelled(`new ${words}`, [], { pages: h.pages }, (() => { const x = world({ pages: h.pages }), { say } = x; x.say = (typed, options) => say(typed, { ...options, reference: pics(2), referenceBy: '1001' }); return x; })());
+    const option = () => menuOf(w.panel.body, 'options').options.find((o) => o.value === 'web');
+    assert.deepStrictEqual([option().default, /public web[^]*somebody else[^]*ask/.test(option().description)], [false, true], option().description);
+    fits(w.panel.body, 'the panel');
+    await w.use('color', { values: ['red'] });
+    assert.strictEqual(option().default, false, 'another menu does not switch it on');
+    await w.use('options', { values: ['other', 'web'] });
+    assert.deepStrictEqual([option().default, /somebody else/.test(option().description)], [true, true], 'an official can switch it on');
+    await w.use('color', { values: ['gold'] });
+    assert.strictEqual(option().default, true);
+    await w.use('start'); await quiet(w);
+    assert.strictEqual(h.votes.size, 1);
+    assert.doesNotMatch(JSON.stringify(w.state().open), /untold/);
+
+    const mine = world({ pages: helper().pages });
+    assert.match(await mine.say(`start ${words}`, { reference: pics(2), referenceBy: ADMIN }), /public web page to share/, 'their own message, and nobody has to be asked');
+    const attached = world({ pages: helper().pages });
+    assert.match(await attached.say(`start ${words}`, { files: pics(2), reference: pics(2), referenceBy: '1001' }), /public web page to share/, 'the pictures on the command count');
+    assert.doesNotMatch(await mine.say(`test ${words}`, { channel: 'lab', reference: pics(2), referenceBy: '1001' }), /web page/, 'a test vote never has one, so there is nothing to say');
+    const without = world();
+    assert.doesNotMatch(await without.say(`start ${words}`, { reference: pics(2), referenceBy: '1001' }), /web page/);
+    await without.say('cancel real'); await without.say(`new ${words}`, { reference: pics(2), referenceBy: '1001' });
+    assert.doesNotMatch(without.disk, /untold|"web"/);
+});
+test('officials read BEFORE the start that the pictures get on the public web: in the words about the command and in the preview', async () => {
+    const w = world({ pages: helper().pages }), public_ = /public web page/;
+    for (const typed of ['start', 'test', 'preview']) assert.match(await w.say(typed), public_, typed);
+    const preview = await w.say('preview Best pie? | Apple | Berry', { files: pics(2) });
+    assert.match(preview, /Nothing is posted yet\.[^]*`!picvote start`[^]*public web page[^]*`!picvote new`/);
+    assert.doesNotMatch(await w.say('preview Best pie? | Apple | Berry', { reference: pics(2), referenceBy: '1001' }), public_, 'that one would get none');
+    assert.doesNotMatch((await panelled('new', pics(2), { pages: helper().pages }), said(w.lastReply)), /undefined/);
+    for (const over of [{}, { names: true }]) fits(P.render(worst(() => 'w'.repeat(P.LIMITS.idea), over), { state: 'preview', goesPublic: true }), 'the longest preview');
+    const without = world();
+    for (const typed of ['start', 'preview Best pie? | Apple | Berry']) assert.doesNotMatch(await without.say(typed, { files: pics(2) }), /web page/, typed);
+});
+test('a setup from before there were pages is started after that: the line that stays of it says that the vote gets a public one', async () => {
+    const h = helper(), w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3));
+    w.pages = h.pages;
+    w.restart();
+    await w.use('start');
+    assert.match(said(w.panel.body), /^✅ The vote is open until[^]*public web page[^]*`!picvote page remove`/);
+    await quiet(w); await w.use('start');
+    assert.match(said(w.panel.body), /public web page/, 'a second press says the same');
+
+    const off = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3), { pages: h.pages });
+    await off.use('options', { values: ['other'] }); await off.use('start');
+    assert.doesNotMatch(said(off.panel.body), /web page/);
 });
 test('a test vote never gets a page, and neither does a preview, a setup or a try from the panel', async () => {
     const h = helper(), w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3), { pages: h.pages });
@@ -522,6 +577,59 @@ test('a tie: the run-off gets a page of its own, and the result keeps the link t
     assert.match(said(result.body), /This tie goes to a run-off/);
     assert.deepStrictEqual([h.at(shared(result)).facts.id, h.at(shared(post)).facts.id], [first.id, second.id]);
 });
+/** "Vote again" under the question to the officials. Returns the answer. */
+const voteAgain = async (w) => {
+    const i = w.press(ADMIN, `pv:${w.state().offers.at(-1).id}:again`, { on: w.messages.find((m) => /^🤝/.test(m.body.content || '')) });
+    await i.done; await quiet(w); await w.run(w.now + 2 * MINUTE); await quiet(w);
+    return heard(i);
+};
+test('A PAGE THAT WAS TAKEN DOWN does not come back with the run-off: not when it went before the end, not when it went after it, and not in the last second', async () => {
+    for (const when of ['before the end', 'after the end', 'while the post of the run-off is on its way']) {
+        const w = await shown(), { h } = w;
+        const remove = async (typed) => { await w.say(typed); await quiet(w); };
+        if (when === 'before the end') await remove('page remove');
+        await w.click('1001', 0); await w.click('1002', 1);
+        await w.say('close real'); await quiet(w);
+        if (when === 'after the end') await remove('page remove 1');
+        let going = null;
+        if (/on its way/.test(when)) w.onSend = (phase, payload, channel) => { if (phase === 'after' && channel === 'votes' && !going) going = w.say('page remove 1'); };
+        const told = await voteAgain(w);
+        await going;
+        assert.match(told, /✅ The vote is open until/, when);
+        assert.doesNotMatch(told, /web page/, when);
+        assert.deepStrictEqual([[...h.votes.values()].map((x) => x.facts.state), pagesOf(w).length, shared(w.posts().at(-1))], [['removed'], 1, null], when);
+        assert.match(await w.say('page'), /The bot makes no web page for this vote/, when);
+    }
+});
+test('taken down and made again before the button is pressed: then the run-off has a page too', async () => {
+    const w = await shown(), { h } = w;
+    await w.click('1001', 0); await w.click('1002', 1); await w.say('close real'); await quiet(w);
+    await w.say('page remove 1'); await quiet(w); await w.say('page 1'); await quiet(w);
+    assert.match(await voteAgain(w), /public web page to share/);
+    assert.deepStrictEqual([...h.votes.values()].map((x) => x.facts.state), ['closed', 'open']);
+});
+test('a tie of a vote without a page: its run-off has none either, also when the bot no longer knows why', async () => {
+    const old = handedOver(), h = helper();                                     // open since before there were pages
+    old.pages = h.pages;
+    await old.boot();
+    const counts = old.counts(), most = Math.max(...counts.slice(0, 2));
+    let who = 5000;
+    for (const i of [0, 1]) for (let n = counts[i]; n < most + 5; n++) await old.click(String(who++), i);
+    await old.say('close real'); await quiet(old);
+    assert.doesNotMatch(await voteAgain(old), /web page/);
+    assert.deepStrictEqual([h.sent, pagesOf(old)], [[], []]);
+
+    // Switched off in the setup, and an older version closed it. That one drops `web`.
+    const w = await panelled('new Best cake? | Apple | Berry', pics(2), { pages: h.pages });
+    await w.use('options', { values: ['other', 'dms', 'call'] }); await w.use('start');
+    await w.click('1001', 0); await w.click('1002', 1); await w.say('close real'); await quiet(w);
+    const s = w.state();
+    delete s.offers[0].web; delete s.past[0].web;
+    w.disk = JSON.stringify(s);
+    await w.boot();
+    assert.doesNotMatch(await voteAgain(w), /web page/);
+    assert.deepStrictEqual([h.sent, pagesOf(w)], [[], []]);
+});
 
 // ── When it does not work ───────────────────────────────────────────────────
 
@@ -616,6 +724,80 @@ test('a cancelled vote whose page stays up: one line to the officials after an h
     await w.run(w.now + 61 * MINUTE); await quiet(w);
     assert.deepStrictEqual([w.up().state, pagesOf(w)], ['called-off', []]);
 });
+test('A PAGE THAT NEVER CAME UP: nobody reads that it still shows something. The bot does not know, and says so', async () => {
+    const start = async () => {
+        const h = helper(), w = world({ pages: h.pages });
+        h.mode = () => 'away';
+        await quietly(async () => { await w.say(START, { files: pics(3) }); await quiet(w); });
+        return { h, w };
+    };
+    const { h, w } = await start();
+    await quietly(async () => { await w.say('cancel real'); await w.run(w.now + 5 * HOUR, 5 * MINUTE); });
+    const lines = w.reports.filter((x) => /web page/.test(x));
+    assert.deepStrictEqual([lines.length, acts(w)], [1, []], 'its link was never on a post, so no official has to do anything');
+    assert.match(lines[0], /ended without a result\. It is not known if its web page is up/);
+    assert.doesNotMatch(lines[0], /still shows it/);
+    h.mode = () => null;
+    await w.run(w.now + 61 * MINUTE); await quiet(w);
+    assert.deepStrictEqual(pagesOf(w), []);
+
+    const { h: h2, w: x } = await start();
+    const told = await quietly(() => x.say('page remove'));
+    assert.match(told, /is not up, as far as the bot knows[^]*`!picvote page` makes it/);
+    assert.doesNotMatch(told, /link on the post goes|taking the web page/);
+    await quietly(() => x.run(x.now + 3 * HOUR, 5 * MINUTE));
+    assert.deepStrictEqual([acts(x).length, /not known if its web page is up/.test(acts(x)[0]), /could not be taken down/.test(acts(x)[0])], [1, true, false], acts(x).join('\n'));
+    h2.mode = () => null;
+    await x.run(x.now + 61 * MINUTE); await quiet(x);
+    assert.strictEqual(x.up ? x.up() : h2.votes.get(x.vote().id).facts.state, 'removed');
+
+    for (const [typed, line] of [['cancel real', /trying again does not help/], ['page remove', /tries again/]]) {
+        const { h: h3, w: y } = await start();
+        h3.mode = (method) => (method === 'PUT' ? 400 : null);
+        await quietly(async () => { await y.say(typed); await quiet(y); await y.run(y.now + 5 * MINUTE); });
+        const said3 = y.reports.filter((l) => /web page/.test(l)).at(-1);
+        assert.ok(/not known if its web page is up/.test(said3) && line.test(said3), said3);
+    }
+});
+test('the bot was away for more than a day while a page was due: it gets several tries, and not one', async () => {
+    const h = helper(), w = world({ pages: h.pages });
+    h.mode = () => 'away';
+    await quietly(async () => {
+        await w.say(`${START} | 7 days`, { files: pics(3) }); await quiet(w);
+        w.now += 30 * HOUR;
+        await w.boot(); await quiet(w);
+        assert.deepStrictEqual(acts(w), []);
+        h.mode = () => null;
+        await w.run(w.now + 5 * MINUTE); await quiet(w);
+    });
+    assert.ok(h.at(shared(w.posts()[0])));
+
+    const never = helper(), x = world({ pages: never.pages });
+    never.mode = () => 'away';
+    await quietly(async () => { await x.say(START, { files: pics(3) }); await quiet(x); x.now += 30 * HOUR; await x.boot(); await x.run(x.now + 2 * HOUR); });
+    assert.strictEqual(acts(x).filter((l) => /web page could not be made/.test(l)).length, 1, 'and then it ends, as always');
+});
+test('the words were changed and the vote is over before its page came up: the line names it as it is called now', async () => {
+    const h = helper(); let release;
+    const gate = new Promise((done) => { release = done; }), w = world({ pages: { ...h.pages, send: async (...all) => { await gate; return h.pages.send(...all); } } });
+    await w.say(START, { files: pics(3) }); await settle();
+    await (await editing(w)).words('Best pie of all?', ['Apple', 'Berry', 'Cherry']);
+    await w.say('close real'); await settle();
+    release();
+    await quiet(w); await w.run(w.now + 5 * MINUTE); await quiet(w);
+    assert.deepStrictEqual(w.reports.filter((l) => /its web page is up/.test(l)).map((l) => /“(.*?)”/.exec(l)[1]), ['Best pie of all?']);
+});
+test('an entry that is of no use any more, and a disk that cannot be written: that is tried with pauses too, and does not hold up the other pages', async () => {
+    const h = helper(), w = world({ pages: h.pages });
+    w.disk = JSON.stringify({ open: [], past: [], pages: [{ id: 'zzzzzz', name: 'a-zzzzzz', question: 'Old?', images: [], at: T0, n: 2, sent: 2, end: 'called-off', says: null }] });
+    w.saveWorks = false;
+    const saves = w.saves;
+    await quietly(async () => { await w.boot(); await w.run(w.now + 3 * HOUR); });
+    assert.ok(w.saves - saves >= 2 && w.saves - saves < 12, `${w.saves - saves} saves in 3 hours`);
+    w.saveWorks = true;
+    await w.run(w.now + 61 * MINUTE);
+    assert.deepStrictEqual(pagesOf(w), []);
+});
 test('a picture that did not arrive whole is fetched once more', async () => {
     const h = helper(), w = world({ pages: h.pages });
     const get = w.client.rest.get;
@@ -700,6 +882,19 @@ test('the answer of the helper gets lost, or a send does not reach it, at any po
         if (how === 'hang') h.late = 60;
         h.mode = () => (++n === call ? how : null);
         await quietly(() => life(w));
+    }
+});
+test('THE BOT IS STOPPED at any save around `!picvote page` for a past vote: the link on its result is right in the end', async () => {
+    for (const typed of ['page remove 1', 'page 1']) for (let save = 1; save <= 6; save++) for (const when of ['before', 'after']) {
+        const w = await shown(), { h } = w, what = `${typed}, save ${save}, ${when}`;
+        await w.click('1001', 0); await w.say('close real'); await quiet(w); await w.run(w.now + 5 * MINUTE); await quiet(w);
+        assert.strictEqual(versionIn(shared(w.results()[0])), 2);
+        w.killAt = { save: w.saves + save, when };
+        await quietly(async () => { try { await w.say(typed); await quiet(w); } catch (e) { if (!w.dead) throw e; } });
+        w.killAt = null;
+        await w.boot(); await quiet(w); await w.run(w.now + 5 * MINUTE); await quiet(w);
+        const page = pageOf(w, w.id), link = shared(w.results()[0]);
+        assert.deepStrictEqual([link, h.votes.get(w.id).facts.n], [page.down ? null : `${SITE}/${page.name}/?v=${page.v}`, page.n], what);
     }
 });
 test('it is up, but that cannot be saved: it goes out again with the usual pauses and not every minute', async () => {
@@ -819,7 +1014,7 @@ test('`!picvote page remove` takes the page and its pictures down and the link o
     const [call] = w.in('general');
     assert.ok(shared(call));
     const told = await w.say('page remove real');
-    assert.match(told, /taking the web page of “Best cake\?” down[^]*for up to a day[^]*own copy[^]*`!picvote page` brings it back/);
+    assert.match(told, /taking the web page of “Best cake\?” down[^]*can still open for up to a day for whoever has their address[^]*own copy[^]*`!picvote page` brings it back/);
     await quiet(w); await w.run(w.now + 2 * MINUTE);
     assert.deepStrictEqual([h.votes.get(w.id), shared(post), shared(call)], [{ facts: { v: 1, id: w.id, name: `best-cake-${w.id}`, n: 2, state: 'removed' }, pictures: [] }, null, null]);
     assert.ok(w.reports.some((x) => /its web page is down\.$/.test(x)));
@@ -927,6 +1122,7 @@ test('members read that their picture can get on a public web page before they s
     assert.match(words(w.post()), /public web page, without your name/);
     const texts = JSON.stringify(box);
     assert.match(texts, /public web page/);
+    assert.match(box.components[1].description, /the picture and name.*public web page\. Only officials see who sent it/, 'nobody has to guess what “both” is');
     for (const { label, description } of box.components) assert.ok(label.length <= 45 && description.length <= 100, `${description.length}: ${description}`);
     assert.match(await w.send('1001', 'Thor'), /^✅/);
     assert.match(words(w.about('Thor')[0]), /public web page[^]*The member has read that/);
@@ -1004,6 +1200,19 @@ test('the privacy page and the terms say what everybody on the web can see', () 
     for (const part of [/pictures with their names/, /who won and the numbers/, /Never who voted/, /what somebody typed/]) assert.match(line, part);
     assert.match(page('xy-elder-privacy.md').find((l) => l.startsWith('| A picture you send in')), /public web page/);
     assert.match(page('xy-elder-terms.md').find((l) => l.startsWith('- **What you share.**')), /public web page/);
+
+    const privacy = page('xy-elder-privacy.md');
+    assert.match(line, /no end date/, 'how long');
+    assert.match(privacy.find((l) => /take down the web page of a vote/.test(l)) || '', /owner[^]*200 votes/, 'no command reaches an older one');
+    assert.match(privacy.find((l) => /^\|.*internet address/.test(l)) || '', /midnight UTC/, 'whoever opens a page');
+    assert.match(privacy.find((l) => l.startsWith('- **Railway**')), /internet address/);
+    assert.match(privacy.find((l) => l.startsWith('Not reached by this')), /web pages of votes/);
+    // Both changed with the web pages, and they say that the date at the top shows the latest version.
+    const [, release] = /^## \[3\.57\.0\] - (\S+)$/m.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'CHANGELOG.md'), 'utf8'));
+    for (const name of ['xy-elder-privacy.md', 'xy-elder-terms.md']) {
+        const [, date] = /\b([A-Z][a-z]+ \d+, \d{4})/.exec(page(name).join('\n'));
+        assert.ok(Date.parse(`${date} UTC`) >= Date.parse(`${release}T00:00:00Z`), `${name}: ${date}, but version 3.57.0 is from ${release}`);
+    }
 });
 test('every new text is plain: no dash as a sign, no name of a part inside the bot, and short', () => {
     const page = { id: 'mjsecret', question: 'Best cake?', name: 'best-cake-mjsecret' }, texts = [...Object.values(W.text)].flatMap((f) => [f({ ...page, link: 'L', how: '`!picvote page`', n: 2, why: 'no', up: true }), f({ ...page, link: 'L', how: '`!picvote page`', n: 1, why: 'no', up: false })]);

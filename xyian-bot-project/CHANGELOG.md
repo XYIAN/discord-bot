@@ -10,7 +10,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🏆 Once a vote is closed, its page shows who won, with the numbers. It never shows who voted, and it never shows the ideas people typed.
 - 📮 A picture you send in for a vote can be on that page too, with the name you gave it and without your name. You read that before you send it.
 - 🗳️ A vote that is open right now stays as it is.
-- 🛡️ **Officials:** every real vote gets a page, unless you leave out **Make a web page to share** in the options of `!picvote new`. `!picvote page remove` takes a page down, and `!picvote page` makes it again. For a past vote, add its number from `!picvote history`.
+- 🛡️ **Officials:** every real vote gets a page, unless you leave out **Make a web page to share** in the options of `!picvote new`. If you use the pictures from somebody else's message, ask them first: then the page is off until you tick it, and `!picvote start` makes none. `!picvote page remove` takes a page down, and `!picvote page` makes it again. For a past vote, add its number from `!picvote history`.
 
 ## [3.56.0] - 2026-12-24
 ### A picture vote that comes late still counts

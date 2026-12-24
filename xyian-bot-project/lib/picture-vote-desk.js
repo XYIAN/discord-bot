@@ -303,7 +303,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!vote.test && opened.messageId) await tell(openLine(opened));
         return opened;
     }
-    const started = (vote) => (vote.messageId ? P.text.started(vote, urlOf(vote), web.on && P.wantsPage(vote)) : P.text.unsure(vote));
+    const started = (vote, more) => (vote.messageId ? P.text.started(vote, urlOf(vote), { page: web.makes(vote.id), ...more }) : P.text.unsure(vote));
 
     async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
@@ -602,13 +602,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId, officialIds, pageOf: (id) => web.linkOf(id), now });
 
-    /** The link to the web page of a vote is another one now, or gone. A post that is closed stays as it is, because nobody can draw it again. */
+    /** The link to the web page of a vote is another one now, or gone, and that is saved. A post that is closed stays as it is, because nobody can draw it again. */
     function relink(id) {
         if (find(id)) touch(id);
-        else errands.redraw(id);
-        errands.run();
+        errands.run();                                                          // its result, see redrawing()
     }
-    const web = createPageDesk({ pages, client, state: () => state, commit, download, urlOf, nameOf, tell, relink, isGone, now });
+    const web = createPageDesk({ pages, client, state: () => state, commit, download, urlOf, nameOf, tell, relink, redrawing: errands.redrawing, isGone, now });
 
     async function step(id) {
         let vote = find(id);
@@ -660,12 +659,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     const reply = (message, payload) => message.reply({ ...(typeof payload === 'string' ? { content: payload } : payload), allowedMentions: { ...P.NO_PINGS, repliedUser: true } });
 
-    /** What is attached to the command, or else to the message it replies to. */
+    /** What is attached to the command, or else to the message it replies to: { found, borrowed }. `borrowed`: that message is from somebody else. */
     async function attachedTo(message) {
         const own = [...message.attachments.values()];
-        if (own.length || !message.reference) return own;
+        if (own.length || !message.reference) return { found: own };
         const other = await message.fetchReference().catch(() => null);
-        return other ? [...other.attachments.values()] : [];
+        return other ? { found: [...other.attachments.values()], borrowed: other.author?.id !== message.author.id } : { found: [] };
     }
 
     /** The pictures of a command: { files, images } or { error }. */
@@ -695,16 +694,17 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (test && isGeneral(message.channel)) return P.text.notInGeneral();
         const already = mode === 'preview' || mode === 'new' ? null : await inTheWay(test);
         if (already) return waitFor(already);
-        const found = ready ? [] : await attachedTo(message);
+        const { found = [], borrowed } = ready ? {} : await attachedTo(message);
+        const untold = Boolean(web.on && borrowed);                            // nobody told them that their pictures can be on a public web page
         const asked = ready || (mode === 'new' && !argText.trim() ? P.defaultWords(found.length) : P.parseStart(argText));
         if (!asked.ok && asked.reason === 'many' && !argText.trim()) return P.text.tooManyPictures(found.length);
-        if (!asked.ok) return P.text.parse[asked.reason](mode);
+        if (!asked.ok) return P.text.parse[asked.reason](mode, web.on);
         const pictures = ready || await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
         const { files, board: made } = await withBoard({ ...asked, test, images: pictures.images }, pictures.files);
 
         if (mode === 'new') {
-            const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, board: made, by: message.author.id, now: now() });
+            const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, board: made, by: message.author.id, now: now(), untold });
             mustCommit({ ...state, drafts: [...drafts(), draft] });
             if (ready) ready.used(draft.id);
             try {
@@ -721,11 +721,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
         const target = mode === 'start' ? await client.channels.fetch(channelId) : message.channel;
         const vote = P.createVote({
-            ...asked, id: newId(), images: pictures.images, board: made, test, by: message.author.id, now: now(),
+            ...asked, id: newId(), images: pictures.images, board: made, test, by: message.author.id, now: now(), ...(untold ? { web: false } : {}),
             guildId: target.guildId || message.guildId, channelId: target.id || channelId,
         });
-        if (mode === 'preview') return { ...P.render(vote, { state: 'preview' }), files: withTile(files, vote) };
-        return started(await open(vote, files));
+        if (mode === 'preview') return { ...P.render(vote, { state: 'preview', goesPublic: web.on && P.wantsPage(vote) }), files: withTile(files, vote) };
+        return started(await open(vote, files), { borrowed: untold && !test });
     }
 
     const real = () => state.open.find((v) => !v.test) || null;
@@ -886,7 +886,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const { action, rest } = split(argText);
         try {
             // Before the turn starts, because a closing must not wait for these pictures.
-            const ready = action === 'new' ? await collect.forPanel(rest, () => attachedTo(message)) : null;
+            const ready = action === 'new' ? await collect.forPanel(rest, async () => (await attachedTo(message)).found) : null;
             const answer = action === 'history' ? await history(message, rest) : action === 'collect' ? await collect.command(message, rest)
                 : action === 'page' ? web.command(rest) : ready && ready.error ? ready.error : action ? await inTurn(() => actions[action](message, rest, ready)) : collect.withLine(status());
             return answer && await reply(message, answer);
@@ -908,6 +908,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         try { await (await client.channels.fetch(at.channelId)).messages.edit(at.messageId, P.panelLine(line)); }
         catch (e) { if (!isGone(e)) console.warn(`⚠️  Picture vote: could not finish a panel: ${e.message}`); }
     }
+
+    const panelStarted = (vote) => P.text.panelStarted(vote, urlOf(vote), { page: web.makes(vote.id) });
 
     /** The panel was deleted by hand. Its pictures were the only copy. */
     async function panelGone(i, id) {
@@ -942,7 +944,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function launch(i, at, run, test) {
         const { id } = run;
         const mine = await known(id);                                          // it was pressed before
-        if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
+        if (mine) return finish(at, panelStarted(mine));
         if (find(id)) return whisper(i, P.text.unsure(find(id)));
         // Thrown away while this press waited, and then the panel says so. Or its vote was cancelled.
         if (!draftOf(id)) return run.dropped ? null : finish(at, P.text.panelOver());
@@ -971,7 +973,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             ...draft, board: made.board, id: test ? newId() : id, test, now: now(), guildId: target.guildId || i.guildId, channelId: target.id || channelId,
         }), made.files);
         if (test || !vote.messageId) return whisper(i, started(vote));
-        await finish(at, P.text.panelStarted(vote, urlOf(vote)));
+        await finish(at, panelStarted(vote));
     }
 
     async function usePanel(i, id, what) {
@@ -980,7 +982,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!draft) {
             const vote = find(id);
             await seen(i);
-            return finish(at, vote ? P.text.panelStarted(vote, urlOf(vote)) : P.text.panelOver());
+            return finish(at, vote ? panelStarted(vote) : P.text.panelOver());
         }
         if (draft.by !== i.user.id) return whisper(i, P.text.notYours());
         if (!mayStart(i)) return whisper(i, P.text.noLongerAllowed());

@@ -1,6 +1,6 @@
 # XY Elder: terms
 
-December 23, 2026
+December 24, 2026
 
 XY Elder is the bot of the ARCH2 Addicts Discord server. It answers questions about the game Archero 2, runs votes, counts activity for badges and posts reminders. If you use it, these rules apply.
 

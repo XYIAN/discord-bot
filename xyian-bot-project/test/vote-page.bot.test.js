@@ -65,6 +65,7 @@ function parent() {
         const { site, web, said, lines } = started(INSIDE, `${SITE}/`);
         assert.deepStrictEqual([site, web, lines], [SITE, true, [`✅ Picture votes get a web page: ${SITE}`]]);
         assert.match(said['!help'], /`!picvote page` — Make its web page again/);
+        assert.match(said['!help'], /`!picvote start [^\n]*public web page/, 'before the start, not after it');
         assert.ok(said['!help'].length <= 4096, `${said['!help'].length} characters`);
         assert.match(said['!picvote page'], /\*\*XYIAN OFFICIAL\*\*/);
     });

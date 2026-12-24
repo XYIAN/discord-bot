@@ -911,14 +911,14 @@ function world({ at = T0, pages = null } = {}) {
     w.run = async (until, every = MINUTE) => { while (w.now < until) { await w.advance(Math.min(until, w.now + every) - w.now); await w.desk.tick(); await settle(); } return w; };
 
     /** `!picvote <argText>` typed by someone. Returns the text of the answer; the payload is w.lastReply. */
-    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, mentions = [] } = {}) => {
+    w.say = async (argText, { from = ADMIN, channel: where = 'admin', files = [], reference = undefined, referenceBy = '1001', mentions = [] } = {}) => {
         const before = w.replies.length;
         const message = {
             id: snowflake(w.now, ++seq), content: `!picvote ${argText}`, author: { id: from, username: `user${from}`, bot: false }, member: { id: from, user: { id: from } },
             guildId: 'g', guild: { id: 'g' }, channelId: where, channel: channel(where),
             attachments: new Collection(files.map((f) => [f.id, f])),
             reference: reference ? { messageId: 'ref' } : null,
-            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', attachments: new Collection(reference.map((f) => [f.id, f])) }; },
+            fetchReference: async () => { if (!reference) throw unknownMessage(); return { id: 'ref', author: { id: referenceBy }, attachments: new Collection(reference.map((f) => [f.id, f])) }; },
             mentions: { users: new Collection(mentions.map((id) => [id, { id }])), members: new Collection(mentions.map((id) => [id, { id }])), repliedUser: null },
             reply: async (payload) => {
                 alive();
