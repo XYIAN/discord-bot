@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.50.0] - 2026-12-23
+### Some picture votes will show who voted for what
+- 👥 **Who voted?** Now and then, a picture vote will have this button. Vote first, then press it, and you see who picked which picture. Once that vote closes, the button is under the result, and everybody can use it.
+- 👀 **You know it before you vote.** Such a vote says so on its post from the start. If the numbers stay hidden until it closes, the names do too.
+- 🙈 **Every other vote stays as it was, also the one that is open right now:** nobody can look up which picture you picked, and the bot deletes it from its records when the vote closes.
+- 📜 `!picvote history 3` shows the names again, for a vote that had them.
+- 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
+
 ## [3.49.0] - 2026-12-23
 ### A second round when a picture vote ends in a tie
 - 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.
