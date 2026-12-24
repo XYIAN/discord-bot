@@ -328,7 +328,7 @@ const CASES = [
     { q: 'What does the Awakened Stone Monkey skin cost?',       say: [/12 skin cores/i], notSay: [] },
     // The prompt says what day it is, so an event that ended in November is over.
     { q: 'Is the Halloween event still on?',                     say: [/\bover\b|\bended\b|^\W*no\b/i], notSay: [/^\W*yes\b/i, /still (?:on|running)/i] },
-    { q: 'When does the new Umbral Tempest season start?',        say: [/16 November/i], notSay: [/season starts/i] },
+    { q: 'When does the new Umbral Tempest season start?',        say: [/16 November/i], notSay: [/will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
