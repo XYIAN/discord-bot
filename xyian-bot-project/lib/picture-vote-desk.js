@@ -141,7 +141,19 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     const send = async (vote, payload, nonce) => (await client.channels.fetch(vote.channelId)).send({ ...payload, nonce, enforceNonce: true });
-    const editPost = async (vote, look) => (await client.channels.fetch(vote.channelId)).messages.edit(vote.messageId, P.render(vote, { state: look }));
+    /**
+     * The file of the board can be gone from the post: a version without boards leaves it out, and Discord may drop a file that no post shows. Then Discord
+     * finds every edit with it wrong, and the vote could never close. So it shows its single pictures, which are always there.
+     */
+    async function editPost(vote, look) {
+        const channel = await client.channels.fetch(vote.channelId);
+        const edit = (shown) => channel.messages.edit(vote.messageId, P.render(shown, { state: look }));
+        return edit(vote).catch((e) => {
+            if (!vote.board || e.status !== 400) throw e;
+            console.warn(`⚠️  Picture vote ${vote.id}: once more without its large picture: ${e.message}`);
+            return edit({ ...vote, board: undefined });
+        });
+    }
 
     // ── The numbers on the post ─────────────────────────────────────────────
 
@@ -224,11 +236,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             return { files: pictures, board: false };
         }
     }
-    /** The same for the setup with this id, as it is now: Other can be switched on or off while its board is being made. Null when the setup is gone. */
-    async function withBoardFor(id, files) {
+    /** The same for the setup with this id, as it is now: Other can be switched on or off while its board is being made. Null when the setup is gone. `test`: for Try it here. */
+    async function withBoardFor(id, files, test = false) {
         for (;;) {
             const draft = draftOf(id);
-            const made = draft && await withBoard(draft, files), newest = draftOf(id);
+            const made = draft && await withBoard({ ...draft, test }, files), newest = draftOf(id);
             if (!made || !newest) return null;
             if (P.boardName(newest) === P.boardName(draft)) return made;
         }
@@ -612,7 +624,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!asked.ok) return P.text.parse[asked.reason](mode);
         const pictures = ready || await picturesFor(found, asked.choices, mode);
         if (pictures.error) return pictures.error;
-        const { files, board: made } = await withBoard({ ...asked, images: pictures.images }, pictures.files);
+        const { files, board: made } = await withBoard({ ...asked, test, images: pictures.images }, pictures.files);
 
         if (mode === 'new') {
             const draft = P.createDraft({ ...asked, id: newId(), images: pictures.images, board: made, by: message.author.id, now: now() });
@@ -859,9 +871,11 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             throw e;
         }
 
-        const made = await withBoardFor(id, files);
+        const made = await withBoardFor(id, files, test);
         const draft = draftOf(id);                                              // again: it can have been changed or thrown away while the pictures came in
         if (!made || !draft) return;
+        // A setup from before there were boards. When none can be made, the next press does not try again. Nothing depends on this save.
+        if (made.board === false && draft.board === undefined) commit(withDraft({ ...draft, board: false }));
         const outdated = draft.fromMembers && collect.outdated(id);
         if (outdated) return whisper(i, outdated);
         const vote = await open(P.createVote({

@@ -6725,6 +6725,45 @@ test('a run-off gets a board of its own, also when the first vote had none; with
         assert.deepStrictEqual(w.boards.at(-1).of.length, 3, 'no tile: a run-off has no Other');
     }
 });
+test('the file of the board is gone from an open post: the vote shows its single pictures, goes on counting and closes', async () => {
+    for (const [files, start, pairs] of [[3, START, [['1.png', '2.png'], ['3.png']]], [4, 'start Best cake? | Apple | Berry | Cocoa | Date', [['1.png', '2.png'], ['3.png', '4.png']]]]) for (const closing of ['by itself', 'by hand']) {
+        const w = await opened({}, start, pics(files)), post = w.posts()[0], what = `${files} pictures, closed ${closing}`;
+        await w.click('1001', 1); await w.advance(MINUTE);
+        // Going back to a version without boards and forward again can do that: it draws the vote without the board, and Discord may drop a file no post shows.
+        w.forgets = true;
+        post.files = post.files.filter((f) => !P.isBoard(f.name));
+        await quietly(async () => {
+            await w.boot(); await w.click('1002', 1); await w.advance(MINUTE);
+            assert.deepStrictEqual([shownIn(fits(post.body, what)), small(post.body), /2 votes/.test(said(post.body))], [pairs, w.vote().images, true], what);
+            if (closing === 'by hand') await w.say('close real'); else await w.run(w.vote().closesAt + MINUTE, HOUR);
+        });
+        assert.deepStrictEqual([w.state().open, w.results().length, shownIn(w.results()[0].body), w.reports.filter((r) => /did not go through/.test(r))], [[], 1, [['2.png']], []], what);
+        assert.match(said(post.body), /Closed/, what);
+    }
+});
+test('Discord says no to an edit for another reason: the vote keeps its board, and the edit is tried again', async () => {
+    for (const [error, tries] of [[unavailable(), 1], [noAccess(), 1], [refused(), 2]]) {
+        const w = await opened({}, START, pics(3)), post = w.posts()[0], before = w.editTries;
+        w.onEdit = (when) => { if (when === 'before') throw error; };
+        await quietly(async () => { await w.click('1001', 0); await w.advance(5000); });
+        assert.strictEqual(w.editTries - before, tries, `${error.message}: only a post that Discord finds wrong is sent in the other look`);
+        w.onEdit = null;
+        await quietly(() => w.run(w.now + 3 * MINUTE));
+        assert.deepStrictEqual([shownIn(post.body), /1 vote/.test(said(post.body))], [[['board-other.webp']], true], error.message);
+    }
+});
+test('the log says of a test that it is one, also when its board cannot be made', async () => {
+    const typed = boardless();
+    await typed.say('test Best cake? | Apple | Berry', { files: pics(2) });
+    const tried = await panelled('new', pics(4));
+    tried.onDownload = (a) => { if (/board/.test(a.url || a)) throw new Error('404'); };              // so that Try it here has to make one
+    tried.onBoard = noBoard;
+    await tried.use('test');
+    for (const w of [typed, tried]) assert.deepStrictEqual([noBoardLines(w).length, /Picture vote \(test\)/.test(noBoardLines(w)[0])], [1, true], noBoardLines(w)[0]);
+    const real = boardless();
+    await real.say(START, { files: pics(3) });
+    assert.doesNotMatch(noBoardLines(real)[0], /\(test\)/);
+});
 
 const NEARLY = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'picture-vote-before-board.json'), 'utf8'));
 /** What the last version without boards left behind, and this one started on it. */
@@ -6791,6 +6830,11 @@ test('a panel from before the board gets one with the next change, and with Star
     none.onBoard = noBoard;
     await use(none, 'color', { kind: 'select', values: ['gold'] }); await use(none, 'color', { kind: 'select', values: ['red'] });
     assert.deepStrictEqual([shownIn(none.panel.body), none.boards.length, noBoardLines(none).length, none.state().drafts[0].board], [[['1.png', '2.png'], ['3.png', 'other.png']], 1, 1, false]);
+    const twice = fromBefore();
+    twice.onBoard = noBoard;
+    await twice.say('cancel real');
+    await use(twice, 'test'); await use(twice, 'start');
+    assert.deepStrictEqual([twice.vote().id, twice.vote(true).choices, twice.boards.length, noBoardLines(twice).length], [draft.id, draft.choices, 1, 1], 'Try it here and then Start: one line in the log');
 });
 
 // ── Every text ──────────────────────────────────────────────────────────────

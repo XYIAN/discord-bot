@@ -233,7 +233,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   one ⚠️ line in #debug-logs. A vote without `board` keeps that older look for good (pairs, `other.png`
   beside an odd one, an odd number without Other only small), and
   `test/fixtures/picture-vote-before-board.json` pins it. Going back to an older version hurts no vote:
-  it shows the single pictures in pairs, an odd one alone. After a release that touches this, type
+  it shows the single pictures in pairs, an odd one alone. Discord may then drop the file of the board, and
+  refuses every edit that names a file the post has lost. So `editPost()` sends such an edit once more
+  without the board, or the vote could never close. A picture has 20,000 dots at most on its longer side:
+  the memory for one line grows with its length, however few lines there are. After a release that touches this, type
   `!picvote preview` with three pictures in #beta-testing: only that shows that `sharp` works on Railway.
 - **A vote that shows who voted for what** (v3.50.0, `names: true`): off unless ticked in the
   setup panel, and never switched on or off for an open vote, because people have voted by
