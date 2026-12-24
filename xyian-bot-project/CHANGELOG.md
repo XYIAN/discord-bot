@@ -14,6 +14,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🛡️ **Officials:** `!picvote collect New server icon?` asks for pictures, for 7 days or as long as you say (`| 3 days`). Each one comes to #leadership-roundtable, blurred, with the buttons **Put it in the vote** and **No**.
 - 🛡️ Then type `!picvote new` without a picture. The panel opens with the picked pictures, their names and the question. Once the vote starts, the messages with the pictures go away and the bot forgets who sent what. Only the line in #debug-logs about a refused one stays.
 
+## [3.50.2] - 2026-12-23
+
+XY Elder knows how long an Umbral Tempest season lasts: 4 weeks.
+
+- 🌪️ **The last season is over.** It began on 16 November with the Plant class, so it ended around 14 December. The start of the next one hasn't been announced.
+- 🙏 Thank you to the players in the official Archero 2 Discord who confirmed it.
+- **Do you see a new season in the game?** Tell XY Elder with `!suggest`.
+
 ## [3.50.1] - 2026-12-23
 
 The ⚔️ in the welcome message works now.
