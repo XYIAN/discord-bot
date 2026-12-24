@@ -122,4 +122,5 @@ redeploy.
 
 Report: version, merge commit, boot notice time, the live answers, and anything
 you did not verify. Update the handoff, free the shared resources
-(`elder-threads`), and list the finished branch and session for clean-up.
+(`elder-threads`), close the issues it finished, and clean up the branch and the session
+(`elder-threads`, section 5).
