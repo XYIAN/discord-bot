@@ -36,10 +36,12 @@ const P = require('./picture-vote');
  * @param {(e: Error) => boolean} deps.isGone
  * @param {(e: Error) => boolean} deps.isClosedOff
  * @param {() => string|null} [deps.generalId]        where the last call goes. Without it there is none
- * @param {{ send: (payload: object) => Promise<object|null>, channelIds: () => string[] }} [deps.officials]   `channelIds`: where such a message can be
+ * @param {(e: Error) => boolean} deps.isNo          Discord said no, so nothing was posted
+ * @param {() => (string|null)[]} [deps.officialIds]  where the officials are asked: the first channel, or the next one if Discord says no to it.
+ *                                                    The order of sendToOfficials(), which cannot be used: it does not tell a no from a lost answer
  * @param {() => number} deps.now
  */
-function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, generalId = () => null, officials = null, now }) {
+function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], now }) {
     const list = (key) => (Array.isArray(state()[key]) ? state()[key].filter((x) => x && Number.isFinite(x.at)) : []);
     const offers = () => list('offers');
     const fixes = () => list('fixes');
@@ -177,12 +179,23 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
 
     // ── The question to the officials ───────────────────────────────────────
 
+    const placesFor = (offer) => (offer.test ? [offer.channelId] : officialIds()).filter(Boolean);
+
     async function findAsked(offer) {
-        for (const channelId of offer.test ? [offer.channelId] : officials.channelIds()) {
-            const there = channelId && await findSent({ channelId }, offer.triedAt, (m) => P.isOfferOf(m, offer)).catch((e) => { if (isGone(e) || isClosedOff(e)) return null; throw e; });
+        for (const channelId of placesFor(offer)) {
+            const there = await findSent({ channelId }, offer.triedAt, (m) => P.isOfferOf(m, offer)).catch((e) => { if (isGone(e) || isClosedOff(e)) return null; throw e; });
             if (there) return { channelId, messageId: there.id };
         }
         return null;
+    }
+
+    /** To the first channel that takes it. */
+    async function sendTo([channelId, ...others], message) {
+        try { return await (await client.channels.fetch(channelId)).send(message); }
+        catch (e) {
+            if (!isNo(e) || !others.length) throw e;
+            return sendTo(others, message);
+        }
     }
 
     async function ask({ id }) {
@@ -191,9 +204,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (!asked) {
             if (!offer()) return;
             setOffer(id, { triedAt: now() });
-            const message = { ...P.offerMessage(offer()), nonce: `pv-${id}-o`, enforceNonce: true };
-            const sent = offer().test ? await (await client.channels.fetch(offer().channelId)).send(message) : await officials.send(message);
-            if (!sent) throw new Error('no channel of the officials took it');
+            const sent = await sendTo(placesFor(offer()), { ...P.offerMessage(offer()), nonce: `pv-${id}-o`, enforceNonce: true });
             asked = { channelId: sent.channelId, messageId: sent.id };
         }
         if (!offer()) return;                                                   // the button was faster than Discord's answer
@@ -211,7 +222,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     const jobs = () => [
         ...state().open.flatMap((vote) => (vote.test ? [] : callJobs(vote))),
         ...fixes().map(fixJob),
-        ...offers().filter((o) => !o.asked && (o.test || officials)).map(offerJob),
+        ...offers().filter((o) => !o.asked && placesFor(o).length).map(offerJob),
     ];
 
     /** Per job: { tries, retryAt, reason }. Only in memory: after a restart everything gets one more try, however late it is. */

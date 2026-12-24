@@ -74,11 +74,11 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {(channel: object) => boolean} deps.isGeneral
  * @param {(interaction: object) => boolean} [deps.mayStart]   asked again on every use of a panel: a role can be taken away in the meantime
  * @param {() => string|null} [deps.generalId]    where the last call goes
- * @param {{ send: Function, channelIds: () => string[] }} [deps.officials]   who is asked after a tie, see lib/picture-vote-errands.js
+ * @param {() => (string|null)[]} [deps.officialIds]   where the officials are asked after a tie, see lib/picture-vote-errands.js
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officials, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -474,7 +474,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     let turn = Promise.resolve();
     const inTurn = (fn) => { const run = turn.then(fn); turn = run.catch(() => {}); return run; };
 
-    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, generalId, officials, now });
+    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, isNo, generalId, officialIds, now });
     /** Ties that can still become a run-off. One whose vote is being posted does not run out. */
     const offerIsOver = (offer) => P.offerIsOver(offer, now()) && !inUse(offer.id);
     const offerOf = (id) => errands.offers().find((o) => o.id === id && !offerIsOver(o)) || null;
@@ -877,10 +877,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function voteAgain(i, id) {
         if (!mayStart(i)) return whisper(i, P.text.onlyOfficials());
-        const run = { id };
+        const run = { id }, inTime = Boolean(offerOf(id));                     // one that is in use does not run out, so this comes first
         starting.add(run);
         await seen(i);
-        const answer = await inTurn(() => runOff(i, id)).catch((e) => {
+        const answer = await inTurn(() => runOff(i, id, inTime)).catch((e) => {
             console.error(`❌ Picture vote: a run-off could not start: ${e.message}`);
             return P.text.failed(e);
         });
@@ -889,12 +889,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     /** In turn, like launch(), so of two officials pressing at once the second one finds the vote of the first. Returns the answer. */
-    async function runOff(i, id) {
+    async function runOff(i, id, inTime) {
         const before = find(id);
         const mine = before && !before.messageId ? await settle(id) : before;
         const old = state.past.find((p) => p.id === id);
         if (mine || old) return P.text.runoff.already(mine ? urlOf(mine) : old.url);
-        const offer = offerOf(id);
+        const offer = inTime && offerOf(id);
         if (!offer) return P.text.runoff.over();
         const already = state.open.find((v) => v.test === Boolean(offer.test));
         if (already) return P.text.runoff.waits(already, urlOf(already), offer);

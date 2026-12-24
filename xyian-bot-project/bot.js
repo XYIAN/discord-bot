@@ -2122,7 +2122,7 @@ const pictureVote = createPictureVote({
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     mayStart: ({ user, member }) => isOwner(user) || isAdmin(member),          // the same as `needs` for `!picvote start`
     generalId: () => postTargets().general,
-    officials: { send: sendToOfficials, channelIds: () => [postTargets().officials, postTargets().admin] },
+    officialIds: () => [postTargets().officials, postTargets().admin],        // the same order as sendToOfficials()
     download: async (attachment) => {
         const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
         if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);

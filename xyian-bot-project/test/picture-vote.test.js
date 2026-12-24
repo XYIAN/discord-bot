@@ -863,11 +863,7 @@ function world({ at = T0 } = {}) {
         w.dead = false;
         w.desk = createPictureVote({
             client, channelId: 'votes', generalId: () => w.generalId, state: JSON.parse(w.disk),
-            // As sendToOfficials() in bot.js: the other channel when the first one fails, and null when both do.
-            officials: {
-                channelIds: () => ['office', 'admin'],
-                send: async (payload) => { for (const id of ['office', 'admin']) { const m = await channel(id).send(payload).catch(() => null); if (m) return m; } return null; },
-            },
+            officialIds: () => ['office', 'admin'],
             save: (s) => {
                 if (w.dead) return false;
                 w.saves++;
@@ -4591,6 +4587,437 @@ test('a private message in which nothing is known any more: the vote buttons in 
     const menu = w.press('1001', 'pv:dm:off', { kind: 'select' });
     await menu.done;
     assert.deepStrictEqual([menu.replies.length, 'quiet' in w.state()], [0, false]);
+});
+
+// ── Vote again after a tie ──────────────────────────────────────────────────
+
+const DAYS = (n) => n * DAY;
+const inGeneral = (w) => w.in('general');
+const inOffice = (w) => w.in('office');
+const tiedVote = (over = {}, list = [['1', 0], ['2', 2], ['3', 0], ['4', 2], ['5', 1]]) => ({ ...votes(vote({ images: EACH, ...over }), list), messageId: '77' });
+const offerFor = (v, over = {}) => P.createOffer(v, { id: 'off', url: RESULT_URL, now: T0 + 7 * DAY, ...over });
+
+test('a run-off is offered for two or more pictures in first place, and for nothing else', () => {
+    const offer = offerFor(tiedVote());
+    assert.deepStrictEqual(offer, { id: 'off', of: 'v1', question: 'Best cake?', choices: ['Apple', 'Cocoa'], votes: 2, images: ['1.png', '3.png'], other: false, guildId: 'g', channelId: 'votes', messageId: '77', url: RESULT_URL, at: T0 + 7 * DAY });
+    const cases = [
+        ['nobody voted', [], null],
+        ['one winner', [['1', 0], ['2', 0], ['3', 1]], null],
+        ['one picture and Other', [['1', 0], ['2', 'other', 'Plum']], null],
+        ['a tie for second place', [['1', 0], ['2', 1], ['3', 'other', 'x'], ['4', 'other', 'y']], null],
+        ['two pictures and Other', [['1', 0], ['2', 1], ['3', 'other', 'Plum']], ['Apple', 'Berry']],
+        ['all of them', [['1', 0], ['2', 1], ['3', 2]], CHOICES],
+        ['without Other, the last one counts too', [['1', 1], ['2', 2]], ['Berry', 'Cocoa'], { other: false }],
+    ];
+    for (const [what, list, choices, over] of cases) {
+        const made = offerFor(tiedVote(over, list));
+        assert.deepStrictEqual(made && made.choices, choices, what);
+        if (made) assert.deepStrictEqual([made.images, made.other], [made.choices.map((c) => EACH[CHOICES.indexOf(c)]), false], what);
+    }
+    assert.deepStrictEqual(offerFor(tiedVote({ images: ['1.png'] })).images, ['1.png'], 'one picture for the whole vote is for the run-off too');
+    const all = offerFor(tiedVote({ color: 'red', hideNumbers: true, dms: false, lastCall: false, test: true }));
+    assert.deepStrictEqual([all.color, all.hideNumbers, all.dms, all.lastCall, all.test, all.last], ['red', true, false, false, true, undefined]);
+    assert.strictEqual(offerFor(tiedVote({ runoffOf: 'v0' })).last, true, 'after a run-off nobody is asked again');
+    assert.doesNotMatch(JSON.stringify(offerFor(tiedVote({}, [['1001', 0], ['1002', 1], ['1003', 'other', 'Plum']]))), /100[123]|Plum/, 'nothing about any voter');
+});
+test('the run-off: the tied pictures in their order, no Other, 2 days, the same color and hidden numbers; its question fits the limit', () => {
+    const v = P.createRunoff(offerFor(tiedVote({ color: 'red', hideNumbers: true })), { by: MOD, now: T0 + 8 * DAY });
+    assert.deepStrictEqual(v, { id: 'off', question: 'Run-off: Best cake?', choices: ['Apple', 'Cocoa'], days: 2, images: ['1.png', '3.png'], other: false, hideNumbers: true, color: 'red', guildId: 'g', channelId: 'votes', test: false, by: MOD, runoffOf: 'v1', startedAt: T0 + 8 * DAY, closesAt: T0 + 10 * DAY, messageId: null, ballots: {} });
+    for (const question of [WORST_QUESTION, '👑'.repeat(100), `${'x'.repeat(190)} 👑👑👑👑`]) {
+        const long = P.createRunoff(offerFor(tiedVote({ question })), { by: MOD, now: T0 }).question;
+        assert.ok(long.length <= P.LIMITS.question && long.startsWith('Run-off: ') && long.endsWith('…') && long.isWellFormed(), long);
+    }
+    for (let n = 2; n <= 6; n++) {
+        const choices = WORST_CHOICES.slice(0, n), images = SIX.slice(0, n);
+        const r = P.createRunoff(offerFor({ ...votes(vote({ question: WORST_QUESTION, choices, images }), choices.map((_, i) => [String(i), i])), messageId: '1' }), { by: MOD, now: T0 });
+        assert.strictEqual(r.tile, undefined, 'no Other, so no tile for it');
+        for (const state of ['open', 'closed']) fits(P.render(r, { state }), `${n} pictures, ${state}`);
+        assert.strictEqual(new Set([...JSON.stringify(P.render(r, { state: 'open' })).matchAll(/attachment:\/\/([^"]+)/g)].map((m) => m[1])).size, n, 'all of them are on it');
+    }
+});
+/** Discord takes this as an ordinary message. */
+function fitsPlain(payload, what) {
+    const b = body(payload);
+    assert.ok(b.content.length >= 1 && b.content.length <= 2000, `${what}: ${b.content.length} characters`);
+    assert.strictEqual(b.flags & 4, 4, `${what}: without a preview`);
+    for (const r of b.components || []) assert.ok(r.type === 1 && r.components.length === 1, what);
+    for (const c of buttons(b)) assert.ok(c.label.length <= 80 && c.custom_id.length <= 100, what);
+    pingsNobody(payload, what);
+    return b;
+}
+test('the message to the officials: the question, who tied with how many votes, a link, one button; it fits with the longest words', () => {
+    const b = fitsPlain(P.offerMessage(offerFor(tiedVote())), 'the offer');
+    assert.ok(b.content.includes('“Best cake?”') && b.content.includes('Apple and Cocoa have 2 votes each') && b.content.includes(`(${RESULT_URL})`), b.content);
+    assert.ok(b.content.includes(`<t:${(T0 + 14 * DAY) / 1000}:F>`), 'until when the button works');
+    assert.deepStrictEqual(buttons(b).map((x) => [x.label, x.custom_id]), [['Vote again (2 days)', 'pv:off:again']]);
+    assert.doesNotMatch(b.content, /test/i);
+    assert.match(P.offerMessage(offerFor(tiedVote({ test: true }))).content, /🧪 This is a test/);
+    const last = fitsPlain(P.offerMessage(offerFor(tiedVote({ runoffOf: 'v0' }))), 'after a run-off');
+    assert.deepStrictEqual([buttons(last).length, /it is up to you to decide/.test(last.content)], [0, true]);
+    const used = fitsPlain(P.offerMessage(offerFor(tiedVote()), P.text.runoff.by(MOD, LINK)), 'used');
+    assert.deepStrictEqual([buttons(used).length, used.content.includes(`<@${MOD}> started the run-off: [go to the vote](${LINK})`)], [0, true]);
+    const big = { ...votes(vote({ question: WORST_QUESTION, choices: WORST_CHOICES, images: SIX, test: true }), WORST_CHOICES.map((_, i) => [String(i), i])), messageId: '1' };
+    fitsPlain(P.offerMessage(offerFor(big)), 'the longest');
+    for (const m of [{ content: P.offerMessage(offerFor(big)).content }, { content: used.content }]) assert.ok(P.isOfferOf(m, { url: RESULT_URL }));
+    assert.ok(!P.isOfferOf({ content: used.content }, { url: `${RESULT_URL}2` }) && !P.isOfferOf({ content: '' }, { url: RESULT_URL }));
+});
+test('the result with a line about the run-off is still the result of its own vote, and not of the run-off', () => {
+    const v = tiedVote(), tied = { ...P.summary(v, v.closesAt), url: VOTE_URL }, again = 'https://discord.com/channels/g/votes/3';
+    const b = fits(P.result({ ...tied, runoff: again, pictures: P.winnerPictures(v) }));
+    assert.match(said(b), /A tie: Apple and Cocoa/);
+    assert.ok(said(b).includes(`(${again})`));
+    assert.deepStrictEqual([P.isResultOf(b, VOTE_URL), P.isResultOf(b, again), linkOf(b)], [true, false, VOTE_URL]);
+    const big = worst((i) => fill(FILLS[i % FILLS.length]));
+    fits(P.result({ ...P.summary(big, T0), url: `https://discord.com/channels/${'1'.repeat(19)}/${'2'.repeat(19)}/${'3'.repeat(19)}`, runoff: `https://discord.com/channels/${'1'.repeat(19)}/${'2'.repeat(19)}/${'4'.repeat(19)}`, pictures: SIX.map((name, i) => ({ name, label: WORST_CHOICES[i] })) }), 'the longest result');
+});
+
+/** A real vote with three pictures, closed as a tie of Apple and Cocoa. w.again() presses the button. */
+async function tied({ command = START, files = pics(3), channel = 'admin', voters = [['1001', 0], ['1002', 2]], w = world() } = {}) {
+    const isTest = command.startsWith('test');
+    await w.say(command, { files, channel });
+    for (const [userId, choice] of voters) await w.click(userId, choice, { isTest });
+    await w.advance((voters.length + 5) * SECOND);
+    w.first = w.vote(isTest);
+    w.offerMessage = () => [...w.messages].reverse().find((m) => /^🤝 \*\*A tie/.test(m.body.content || ''));
+    w.press2 = (by = ADMIN, more = {}) => w.press(by, `pv:${w.offerId}:again`, { on: w.offerMessage(), ...more });
+    w.again = async (by, more) => { const i = w.press2(by, more); await i.done; await settle(); return i; };
+    await w.say(`close ${isTest ? 'test' : 'real'}`);
+    await settle();
+    w.offerId = w.state().offers?.at(-1)?.id;
+    return w;
+}
+const runoffs = (w) => w.messages.filter((m) => m.body.flags & V2 && !linkOf(m.body) && /^## 🖼️ Run-off: /.test(said(m.body)));
+
+test('a tie: the officials get one message, the button starts the run-off, and message, result and history lead to it', async () => {
+    const w = await tied({ command: 'start Best cake? | Apple | Berry | Cocoa' });
+    assert.deepStrictEqual([inOffice(w).length, w.results().length, w.state().open.length], [1, 1, 0]);
+    const m = w.offerMessage(), before = said(w.results()[0].body);
+    assert.ok(m.body.content.includes('Apple and Cocoa have 1 vote each') && m.body.content.includes(`(${w.link(w.results()[0])})`), m.body.content);
+    assert.match(before, /A tie: Apple and Cocoa/);
+    await w.run(w.now + HOUR);
+    assert.strictEqual(inOffice(w).length, 1, 'once');
+    const i = await w.again(ADMIN);
+    const post = runoffs(w)[0], v = w.vote();
+    assert.deepStrictEqual([runoffs(w).length, post.channelId, v.messageId, v.closesAt - v.startedAt, v.by, v.runoffOf], [1, 'votes', post.id, 2 * DAY, ADMIN, w.first.id]);
+    assert.deepStrictEqual([v.question, v.choices, v.other], ['Run-off: Best cake?', ['Apple', 'Cocoa'], false]);
+    assert.deepStrictEqual(post.files.map((f) => [f.name, String(f.bytes)]), ['1.png', '3.png'].map((n) => [n, `bytes behind https://cdn.invalid/attachments/${w.first.messageId}/${n}?ex=fresh`]), 'the pictures of the first vote');
+    assert.deepStrictEqual(ids(fits(post.payload)), [`pv:${v.id}:0`, `pv:${v.id}:1`]);
+    pingsNobody(post.payload);
+    assert.deepStrictEqual([i.deferred, i.replies.length, i.replies[0].flags], [true, 1, ONLY_YOU]);
+    assert.ok(heard(i).includes(w.link(post)));
+    assert.deepStrictEqual([buttons(m.body).length, m.body.content.includes(`<@${ADMIN}> started the run-off: [go to the vote](${w.link(post)})`)], [0, true], m.body.content);
+    const result = w.results()[0];
+    assert.strictEqual(said(result.body).replace(`\n🔁 This tie goes to a run-off: [see the second vote](${w.link(post)})`, ''), before, 'one more line, and nothing else');
+    assert.deepStrictEqual([linkOf(result.body), result.files.map((f) => f.name)], [w.link(w.posts()[0]), ['1.png', '3.png']]);
+    assert.deepStrictEqual([w.state().offers, w.state().fixes], [[], []]);
+    await w.click('1001', 1); await w.click('1002', 1);
+    await w.run(w.now + 2 * DAY + MINUTE, 10 * MINUTE);
+    assert.match(said(w.results()[1].body), /🏆 Cocoa wins/);
+    assert.deepStrictEqual([w.results().length, inOffice(w).length, w.state().open.length, w.state().past.length], [2, 1, 0, 2]);
+    const list = await w.say('history');
+    assert.match(list, /\*\*1\.\*\* .*Run-off: Best cake\?.*🏆 Cocoa[^]*\*\*2\.\*\* .*\*\*Best cake\?\*\*.*a tie: Apple and Cocoa/);
+    assert.ok((await w.say('history 2')).includes(w.link(post)), 'shown again, it leads to the run-off as well');
+});
+test('hidden numbers, color and "no private messages" go along into the run-off', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3));
+    await w.use('color', { values: ['blue'] }); await w.use('options', { values: ['other', 'hide', 'call'] }); await w.use('start');
+    await w.click('1001', 0); await w.click('1002', 1); await w.say('close real');
+    await w.press(ADMIN, buttons(inOffice(w)[0].body)[0].custom_id, { on: inOffice(w)[0] }).done;
+    const v = w.vote();
+    assert.deepStrictEqual([v.color, v.hideNumbers, v.dms, v.other, v.lastCall], ['blue', true, false, false, undefined]);
+    assert.match(said(runoffs(w)[0].body), /The numbers appear when it closes/);
+});
+test('no tie, or a tie with Other alone: nobody is asked', async () => {
+    for (const list of [[], [['1001', 0]], [['1001', 0], ['1002', 0], ['1003', 1]]]) {
+        const w = await tied({ voters: list });
+        await w.run(w.now + HOUR);
+        assert.deepStrictEqual([inOffice(w).length, w.results().length, 'offers' in w.state()], [0, 1, false], JSON.stringify(list));
+    }
+    const w = await opened();
+    await w.click('1001', 0); await w.idea('1002', 'Plum'); await w.say('close real'); await w.run(w.now + HOUR);
+    assert.deepStrictEqual([inOffice(w).length, 'offers' in w.state()], [0, false]);
+    assert.match(said(w.results()[0].body), /A tie: Apple and Other/);
+});
+test('only officials can press it, and a role can be taken away', async () => {
+    const w = await tied();
+    w.allowed = (id) => id === ADMIN;
+    const i = await w.again('1001');
+    assert.deepStrictEqual([i.replies.length, i.replies[0].flags, i.deferred, w.state().open.length], [1, ONLY_YOU, false, 0]);
+    assert.match(heard(i), /Only officials/);
+    await w.again(ADMIN);
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('two officials press in the same second, and one presses again later: one run-off, and each is told where it is', async () => {
+    const w = await tied();
+    const both = [w.press2(ADMIN), w.press2('9003'), w.press2(ADMIN)];
+    await Promise.all(both.map((i) => i.done)); await settle();
+    assert.deepStrictEqual([runoffs(w).length, w.state().open.length, w.vote().by], [1, 1, ADMIN]);
+    for (const i of both) assert.ok(heard(i).includes(w.link(runoffs(w)[0])), heard(i));
+    assert.ok(w.offerMessage().body.content.includes(`<@${ADMIN}> started`));
+    assert.match(heard(await w.again('9003')), /already/);
+    await w.say('close real');
+    assert.match(heard(await w.again('9003')), /already/, 'also when the run-off is over');
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('the answer to the post of the run-off gets lost: found again, one run-off', async () => {
+    const w = await tied();
+    w.onSend = (phase, _, id) => { if (phase === 'after' && id === 'votes') throw unavailable(); };
+    await quietly(() => w.again());
+    w.onSend = null;
+    assert.deepStrictEqual([runoffs(w).length, w.vote().messageId, w.state().offers.length], [1, runoffs(w)[0].id, 0]);
+    assert.strictEqual(buttons(w.offerMessage().body).length, 0);
+});
+for (const arrived of [true, false]) {
+    test(`Discord goes silent while the run-off starts and its post ${arrived ? 'did' : 'did not'} arrive: pressing on never makes a second one`, async () => {
+        const w = await tied();
+        const sends = w.sends;
+        w.onSend = (phase) => { if (phase === (arrived ? 'after' : 'before')) { w.onGet = () => { throw unavailable(); }; throw unavailable(); } };
+        assert.match(heard(await quietly(() => w.again())), FAILED);
+        w.onSend = null;
+        w.now += 10 * MINUTE;
+        assert.match(heard(await quietly(() => w.again())), FAILED);
+        assert.strictEqual(w.sends - sends, 1, 'nothing is sent while that is unknown');
+        assert.strictEqual(w.state().offers.length, 1, 'the offer stays');
+        w.onGet = null;
+        await w.again();
+        assert.deepStrictEqual([runoffs(w).length, w.state().open.length, w.state().offers.length], [1, 1, 0]);
+    });
+}
+test('stopped before or after every single save, and at every single call to Discord, from the closing to the open run-off: one question, one run-off, everything leads to it', async () => {
+    const way = async (harm, what) => {
+        const w = await opened({}, START, pics(3));
+        await w.click('1001', 0); await w.click('1002', 2); await w.advance(20 * SECOND);
+        harm(w);
+        const waiting = () => Boolean(w.breakAt) || Boolean(w.killAt && w.saves < w.killAt.save);
+        const back = async () => { if (!w.dead) return; w.killAt = null; w.now += 5 * MINUTE; w.restart(); };
+        const offer = () => [...inOffice(w), ...w.in('admin')].filter((m) => /^🤝/.test(m.body.content || ''));
+        await quietly(async () => {
+            await w.say('close real').catch((e) => { if (!w.dead) throw e; });
+            await back();
+            if (w.vote() && !w.vote().closing) await w.say('close real').catch((e) => { if (!w.dead) throw e; });   // stopped before the closing was saved
+            for (let k = 0; k < 12; k++) { await back(); await w.run(w.now + MINUTE); }
+            for (let k = 0; k < 4 && !runoffs(w).length; k++) {
+                if (w.state().open.length) await w.run(w.now + 10 * MINUTE);
+                const m = offer().find((x) => buttons(x.body).length);
+                assert.ok(m, `${what}: nobody was asked`);
+                await w.press(ADMIN, buttons(m.body)[0].custom_id, { on: m }).done;
+                await settle(); await back();
+            }
+            for (let k = 0; k < 12; k++) { await w.run(w.now + 5 * MINUTE); await back(); }
+        });
+        const [m, ...more] = offer(), result = w.results()[0];
+        assert.deepStrictEqual([more.length, runoffs(w).length, w.results().length, w.state().open.length, w.state().past.length], [0, 1, 1, 1, 1], what);
+        const url = w.link(runoffs(w)[0]);
+        assert.deepStrictEqual([buttons(m.body).length, m.body.content.includes(url), said(result.body).includes(url), w.state().offers, w.state().fixes], [0, true, true, [], []], what);
+        return !waiting();
+    };
+    for (const when of ['before', 'after']) { let save = 1; while (await way((w) => { w.killAt = { save: w.saves + save, when }; }, `stopped ${when} save ${save}`)) save++; assert.ok(save > 9, `${save - 1} saves`); }
+    for (const when of ['before', 'after']) for (const stop of [false, true]) {
+        let broke = 0;
+        for (let call = 1; call < 30; call++) if (await way((w) => { w.breakAt = { call: w.calls + call, when, stop }; }, `call ${call}, ${when}, ${stop ? 'stopped' : 'an error'}`)) broke++;
+        assert.ok(broke > 7, `${broke} calls, ${when}`);
+    }
+});
+test('the post of the first vote is gone, or a picture on it: that is said, the button goes, and nothing is posted', async () => {
+    for (const harm of [(w) => w.messages.splice(w.messages.findIndex((m) => m.id === w.first.messageId), 1), (w) => { const m = w.posts()[0]; m.body = JSON.parse(JSON.stringify(m.body).replaceAll('3.png', '4.png')); }]) {
+        const w = await tied();
+        harm(w);
+        assert.match(heard(await w.again()), /pictures with it/);
+        assert.deepStrictEqual([runoffs(w).length, w.state().open, w.state().offers], [0, [], []]);
+        assert.deepStrictEqual([buttons(w.offerMessage().body).length, /pictures with it/.test(w.offerMessage().body.content)], [0, true]);
+        assert.match(heard(await w.again()), /does not work anymore/);
+    }
+});
+test('the pictures fail to load: that is said, the offer stays, and the next press works', async () => {
+    const w = await tied();
+    w.onDownload = () => { throw new Error('a picture could not be downloaded (503)'); };
+    assert.match(heard(await quietly(() => w.again())), FAILED);
+    assert.deepStrictEqual([w.state().offers.length, buttons(w.offerMessage().body).length, w.state().open], [1, 1, []]);
+    w.onDownload = null;
+    await w.again();
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('another real vote was opened meanwhile: that one has to close first, the button stays and works after it', async () => {
+    const w = await tied();
+    await w.say('start Best pie? | A | B', { files: [pic()] });
+    const other = w.posts().at(-1), i = await w.again();
+    assert.ok(heard(i).includes(w.link(other)) && /close first/.test(heard(i)), heard(i));
+    assert.deepStrictEqual([runoffs(w).length, w.state().offers.length, buttons(w.offerMessage().body).length], [0, 1, 1]);
+    await w.say('close real');
+    await w.again();
+    assert.strictEqual(runoffs(w).length, 1);
+    assert.match(await w.say(START, { files: [pic()] }), /already an open/, 'and the run-off is a real vote like any other');
+});
+test('the button works for 7 days, also across restarts; then the message says so, and whoever still presses is told', async () => {
+    const w = await tied();
+    await w.run(w.now + 7 * DAY - 2 * HOUR, HOUR);
+    await w.boot();
+    const v = await tied();
+    v.now += 7 * DAY - MINUTE; v.restart();
+    await v.again();
+    assert.strictEqual(runoffs(v).length, 1, 'on the last day');
+    assert.strictEqual(w.state().offers.length, 1);
+    await w.run(w.now + 4 * HOUR, 30 * MINUTE);
+    assert.deepStrictEqual([w.state().offers, buttons(w.offerMessage().body).length, w.state().fixes], [[], 0, []]);
+    assert.match(w.offerMessage().body.content, /⌛ Nobody pressed the button within 7 days/);
+    assert.match(heard(await w.again()), /does not work anymore/);
+    const late = await tied();
+    late.now += 7 * DAY; late.restart();
+    assert.match(heard(await late.again()), /does not work anymore/, 'before the timer noticed');
+    assert.deepStrictEqual([runoffs(w).length, runoffs(late).length], [0, 0]);
+});
+test('pressed just before the 7 days are up, however long the pictures take: it counts', async () => {
+    const w = await tied();
+    w.now += 7 * DAY - SECOND; w.restart();
+    let go;
+    w.onDownload = () => new Promise((done) => { go = done; });
+    const i = w.press2();
+    await settle();
+    w.now += 10 * SECOND;
+    w.desk.tick(); await settle();
+    w.onDownload = null; go(); await i.done; await settle();
+    assert.strictEqual(runoffs(w).length, 1);
+});
+test('the run-off ties as well: a tie is a tie, the officials read that they decide, and there is no other button', async () => {
+    const w = await tied();
+    await w.again();
+    await w.click('1001', 0); await w.click('1002', 1); await w.say('close real'); await w.run(w.now + 8 * DAY, HOUR);
+    assert.match(said(w.results()[1].body), /A tie: Apple and Cocoa/);
+    assert.strictEqual(inOffice(w).length, 2);
+    const m = inOffice(w)[1];
+    assert.deepStrictEqual([buttons(m.body).length, /The run-off is a tie too[^]*up to you to decide/.test(m.body.content), m.body.content.includes(w.link(w.results()[1]))], [0, true, true], m.body.content);
+    assert.deepStrictEqual([w.state().offers, w.state().open], [[], []]);
+});
+test('the run-off is cancelled, or its post deleted: the first result no longer leads to it', async () => {
+    for (const end of ['cancel', 'delete']) {
+        const w = await tied(), before = said(w.results()[0].body);
+        await w.again();
+        assert.notStrictEqual(said(w.results()[0].body), before);
+        if (end === 'cancel') await w.say('cancel real');
+        else { w.messages.splice(w.messages.indexOf(runoffs(w)[0]), 1); await w.run(w.now + 2 * HOUR); }
+        await settle();
+        assert.deepStrictEqual([said(w.results()[0].body), w.state().open, w.state().fixes, 'runoff' in w.state().past[0]], [before, [], [], false], end);
+    }
+});
+test('hide on the first result keeps the line about the run-off, and that line never brings a hidden idea back', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 0); await w.click('1002', 2); await w.idea('1003', 'Rude words');
+    await w.click('1004', 0); await w.click('1005', 2);
+    await w.say('close real');
+    w.offerMessage = () => inOffice(w)[0];
+    const press = w.press(ADMIN, buttons(inOffice(w)[0].body)[0].custom_id, { on: inOffice(w)[0] });
+    const hidden = w.say('hide 1003', { from: MOD });
+    await Promise.all([press.done, hidden]); await w.run(w.now + 5 * MINUTE);
+    const text = said(w.results()[0].body);
+    assert.deepStrictEqual([text.includes('Rude'), text.includes(w.link(runoffs(w)[0])), w.disk.includes('Rude')], [false, true, false], text);
+});
+test('the result cannot be changed for a while: the run-off is open all the same, and the line follows; after a day it is left, with one line in the log', async () => {
+    const w = await tied(), id = w.results()[0].id;
+    w.onEdit = (when, mid) => { if (when === 'before' && mid === id) throw unavailable(); };
+    await quietly(() => w.again());
+    assert.strictEqual(runoffs(w).length, 1);
+    await quietly(() => w.run(w.now + 3 * HOUR));
+    w.onEdit = null;
+    await w.run(w.now + HOUR);
+    assert.ok(said(w.results()[0].body).includes(w.link(runoffs(w)[0])));
+
+    const v = await tied(), where = v.results()[0].id;
+    let tries = 0;
+    v.onEdit = (when, mid) => { if (when === 'before' && mid === where) { tries++; throw unavailable(); } };
+    await quietly(() => v.again());
+    const reports = v.reports.length;
+    await quietly(() => v.run(v.now + 30 * HOUR, 10 * MINUTE));
+    const lines = v.reports.slice(reports).filter((r) => /could not be changed/.test(r));
+    assert.deepStrictEqual([lines.length, tries < 40, v.state().fixes], [1, true, []], `${tries} tries, ${v.reports.join('\n')}`);
+});
+test('a test vote that ties: the offer goes into its own channel, says that it is a test, and starts a test vote; the real one is not touched', async () => {
+    const real = await opened({}, 'start Real one? | A | B');
+    await real.click('1001', 0);
+    const w = await tied({ command: 'test Trial? | Apple | Berry | Cocoa', channel: 'lab', w: real });
+    assert.deepStrictEqual([inOffice(w).length, w.in('lab').filter((m) => /^🤝/.test(m.body.content || '')).length], [0, 1]);
+    assert.match(w.offerMessage().body.content, /🧪 This is a test/);
+    await w.again();
+    const v = w.vote(true);
+    assert.deepStrictEqual([v.question, v.channelId, v.test, runoffs(w)[0].channelId], ['Run-off: Trial?', 'lab', true, 'lab']);
+    assert.match(said(runoffs(w)[0].body), /🧪 This is a test/);
+    assert.match(w.offerMessage().body.content, /started the run-off[^]*🧪 This is a test/);
+    await w.click('1001', 0, { isTest: true }); await w.click('1002', 1, { isTest: true });
+    await w.say('close test'); await w.run(w.now + MINUTE);
+    assert.strictEqual(w.in('lab').filter((m) => /The run-off is a tie too[^]*🧪/.test(m.body.content || '')).length, 1);
+    assert.deepStrictEqual([w.vote().question, w.tally().total, w.state().past, inOffice(w).length, inGeneral(w).length], ['Real one?', 1, [], 0, 0]);
+});
+test('the message to the officials: a lost answer, a restart or a channel that is down make neither two nor none', async () => {
+    const quick = async (harm, after = HOUR) => {
+        const w = await opened({}, START, pics(3));
+        await w.click('1001', 0); await w.click('1002', 2);
+        await quietly(async () => { harm(w); await w.say('close real').catch(() => {}); await settle(); if (w.dead) w.restart(); w.now += 10 * MINUTE; });
+        w.onSend = w.onGet = null;
+        await quietly(() => w.run(w.now + after));
+        return w;
+    };
+    for (const [what, harm] of [
+        ['the answer is lost', (w) => { w.onSend = (phase, p, id) => { if (id === 'office' && phase === 'after') throw unavailable(); }; }],
+        ['stopped right after it went out', (w) => { w.onSend = (phase, p, id) => { if (id === 'office' && phase === 'after') { w.dead = true; throw killed(); } }; }],
+        ['both channels down', (w) => { w.onSend = (phase, p, id) => { if (id !== 'votes') throw unavailable(); }; }],
+    ]) {
+        const w = await quick(harm);
+        assert.deepStrictEqual([inOffice(w).length, w.in('admin').length, w.results().length, w.state().offers.length], [1, 0, 1, 1], what);
+        assert.strictEqual(w.state().offers[0].asked.messageId, inOffice(w)[0].id, what);
+    }
+    const gone = await opened({}, START, pics(3));
+    gone.exists.delete('office');
+    await gone.click('1001', 0); await gone.click('1002', 2);
+    await gone.say('close real'); await settle();
+    assert.deepStrictEqual([gone.in('admin').length, gone.state().offers[0].asked.channelId], [1, 'admin'], 'the other channel');
+});
+test('the officials cannot be asked for a whole day: few tries, one line in the log, nothing else is held up', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 0); await w.click('1002', 2); await w.advance(MINUTE);
+    let tries = 0;
+    w.onSend = (phase, p, id) => { if (id !== 'votes' && id !== 'general') { tries++; throw unavailable(); } };
+    await quietly(() => w.say('close real'));
+    assert.strictEqual(w.results().length, 1);
+    const reports = w.reports.length;
+    await quietly(() => w.run(w.now + 40 * HOUR, 10 * MINUTE));
+    const said1 = w.reports.slice(reports).filter((r) => !/result sent to/.test(r));
+    assert.deepStrictEqual([said1.length, w.state().offers], [1, []], said1.join('\n'));
+    assert.match(said1[0], /did not get through to the officials/);
+    assert.ok(tries <= 80, `${tries} tries`);
+    await w.say(START, { files: [pic()] });
+    assert.strictEqual(w.state().open.length, 1);
+});
+test('the button is pressed before the bot knows that its message arrived: one run-off, and that message changes too', async () => {
+    const w = await opened({}, START, pics(3));
+    await w.click('1001', 0); await w.click('1002', 2);
+    w.onSend = (phase, p, id) => { if (id === 'office' && phase === 'after') throw unavailable(); };
+    await quietly(() => w.say('close real')); await settle();
+    w.onSend = null;
+    const m = inOffice(w)[0];
+    assert.strictEqual(w.state().offers[0].asked, undefined);
+    await w.press(ADMIN, buttons(m.body)[0].custom_id, { on: m }).done; await settle();
+    await w.run(w.now + 10 * MINUTE);
+    assert.deepStrictEqual([runoffs(w).length, inOffice(w).length, buttons(m.body).length], [1, 1, 0]);
+});
+test('the run-off cannot be saved: nothing is posted, the offer stays; the expired press still counts, once', async () => {
+    const w = await tied();
+    w.saveWorks = false;
+    assert.match(heard(await quietly(() => w.again())), FAILED);
+    w.saveWorks = true;
+    assert.deepStrictEqual([runoffs(w).length, w.state().offers.length], [0, 1]);
+    await quietly(() => w.again(ADMIN, { expired: true }));
+    assert.deepStrictEqual([runoffs(w).length, w.state().offers.length], [1, 0]);
+});
+test('the result of the run-off gets lost on its way: it is found again, and the first result, which leads there too, is not taken for it', async () => {
+    const w = await tied();
+    await w.again();
+    await w.click('1001', 1);
+    w.onSend = (phase, p, id) => { if (id === 'votes' && phase === 'before') throw unavailable(); };
+    await quietly(() => w.say('close real'));
+    w.onSend = null;
+    await w.run(w.now + 10 * MINUTE);
+    assert.deepStrictEqual([w.results().length, w.state().past.length], [2, 2]);
+    assert.match(said(w.results()[1].body), /Cocoa wins/);
+    assert.strictEqual(w.state().past[1].resultId, w.results()[1].id);
 });
 
 // ── Every text ──────────────────────────────────────────────────────────────
