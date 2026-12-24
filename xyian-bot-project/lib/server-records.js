@@ -268,7 +268,7 @@ const text = {
         (alsoWaiting.length ? `Also waiting for this record: ${alsoWaiting.map((e) => `R${e.id} (${result(e)})`).join(', ')}. Check the older one first.\n` : '') +
         `\`!approve R${entry.id}\` or \`!reject R${entry.id} <reason>\``,
     unknownId: () => '❌ There is no record with that number. `!records pending` shows what is waiting.',
-    settled: (entry) => `❌ R${entry.id} is not waiting any more: it was ${{ replaced: 'replaced by a newer one from the same member', removed: 'approved, then removed' }[entry.status] || `${entry.status} by ${entry.reviewedByName}`}.`,
+    settled: (entry) => `❌ R${entry.id} is not waiting any more: it was ${{ replaced: 'replaced by a newer one from the same member', removed: 'approved, then removed', deleted: 'deleted, with everything else about that member' }[entry.status] || `${entry.status} by ${entry.reviewedByName}`}.`,
     own: () => '❌ You cannot approve your own record. Another official has to check it.',
     overtaken: (entry, current) => `❌ R${entry.id} (${result(entry)}) does not beat the record any more. It is at ${result(current)}, held by <@${current.userId}>. Close it with \`!reject R${entry.id} <reason>\`.`,
     approved: (entry, postedIn) => `✅ R${entry.id} approved: **${labelOf(entry)}**, ${result(entry)} by <@${entry.userId}>. ${postedIn ? `Announced in <#${postedIn}>.` : 'It counts, but I could not post the announcement (it is logged).'}`,

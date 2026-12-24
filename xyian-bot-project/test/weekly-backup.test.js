@@ -45,6 +45,18 @@ test('news waits for the week to pass, as before; !syncreport never waits', () =
     assert.strictEqual(B.isDue({ state: after(7), ledger: LEDGER, now: NOW, news: true }), true);
     assert.strictEqual(B.isDue({ force: true, state: after(0), ledger: LEDGER, now: NOW, news: false }), true);
 });
+test('a week in which somebody joined is due until a report had it, also after one by hand on Wednesday', () => {
+    const line = (week, joined) => ({ week, joined, text: 'x' });
+    const due = (state, newMembers) => B.isDue({ state, ledger: LEDGER, now: NOW, news: false, newMembers });
+    const wednesday = B.afterPost({}, { attached: BOTH, available: BOTH, ledger: LEDGER, now: NOW - 4 * DAY, newMembers: line('2026-12-06', 2) });
+    assert.strictEqual(due(wednesday, line('2026-12-13', 3)), true, 'a new week');
+    assert.strictEqual(due(wednesday, line('2026-12-06', 2)), false, 'that one had it');
+    assert.strictEqual(due(wednesday, line('2026-12-13', 0)), false, 'nobody joined');
+    assert.strictEqual(due(after(1), line('2026-12-13', 3)), true, 'the report before was from an older version');
+    for (const state of [undefined, null, {}]) assert.strictEqual(B.isDue({ state, ledger: B.readLedger(null), now: NOW, news: false, newMembers: null }), false);
+    const without = B.afterPost(wednesday, { attached: BOTH, available: BOTH, ledger: LEDGER, now: NOW, newMembers: null });
+    assert.strictEqual(without.newMembersWeek, '2026-12-06', 'a report without the line changes nothing');
+});
 test('a post without the ledger does not count as a backup of it', () => {
     for (const attached of [['knowledge'], []]) {
         const state = after(7, attached);

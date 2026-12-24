@@ -21,18 +21,19 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Q&A in #arch-ai** — Ask any Archero 2 question; the bot answers using OpenAI + curated facts, in the Arch AI persona voice (cybernetic wizard with dry wit). It stays out when members reply to each other or post only an emoji; @mention it to bring it in
 - **Screenshot Q&A (vision)** — Trusted contributors (XYIAN OFFICIAL · ProjectXY Official · Admin · Moderator · Arch Legend) can attach an Archero 2 screenshot in #arch-ai and Arch AI will read gear, stats, runes, and answer questions about what it sees. Universal facts spotted in the screenshot get queued for admin approval. Cost-bound: max 2 images, low detail, 60s per-user cooldown.
 - **Reputation-based role tiers** — Contributors earn roles (Arch Scholar, Arch Sage) by getting suggestions approved
-- **Reaction-role access** — React with 🤖 on the pinned message in #community-ai-discussion, or on your welcome message, to get AI Enabled
+- **AI access with one tap** — Tap the 🤖 under your welcome message, under the notice in #arch-ai that says you need the role, or under the pinned message in #community-ai-discussion. Typing only 🤖 in #community-ai-discussion works too
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
-- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
+- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT, and everybody sees the next one on their own clock), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
 - **Game events in Discord's event list** — The same dated events as in the daily reset, as events of the server: members see the start in their own time and can press "Interested". Made 14 days ahead, changed when the calendar changes, and never touching an event a person made. Most game events have no printed end; those are shown for their first day, and the text says why. Off until the owner types `!events on`
 - **Guild recruitment** — Every other day in the recruit channel
-- **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
+- **Welcome system** — A short hello in #general, a line in #cross-server that asks everybody to say hi, a private message with what a newcomer needs on the first day, the ArchAddict role, and the ⚔️ for people who are in one of our guilds already. Once a week, how many joined, wrote something and left
+- **Nobody waits for a guild role unseen** — Each ⚔️ request in #leadership-roundtable has buttons that give the role of either guild or mark it as handled. At 9 AM Pacific one post lists everybody who has waited for more than 12 hours, with the same buttons; `!waiting` lists everybody at any time
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
-- **Picture votes** — Officials start a vote with pictures (`!picvote`). Members press a button under them, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote
+- **Picture votes** — Officials start a vote with pictures (`!picvote`). The bot puts them together into one large picture, so that a phone cuts nothing off. Members press a button under it, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote
 - **Server records** — Members send a feat with a screenshot (`!record`), an official approves it, and the new holder is announced in #achievements with a badge
 - **Channel content** — Guild requirements, community rules, and AI privacy policy all posted as embeds
 - **Changelog dedup** — Bot checks #changelog before posting; skips if version already announced
@@ -44,7 +45,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 
 | Tier | Role | How to earn | Access |
 |------|------|-------------|--------|
-| 1 | 🤖 **AI Enabled** | React with 🤖 on the pinned message in #community-ai-discussion or on your welcome message | Q&A in #arch-ai, `!suggest` |
+| 1 | 🤖 **AI Enabled** | Tap the 🤖 under your welcome message, under the notice in #arch-ai or under the pinned message in #community-ai-discussion, or type 🤖 there | Q&A in #arch-ai, `!suggest` |
 | 2 | 🎓 **Arch Scholar** | 5 approved suggestions | + `!addfact`, `!opinion`, `!faq`, `!listfacts`, `!listopinions` |
 | 3 | 🧙 **Arch Sage** | 15 approved suggestions | + `!removefact`, `!removeopinion` |
 
@@ -129,6 +130,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!approve R<#>` / `!reject R<#> [reason]` | Moderator+ | Approve or reject a server record |
 | `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
 | `!verify @user xy\|pxy` · `!newxy @user` · `!newpxy @user` | Moderator+ | Give a guild member their Guild Verified role |
+| `!waiting` | Moderator+ | Post the list of everybody who waits to be verified in #leadership-roundtable, in the place of the one before. The buttons **XYIAN** and **ProjectXY** do the same as `!newxy` and `!newpxy`, **Handled** only takes the name off the list |
+| `!waiting @user [@user …]` | Moderator+ | Put somebody on that list who asked in another way, 20 at once at most |
 | `!reconcile [dry]` | Moderator+ | Re-apply earned contributor roles from the ledger |
 | `!syncreport` | Moderator+ | Post the weekly report now in #debug-logs, with a dated backup of the knowledge base and of the suggestions ledger ([how to restore](docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it)) |
 | `!role @user add\|remove <role>` | Moderator+ | Add or remove a role |
@@ -137,7 +140,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!kick` / `!ban` / `!unban` | Officials / Admin | Remove, ban or unban a member |
 | `!herovote preview` / `start` / `cancel` | Officials / Admin | See the text, post a vote now, or remove the open one. Use `cancel`, do not delete the polls by hand: the daily reset would go on linking to them |
 | `!picvote new [<question> \| <choice> \| <choice>]` | Officials / Admin | Set up a picture vote with buttons and menus: the words, 1 to 14 days, the color, with or without "Other", numbers hidden until it closes, with or without private messages to the voters, with or without a last call in #general, and whether it shows who voted for what. That last one is off unless you tick it, the post says so from the start, and it cannot be changed once the vote is open. Attach the pictures as for `start`. Only the person who opened it can use it, for 24 hours; the newest 5 are kept |
-| `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most |
+| `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most. With a picture for each choice, all of them go up as one large picture and small beside their names. If they cannot be put together, for example because a GIF moves, they stand side by side, and #debug-logs says why |
 | `!picvote collect <question> [\| 3 days]` | Officials / Admin | Let members send in the pictures for a vote: a post in #community-votes with one button, open for 7 days unless you say so, 14 at most, one at a time. Every picture comes to #leadership-roundtable first, blurred, with **Put it in the vote** and **No**. Then `!picvote new` without a picture sets up the vote with the picked ones, at least 2 and at most 6. A setup does not start any more when one of its pictures was refused, taken out or replaced after it was opened. When that vote starts, the bot deletes those messages and forgets who sent what; only the line in #debug-logs about a refused one stays |
 | `!picvote collect` / `collect close` / `collect drop` | Officials / Admin | See where it stands, end it early, or throw the pictures away once it has ended. `drop` also deletes the post if nobody has sent in a picture. Without a vote, the bot throws them away itself 7 days after the end. Use `close`, do not delete the post by hand: the bot does not notice. Save the pictures before you cancel a vote made from them, its post has the only copies |
 | `!picvote preview …` / `test …` | Officials / Admin | Same text as `start`. `preview` only shows it; `test` runs a working vote in the channel you type it in. The switch under its private messages is the real one, for every vote |
@@ -156,6 +159,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!events` | Owner only | What is in the server's event list: the bot's own events with how many are interested, and how many others there are |
 | `!events preview [n]` | Owner only | What the bot would make, change and remove, without doing it. With a number, the words and times of that event |
 | `!events on` / `off` / `off clear` | Owner only | Put the dated events of `lib/event-calendar.js` into Discord's event list and keep them right, once a day and after every start. `off` leaves the events that are there, `off clear` also removes the bot's own ones. `on` typed again brings back what somebody removed by hand. Needs the right Create Events |
+| `!forget @user` | Owner only, in #debug-logs | What the bot has saved about somebody. Changes nothing. `!forget @user real` deletes it, `!forget @user back` counts them again from zero. For somebody who left, the number of the account. [How it works](docs/FORGET-A-MEMBER.md) |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 
@@ -183,8 +187,8 @@ The bot sends personal DMs to users on key events:
 
 | Event | DM Content |
 |-------|-----------|
-| New member joins | Full community rundown, channels, AI access, tiers, commands, ⚔️ guild verification, and thank-you |
-| React 🤖 for role | Welcome + how to use #arch-ai |
+| New member joins | What they need on the first day: #cross-server, AI access, the rules, the guilds, the ⚔️ for guild members, and a thank-you |
+| Tap 🤖 for the role | That they have it, where to ask, and a thank-you |
 | React ⚔️ on welcome DM | Whether the guild verification request reached the officials in #leadership-roundtable, and what to do if not. Or that they have it already, or that the member is verified already |
 | `!grant` by admin | Onboarding + commands + tier path |
 | Suggestion approved | Which text was approved, progress to next tier |
@@ -263,10 +267,20 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 ## New Member Flow
 
 1. **Join** → Auto-receive **ArchAddict** role (purple community identity)
-2. **#general** → Welcome embed with channel links (#cross-server, #community-ai-discussion, #clips-and-highlights) + 🤖 react
-3. **DM** → Personal welcome with community intro, channels, AI access, role tiers, commands, ⚔️ guild verification, and thank-you
-4. **React 🤖** → AI Enabled role + confirmation DM
-5. **React ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent
+2. **#general** → A short welcome (#cross-server, #arch-ai, the guilds, the rules) with the 🤖 for AI access under it
+3. **#cross-server** → "Say hi to @name! What is your power, and who is your main hero?" It pings only the new member. When more than 3 join within 10 minutes, only the first 3 get one
+4. **DM** → What they need on the first day, with the ⚔️ for people who are in one of our guilds already
+5. **Tap 🤖** → AI Enabled role + confirmation DM
+6. **Tap ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent. It stays open until an official answers it, or the member has the role or leaves
+
+Bots get nothing. Somebody who has left again before the welcome gets none, and nobody is asked to say hi to them. Somebody
+who comes back within 7 days gets the ArchAddict role again, without a second welcome. After a restart the bot goes on where
+it stopped, and welcomes who joined in the last 24 hours while it was away. When Discord does not answer, it tries again
+within the hour.
+
+The texts are in `lib/welcome.js`, who gets what in `lib/newcomers.js`. That module also counts, without names: the
+weekly report in #debug-logs says how many joined in a week, how many of them wrote something in their first 7 days, and
+how many left again. It is about the week that ended 7 days before, because only then everybody in it has had their 7 days.
 
 ## Server Channels (Bot-Managed Content)
 

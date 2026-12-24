@@ -132,7 +132,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `knowledge.json` with nothing comparing them, so the bot could state a number
   the recruitment ad contradicted. `lib/guild-requirements.js` owns them and
   `test/guild-requirements.test.js` fails if any surface drifts. Same reasoning
-  put both system prompts in `lib/prompt.js`.
+  put both system prompts in `lib/prompt.js`. **No text says whether a guild is open or
+  full:** two of them did, and each went on saying it when it was wrong. What happens when
+  somebody applies is `applications()` there, in Kyle's words. The ad, both welcomes and both
+  prompts (`JOINING_NOTE`) render it, and `knowledge.json` has no copy. Only XYIAN OFFICIAL has a
+  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so no
+  text may show it without the minimums.
 - **A message that is not a question must not reach the model.** Only a message
   that STARTS with `!` is a command; `addfact! <fact>` went to gpt-4o-mini, which
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the
@@ -141,7 +146,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   access-gate text (self-serve 🤖, not "ask an admin"), and its `decide()` says
   what happens to every message there: a reply to another member, a lone emoji or
   a "lol" gets nothing, and the access gate shows at most once in 24 hours per
-  member. `lib/history.js` uses the same `decide()`, so a rebuild counts what the
+  member. Since v3.54.0 the 🤖 that gives the role is under that notice
+  (`offerAiAccess()` in bot.js). `lib/history.js` uses the same `decide()`, so a rebuild counts what the
   bot would answer. Kept narrow on purpose — "suggest a build" is a question; its
   test pins the real messages.
 - **Every post goes out with the BOT TOKEN. There are no channel webhooks, and
@@ -184,6 +190,25 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Member of the Month** (`lib/monthly-award.js`) replays the month from
   history on the first, 9 AM Pacific, rather than counting live. The walk is
   `lib/history.js`, shared with the achievements rebuild.
+- **Open requests** (v3.53.0, `lib/open-requests.js` rules and texts,
+  `lib/open-requests-desk.js` the Discord half): who pressed ⚔️ to be verified and has no
+  answer yet. Post with buttons, list at 9 AM Pacific, `!waiting`. There is one way to a
+  Guild Verified role, `giveGuildRole()` in bot.js, in turn for each member: commands go there
+  through `requestDesk.verify()`. A role that comes in another way (`!role`, by hand) closes the
+  request too, within a minute, but nobody is named for it.
+  A request is open, then closed, and never open again; asking again makes a new one. For a week
+  after a ⚔️ the next one is held back (`heldBack()`), and the member hears why: the officials
+  have it, or one of them pressed "Handled". Never say they have it when it is closed. The posts
+  follow the state: change that, call `fixPosts()`, and every post that shows the request is
+  written again, also after a restart. A post is saved before it is sent, and each of its
+  buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got
+  lost is found again. Only a 4xx means that Discord refused something. After any other error
+  nobody knows, so keep the request and its post, and let `settle()` look for it. The one
+  `interactionCreate` listener passes a press on by how its id starts. Member ids are in
+  `data/open-requests.json` as `userId`, `by` and `closed.by`. A `by` can be missing, after that
+  official was forgotten: every text about one goes through `official()`. A post stays in the state as
+  long as its requests, also when nothing on it can change any more, because `!forget` has to write it
+  again. `done: -1` on a post means that this is still to be done, and nothing may drop it before.
 - **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
   posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
   when they close. Off until the owner types `!herovote on`. The daily reset links
@@ -191,7 +216,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   without chat rights is to be checked on the first real vote, 1 January 2027.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. The only feature with
+  `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with
   buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
   with `pv:`, and those with `pc:` go on to the pictures from members.
   A panel's draft is in the vote's state file (24 hours, 5 at most) and its
@@ -207,9 +232,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   typed ideas with their member ids are kept, 200 votes back, for `!picvote history`;
   who pressed which picture is not, except for a vote with `names` (next paragraph). Closing
   or cancelling a real vote needs the word `real`, because neither can be undone. Try changes
-  out with `!picvote test` in #beta-testing. The pictures go up in pairs because Discord crops or shrinks any other
-  number, with `assets/picture-vote-other.png` beside an odd one; without Other, an odd
-  number is shown small beside the choices. A post whose answer got lost is found again
+  out with `!picvote test` in #beta-testing. The pictures go up as one, see the next bullet.
+  A post whose answer got lost is found again
   by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
@@ -218,6 +242,27 @@ a message box unless Kyle asked for that post; add new traps to the list.
   voted for must never move to another position, not in several steps either:
   `vote.reworded` has the earlier names. The menu and the box carry the number of changes
   in their id, so an old panel cannot add days twice or overwrite newer words.
+- **The board of a picture vote** (v3.52.0, `lib/vote-board.js`): with a picture for every
+  choice, all of them go up as ONE picture, two in a row. **Two pictures side by side in a post are
+  whole on a computer, also in a narrow window, but the phone app cuts an eighth off the left and the
+  right of each** (seen on Kyle's iPhone, 23 December 2026). One picture is whole on both. The single
+  ones stay on the post, small beside the choices, and the result takes the winner from there. `board`
+  in the vote is the name of the file: `board-other.webp` has the tile for Other
+  (`assets/picture-vote-other.png`) on it, `board.webp` does not. It has no description, because
+  Discord prints "ALT" over a picture that has one. It is drawn with the package `sharp` in a process
+  of its own (`lib/vote-board-draw.js`), one at a time, 10 seconds at most: a picture made to do harm
+  ends that process and not the bot, and its memory is free again afterwards. **Never load `sharp` in the
+  bot.** It is drawn once, before a vote or a setup is posted. A click, `!picvote edit` and the closing
+  never need it. Start takes the one from the panel. `board: false` on a draft: it could not be made, and
+  nobody tries again. **When it cannot be made, nothing stops:** the vote looks as votes did before, with
+  one ⚠️ line in #debug-logs. A vote without `board` keeps that older look for good (pairs, `other.png`
+  beside an odd one, an odd number without Other only small), and
+  `test/fixtures/picture-vote-before-board.json` pins it. Going back to an older version hurts no vote:
+  it shows the single pictures in pairs, an odd one alone. Discord may then drop the file of the board, and
+  refuses every edit that names a file the post has lost. So `editPost()` sends such an edit once more
+  without the board, or the vote could never close. A picture has 20,000 dots at most on its longer side:
+  the memory for one line grows with its length, however few lines there are. After a release that touches this, type
+  `!picvote preview` with three pictures in #beta-testing: only that shows that `sharp` works on Railway.
 - **A vote that shows who voted for what** (v3.50.0, `names: true`): off unless ticked in the
   setup panel, and never switched on or off for an open vote, because people have voted by
   then on another promise. The post says it in a line above the small print, the answer to a
@@ -261,7 +306,26 @@ a message box unless Kyle asked for that post; add new traps to the list.
   on naming the picture; only the bot's own records forget who picked what (not for `names`).
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
-  older private messages outside picture votes (achievements, roles, welcome) lack it so far.
+  older private messages outside picture votes (achievements, contributor roles, `!grant`) lack it so far.
+- **New members** (v3.54.0, `lib/newcomers.js` rules, `lib/newcomers-desk.js` the Discord half,
+  texts in `lib/welcome.js`): role, post in #general, line in #cross-server, private message, in this
+  order. `people[id].todo` in `data/newcomers.json` says which are still open. Each is saved once it is
+  done. After a restart, or a version of the bot that did not know this file, it first looks whether its
+  message is there already. It finds the post by
+  the title and the member's mention, the line by `👋 Say hi to`, the private message by its title, so
+  keep those three. They do not go through `sendToGeneral`: that turns an error into `null`, and here a
+  no from Discord ends a step, while a lost answer has it tried again within the hour. Tell the two apart by
+  the HTTP `status`, never by `code`: a request that got no answer in time has a `code` too (20). When
+  Discord says that the member is gone, nothing more is sent. The welcomes are short on purpose, and `test/welcome.test.js` counts their words: for
+  something new, something else has to go. The id of a new member is deleted 7 days after they joined,
+  and only `weeks` stays, numbers without ids. The line in the weekly report is about the week that
+  ended 7 days before, so the first one comes 8 to 14 days after the release. A week in which somebody
+  joined makes the Sunday report due until it was in one (`newMembersWeek` in the state of the report).
+  Only a bot that is away at that very moment can still miss a week. There is no
+  listener for somebody leaving: whoever is gone after the 7 days counts as left. Whoever is forgotten
+  before that is counted at that moment. Their row is gone then, so `start()` would take them for
+  somebody it has missed: `wasForgotten()` prevents that. A row with `uncounted` is somebody on that
+  list who joined again: the welcome like for anybody, no number, and never a `wrote`.
 - **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
   `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
   `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick
@@ -295,7 +359,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   remove a badge; the message link is the only proof, so records are refused in
   channels not everyone can open.
 - **Game events in Discord's event list** (`lib/event-list.js` rules and texts, `lib/event-list-desk.js` the
-  Discord half, v3.57.0): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
+  Discord half, v3.60.0): the entries of `lib/event-calendar.js` and nothing else, compared once a day and
   after a start. Off until `!events on`. Discord demands an end; for `end: null` that is 24 hours after the
   start, and **no text may ever call it the end of the event.** An event is ours when its id is in our state,
   or when the bot made it and the last line of its text is `Made by XY Elder · code <code>`: keep reading that
@@ -305,6 +369,23 @@ a message box unless Kyle asked for that post; add new traps to the list.
   in our state": two bots that clean up at the same moment would each remove the other's. What somebody removed
   by hand stays away until `!events on` is typed again. `off` and `off clear` do not wait for Discord and `on`
   does, so `on` looks right before it saves whether one of them was typed after it.
+- **`!forget`** (`lib/forget-member.js` rules and texts, `lib/forget-member-desk.js` the
+  steps; `docs/FORGET-A-MEMBER.md`): what is saved about one member, and how it goes. Owner
+  only, only in #debug-logs. **Every file the bot writes is in one of two lists there:**
+  `PLACES`, how it is read and cleaned, or `NO_MEMBER_DATA`, why there is nothing to do. The
+  test reads the code and fails for a new file that is in neither. A new FIELD with an id
+  in a file that is already in `PLACES` it cannot see, so add that to the place and to
+  `test/fixtures/forget-member.js` yourself; the command only notices at run time, and
+  says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
+  counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
+  rest, also right before a role is given after an `await`. A desk that keeps its state in memory
+  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
+  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  `replace`, or its next save brings the member back. The ledger is cleaned whenever it
+  is read (`loadSuggestions`), and both the ledger and the facts at every start
+  (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the
+  deletion used, hashed. Never by the username in `CONTRIBUTORS`: somebody else may have it by
+  now. A record in the ledger is never taken out, only emptied, or the merge brings it back.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,
