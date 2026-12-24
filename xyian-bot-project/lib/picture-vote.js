@@ -45,6 +45,8 @@ const MAX_COMPONENTS = 40;                // Discord's limit for one message, ne
 const TYPE = { row: 1, button: 2, menu: 3, textInput: 4, section: 9, text: 10, thumbnail: 11, gallery: 12, separator: 14, container: 17, label: 18 };
 const NO_PINGS = { parse: [] };
 const TEST_NOTE = '🧪 This is a test. The votes do not count for anything.';
+/** In a private message. There is one switch for all votes, so whoever tries it out here has really switched the messages off. */
+const LETTER_TEST_NOTE = `${TEST_NOTE} The switch below does, for real votes too.`;
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
@@ -554,7 +556,7 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.test ? `\n${TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }
@@ -565,7 +567,7 @@ function resultLetter(mailing, { picture }) {
     return {
         embeds: [{
             title: short(title, 250), color: colorOf(mailing).accent,
-            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${test ? `\n${TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
+            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
             ...(picture ? { image: { url: `attachment://${picture}` } } : {}),
         }],
         components: letterButtons({ label: 'See the result', url, off: false }), allowedMentions: NO_PINGS,

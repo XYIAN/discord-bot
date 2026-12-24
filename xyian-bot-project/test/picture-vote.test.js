@@ -3723,9 +3723,22 @@ test('private messages of a test vote say that it is a test, others do not', () 
     for (const test of [true, false]) {
         const v = votes(vote({ test }), [['1', 1]]);
         for (const payload of [P.voteLetter(v, '1', { url: VOTE_URL, off: false }), P.resultLetter(mailing(v), { picture: null })]) {
-            assert.strictEqual(said(payload).includes('🧪 This is a test. The votes do not count for anything.'), test);
+            assert.strictEqual(said(payload).includes('🧪 This is a test. The votes do not count for anything. The switch below does, for real votes too.'), test);
         }
+        assert.ok(!said(P.render(v, { state: 'open' })).includes('switch below'), 'the post in the channel has no switch');
     }
+});
+test('the switch pressed on a test vote is the real one: it goes for the real vote too, and can be turned back on there', async () => {
+    const w = await opened();
+    await w.click('1001', 0);
+    await w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] });
+    await w.click('1001', 1, { isTest: true }); await w.advance(10 * SECOND);
+    const [trial] = w.letters('1001', 'vote').filter((m) => /Trial/.test(said(m.body))), [real] = w.letters('1001', 'vote').filter((m) => m !== trial);
+    await w.flip(trial).done; await w.advance(10 * SECOND);
+    assert.match(said(real.body), /switched off, so the result does not come here/, 'nobody finds that out only when the result is missing');
+    await w.flip(trial).done; await w.run(w.now + 5 * MINUTE);
+    await w.say('close', { channel: 'lab' }); await w.say('close real'); await w.run(w.now + MINUTE);
+    assert.strictEqual(w.letters('1001', 'result').length, 2);
 });
 test('the longest words fit into both private messages, also a tie of everything', () => {
     let v = vote({ question: 'Q'.repeat(200), choices: WORST_CHOICES, images: SIX, test: true });
