@@ -606,12 +606,15 @@ function changed(vote, what, now) {
     return { ...vote, ...what, changes: (vote.changes || 0) + 1, changedAt: now, ...(letters.length ? { letters: Object.fromEntries(letters) } : {}) };
 }
 
-/** The box with the words of an open vote was sent: { why } or { vote }. `seen`: how many changes there were when the box was opened. */
+/**
+ * The box with the words of an open vote was sent: { vote } or { why }, the answer for whoever typed it. `seen`: how many changes there
+ * were when the box was opened. `stale`: there were more since then, so the panel it came from shows something old.
+ */
 function reword(vote, { question, choices, seen, now }) {
     const lines = String(choices ?? '').split(/[\n|]/).map(oneLine);
     const n = lines.filter((c) => c && !isOther(c)).length, words = checkWords(oneLine(question), lines);
-    const no = (why) => ({ why });
-    if (seen !== (vote.changes || 0)) return no(text.edit.stale());
+    const no = (why, more) => ({ why: text.edit.refused(why, { question, choices }), ...more });
+    if (seen !== (vote.changes || 0)) return no(text.edit.stale(), { stale: true });
     if (vote.other === false && lines.some(isOther)) return no(text.edit.reserved());
     if (n !== vote.choices.length) return no(text.edit.number(vote, n));
     if (!words.ok) return no((text.box[words.reason] || text.parse[words.reason])(vote));
@@ -620,14 +623,15 @@ function reword(vote, { question, choices, seen, now }) {
     if (moved(vote.choices)) return no(text.edit.order());
     const before = vote.reworded || [], taken = before.map(moved).find(Boolean);
     if (taken) return no(text.edit.taken(taken));
-    if (words.question === vote.question && words.choices.every((c, i) => c === vote.choices[i])) return no(text.edit.nothing());
+    if (words.question === vote.question && words.choices.every((c, i) => c === vote.choices[i])) return { why: text.edit.nothing() };
     const voted = Object.keys(vote.ballots).length > 0;
     return { vote: changed(vote, { question: words.question, choices: words.choices, ...(voted ? { reworded: [...before, vote.choices] } : {}) }, now) };
 }
 
-/** `days` more: { why } or { vote }. Counted from now it may not be open for longer than a new vote. */
-function addDays(vote, days, now) {
+/** `days` more, answered like reword(). Counted from now it may not be open for longer than a new vote. The same pick twice, or by two people at once, adds days once. */
+function addDays(vote, days, { seen, now }) {
     if (!MORE_DAYS.includes(days)) return { why: text.unknown() };
+    if (seen !== (vote.changes || 0)) return { why: text.edit.staleDays(vote), stale: true };
     const closesAt = vote.closesAt + days * DAY_MS;
     return closesAt > now + LIMITS.maxDays * DAY_MS ? { why: text.edit.tooLong(vote) } : { vote: changed(vote, { closesAt }, now) };
 }
@@ -647,7 +651,7 @@ function editPanel(vote, { url, done }) {
         flags: NO_EMBEDS,
         components: [
             { type: TYPE.row, components: [{ type: TYPE.button, style: 1, label: 'Change the words', custom_id: `pv:${vote.id}:reword` }] },
-            { type: TYPE.row, components: [{ type: TYPE.menu, custom_id: `pv:${vote.id}:more`, placeholder: 'Add days', options: MORE_DAYS.map((n) => ({ label: `${n} more day${n === 1 ? '' : 's'}`, value: String(n) })) }] },
+            { type: TYPE.row, components: [{ type: TYPE.menu, custom_id: `pv:${vote.id}:more:${vote.changes || 0}`, placeholder: 'Add days (cannot be taken back)', options: MORE_DAYS.map((n) => ({ label: `${n} more day${n === 1 ? '' : 's'}`, value: String(n) })) }] },
         ],
         allowedMentions: NO_PINGS,
     };
@@ -759,6 +763,8 @@ const word = (vote) => (vote.test ? 'test' : 'real');
 
 /** The example to copy, with the word that was typed: `start` posts at once, so nobody who typed `new` may be shown that one. */
 const how = (mode) => `\`!picvote ${mode} New server icon? | Thor | Wukong | 7 days\`${mode === 'new' ? '\nThe words can also wait: `!picvote new` with only the pictures is enough.' : ''}`;
+/** In a block of its own, which Discord shows as it is and lets people copy. */
+const copyBlock = (s, most) => (oneLine(s) ? `\n\`\`\`\n${String(s).slice(0, most).replaceAll('```', "'''")}\n\`\`\`` : '');
 const besidesOther = ({ other }) => (other === false ? '' : ' besides Other');
 
 /** The answers to a command or a click. */
@@ -834,14 +840,18 @@ const text = {
         which: () => 'There is a real vote and a test vote open. Type `!picvote edit real` or `!picvote edit test`.',
         over: () => '⌛ That vote is closed, so it cannot be changed anymore.',
         saved: () => '✅ Saved. The post shows it in a few seconds.',
-        refused: (why) => `${why}\nNothing changed.`,
+        /** Nothing in the panel makes the time shorter again. */
+        savedDays: (vote) => `${text.edit.saved()} \`!picvote close ${word(vote)}\` ends the vote earlier.`,
+        /** With what was typed, because the box opens with the words of the vote again. */
+        refused: (why, { question, choices }) => `${why}\nYour words are not saved. Here they are, to copy them into the box again:${copyBlock(question, LIMITS.question)}${copyBlock(choices, WORDS_BOX)}`,
         stale: () => '❌ This vote was changed while you were typing. Press **Change the words** again to see how it is now.',
-        nothing: () => 'Those are the words it has already.',
+        staleDays: ({ closesAt }) => `❌ This vote was changed in the meantime, so no days were added. It is open until ${stamp(closesAt, 'F')}. If that is not enough, pick the days again.`,
+        nothing: () => 'Those are the words it has already, so nothing changed.',
         number: ({ choices }, n) => `❌ This vote has ${choices.length} choices, and there are ${n} in your list. The number has to stay the same, because every vote stays with its choice.`,
         order: () => '❌ The choices have to stay in their order, because every vote stays with its choice. Give each line only a better name for the same choice.',
         taken: (name) => `❌ Another choice was called “${name}” when people voted. Every vote stays with its choice, so give this one another name.`,
         reserved: () => '❌ Other is the button for typing your own idea, and this vote has none. Give that choice another name.',
-        tooLong: ({ closesAt }) => `❌ That is too long. From now on a vote can be open for at most ${LIMITS.maxDays} more days, and this one is open until ${stamp(closesAt, 'F')} already.`,
+        tooLong: ({ closesAt }) => `❌ That is too long, so no days were added. A vote can close at most ${LIMITS.maxDays} days from today, and this one is open until ${stamp(closesAt, 'F')} already.`,
     },
     /** About the button "Vote again" and what comes of it. */
     runoff: {

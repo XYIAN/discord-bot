@@ -658,7 +658,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (!vote.test) await tell(`${nameOf(vote)} was cancelled by <@${message.author.id}> with ${P.count(P.tally(vote).total)}.`);
             return P.text.cancelled(vote);
         },
-        /** Unlike close and cancel it can be undone, so with one vote open there is nothing to ask. */
+        /** It ends nothing and removes nothing, so unlike for close and cancel there is nothing to ask with only one vote open. */
         async edit(message, rest) {
             const word = rest.trim().toLowerCase();
             const [first, second] = word === 'real' ? [real()] : word === 'test' ? [testVote()] : [real(), testVote()].filter(Boolean);
@@ -856,15 +856,17 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!vote || now() >= vote.closesAt) return i.update({ content: P.text.edit.over(), components: [], allowedMentions: P.NO_PINGS });
         if (part === 'reword') return i.showModal(P.rewordModal(vote));
         const typed = (key) => i.fields.getTextInputValue(key);
-        const { why, vote: changed } = part === 'more' ? P.addDays(vote, Number(i.values[0]), now())
+        const answer = (shown, done) => i.update(P.editPanel(shown, { url: urlOf(shown), done })).catch((e) => console.warn(`⚠️  Picture vote: could not answer a change: ${e.message}`));
+        const { why, stale, vote: changed } = part === 'more' ? P.addDays(vote, Number(i.values[0]), { seen: seenChanges, now: now() })
             : P.reword(vote, { question: typed('question'), choices: typed('choices'), seen: seenChanges, now: now() });
-        if (why) return whisper(i, P.text.edit.refused(why));
+        if (stale) await answer(vote);                                          // it was refused because the panel shows something old
+        if (why) return whisper(i, why);
         if (!commit(withVote(changed))) return whisper(i, P.text.notSaved());
         touch(id);
         writeSoon(0);
         errands.run();
         const line = `✏️ ${nameOf(vote)} was changed by <@${i.user.id}>, with ${P.count(P.tally(vote).total)} in.\n${P.changesOf(vote, changed)}`;
-        await i.update(P.editPanel(changed, { url: urlOf(changed), done: P.text.edit.saved() })).catch((e) => console.warn(`⚠️  Picture vote: could not answer a change: ${e.message}`));
+        await answer(changed, part === 'more' ? P.text.edit.savedDays(changed) : P.text.edit.saved());
         await tell(line);
     }
 

@@ -5055,6 +5055,7 @@ test('the result of the run-off gets lost on its way: it is found again, and the
 // ── Changing an open vote ───────────────────────────────────────────────────
 
 const typedFor = (question, ...choices) => ({ question, choices: choices.join('\n') });
+const moreDays = (v, days, now = T0) => P.addDays(v, days, { seen: v.changes || 0, now });
 const newWords = (v, question, choices, more = {}) => P.reword(v, { ...typedFor(question, ...choices), seen: v.changes || 0, now: T0 + HOUR, ...more });
 
 test('other words: the votes stay where they are, and the post says so only if there was a vote before', () => {
@@ -5134,12 +5135,27 @@ test('what is not possible when changing the words, and why', () => {
 });
 test('more days: only the ones on offer, and never more than 14 days from now', () => {
     const v = vote({ days: 7 });
-    for (const days of [1, 2, 3, 7]) assert.strictEqual(P.addDays(v, days, T0).vote.closesAt, T0 + (7 + days) * DAY);
-    for (const days of [0, -1, 4, 14, NaN, undefined, '1']) assert.ok(P.addDays(v, days, T0).why, String(days));
-    assert.ok(P.addDays(vote({ days: 14 }), 1, T0).why.includes(`<t:${(T0 + 14 * DAY) / 1000}:F>`));
-    assert.match(P.addDays(vote({ days: 8 }), 7, T0).why, /at most 14 more days/);
-    assert.ok(P.addDays(vote({ days: 8 }), 7, T0 + DAY).vote, 'a day later there is room for it');
-    assert.deepStrictEqual(P.addDays(v, 1, T0).vote.reworded, undefined, 'more days are no other words');
+    for (const days of [1, 2, 3, 7]) assert.strictEqual(moreDays(v, days).vote.closesAt, T0 + (7 + days) * DAY);
+    for (const days of [0, -1, 4, 14, NaN, undefined, '1']) assert.ok(moreDays(v, days).why, String(days));
+    assert.ok(moreDays(vote({ days: 14 }), 1).why.includes(`<t:${(T0 + 14 * DAY) / 1000}:F>`));
+    assert.match(moreDays(vote({ days: 8 }), 7).why, /no days were added\. A vote can close at most 14 days from today/);
+    assert.ok(moreDays(vote({ days: 8 }), 7, T0 + DAY).vote, 'a day later there is room for it');
+    assert.deepStrictEqual(moreDays(v, 1).vote.reworded, undefined, 'more days are no other words');
+    const later = moreDays(v, 1).vote;
+    for (const seen of [0, 2, NaN, undefined]) {
+        const { why, stale, vote: made } = P.addDays(later, 1, { seen, now: T0 });
+        assert.deepStrictEqual([made, stale, why.includes(`<t:${(T0 + 8 * DAY) / 1000}:F>`)], [undefined, true, true], 'picked on a panel that shows an older state of the vote');
+    }
+});
+test('words that are refused come back with the answer, to copy: whole, in blocks of their own, and it fits a message', () => {
+    const v = { ...worst(() => 'x'), changes: 3, messageId: '1' };
+    const answer = (question, choices, seen = 3) => P.reword(v, { question, choices, seen, now: T0 }).why;
+    const typed = `${WORST_CHOICES.slice(0, 5).join('\n')}\n${'y'.repeat(61)}`;
+    assert.ok(answer('New question?', typed).endsWith(`:\n\`\`\`\nNew question?\n\`\`\`\n\`\`\`\n${typed}\n\`\`\``), answer('New question?', typed));
+    assert.ok(answer('  ', 'A\nB').endsWith(':\n```\nA\nB\n```'), 'no empty block');
+    assert.strictEqual(answer('Q ``` <@1>', 'A').split('```').length, 5, 'nothing typed can end its block');
+    for (const [question, choices, seen] of [['Q'.repeat(200), 'x'.repeat(1000)], ['Q'.repeat(200), 'x\n'.repeat(500)], ['Q'.repeat(200), 'x\n'.repeat(500), 1], ['Q'.repeat(900), 'x'.repeat(9000)]]) assert.ok(answer(question, choices, seen).length <= 2000);
+    assert.doesNotMatch(answer(v.question, v.choices.join('\n')), /```/, 'the words it has already are in the box anyway');
 });
 test('the box and the panel fit Discord with 6 long choices, and hold the words the vote has now', () => {
     const v = { ...worst(() => 'x'), changes: 12, messageId: '1' };
@@ -5149,7 +5165,7 @@ test('the box and the panel fit Discord with 6 long choices, and hold the words 
     assert.deepStrictEqual(boxes.map((b) => b.value), [v.question, v.choices.join('\n')]);
     for (const b of boxes) assert.ok(b.value.length <= b.max_length && b.max_length <= 4000 && (!b.placeholder || b.placeholder.length <= 100), JSON.stringify(b));
     for (const l of modal.components) assert.ok(l.label.length <= 45 && (!l.description || l.description.length <= 100), l.label);
-    const big = body(P.editPanel(v, { url: `https://discord.com/channels/${'1'.repeat(19)}/${'2'.repeat(19)}/${'3'.repeat(19)}`, done: P.text.edit.saved() }));
+    const big = body(P.editPanel(v, { url: `https://discord.com/channels/${'1'.repeat(19)}/${'2'.repeat(19)}/${'3'.repeat(19)}`, done: P.text.edit.savedDays({ test: true }) }));
     assert.ok(big.content.length <= 2000, String(big.content.length));
     for (const c of WORST_CHOICES) assert.ok(big.content.includes(c));
     const many = { ...v, ballots: {} };
@@ -5165,7 +5181,11 @@ async function editing(w, word = '', by = ADMIN) {
     const on = w.answers.at(-1);
     assert.ok(buttons(on.body).some((b) => /:reword$/.test(b.custom_id)), `no panel: ${said(w.lastReply)}`);
     const id = buttons(on.body)[0].custom_id.split(':')[1];
-    const reach = (what, more = {}) => w.press(more.by || by, `pv:${id}:${what}`, { on, ...more });
+    let menu;
+    /** As it stands on that message right now, or stood there last. */
+    const menuId = () => (menu = (media(on.body, 3)[0] || { custom_id: menu }).custom_id);
+    menuId();
+    const reach = (what, more = {}) => w.press(more.by || by, what === 'more' ? menuId() : `pv:${id}:${what}`, { on, ...more });
     const done = async (i) => { await i.done; await settle(); return i; };
     return {
         on, id, reach,
@@ -5243,11 +5263,14 @@ test('edit: what is refused is said, changes nothing, and the panel goes on work
     const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 14 days');
     await w.click('1001', 0); await w.advance(20 * SECOND);
     const panel = await editing(w), disk = w.disk, reports = w.reports.length;
-    for (const [i, pattern] of [[await panel.days(1), /at most 14 more days/], [await panel.words('Q', ['A', 'B']), /has 3 choices, and there are 2/], [await panel.words('', ['Berry', 'Apple', 'Cocoa']), /in their order/], [await panel.words(), /already/], [await panel.days(5), /./]]) {
+    for (const [i, pattern] of [[await panel.days(1), /at most 14 days from today/], [await panel.words('Q', ['A', 'B']), /has 3 choices, and there are 2/], [await panel.words('', ['Berry', 'Apple', 'Cocoa']), /in their order/], [await panel.words(), /already/], [await panel.days(5), /./]]) {
         assert.deepStrictEqual([i.updates.length, i.replies.length, i.replies[0].flags], [0, 1, ONLY_YOU]);
-        assert.match(heard(i), pattern); assert.match(heard(i), /Nothing changed/);
+        assert.match(heard(i), pattern); assert.match(heard(i), /not saved|no days were added|nothing changed|not part of this vote/);
     }
     assert.deepStrictEqual([w.disk, w.reports.length, w.editTries >= 1], [disk, reports, true]);
+    const long = await panel.words('My new question?', ['Apple', 'x'.repeat(61), 'Cocoa']);
+    assert.ok(/60 characters/.test(heard(long)) && heard(long).includes('My new question?') && heard(long).includes(`Apple\n${'x'.repeat(61)}\nCocoa`), heard(long));
+    assert.strictEqual((await panel.box()).typed.question, 'Best cake?', 'the box starts with the words of the vote, which is why they come back in the answer');
     await panel.words('Q', ['A', 'B', 'C']);
     assert.strictEqual(w.vote().question, 'Q');
 });
@@ -5303,14 +5326,46 @@ test('edit: two officials type at the same time: the second one is told, and nob
     await first.send(a, typedFor('First', ...CHOICES)).done;
     const late = second.send(b, typedFor('Second', ...CHOICES));
     await late.done;
-    assert.match(heard(late), /changed while you were typing/);
+    assert.match(heard(late), /changed while you were typing[^]*```\nSecond\n```/);
+    assert.deepStrictEqual([late.updates.length, late.replies[0].flags, /“First”/.test(second.on.body.content)], [1, ONLY_YOU, true], 'and the old panel shows the new words');
     assert.strictEqual(w.vote().question, 'First');
     assert.strictEqual((await second.box()).typed.question, 'First', 'the next box has the new words');
     await second.words('Second');
     assert.strictEqual(w.vote().question, 'Second');
-    const [c, d] = [first.reach('more', { kind: 'select', values: ['1'] }), second.reach('more', { kind: 'select', values: ['2'] })];
-    await Promise.all([c.done, d.done]);
-    assert.strictEqual(w.vote().closesAt, T0 + 10 * DAY, 'days add up');
+});
+test('edit: days are added once: two officials pick at the same moment, on one panel or on two, or the answer to a pick gets lost', async () => {
+    const until = (n) => `<t:${(T0 + n * DAY) / 1000}:F>`;
+    for (const panels of [1, 2]) {
+        const w = await opened(), first = await editing(w), second = panels === 1 ? first : await editing(w, '', '9003'), reports = w.reports.length;
+        const both = [[first, ADMIN], [second, '9003']].map(([p, by]) => [p.on, media(p.on.body, 3)[0].custom_id, by]).map(([on, id, by]) => w.press(by, id, { on, kind: 'select', values: ['1'] }));   // both saw the menu as it was
+        await Promise.all(both.map((i) => i.done));
+        assert.deepStrictEqual([w.vote().closesAt, w.reports.length - reports], [T0 + 8 * DAY, 1], `${panels} panels`);
+        assert.deepStrictEqual(both.map((i) => i.replies.length), [0, 1]);
+        assert.ok(/changed in the meantime, so no days were added/.test(heard(both[1])) && heard(both[1]).includes(until(8)) && both[1].replies[0].flags === ONLY_YOU, heard(both[1]));
+        assert.ok(second.on.body.content.includes(until(8)), 'the panel shows until when it is open now');
+        await second.days(2, { by: '9003' });
+        assert.deepStrictEqual([w.vote().closesAt, w.reports.length - reports], [T0 + 10 * DAY, 2], 'and a new pick on it counts');
+    }
+    const w = await opened(), panel = await editing(w), before = panel.on.body.content;
+    await quietly(() => panel.days(1, { expired: true }));
+    assert.deepStrictEqual([w.vote().closesAt, panel.on.body.content], [T0 + 8 * DAY, before], 'saved, but the panel still shows the old day');
+    const again = await panel.days(1);
+    assert.deepStrictEqual([w.vote().closesAt, /no days were added/.test(heard(again)), panel.on.body.content.includes(until(8))], [T0 + 8 * DAY, true, true]);
+    await panel.words('Best pie?');
+    await panel.days(1);
+    assert.strictEqual(w.vote().closesAt, T0 + 9 * DAY, 'other words and more days on the same panel, one after the other');
+});
+test('edit: the menu says that days cannot be taken back, and afterwards the panel says how to end the vote earlier', async () => {
+    for (const isTest of [false, true]) {
+        const w = isTest ? world() : await opened();
+        if (isTest) await w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] });
+        const panel = await editing(w);
+        assert.match(media(panel.on.body, 3)[0].placeholder, /cannot be taken back/);
+        await panel.days(7);
+        assert.ok(panel.on.body.content.startsWith(`✅ Saved. The post shows it in a few seconds. \`!picvote close ${isTest ? 'test' : 'real'}\` ends the vote earlier.`), panel.on.body.content);
+        await panel.words('Another question?');
+        assert.doesNotMatch(panel.on.body.content, /close (real|test)/);
+    }
 });
 test('edit: the expired press still counts, the panel stays as it was, and the log has its line', async () => {
     const w = await opened(), panel = await editing(w), reports = w.reports.length;
@@ -5441,7 +5496,7 @@ test('edit: stopped at every save and every call to Discord: the change is there
 });
 test('a button, a menu or a box that is not what the panel has does nothing to a vote', async () => {
     const w = await opened(), panel = await editing(w), disk = w.disk;
-    for (const [what, kind] of [['reword', 'select'], ['more', 'button'], ['rewords', 'button'], ['again', 'select'], ['rewords1', 'modal'], ['rewords:7', 'modal'], ['rewords', 'modal'], ['more1', 'select'], ['constructor', 'button'], ['toString:1', 'modal']]) {
+    for (const [what, kind] of [['reword', 'select'], ['more', 'button'], ['rewords', 'button'], ['again', 'select'], ['rewords1', 'modal'], ['rewords:7', 'modal'], ['rewords', 'modal'], ['more', 'select'], ['more:7', 'select'], ['more1', 'select'], ['constructor', 'button'], ['toString:1', 'modal']]) {
         const i = w.press(ADMIN, `pv:${panel.id}:${what}`, { kind, on: panel.on, values: ['1'], text: typedFor('Q', 'A', 'B', 'C') });
         await quietly(() => i.done.catch((e) => assert.fail(`${what}: ${e.message}`)));
     }
@@ -5467,7 +5522,7 @@ test('when a last call is due, and when it is not', () => {
     assert.deepStrictEqual([13 * HOUR, 12 * HOUR, 5 * HOUR, HOUR, HOUR - 1, 0].map((b) => due(v, b)), [false, true, true, true, false, false]);
     for (const [what, x] of [['a test vote', { ...v, test: true }], ['switched off', { ...v, lastCall: false }], ['not posted yet', { ...v, messageId: null }], ['open for a day', { ...vote({ days: 1 }), messageId: '1' }], ['out already', { ...v, call: { messageId: '2' } }]]) assert.strictEqual(due(x, 5 * HOUR), false, what);
     assert.strictEqual(due({ ...vote({ days: 2 }), messageId: '1' }, 5 * HOUR), true, 'open for two days');
-    assert.strictEqual(due(P.addDays({ ...vote({ days: 1 }), messageId: '1' }, 1, T0).vote, 5 * HOUR), true, 'two days in the end');
+    assert.strictEqual(due(moreDays({ ...vote({ days: 1 }), messageId: '1' }, 1).vote, 5 * HOUR), true, 'two days in the end');
 });
 test('the lines in #general: short, with the time and a link, no preview, no ping, and what became of the vote', () => {
     const at = (over = {}, list = [['1', 1], ['2', 1], ['3', 0]]) => { const v = votes(vote(over), list); return { ...v, messageId: '1', call: { for: v.closesAt } }; };

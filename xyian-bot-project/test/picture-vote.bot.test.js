@@ -558,16 +558,16 @@ test('an official changes the open vote: the panel, its menu and its box, throug
     const { id, closesAt } = open();
     assert.match(said((await say('mia', '!picvote edit', MOD)).reply), DENIED);
     const { reply } = await say('ben', '!picvote edit', ADMIN), on = reply.id;
-    assert.deepStrictEqual([...nodes(body(reply).components)].filter((c) => c.custom_id).map((c) => c.custom_id), [`pv:${id}:reword`, `pv:${id}:more`]);
+    assert.deepStrictEqual([...nodes(body(reply).components)].filter((c) => c.custom_id).map((c) => c.custom_id), [`pv:${id}:reword`, `pv:${id}:more:0`]);
     pingsOnly(reply, 'ben', 'the panel');
-    for (const held of [MEMBER, MOD]) for (const [what, options] of [['reword', {}], ['more', { kind: 'menu', values: ['1'] }], ['rewords:0', { kind: 'modal', text: { question: 'X', choices: 'A\nB' } }]]) {
+    for (const held of [MEMBER, MOD]) for (const [what, options] of [['reword', {}], ['more:0', { kind: 'menu', values: ['1'] }], ['rewords:0', { kind: 'modal', text: { question: 'X', choices: 'A\nB' } }]]) {
         const i = await press('ana', `pv:${id}:${what}`, { on, ...options, ...held });
         assert.deepStrictEqual([i.modals.length, i.updates.length, i.replies.length, i.replies[0].flags], [0, 0, 1, ONLY_YOU], what);
         assert.match(said(i.replies[0]), /Only officials/);
     }
     assert.deepStrictEqual([open().closesAt, open().question], [closesAt, 'Which banner next?']);
     sent.length = 0;
-    const more = await press('ben', `pv:${id}:more`, { on, ...ADMIN, kind: 'menu', values: ['2'] });
+    const more = await press('ben', `pv:${id}:more:0`, { on, ...ADMIN, kind: 'menu', values: ['2'] });
     assert.deepStrictEqual([more.updates.length, open().closesAt - closesAt], [1, 2 * 86400000]);
     const box = (await press('ben', `pv:${id}:reword`, { on, ...ADMIN })).modals[0];
     await press('ben', box.custom_id, { on, ...ADMIN, kind: 'modal', text: { question: 'Which banner now?', choices: 'Dark red\nBlue' } });
