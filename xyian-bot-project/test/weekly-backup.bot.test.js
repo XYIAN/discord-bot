@@ -33,6 +33,12 @@ fs.readFileSync = (file, ...rest) => {
 };
 fs.writeFileSync = (file, data) => { if (file === SUGGESTIONS) ledgerFile = String(data); };
 const states = {};
+// New members: nobody in the week this Sunday's report is about, 5 in the one of next Sunday. A week starts on Sunday, UTC.
+const DAY = 86_400_000, sundayOf = (t) => Math.floor((t - 3 * DAY) / (7 * DAY)) * 7 * DAY + 3 * DAY;
+let ahead = 0;
+const clock = Date.now;
+Date.now = () => clock() + ahead;
+states.newcomers = { since: Date.now() - 60 * DAY, people: {}, weeks: { [new Date(sundayOf(Date.now()) - 7 * DAY).toISOString().slice(0, 10)]: { joined: 5, wrote: 3, left: 1 } } };
 stateStore.loadState = (name, defaults) => states[name] || defaults;
 stateStore.saveState = (name, value) => { states[name] = JSON.parse(JSON.stringify(value)); return true; };
 const report = () => states['sync-report-state'];
@@ -84,6 +90,7 @@ test('!syncreport posts one report with both files, the ledger exactly as it is 
     assert.ok(JSON.parse(post.files[0].attachment.toString('utf8')).custom_facts.length > 0);
     assert.match(words(post), /the full knowledge base and the suggestions ledger/);
     assert.ok(report().ledgerMark && report().ledgerSavedAt);
+    assert.match(words(post), /^\*\*New members, \d+ \w+ to \d+ \w+:\*\* nobody joined\.$/m);
 });
 test('after a boot, a missing report brings the first backup without waiting for Sunday', async () => {
     states['sync-report-state'] = { lastWeeklyReportAt: daysAgo(2) };   // what the version before this one wrote
@@ -98,6 +105,24 @@ test('after a boot, a missing report brings the first backup without waiting for
 test('quiet Sunday, ledger unchanged: nothing is posted', async () => {
     states['sync-report-state'].lastWeeklyReportAt = daysAgo(7);
     assert.deepStrictEqual((await sundayRun()).map(files), []);
+});
+test('quiet Sunday, but people joined: the report goes out with the line about them', async () => {
+    ahead = 7 * DAY;
+    const posts = await sundayRun();
+    ahead = 0;
+    assert.strictEqual(posts.length, 1);
+    assert.match(words(posts[0]), /^\*\*New members, .*:\*\* 5 joined\. In their first 7 days 3 of them wrote something, and 1 left again\.$/m);
+    states['sync-report-state'].lastWeeklyReportAt = daysAgo(7);
+});
+test('a report by hand on Wednesday does not cost the week that Sunday is about', async () => {
+    states['sync-report-state'].newMembersWeek = 'the week before';
+    ahead = 7 * DAY;
+    states['sync-report-state'].lastWeeklyReportAt = daysAgo(4);
+    const first = await sundayRun(), second = await sundayRun();
+    ahead = 0;
+    assert.deepStrictEqual([first.length, second.length], [1, 0], 'once');
+    assert.match(words(first[0]), /5 joined\./);
+    states['sync-report-state'].lastWeeklyReportAt = daysAgo(7);
 });
 test('quiet Sunday, ledger changed: the report goes out for the ledger alone', async () => {
     ledgerFile = RAW.replace('talent cards', 'talent cards and weapons');

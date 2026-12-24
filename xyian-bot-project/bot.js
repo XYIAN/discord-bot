@@ -13,6 +13,7 @@
  *   - !rank / !leaderboard for activity progress
  *   - Welcome message for new members
  *   - Thumbs-up/down feedback on Q&A replies
+ *   - !forget: what is saved about one member, and how it goes (owner)
  *   - Deploy notification → #debug-logs on startup
  *   - Auto-delete stale scheduled messages when no user activity
  *   - Debug/errors → #debug-logs
@@ -34,7 +35,7 @@ const fs = require('fs');
 const path = require('path');
 const { createHealthApp } = require('./lib/health');
 const { createLogForwarder, attachConsole } = require('./lib/log-forwarder');
-const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs } = require('./lib/contributions');
+const { reconcilePlan, backfillApprovers, approvedCountFor, restorePlan, restoreReport, unconfirmedKeys, saveProblem, mergeCustomFacts, mergeSeedTopics, applyCustomFactRepairs, earnedTierNames, NAMELESS } = require('./lib/contributions');
 const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
@@ -48,6 +49,8 @@ const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
 const { createRecordDesk } = require('./lib/server-records-desk');
 const modRules = require('./lib/moderation');
+const forgetMember = require('./lib/forget-member');
+const { createForgetDesk } = require('./lib/forget-member-desk');
 const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
@@ -55,12 +58,14 @@ const prompts = require('./lib/prompt');
 const { CHAT_MODEL, CLIENT_SETTINGS, chatSettings } = require('./lib/ai-model');
 const guildReqs = require('./lib/guild-requirements');
 const welcomeCopy = require('./lib/welcome');
+const { createNewcomers } = require('./lib/newcomers-desk');
 const priceGuard = require('./lib/price-guard');
 const { dropFalseEmptyOpener } = require('./lib/empty-opener');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
 const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
+const { createRequestDesk } = require('./lib/open-requests-desk');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
@@ -246,7 +251,7 @@ const CONFIG = {
 
 /**
  * The channels the bot posts to on its own: the daily reset, the recruitment
- * ad, every #debug-logs line, and what officials have to check.
+ * ad, every #debug-logs line, what officials have to check, and the hello to a new member.
  *
  * These were three webhook URLs in the environment until v3.39.0. They are
  * channel ids now and the bot posts as itself — see lib/channel-post.js for
@@ -259,6 +264,7 @@ function postTargets() {
         recruit: CONFIG.channels.guildRecruit,
         admin: CONFIG.channels.debugLogs,
         officials: CONFIG.channels.leadership,
+        crossServer: CONFIG.channels.crossServer,
     };
 }
 
@@ -281,8 +287,11 @@ async function checkPostTargets() {
         extra: {
             // The daily reset reads what was posted since the last one before
             // it cleans up; without history that check fails closed and the
-            // resets pile up.
+            // resets pile up. There and in #cross-server the bot also looks, after a
+            // restart, whether a new member was welcomed already. Without the right
+            // Discord shows an empty list, no error, and they would be pinged twice.
             general: ['ReadMessageHistory'],
+            crossServer: ['ReadMessageHistory'],
             // The weekly knowledge backup is posted to #debug-logs as a file.
             admin: ['AttachFiles'],
         },
@@ -482,7 +491,7 @@ function readLedgerFile() {
 function loadSuggestions() {
     const ledger = readLedgerFile();
     if (ledger.damaged || ledger.unreadable) console.error(`❌ The suggestions ledger cannot be used: ${ledger.problem}`);
-    return ledger.records;
+    return keepForgotten('suggestions', ledger.records);            // a backup can be put back at any moment, without a restart
 }
 
 function saveSuggestions(suggestions) {
@@ -616,6 +625,23 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     return { ok: true, locator: `${category}.${finalKey}` };
 }
 
+// ── Members who are not counted ─────────────────────────────────────────────
+// `!forget` (lib/forget-member.js) keeps this list. Everything that counts members goes past it.
+
+let forgottenList = forgetMember.readList(stateStore.loadState(forgetMember.LIST_STORE, {})) || {};
+function saveForgottenList(next) {
+    if (!stateStore.saveState(forgetMember.LIST_STORE, next)) return false;
+    forgottenList = next;
+    return true;
+}
+const isForgotten = (userId) => forgetMember.isOut(forgottenList, userId, Date.now());
+/** Also when they are counted again: what was there before stays gone. */
+const wasForgotten = (userId) => Object.hasOwn(forgottenList, userId);
+/** The event, or null when whoever did it is not counted. */
+const counted = (evt) => forgetMember.countable(evt, forgottenList);
+/** Facts or the ledger without what a merge with seeds/ or a restored backup brought back about them. */
+const keepForgotten = (store, data) => forgetMember.keepOut(store, data, forgottenList);
+
 // ── Community achievements ──────────────────────────────────────────────────
 // Replaces the activity XP ladder, which had 0/0/0/0 holders after five months
 // (thresholds ~10× the real traffic; points lost before the volume mounted; no
@@ -704,6 +730,7 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
     for (const [userId, { username, items }] of byUser) {
         const forThanks = Boolean(thanks && thanks.userId === userId);
         const member = guild ? await guild.members.fetch(userId).catch(() => null) : null;
+        if (isForgotten(userId)) continue;                                      // since this message was counted
         // Roles: loud on failure. The old ladder's silent `continue` is how a dead feature hid.
         for (const it of items) {
             const roleName = it.achievement.role;
@@ -760,7 +787,8 @@ function noteForRebuild(evt) { for (const list of liveDuringRebuild) list.push(e
 
 async function recordMessageActivity(message) {
     if (!achievements.eligibleMessage({ authorBot: message.author.bot, webhookId: message.webhookId, system: message.system, guildId: message.guildId, content: message.content })) return;
-    const evt = messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) });
+    const evt = counted(messageEvent(message, { channelId: message.channel.id, parentId: threadParentId(message.channel) }));
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -769,7 +797,8 @@ async function recordMessageActivity(message) {
 }
 
 async function recordAiQuestion(message) {
-    const evt = { type: 'aiQuestion', messageId: message.id, userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() };
+    const evt = counted({ type: 'aiQuestion', messageId: message.id, userId: message.author.id, username: message.author.username, channelId: message.channel.id, parentId: threadParentId(message.channel), ts: Date.now() });
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyAiQuestion(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -777,6 +806,7 @@ async function recordAiQuestion(message) {
 }
 
 async function recordRoleGrant(message) {
+    if (isForgotten(message.author.id)) return;
     const { unlocked, changed } = achievements.applyRoleGrant(achievementState, TRACKS, { userId: message.author.id, username: message.author.username, ts: Date.now() });
     if (changed) saveAchievements();
     await announceUnlocks(message.channel, message.guild, unlocked);
@@ -789,10 +819,11 @@ async function recordReactionActivity(reaction, user) {
     if (m.partial) await m.fetch();
     if (!m.guild || !m.author) return;
     if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) return;
-    const evt = {
+    const evt = counted({
         type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: user.id,
         channelId: m.channel.id, parentId: threadParentId(m.channel), ts: Date.now(),
-    };
+    });
+    if (!evt) return;
     noteForRebuild(evt);
     const { unlocked, changed } = achievements.applyReaction(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
@@ -815,6 +846,7 @@ async function reconcileAchievementRoles(guild, { dryRun = false, reason = 'sche
         const member = await guild.members.fetch(entry.userId).catch(() => null);
         if (!member) continue;
         for (const roleName of entry.missing) {
+            if (isForgotten(entry.userId)) break;                               // `!forget` can run at the same time, or was stopped before it got to the counts
             const role = guild.roles.cache.find((r) => r.name === roleName);
             if (!role) { console.error(`❌ Achievement reconcile: role "${roleName}" not found — cannot grant to ${entry.username}`); continue; }
             if (dryRun) { granted.push({ ...entry, roleName, dryRun: true }); continue; }
@@ -847,7 +879,7 @@ async function rebuildAchievements(guild, { dryRun = false, hide = [] } = {}) {
     try { walk = await collectHistory(guild, channelsFor(guild, Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }); }
     finally { liveDuringRebuild.delete(live); }
     const { fetched, skipped } = walk;
-    const events = withLive(walk.events, live);
+    const events = withLive(walk.events, live).map(counted).filter(Boolean);       // after the walk: somebody can be forgotten while it runs
     const next = achievements.rebuild(achievementState, TRACKS, events, new Date().toISOString());
     next.perkUse = achievementState.perkUse || {};
     const summarize = (hidden = []) => Object.entries(TRACKS).map(([trackId, t]) => {
@@ -880,7 +912,8 @@ let monthlyAwardRunning = false;
 
 /** Rank a month from history. `winner` is null when nobody clears the bar. */
 async function computeMonthlyAward(guild, month) {
-    const { events, fetched, skipped } = await collectHistory(guild, channelsFor(guild, [TRACKS.community]), { since: monthlyAward.fetchFrom(month), keepMessages: true });
+    const { events: all, fetched, skipped } = await collectHistory(guild, channelsFor(guild, [TRACKS.community]), { since: monthlyAward.fetchFrom(month), keepMessages: true });
+    const events = all.map(counted).filter(Boolean);
     const rows = monthlyAward.rankMonth(events, month, TRACKS.community);
     const excluded = monthlyAward.restingWinners(monthlyAwardState, month);
     excluded.add(guild.ownerId);
@@ -1044,7 +1077,10 @@ async function grantRoleAudited({ message, target, roleName, via, reason }) {
         return false;
     }
     try {
-        await target.roles.add(role, `${reason || via} by ${message.author.tag}`);
+        await target.roles.add(role, `${reason || via} by ${message.author.tag}`).catch(async (e) => {
+            // Discord may have given it, and only its answer got lost. Then it counts.
+            if (!(await target.fetch(true).catch(() => null))?.roles.cache.has(role.id)) throw e;
+        });
     } catch (e) {
         console.error(`❌ grantRoleAudited: ${roleName} → ${who} by ${actor}: ${e.message}`);
         await sendToAdmin({ content: `❌ **Grant failed** \`!${via}\` — **${roleName}** → ${who} by ${actor}: ${e.message}` });
@@ -1234,6 +1270,8 @@ async function reconcileContributorRoles(guild, { dryRun = false, reason = 'sche
                 continue;
             }
             if (dryRun) { granted.push({ ...entry, roleName, dryRun: true }); continue; }
+            // `!forget` may have emptied their records since the plan was made.
+            if (!earnedTierNames(CONFIG.roleTiers, getApprovedCountForUser(entry.userId)).includes(roleName)) continue;
             try {
                 await rec.member.roles.add(role);
                 granted.push({ ...entry, roleName });
@@ -1285,12 +1323,16 @@ async function restoreSuggestionsLedger() {
     catch (e) { console.error(`❌ Could not read archived ledger: ${e.message}`); return 0; }
 
     const contributors = parseContributors(process.env.CONTRIBUTORS);
-    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id));
+    // Nothing live confirms the key of somebody who was forgotten, and that is right: no need to ask Discord about it.
+    const accounts = await accountNames(unconfirmedKeys(archived, loadSuggestions(), contributors.people).map((key) => contributors.people.get(key).id).filter((id) => !wasForgotten(id)));
 
     // From here to the save nothing may wait: a !suggest in between would be lost.
-    const live = loadSuggestions();
+    // As it is in the file, so that somebody a backup brought back leaves the file too.
+    const live = readLedgerFile().records;
     const plan = restorePlan({ live, archived, contributors, knowledge, accounts, tiers: CONFIG.roleTiers });
-    if (plan.restored > 0 && !saveSuggestions(plan.records)) {
+    const records = keepForgotten('suggestions', plan.records);
+    plan.raised = plan.raised.filter(({ key }) => !wasForgotten(contributors.people.get(key).id));
+    if ((plan.restored > 0 || records !== plan.records) && !saveSuggestions(records)) {
         console.error('❌ Archived contributions could not be restored: the ledger was not saved. The next boot tries again.');
         return 0;
     }
@@ -1961,18 +2003,13 @@ function setupDailyMessaging() {
 }
 
 async function sendGuildRecruitment() {
+    const ad = guildReqs.recruitmentAd();
     const embed = new EmbedBuilder()
-        .setTitle('🏰 XYIAN Family — Guild Recruitment')
-        .setDescription(
-            '**One community, two guilds — both recruiting.**\n\n' +
-            guildReqs.guildLines() + '\n\n' +
-            '✨ **What we offer:**\n• Active daily community\n• Expert strategies and guides (+ our Arch AI)\n• Guild events and challenges\n• Supportive and friendly environment\n\n' +
-            '🎯 **Requirements:**\n' + guildReqs.recruitmentBullets() + '\n\n' +
-            guildReqs.applyLine()
-        )
+        .setTitle(ad.title)
+        .setDescription(ad.description)
         .setColor(0xffa500)
         .setTimestamp()
-        .setFooter({ text: 'XYIAN OFFICIAL + ProjectXY — Arch 2 Addicts' });
+        .setFooter({ text: ad.footer });
     // Returned so the caller can tell a real send from a swallowed failure.
     // sendToChannel returns null on a failed send, and without this the
     // schedule clock would advance on a post that never happened — or, worse,
@@ -1984,6 +2021,7 @@ async function sendGuildRecruitment() {
 // Read-only: summarizes what the knowledge base gained this week and posts a
 // digest to #debug-logs with two dated backups, the full knowledge base and the
 // suggestions ledger. When it is due and what counts as saved: lib/weekly-backup.js.
+// One line in it says how many people joined, wrote something and left: lib/newcomers.js.
 // How to restore from them: docs/FACT-SYNC.md. Never writes knowledge/suggestions;
 // ingestion stays the job of scripts/sync-facts.js.
 
@@ -2004,6 +2042,8 @@ function collectDatedFacts(kb) {
 }
 
 async function postWeeklyKnowledgeReport(force = false) {
+    // It may ask Discord who left. The backup never fails with it.
+    const newMembers = await newcomers.weekLine().catch((e) => { console.error(`❌ Weekly report without the line about new members: ${e.message}`); return null; });
     const now = new Date();
     const state = stateStore.loadState(SYNC_REPORT_STORE, {});
     const ledger = readLedgerFile();
@@ -2018,7 +2058,7 @@ async function postWeeklyKnowledgeReport(force = false) {
     const pending = ledger.records.filter(s => s.status === 'pending');
     const approvedThisWeek = ledger.records.filter(s => s.status === 'approved' && s.at && s.at >= weekAgoIso);
 
-    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0 })) {
+    if (!weeklyBackup.isDue({ force, state, ledger, now: now.getTime(), news: newFacts.length > 0 || pending.length > 0, newMembers })) {
         console.log('🧠 Weekly knowledge report skipped: nothing new, and the suggestions ledger has not changed since its last backup');
         return;
     }
@@ -2046,6 +2086,7 @@ async function postWeeklyKnowledgeReport(force = false) {
             `**Awaiting review:** ${pending.length}${pending.length > 0 ? ' — run `!suggestions` to review' : ''}`,
             `**Total dated facts:** ${dated.length}`,
             `**Contributors this week:** ${topContribs}`,
+            ...(newMembers ? [newMembers.text] : []),
             '',
             weeklyBackup.backupNote({ attached, available, problem: ledger.problem, records: ledger.records.length }),
         ].join('\n'))
@@ -2060,7 +2101,7 @@ async function postWeeklyKnowledgeReport(force = false) {
         console.error('❌ Weekly knowledge report and backups could not be posted; tried again next Sunday, or now with `!syncreport`');
         return;
     }
-    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime() }));
+    stateStore.saveState(SYNC_REPORT_STORE, weeklyBackup.afterPost(state, { attached, available, ledger, now: now.getTime(), newMembers }));
     console.log(`🧠 Weekly knowledge report posted: ${newFacts.length} new, ${pending.length} pending, backed up: ${attached.join(' + ') || 'nothing'}`);
 }
 
@@ -2152,11 +2193,19 @@ const pictureCollect = createPictureCollect({
     voteFrom: (panelId) => pictureVote.voteFrom(panelId),
 });
 
+const loadedVotes = stateStore.loadState('picture-vote', null);
+/** The very object lib/picture-vote-desk.js works with: `!forget` changes it in place. */
+let pictureVotes = loadedVotes && Array.isArray(loadedVotes.open) && Array.isArray(loadedVotes.past) ? loadedVotes : { open: [], past: [] };
+
 const pictureVote = createPictureVote({
     client,
     channelId: CONFIG.channels.communityVotes,
-    state: stateStore.loadState('picture-vote', null),
-    save: (state) => stateStore.saveState('picture-vote', state),
+    state: pictureVotes,
+    save: (state) => {
+        if (!stateStore.saveState('picture-vote', forgetMember.keepOutOfVotes(state, forgottenList))) return false;
+        pictureVotes = state;
+        return true;
+    },
     report: reportOnVotes,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     mayStart: mayStartVotes,
@@ -2166,8 +2215,9 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// A feature with buttons adds its own listener, and each one ignores ids that are not its own. Giveaways have one too, below.
-client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
+// The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, `gw:` a giveaway, the rest goes to the picture vote.
+const deskOf = (customId) => (customId.startsWith('gv:') ? requestDesk : customId.startsWith('gw:') ? giveaways : pictureVote);
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => deskOf(String(i.customId)).interaction(i)));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
@@ -2189,8 +2239,6 @@ const giveaways = createGiveaways({
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
 });
 
-client.on('interactionCreate', home.only((i) => i.guildId, giveaways.interaction));
-
 function setupGiveaways() {
     setInterval(giveaways.tick, 60 * 1000);
     giveaways.tick();
@@ -2209,7 +2257,7 @@ function setupGiveaways() {
  * no trace of it anywhere.
  */
 const REACTION_ROLE_STORE = 'reaction-role-messages';
-/** Bound so a long-lived file cannot grow without limit, same as processedMembers. */
+/** So that a file that lives long cannot grow without limit. */
 const MAX_TRACKED_REACTION_MESSAGES = 500;
 
 const reactionRoleMessages = new Set([
@@ -2221,12 +2269,56 @@ const reactionRoleMessages = new Set([
 function trackReactionRoleMessage(messageId) {
     if (!messageId || reactionRoleMessages.has(messageId)) return;
     reactionRoleMessages.add(messageId);
-    while (reactionRoleMessages.size > MAX_TRACKED_REACTION_MESSAGES) {
-        reactionRoleMessages.delete(reactionRoleMessages.values().next().value);
-    }
-    // The hardcoded CONFIG ids are re-added at load, so they need not be stored.
+    // The hardcoded CONFIG ids are re-added at load, so they need not be stored. They are the pinned
+    // messages and the first ones in the Set, so they must not be what a new one pushes out.
     const configIds = new Set(CONFIG.reactionRole.messageIds || []);
-    stateStore.saveState(REACTION_ROLE_STORE, [...reactionRoleMessages].filter((id) => !configIds.has(id)));
+    const stored = [...reactionRoleMessages].filter((id) => !configIds.has(id));
+    for (const oldest of stored.splice(0, stored.length - MAX_TRACKED_REACTION_MESSAGES)) reactionRoleMessages.delete(oldest);
+    stateStore.saveState(REACTION_ROLE_STORE, stored);
+}
+
+/**
+ * Give somebody the AI role. `via` is how they asked for it, for #debug-logs. True when they
+ * have it now and did not before. Throws when Discord says no, or when there is no such role.
+ */
+async function giveAiRole(member, via) {
+    const { roleName } = CONFIG.reactionRole;
+    const role = member.guild.roles.cache.find((r) => r.name === roleName);
+    if (!role) throw new Error(`role "${roleName}" not found`);
+    if (member.roles.cache.has(role.id)) return false;
+    await member.roles.add(role);
+    console.log(`🤖 AI role: "${roleName}" for ${member.user.username}, ${via}`);
+    await sendToAdmin({
+        content: `🤖 **AI access given**\n` +
+            `User: **${member.user.username}** (${member.id})\n` +
+            `Role: **${roleName}**\n` +
+            `Via: ${via}`,
+    });
+    return true;
+}
+
+/**
+ * "You need the AI role", with the 🤖 that gives it under it. Throws when it could not be sent.
+ * Nobody waits for the 🤖: without it, one that the member adds works as well.
+ */
+async function offerAiAccess(message) {
+    const { emoji } = CONFIG.reactionRole;
+    const embed = new EmbedBuilder().setDescription(archAiIntake.accessGateText(CONFIG.reactionRole)).setColor(0xff6b6b).setFooter({ text: 'XYIAN Bot' });
+    const notice = await message.reply({ embeds: [embed] });
+    trackReactionRoleMessage(notice.id);
+    notice.react(emoji).catch((e) => console.error(`❌ No ${emoji} under the AI access notice ${notice.id}: ${e.message}`));
+}
+
+/** Somebody without the role typed the 🤖 instead of adding it as a reaction. */
+async function answerTypedRobot(message) {
+    const { roleName } = CONFIG.reactionRole;
+    const reply = (content) => message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+    try { await giveAiRole(message.member, `typed the emoji in #${message.channel.name}`); }
+    catch (e) {
+        console.error(`❌ AI role for ${message.author.username}, who typed the emoji: ${e.message}`);
+        return reply(archAiIntake.robotAnswer('failed', roleName));
+    }
+    return reply(archAiIntake.robotAnswer('given', roleName));
 }
 
 /**
@@ -2255,16 +2347,45 @@ function saveWelcomeDm(messageId, info) {
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-/** For this long after a request, another ⚔️ is told that the officials have it. Later it asks them again. */
-const VERIFICATION_ASKED_FOR = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Give somebody the Guild Verified role of `guild` and tell them. The only way to do it, for `!verify`, `!newxy`,
+ * `!newpxy` and the buttons of an open request. `via` is the command, also for the button that does the same.
+ */
+async function giveGuildRole({ message, target, guild, via }) {
+    const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via, reason: `guild verification: ${guild.label}` });
+    // Nobody waits for it: the officials see what they did at once, and a member can refuse private messages.
+    if (ok) target.user.send(guildVerify.verifiedDm(guild, message.guild && message.guild.name)).catch(() => {});
+    return ok;
+}
+
+// Who asked to be verified and has no answer yet: the posts with buttons, the list at 9 AM Pacific and `!waiting`.
+// The rules and texts are in lib/open-requests.js, the Discord half in lib/open-requests-desk.js.
+const requestDesk = createRequestDesk({
+    client,
+    server: () => home.of(client),
+    channelId: () => postTargets().officials,
+    state: stateStore.loadState('open-requests', null),
+    save: (state) => stateStore.saveState('open-requests', state),
+    welcomes: () => [...welcomeDmMessages.values()],
+    give: giveGuildRole,
+    mayAnswer: (member) => isModerator(member),
+    deny: (message, cmd) => denyAndLog(message, cmd, MOD_ROLES_TEXT),
+    roles: MOD_ROLES_TEXT,
+    findMember: resolveMemberArg,
+});
+
+function setupOpenRequests() {
+    setInterval(requestDesk.tick, 60 * 1000);
+    requestDesk.tick();
+}
 
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
  *
- * The request is made once it stands in #leadership-roundtable, which every official
- * reads. Only then is the welcome DM marked as asked and the member told so. Until then
- * the same ⚔️ can be pressed again, and a week later as well: the first request may have been
- * overlooked, or the member lost the role since. #debug-logs gets a copy.
+ * The request stands in #leadership-roundtable, which every official reads, or it is on the
+ * next list there. Only when Discord refuses its post is there none: the member hears so, and
+ * the same ⚔️ can be pressed again. When it asks them again after that is in heldBack() in
+ * lib/open-requests.js. #debug-logs gets a line about it.
  *
  * Returns what to tell the member, or null for nothing.
  */
@@ -2285,33 +2406,31 @@ async function requestVerification(message, user) {
         console.log(`⚔️ ${user.tag || user.id} is not in the server any more, so no verification request sent`);
         return null;
     }
-    const verified = Object.values(guildVerify.GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
+    const verified = guildVerify.guildOf(member);
     if (verified) return guildVerify.alreadyVerifiedDm(verified);
-    if (known?.asked && Date.now() - known.asked < VERIFICATION_ASKED_FOR) return guildVerify.alreadyAskedDm();
+    const heldBack = requestDesk.heldBack(user.id, known?.asked);
+    if (heldBack) return heldBack === 'handled' ? guildVerify.alreadyHandledDm() : guildVerify.alreadyAskedDm();
 
-    const { username } = member.user;                      // the one of today: the commands below look for it
-    const request = `⚔️ **Guild verification request**\n` +
-        `User: <@${user.id}> (\`${username}\`)\n` +
-        `They reacted to their welcome DM — check which guild they're in (XYIAN OFFICIAL guild \`213797\` or ProjectXY guild \`214890\`). If you can't tell, ask them for their name in the game. ` +
-        `Then run \`!newxy @${username}\` (gives **${guildVerify.GUILDS.xyian.roleName}**) or \`!newpxy @${username}\` (gives **${guildVerify.GUILDS.projectxy.roleName}**). Either role also opens Arch AI, so no \`!grant\` is needed.`;
-    // The nonce: when the post is made but its answer is lost, a second try within minutes does not make a
-    // second post. So one is made at once, or the member would hear that a request failed which is there.
-    const ask = () => sendToChannel('officials', null, { content: request, nonce: `gv-${message.id}`, enforceNonce: true });
-    if (!await ask() && !await ask()) {
+    const { username } = member.user;                      // the one of today: the commands look for it
+    if (!await requestDesk.ask(user.id)) {
         console.error(`❌ Guild verification request from ${username} (${user.id}) did not reach the officials. They can press ⚔️ again`);
         return guildVerify.requestFailedDm();
     }
     saveWelcomeDm(message.id, { userId: user.id, username, asked: Date.now() });
-    await sendToAdmin({ content: request });
+    await sendToAdmin({ content: `⚔️ **Guild verification request** from <@${user.id}> (\`${username}\`), waiting in <#${postTargets().officials}>`, allowedMentions: { parse: [] } });
     return guildVerify.requestSentDm();
 }
 
-/** Messages whose ⚔️ is being dealt with right now, so that a second press does not make a second request. */
-const verificationsOnTheWay = new Set();
+/** Messages whose ⚔️ is being dealt with right now, each with { userId, work }, so that a second press does not make a second request. */
+const verificationsOnTheWay = new Map();
 
 async function answerVerification(message, user) {
     if (verificationsOnTheWay.has(message.id)) return;
-    verificationsOnTheWay.add(message.id);
+    const work = requestAndTell(message, user).finally(() => verificationsOnTheWay.delete(message.id));
+    verificationsOnTheWay.set(message.id, { userId: user.id, work });
+    await work;
+}
+async function requestAndTell(message, user) {
     try {
         const answer = await requestVerification(message, user).catch((e) => {
             console.error('❌ Guild verify request error:', e.message);
@@ -2322,9 +2441,17 @@ async function answerVerification(message, user) {
     } catch (e) {
         const asked = welcomeDmMessages.get(message.id)?.asked;
         console.log(`⚠️  ${user.tag || user.id} could not be told about their ⚔️ (${e.message}).${asked ? ' The officials have the request' : ''}`);
-    } finally {
-        verificationsOnTheWay.delete(message.id);
     }
+}
+
+/**
+ * Is this the notice about AI access or a welcome post, without its id among the tracked ones? The bot can have been
+ * stopped between posting it and saving that, Discord's answer with the id can be lost, or 500 newer ones pushed it out.
+ */
+async function offersAiRole(message) {
+    if (!message.guildId) return false;
+    const whole = message.partial ? await message.fetch().catch(() => null) : message, me = client.user?.id;
+    return Boolean(whole) && (archAiIntake.isAccessNotice(whole, me) || welcomeCopy.isWelcomePost(whole, me));
 }
 
 client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (reaction, user) => {
@@ -2341,7 +2468,7 @@ client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (react
     }
 
     if (reaction.emoji.name !== '🤖') return;
-    if (!reactionRoleMessages.has(reaction.message.id)) {
+    if (!reactionRoleMessages.has(reaction.message.id) && !await offersAiRole(reaction.message)) {
         // Used to be a bare `return`. The silence is why nobody noticed that
         // every welcome stopped granting the role after a deploy — a member
         // reacted, nothing happened, and no log line existed to explain it.
@@ -2356,131 +2483,39 @@ client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (react
         const guild = reaction.message.guild;
         if (!guild) return;
 
-        const roleName = CONFIG.reactionRole.roleName;
-        const role = guild.roles.cache.find(r => r.name === roleName);
-        if (!role) {
-            console.log(`⚠️  Role "${roleName}" not found — cannot assign via reaction`);
-            return;
-        }
-
         const member = await guild.members.fetch(user.id);
-        if (member.roles.cache.has(role.id)) return;
-
-        await member.roles.add(role);
-        console.log(`🤖 Reaction-role: assigned "${roleName}" to ${user.username}`);
-
-        await sendToAdmin({
-            content: `🤖 **Reaction-role granted**\n` +
-                `User: **${user.username}** (${user.id})\n` +
-                `Role: **${roleName}**\n` +
-                `Via: reaction on message ${reaction.message.id}`,
-        });
-
-        try {
-            await user.send(
-                `You've been given the **${roleName}** role! ` +
-                `Head to <#${CONFIG.channels.archAi}> to start asking Archero 2 questions.`
-            );
-        } catch { /* DMs may be disabled */ }
+        if (!await giveAiRole(member, `reaction on message ${reaction.message.id}`)) return;
+        try { await user.send(archAiIntake.accessGivenDm(CONFIG.reactionRole.roleName)); }
+        catch { /* DMs may be disabled */ }
     } catch (e) {
         console.error('❌ Reaction-role error:', e.message);
     }
 }));
 
-// ── Welcome message ─────────────────────────────────────────────────────────
-// Flow: (1) ArchAddict role, (2) public welcome in #general (required), (3) personal DM.
-// Each step is isolated — a failure on one must not block the others.
+// ── New members ─────────────────────────────────────────────────────────────
+// The ArchAddict role, the post in #general, the line in #cross-server and the private message, then a count
+// without names. lib/newcomers.js has the rules, lib/newcomers-desk.js sends it, lib/welcome.js has the texts.
 
-const processedMembers = new Set();
-client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
-    if (processedMembers.has(member.id)) return;
-    processedMembers.add(member.id);
-    if (processedMembers.size > 500) {
-        processedMembers.delete(processedMembers.values().next().value);
-    }
+const newcomers = createNewcomers({
+    client,
+    server: () => home.of(client),
+    state: stateStore.loadState('newcomers', null),
+    save: (state) => stateStore.saveState('newcomers', state),
+    report: (text) => sendToAdmin({ content: text }),
+    emoji: CONFIG.reactionRole.emoji,
+    generalId: () => postTargets().general,
+    crossServerId: () => postTargets().crossServer,
+    onPost: trackReactionRoleMessage,
+    onDm: saveWelcomeDm,
+    isCounted: (userId) => !isForgotten(userId),
+    wasForgotten: (userId, at) => forgetMember.isFromBefore(forgottenList, userId, at),
+});
+client.on('guildMemberAdd', home.only((m) => m.guild.id, newcomers.joined));
 
-    try {
-        // Auto-assign ArchAddict role on join
-        const addictRole = member.guild.roles.cache.find(r => r.name === 'ArchAddict');
-        if (addictRole && !member.roles.cache.has(addictRole.id)) {
-            await member.roles.add(addictRole);
-        }
-    } catch (e) {
-        console.error('❌ Welcome role error:', e.message);
-        await sendToAdmin({ content: `⚠️ **Welcome role** — Failed to add ArchAddict for ${member.user.username} (${member.id}): ${e.message}` });
-    }
-
-    const emoji = CONFIG.reactionRole.emoji;
-    const roleName = CONFIG.reactionRole.roleName;
-    // Copy lives in lib/welcome.js (one source for both surfaces, tested
-    // against Discord's embed limits) — only transport stays here.
-    const pub = welcomeCopy.publicWelcome({ memberMention: `${member}`, username: member.user.username, emoji, roleName });
-    const embed = new EmbedBuilder()
-        .setTitle(pub.title)
-        .setDescription(pub.description)
-        .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
-        .setColor(0x00ff88)
-        .setTimestamp()
-        .setFooter({ text: pub.footer });
-
-    try {
-        // Sent with the bot token since before v3.39.0 moved every other post
-        // off webhooks too. Why it mattered for this message first:
-        //
-        //  - we get a real Message back, so .react() works directly with no
-        //    second fetch and no second permission surface to fail on;
-        //  - the reaction the member needs for AI access is the whole point of
-        //    the welcome, and the old path could silently skip attaching it
-        //    (if `channel` resolved to null the `if (channel)` was skipped) and
-        //    STILL report "👋 Welcome #general" as a success to admins;
-        //  - author.id === client.user.id, which makes a future boot-time
-        //    backfill of welcome ids possible. Webhook messages are owned by
-        //    the webhook, so they can never be recovered that way.
-        const generalChannel = CONFIG.channels.general
-            ? await client.channels.fetch(CONFIG.channels.general).catch(() => null)
-            : null;
-
-        if (!generalChannel) {
-            await sendToAdmin({
-                content: `❌ **Welcome #general failed** — could not resolve channel \`${CONFIG.channels.general || '(unset)'}\` for <@${member.id}> (${member.user.username}). No welcome posted.`,
-            });
-        } else {
-            const welcomeMsg = await generalChannel.send({ embeds: [embed] });
-            trackReactionRoleMessage(welcomeMsg.id);
-
-            let reacted = true;
-            try {
-                await welcomeMsg.react(emoji);
-            } catch (reactErr) {
-                reacted = false;
-                await sendToAdmin({
-                    content: `⚠️ **Welcome react** — Could not add ${emoji} to the welcome for ${member.user.username}: ${reactErr.message}. They have NO route to AI access from this message.`,
-                });
-            }
-            await sendToAdmin({
-                content: `👋 **Welcome #general** — <@${member.id}> (${member.user.username}) — msg \`${welcomeMsg.id}\`${reacted ? '' : ' — ⚠️ reaction missing'}`,
-            });
-        }
-    } catch (e) {
-        console.error('❌ Welcome #general error:', e.message);
-        await sendToAdmin({
-            content: `❌ **Welcome #general error** — <@${member.id}> (${member.user.username}): ${e.message}`,
-        });
-    }
-
-    // Personal welcome DM — copy in lib/welcome.js, same reason as above.
-    const dm = welcomeCopy.dmWelcome({ username: member.user.username, emoji, roleName, guildId: member.guild.id });
-    const dmEmbed = new EmbedBuilder()
-            .setTitle(dm.title)
-            .setDescription(dm.description)
-            .setColor(0x5a017a)
-            .setFooter({ text: dm.footer });
-    try {
-        const dmMsg = await member.user.send({ embeds: [dmEmbed] });
-        saveWelcomeDm(dmMsg.id, { userId: member.id, username: member.user.username });
-        await dmMsg.react('⚔️');           // last: the message asks for a ⚔️ also when the bot could not put one there
-    } catch { /* DMs disabled */ }
-}));
+function setupNewcomers() {
+    setInterval(newcomers.tick, 60 * 60 * 1000);
+    newcomers.start().catch((e) => console.error(`❌ New members: could not look for who joined while the bot was away: ${e.message}`));
+}
 
 // ── Server records ──────────────────────────────────────────────────────────
 // Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
@@ -2488,7 +2523,8 @@ client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
 const SERVER_RECORDS_STORE = 'server-records';
 
 /** Set every member's record badges from the ledger. Safe to run at any time: it sets, it does not add. */
-function syncRecordBadges(held, { revokeFor } = {}) {
+function syncRecordBadges(all, { revokeFor } = {}) {
+    const held = Object.fromEntries(Object.entries(all).filter(([id]) => !isForgotten(id)));
     const { unlocked, revoked, changed } = achievements.syncRecordsHeld(achievementState, TRACKS, held, { ts: Date.now(), revokeFor });
     if (changed) saveAchievements();
     return { unlocked, revoked };
@@ -2525,12 +2561,100 @@ const spamTracker = new Map();
 const ACCESS_NOTICE_STORE = 'access-notices';
 const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
 
+// ── Forgetting one member ───────────────────────────────────────────────────
+// `!forget`: what is saved about somebody, and how it goes. Every file and every text is in
+// lib/forget-member.js, the order of the steps in lib/forget-member-desk.js. A file that is
+// also in memory needs both changed here: the memory after the file, and only when it was saved.
+
+/** Everybody who holds on to `object` sees the new content. */
+function fill(object, content) {
+    for (const key of Object.keys(object)) if (!(key in content)) delete object[key];
+    return Object.assign(object, content);
+}
+/** Save it, and then change the memory. */
+const savedThen = (store, change) => (next) => {
+    if (!stateStore.saveState(store, next)) return false;
+    change(next);
+    return true;
+};
+
+/** The Discord roles somebody holds: `mine` were given by the bot for what is in the files, `ask` can also have been given by hand. */
+async function forgettableRoles(message, userId, files) {
+    const member = await message.guild.members.fetch(userId).catch((e) => {
+        if (e.code === 10007) return null;                                      // Unknown Member: they left, and their roles with them
+        throw Object.assign(e, { discord: true });
+    });
+    if (!member) return { mine: [], ask: [] };
+    const ranks = CONFIG.roleTiers.filter((t) => t.threshold > 0);              // not AI Enabled: they asked for that one with 🤖
+    const [lastWinner] = monthlyAward.pastWinners(monthlyAwardState, 1);
+    const earned = new Set([
+        ...achievements.rolesOwed(achievementState, TRACKS, userId),
+        ...earnedTierNames(ranks, approvedCountFor(files.suggestions, userId)),
+        ...(lastWinner && lastWinner.userId === userId ? [monthlyAward.AWARD_ROLE] : []),
+    ]);
+    const possible = new Set([...achievementTracks.ACHIEVEMENT_ROLES.map((r) => r.name), ...Object.values(TRACKS).flatMap((t) => (t.tiers || []).map((x) => x.role)), ...ranks.map((t) => t.name)]);
+    const held = [...member.roles.cache.values()];
+    return { member, mine: held.filter((r) => earned.has(r.name)), ask: held.filter((r) => possible.has(r.name) && !earned.has(r.name)) };
+}
+
+/** `!picvote hide`, which also takes the idea off the posts. First for a test vote: that command stops there, so that trying it out changes nothing real. */
+async function hideTypedIdeas(userId) {
+    const tests = pictureVotes.open.filter((v) => v.test && v.ballots[userId] && v.ballots[userId].text && !v.ballots[userId].hidden);
+    for (const channelId of [...tests.map((v) => v.channelId), 'none']) await pictureVote.command({ channel: { id: channelId }, reply: async () => null }, `hide ${userId}`);
+}
+
+/** Their requests for a guild role. A ⚔️ of theirs that is on its way ends first: the last thing it does is to save them again. */
+async function dropRequests(userId) {
+    const posts = await requestDesk.removeMember(userId);
+    await Promise.all([...verificationsOnTheWay.values()].filter((v) => v.userId === userId).map((v) => v.work));
+    return posts;
+}
+
+const readSeed = (name) => JSON.parse(fs.readFileSync(path.join(SEEDS_DIR, name), 'utf8'));
+
+const forgetDesk = createForgetDesk({
+    channelId: CONFIG.channels.debugLogs, dataDir: DATA_DIR,
+    list: () => forgottenList, saveList: saveForgottenList,
+    held: {
+        achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
+    },
+    save: {
+        achievements: savedThen('achievements', (next) => { achievementState = next; }),
+        'monthly-award': savedThen('monthly-award', (next) => fill(monthlyAwardState, next)),
+        knowledge: savedThen('knowledge', (next) => { knowledge = next; }),
+        suggestions: saveSuggestions,
+        'server-records': recordDesk.replace,
+        'picture-vote': savedThen('picture-vote', (next) => fill(pictureVotes, next)),
+        'picture-collect': pictureCollect.replace,
+        'open-requests': requestDesk.replace,
+        newcomers: newcomers.replace,
+        'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
+        'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
+    },
+    saveState: stateStore.saveState,
+    memory: [conversationHistory, visionCooldown, suggestCooldown],
+    seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
+    people: () => parseContributors(process.env.CONTRIBUTORS).people,
+    ownerId: configuredOwnerId,
+    fetchUser: (id) => client.users.fetch(id, { force: true }),
+    rolesOf: forgettableRoles,
+    hideIdeas: hideTypedIdeas,
+    dropPictures: pictureCollect.removeMember,
+    dropNewcomer: newcomers.removeMember,
+    dropRequests,
+    isBusy: () => monthlyAwardRunning,
+});
+
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
     try { await recordMessageActivity(message); }
     catch (e) { console.error(`❌ Achievement message hook: ${e.message}`); }
+
+    newcomers.wrote(message);
 
     const isCommand = message.content.startsWith('!');
     const isDM = message.channel.type === 1;
@@ -2546,6 +2670,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
+
+    // The AI role for a 🤖 that was typed instead of tapped
+    if ((isAIChannel || message.channel.id === CONFIG.channels.archAiDiscussion)
+        && archAiIntake.asksForAccess({ ...intakeFacts(message, client.user?.id), hasAccess: hasAIAccess(message.member) })) return answerTypedRobot(message);
 
     // Outside arch-ai / DMs: only respond to commands
     if (!isAIChannel && !isDM && !isCommand) return;
@@ -2581,9 +2709,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
                         '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
-                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
+                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
-                        'Just type your Archero 2 question — no command needed!\n' +
+                        'Just ask about Archero 2. No access? Type 🤖 in #community-ai-discussion\n' +
                         '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
                         '`!suggest <text>` — Suggest a correction or new info\n\n' +
                         '**🎓 Arch Scholar** (5 approved suggestions):\n' +
@@ -2601,6 +2729,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
                         '`!reject <#> [reason]` — Reject a suggestion\n' +
                         '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
+                        '`!waiting` — Who waits to be verified (`!waiting @user` adds somebody)\n' +
                         '`!grant @user` — Give AI access (the AI Enabled role)\n' +
                         '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
                         '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
@@ -2622,18 +2751,18 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
-                        '`!picvote collect <question>` — Let members send in the pictures\n\n' +
-                        '**Owner only:**\n' +
+                        '`!picvote collect <question>` — Let members send in the pictures'
+                    )
+                    // A section of its own: the text above may have 4096 characters, and new commands go in there.
+                    .addFields({ name: 'Owner only', value:
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote'
-                    )
-                    // A field, because the text above is close to the 4096 characters Discord allows there.
+                        '`!herovote on` / `off` — The automatic hero vote' })
                     .addFields({ name: '🎁 Giveaways (XYIAN OFFICIAL / ProjectXY Official / Admin)', value: '`!giveaway <prize> | <winners> | <time> [| everyone, xyian, pxy or both]` — Start one in this channel, after a preview\n`!giveaway list` · `end <n>` · `cancel <n>` · `reroll <n>` — Look after them\n`!giveaway test` — Try it out' })
-                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
+                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
             }
@@ -2655,7 +2784,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
             case 'contributors': {
                 const allSuggestions = loadSuggestions();
-                const approved = allSuggestions.filter(s => s.status === 'approved');
+                const approved = allSuggestions.filter(s => s.status === 'approved' && s.by !== NAMELESS);
                 if (!approved.length) return message.reply('No approved contributions yet. Be the first — use `!suggest`!');
                 const counts = {};
                 approved.forEach(s => {
@@ -3265,7 +3394,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
             case 'suggest': {
                 if (!hasAIAccess(message.member)) {
-                    return message.reply(archAiIntake.accessGateText(CONFIG.reactionRole));
+                    return offerAiAccess(message);
                 }
                 if (!argText || argText.length < 10) {
                     return message.reply('Usage: `!suggest <your correction or suggestion>` (at least 10 characters)');
@@ -3290,6 +3419,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             case 'record': return recordDesk.submit(message, argText);
             case 'records': return recordDesk.list(message, argText);
             case 'removerecord': return recordDesk.remove(message, argText);
+
+            case 'forget': {
+                if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!forget\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                return forgetDesk.command(message, argText);
+            }
 
             case 'syncreport': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
@@ -3492,16 +3626,17 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const target = found.member;
                 // Wording lives in lib/guild-verify.js: the guild "XYIAN OFFICIAL" shares its name with
                 // the leadership role, and this reply has been wrong twice.
-                const ok = await grantRoleAudited({ message, target, roleName: guild.roleName, via: cmd, reason: `guild verification: ${guild.label}` });
-                if (!ok) return;
-                try {
-                    await target.user.send(guildVerify.verifiedDm(guild, message.guild && message.guild.name));
-                } catch { /* DMs disabled */ }
+                if (!await requestDesk.verify({ message, target, guild, via: cmd })) return;
                 // It echoes a self-set display name, so no mention in it may ping (an "@everyone" nickname).
                 return message.reply({
                     content: guildVerify.verifiedReply({ displayName: target.displayName, username: target.user.username, guild }),
                     allowedMentions: { parse: [], repliedUser: true },
                 });
+            }
+
+            case 'waiting': {
+                if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                return requestDesk.command(message, argText);
             }
 
             case 'grant': {
@@ -3615,14 +3750,13 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (intake.action === 'quiet') return;
 
     if (intake.action === 'notice') {
-        const embed = new EmbedBuilder()
-            .setDescription(archAiIntake.accessGateText(CONFIG.reactionRole))
-            .setColor(0xff6b6b).setFooter({ text: 'XYIAN Bot' });
         // Noted before the send, so three quick messages cannot bring three notices.
         accessNotices[message.author.id] = Date.now();
-        try { await message.reply({ embeds: [embed] }); }
+        try { await offerAiAccess(message); }
         catch (e) { delete accessNotices[message.author.id]; throw e; }     // they never saw it
-        stateStore.saveState(ACCESS_NOTICE_STORE, archAiIntake.recentNotices(accessNotices, Date.now()));
+        // Of somebody who is not counted, only in memory.
+        const recent = Object.entries(archAiIntake.recentNotices(accessNotices, Date.now())).filter(([id]) => !isForgotten(id));
+        stateStore.saveState(ACCESS_NOTICE_STORE, Object.fromEntries(recent));
         return;
     }
 
@@ -3845,6 +3979,8 @@ client.once('clientReady', async () => {
     // Kept in its own try/catch: a seed problem must not stop the bot booting.
     try {
         restoreCuratedFacts();
+        const kept = keepForgotten('knowledge', knowledge);
+        if (kept !== knowledge) { knowledge = kept; saveKnowledge(); }
     } catch (e) {
         console.error('⚠️  Could not merge curated seeds:', e.message);
     }
@@ -3906,6 +4042,10 @@ client.once('clientReady', async () => {
         }
     }
 
+    const listProblem = forgetDesk.listProblem();                                // here, because nothing gets into #debug-logs before this
+    if (listProblem) console.error(listProblem);
+    if (forgetMember.isUnfinished(forgottenList)) console.error('⚠️ A `!forget … real` was stopped before it was done. Type the same command again to finish it.');
+
     // An unset OWNER_ID silently disables every owner-only command, and the
     // only symptom is a flat "owner-only" refusal aimed at the person who IS
     // the owner. Say it once a deploy, where the other boot status already is.
@@ -3939,6 +4079,8 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    setupNewcomers();
+    setupOpenRequests();
     setupGiveaways();
     setupWeeklyKnowledgeReport();
 
