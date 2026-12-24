@@ -80,9 +80,12 @@ test('parse: the prize, how many winners, how long, and who', () => {
 });
 test('parseWho never guesses: two guilds are both, and an unknown word is no answer', () => {
     const is = { everyone: ['', 'everyone', '@everyone', 'Everybody', 'all', 'all members', 'anyone'], xyian: ['xyian', 'xy', 'XYIAN OFFICIAL', 'only xyian guild', 'XYIAN Guild Verified'], projectxy: ['pxy', 'ProjectXY', 'project xy', 'Project-XY guild'],
-        both: ['both', 'both guilds', 'all guilds', 'xyian and pxy', 'pxy + xy', 'our two guilds both'] };
+        both: ['both', 'both guilds', 'all guilds', 'xyian and pxy', 'pxy + xy', 'our two guilds both', 'everyone in our guilds', 'everybody in both guilds', 'all members of both guilds'] };
     for (const [who, typed] of Object.entries(is)) for (const t of typed) assert.strictEqual(G.parseWho(t), who, t);
     for (const t of ['guild', 'the guild', 'guilds', 'xyian friends', 'everyone xyian', 'not pxy', '?', 'no', '💜']) assert.strictEqual(G.parseWho(t), null, t);
+    // Whoever types this means one guild, and the bot cannot know which. "Everyone" would open it to the whole server.
+    for (const t of ['everyone in the guild', 'everybody in our guild', 'everyone in guild', 'all guild members', 'all members of the guild', 'all verified members', 'anyone with... the guild role', 'everyone verified', 'all, only the role'])
+        assert.deepStrictEqual([G.parseWho(t), G.parse(`500 gems | 1 | 1 day | ${t}`)], [null, { ok: false, reason: 'who' }], t);
 });
 test('split: end, list and so on are commands, but a prize may start with such a word', () => {
     for (const [typed, action, rest] of [['', null, ''], [undefined, null, ''], ['LIST', 'list', ''], ['end 3 real', 'end', '3 real'], ['test', 'test', ''], ['test Gems | 1 | 1 day', 'test', 'Gems | 1 | 1 day'],
@@ -163,8 +166,8 @@ test('every post, with the longest words Discord could get from us, keeps the li
     for (const test of [true, false]) for (const who of ['everyone', 'xyian', 'projectxy', 'both']) {
         const g = giveaway({ ...long, by, who, test, entries: ids });
         const done = { ...G.withLast(G.withWinners(G.withRound(g, 20, T0), ids), { messageId: '9' }) }, url = `https://discord.com/channels/${by}/${by}/${by}`;
-        for (const p of [G.post(g, T0), G.post(g, T0 + 4 * DAY), G.post(done, T0, url), G.post({ ...g, cancelledAt: T0 }, T0), G.preview({ ...g, ms: DAY, at: T0 }, T0), G.result(done, 0, url), G.askOut(g)]) fits(body(p));
-        for (const t of [G.text.entered(g), G.text.out(g), G.text.refused.role(g), G.text.started(g, url), G.text.ended(done, url), G.text.sureEnd(g), G.text.sureCancel(g), G.text.log.started(g, url), G.text.log.lost(done, done.rounds[0]), G.text.usage(), ...Object.values(G.text.parse).map((f) => f())]) assert.ok(t.length <= 1900, `${t.length} characters: ${t.slice(0, 80)}`);
+        for (const p of [G.post(g, T0), G.post(g, T0 + 4 * DAY), G.post(done, T0, url), G.post({ ...g, cancelledAt: T0 }, T0), G.post(G.asUnposted(done, T0), T0), G.preview({ ...g, ms: DAY, at: T0 }, T0), G.result(done, 0, url), G.askOut(g)]) fits(body(p));
+        for (const t of [G.text.entered(g), G.text.roleLost(g), G.text.out(g), G.text.refused.role(g), G.text.sureGiveUp(g), G.text.gaveUp(done, done.rounds[0]), G.text.unposted(done, done.rounds[0]), G.text.later(done, { message: 'W'.repeat(200) }), G.text.started(g, url), G.text.ended(done, url), G.text.sureEnd(g), G.text.sureCancel(g), G.text.log.started(g, url), G.text.log.lost(done, done.rounds[0], 'W'.repeat(200)), G.text.usage(), ...Object.values(G.text.parse).map((f) => f())]) assert.ok(t.length <= 1900, `${t.length} characters: ${t.slice(0, 80)}`);
     }
     const many = Array.from({ length: 40 }, (_, k) => giveaway({ ...long, id: `x${k}`, n: 100000 + k, who: 'both', test: true, ...(k > 4 ? { rounds: [{ at: T0, winners: ids, messageId: '9' }] } : {}) }));
     const { embeds: [e] } = fits(body(G.list(many, T0, () => `https://discord.com/channels/${by}/${by}/${by}`)));
@@ -193,10 +196,10 @@ const FORBIDDEN = () => error('Missing Permissions', { code: 50013, status: 403 
 const STOPPED = 'the bot was stopped';
 
 function world() {
-    const w = { now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], trouble: {}, ops: [], stop: null, full: false, lostChannels: new Set() };
+    const w = { now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], trouble: {}, ops: [], stop: null, takes: 0, full: false, lostChannels: new Set() };
     let seq = 0;
     const snowflake = () => String(((BigInt(w.now) - 1420070400000n) << 22n) + BigInt(++seq));
-    /** What happens the next times the desk does `what`: 'lost' = it happened, but the answer never came. Or an error: it did not happen. */
+    /** What happens the next times the desk does `what`: 'lost' = it happened, but the answer never came. 'late' = the same, and it only happens when w.arrive() is called; the error comes after `w.takes`. Or an error: it did not happen. */
     w.next = (what, ...events) => { w.trouble[what] = [...(w.trouble[what] || []), ...events]; };
 
     /** One thing the desk does to the world. `alive`: whether the bot that does it still runs. */
@@ -205,6 +208,7 @@ function world() {
         const k = w.ops.push(what) - 1, stop = w.stop && w.stop.at === k ? w.stop : null;
         if (stop && !stop.after) { alive.yes = false; return new Promise(() => {}); }
         const event = (w.trouble[what] || []).shift();
+        if (event === 'late') { w.arrive = effect; w.now += w.takes; throw error('Gateway Timeout', { status: 504 }); }
         if (event && event !== 'lost') throw typeof event === 'function' ? event() : event;
         let result, no;
         try { result = effect(); } catch (e) { no = e; }                        // a plain no from Discord is an answer too
@@ -424,9 +428,22 @@ test('who may not enter hears why, in a friendly way, and is not counted', async
     for (const g of [pxy, both, open]) assert.match(await press(g, BOSS), /You started this giveaway, so you cannot win it/);
     assert.match(await press(open, BOSS2), /You are in/, 'another official can');
     assert.deepStrictEqual(w.state().all.map((g) => g.entries), [['3'], ['2', '3'], [BOSS2]]);
-    // Somebody who lost the role meanwhile can still take the entry back.
-    w.join([], '3');
-    assert.match(await press(pxy, '3'), /Do you want your entry back/);
+});
+test('who is in and has lost the role hears it while there is time to get it back, and is not told that all is well', async () => {
+    const w = world(); w.join([PXY], '1', '2'); w.join([XY], '3');
+    const g = await w.open('A | 1 | 1 day | pxy'), both = await w.open('B | 1 | 1 day | both'), enter = `gw:${g.id}:enter`;
+    await w.enter(g, '1', '2'); await w.enter(both, '3');
+    w.join([], '1', '3');
+    const lost = await w.press('1', enter);
+    assert.match(lost.heard, new RegExp(`you don't have the role \\*\\*${PXY}\\*\\* any more[^]*you cannot win[^]*Ask an official[^]*<t:${g.closesAt / 1000}:F>`));
+    assert.ok(!/you are in|don't have to do anything/i.test(lost.heard), lost.heard);
+    assert.match((await w.press('3', `gw:${both.id}:enter`)).heard, new RegExp(`\\*\\*${XY}\\*\\* or \\*\\*${PXY}\\*\\* any more`));
+    assert.match((await w.press('2', enter)).heard, /you don't have to do anything: you are in/, 'and whoever still has it hears the same as before');
+    assert.deepStrictEqual(w.state().all[0].entries, ['1', '2'], 'the entry stays: the role may come back');
+    w.join([PXY], '1');
+    assert.match((await w.press('1', enter)).heard, /you are in/);
+    w.join([], '1');
+    assert.match((await w.press('1', buttons(lost.payload)[0].custom_id)).heard, /You have your entry back/, 'and they can still take it back');
 });
 test('nobody gets in or out once the time is up, also before the bot has noticed', async () => {
     const w = world(), g = await w.open('Skin | 1 | 1 hour');
@@ -527,7 +544,7 @@ test('a role that was renamed is no reason to say that nobody won: the draw wait
     assert.strictEqual(w.results().length, 0);
     const asked = w.reports.filter((r) => r.act);
     assert.strictEqual(asked.length, 1, 'once');
-    assert.match(asked[0].line, new RegExp(`cannot go on: the role ${PXY} is not there`));
+    assert.match(asked[0].line, new RegExp(`the winners cannot be drawn yet: the role ${PXY} is not there`));
     w.roles = [XY, PXY]; await w.pass(HOUR);
     assert.deepStrictEqual(w.one().rounds[0].winners, ['1']);
 });
@@ -632,11 +649,54 @@ test("Discord's answer gets lost: the message is found again, at once or later, 
     assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /has started already/);
     assert.deepStrictEqual([w.posts().length, w.previews().length], [2, 0]);
 });
+test('Discord answers Start with an error, and the post appears some seconds later: that giveaway runs, and there is no second one', async () => {
+    const w = world(); w.join([], '1');
+    await w.type(BOSS, 'Skin | 1 | 1 hour');
+    const { id } = w.state().drafts[0], [on] = w.previews(), press = (what) => w.press(BOSS, `gw:${id}:${what}`, { on });
+    w.next('send', 'late');
+    assert.match((await press('start')).heard, /Gateway Timeout[^]*in a minute/);
+    for (const what of ['start', 'drop']) assert.match((await press(what)).heard, /not clear yet[^]*in a minute/, `${what}, too early`);
+    assert.match(await w.type(BOSS, 'cancel 1 real'), /not clear yet[^]*in a minute/);
+    assert.deepStrictEqual([w.posts().length, w.previews().length], [0, 1], 'nothing is posted blindly, and the preview stays');
+    await w.pass(5 * SECOND);
+    assert.deepStrictEqual([w.state().all.length, w.reports], [1, []], 'and the log does not say yet that it could not be posted');
+    w.arrive();
+    assert.match((await w.press('1', `gw:${id}:enter`)).heard, /You are in/, 'it counts from the first moment');
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.one().messageId, w.one().entries, w.state().drafts], [w.posts()[0].id, ['1'], []]);
+    await w.pass(10 * MINUTE);
+    assert.match((await press('start')).heard, /has started already/);
+    await w.pass(HOUR);
+    assert.deepStrictEqual([w.posts().length, w.results().length, w.one().rounds[0].winners], [1, 1, ['1']]);
+});
+test('the same when Discord needed longer than that minute for its error: the minute starts with the error', async () => {
+    const w = world();
+    await w.type(BOSS, 'Skin | 1 | 1 hour');
+    w.takes = 90 * SECOND; w.next('send', 'late');
+    await w.press(BOSS, `gw:${w.state().drafts[0].id}:start`);
+    await w.pass(5 * SECOND); w.arrive(); await w.pass(MINUTE);
+    assert.deepStrictEqual([w.posts().length, w.one().messageId, w.one().triedAt], [1, w.posts()[0].id, undefined]);
+});
+test('and when it never appears, the giveaway goes away after a minute, the log says so, and Start works again', async () => {
+    for (const restart of [false, true]) {
+        const w = world();
+        await w.type(BOSS, 'Skin | 1 | 1 hour');
+        const { id } = w.state().drafts[0];
+        w.next('send', DOWN); await w.press(BOSS, `gw:${id}:start`);
+        if (restart) await w.restart();
+        assert.strictEqual(w.state().all.length, 1);
+        await w.pass(MINUTE);
+        assert.deepStrictEqual([w.state().all, w.state().drafts.length], [[], 1]);
+        assert.match(w.reports.at(-1).line, /could not be posted[^]*\*\*Start\*\* again/);
+        assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /is open until/);
+        assert.strictEqual(w.posts().length, 1);
+    }
+});
 test('a reroll right after the draw whose answer gets lost is not mistaken for the first result, which has the same link', async () => {
     const w = world(), g = await w.open('Skin | 1 | 1 hour'); w.join([], ...many(3)); await w.enter(g, ...many(3));
     await w.pass(HOUR + SECOND);
     w.next('send', DOWN);                                                       // it never arrived
-    assert.match(await w.type(BOSS, `reroll ${g.n}`), /is saved, but a message did not go out[^]*do not type it again/);
+    assert.match(await w.type(BOSS, `reroll ${g.n}`), /one more winner is drawn, but the result is not out yet: socket hang up[^]*do not type it again/);
     assert.match(await w.type(BOSS, `reroll ${g.n}`), /One more winner/, 'typed again all the same: that finishes the first one');
     const { rounds } = w.one();
     assert.deepStrictEqual([w.results().length, rounds.length, new Set(rounds.map((r) => r.messageId)).size], [2, 2, 2]);
@@ -676,6 +736,202 @@ test('nothing is posted when it cannot be saved first', async () => {
     assert.strictEqual(w.results().length, 0);
     w.full = false; await w.pass(HOUR);
     assert.strictEqual(w.results().length, 1);
+});
+
+// ── When the result cannot go out ───────────────────────────────────────────
+
+/** A giveaway for the ProjectXY guild whose time is up, with the entries of 1 to 4. `why`: what is in the way. */
+async function stuck(why, typed = 'Skin | 1 | 1 hour | pxy') {
+    const w = world(); w.join([PXY], ...many(4));
+    const g = await w.open(typed); await w.enter(g, ...many(4));
+    if (why === 'role') w.roles = [XY]; else w.next('send', ...Array(400).fill(FORBIDDEN));
+    await w.pass(HOUR + MINUTE);
+    assert.strictEqual(w.results().length, 0);
+    return w;
+}
+test('time up, but the winners cannot be drawn: every command says why, and `cancel` gets it out of the way', async () => {
+    const w = await stuck('role'), why = new RegExp(`the winners cannot be drawn yet: the role ${PXY} is not there any more[^]*\`!giveaway cancel 1\``);
+    for (const typed of ['reroll 1', 'end 1', 'end 1 real']) {
+        const heard = await w.type(BOSS, typed);
+        assert.match(heard, why, typed);
+        assert.ok(!/not over yet|over already|message/.test(heard), heard);
+    }
+    for (let k = 0; k < 4; k++) await w.open(`Prize ${k} | 1 | 9 days`);
+    assert.match(await w.type(BOSS, 'Another | 1 | 1 day'), /5 giveaways are running/);
+    assert.match(await w.type(BOSS, 'cancel 1'), /4 entries are lost[^]*`!giveaway cancel 1 real`/);
+    assert.match(await w.type(BOSS, 'cancel 1 real'), /is cancelled, and its post says so/);
+    assert.match(said(w.posts()[0].body), /was cancelled, so there is no winner/);
+    assert.match(await w.type(BOSS, 'Another | 1 | 1 day'), /This is a preview/, 'there is room again');
+    w.roles = [XY, PXY]; await w.pass(DAY);
+    assert.strictEqual(w.results().length, 0, 'and it is never drawn');
+});
+test('cancelled after a draw that nobody knows about: no id stays, not even until the post says so', async () => {
+    const w = await stuck('role');
+    w.next('edit', DOWN); await w.type(BOSS, 'cancel 1 real');
+    assert.deepStrictEqual([w.one().entries, w.one().rounds, /"([1-4]|9001)"/.test(w.disk)], [[], [], false]);
+});
+test('the winners are drawn, but the bot may not write there: `cancel` gives up, and the officials hear who won', async () => {
+    for (const kind of ['', 'test ']) {
+        const w = await stuck('send', `${kind}Skin | 2 | 1 hour | pxy`), { winners } = w.one().rounds[0], names = `<@${winners[0]}> and <@${winners[1]}>`;
+        assert.match(await w.type(BOSS, 'reroll 1'), /the winners are drawn, but the result is not out yet: Missing Permissions[^]*`!giveaway cancel 1`/);
+        assert.strictEqual(w.one().rounds.length, 1, 'no second draw on top');
+        if (!kind) assert.match(await w.type(BOSS, 'cancel 1'), /The winners of[^]*are drawn already[^]*cannot be undone[^]*`!giveaway cancel 1 real`/);
+        const heard = await w.type(BOSS, `cancel 1${kind ? '' : ' real'}`);
+        assert.ok(heard.includes(`Please tell the winners: ${names}.`), heard);
+        const asked = w.reports.filter((r) => r.act && r.line.includes(names));
+        assert.strictEqual(asked.length, kind ? 0 : 1);
+        assert.match(said(w.posts()[0].body), /This giveaway is over, but the result could not be posted here[^]*ask an official/);
+        w.trouble = {}; await w.pass(DAY);
+        assert.strictEqual(w.results().length, 0, 'the bot has really stopped');
+        assert.match(await w.type(BOSS, 'list'), /No giveaway is running/);
+        assert.match(await w.type(BOSS, 'reroll 1'), /One more winner/, 'and one more can be drawn');
+        assert.ok(!winners.includes(w.one().rounds[1].winners[0]));
+    }
+});
+test('when only the answer got lost, `cancel` finds the result and gives nothing up', async () => {
+    const w = world(); w.join([], ...many(3));
+    const g = await w.open('Skin | 1 | 1 hour'); await w.enter(g, ...many(3));
+    w.next('send', 'lost'); await w.pass(HOUR + SECOND);
+    assert.match(await w.type(BOSS, 'cancel 1 real'), new RegExp(`is over, and the result is out: https:[^ ]*/${w.results()[0].id}`));
+    assert.deepStrictEqual([w.results().length, w.one().rounds.length, w.one().rounds[0].messageId], [1, 1, w.results()[0].id]);
+    assert.match(said(w.posts()[0].body), /\[See the result\]/);
+});
+test('`reroll` before the result is out finishes the draw, and draws nobody on top', async () => {
+    const w = await stuck('role'), { order } = w.one().rounds[0];
+    w.roles = [XY, PXY];
+    assert.match(await w.type(BOSS, 'reroll 1'), /is over, and the result is out/);
+    assert.deepStrictEqual([w.results().length, w.one().rounds.length, w.one().rounds[0].winners], [1, 1, [order[0]]]);
+});
+test('7 days and still no result: the post says so, the officials hear the real reason, and who entered is forgotten', async () => {
+    for (const why of ['role', 'send']) {
+        const w = await stuck(why), { winners } = w.one().rounds[0], { messageId } = w.one();
+        for (let d = 0; d < 8; d++) await w.pass(DAY);
+        assert.deepStrictEqual([w.results().length, w.state().all], [0, []], why);
+        const post = said(w.messages.find((m) => m.id === messageId).body);
+        assert.match(post, /This giveaway is over, but the result could not be posted here[^]*ask an official/);
+        assert.ok(!/in a moment/.test(post), post);
+        const last = w.reports.at(-1);
+        assert.deepStrictEqual([last.act, /channel is gone/.test(last.line)], [true, false], last.line);
+        assert.match(last.line, why === 'role' ? new RegExp(`could not be posted: the role ${PXY} is not there any more\\. Nobody was drawn`) : new RegExp(`could not be posted: Missing Permissions\\. Please tell the winner: <@${winners && winners[0]}>`));
+    }
+});
+test('at the end of the 7 days the names go at once, also when the post cannot be changed right then', async () => {
+    const w = await stuck('role');
+    for (let k = 0; k < 6; k++) await w.pass(DAY);
+    w.next('edit', DOWN, DOWN); await w.pass(DAY);
+    assert.strictEqual(w.state().all.length, 1, 'the post still has to be changed');
+    assert.ok(!/"(1|2|3|4|9001)"/.test(w.disk), w.disk);
+    await w.pass(HOUR); await w.pass(HOUR);
+    assert.deepStrictEqual(w.state().all, []);
+    assert.match(said(w.posts()[0].body), /could not be posted here/);
+    assert.strictEqual(w.reports.filter((r) => /could not be posted/.test(r.line)).length, 1);
+});
+test('drawn, then the bot was off for more than 7 days: the result still goes out when it is back', async () => {
+    const w = world(); w.join([], ...many(3));
+    const g = await w.open('Skin | 1 | 1 hour'); await w.enter(g, ...many(3));
+    w.next('member', DOWN); await w.pass(HOUR + SECOND);
+    const [first] = w.one().rounds[0].order;
+    w.alive.yes = false; w.now += 8 * DAY; await w.restart(); await w.pass(MINUTE);
+    assert.deepStrictEqual([w.results().map((r) => pings(r.body)), w.state().all], [[[first]], []]);
+    assert.match(said(w.posts()[0].body), /\[See the result\]/);
+});
+test('the very last try gets through and only the answer is lost: nobody hears that it did not', async () => {
+    const w = await stuck('send'), { winners } = w.one().rounds[0];
+    for (let k = 0; k < 6; k++) await w.pass(DAY);
+    w.now += DAY; w.trouble = {}; w.next('send', 'lost'); await w.tick();
+    assert.deepStrictEqual([w.results().map((r) => pings(r.body)), w.state().all], [[winners], []]);
+    assert.ok(w.reports.every((r) => !/could not be posted/.test(r.line)));
+    assert.match(said(w.posts()[0].body), /\[See the result\]/);
+});
+test('an open giveaway whose number cannot be changed is no news for the officials, also after many restarts', async () => {
+    const ASLEEP = () => error('Thread is archived', { code: 50083, status: 400 });
+    for (const [no, tries] of [[ASLEEP, 1], [DOWN, 12]]) {
+        const w = world(), g = await w.open('Skin | 1 | 3 days'); w.join([], '1', '2'); await w.enter(g, '1'); await w.pass(MINUTE);
+        for (let k = 0; k < 3; k++) {
+            await w.restart(); w.next('edit', ...Array(100).fill(no)); await w.press(String(k), `gw:${g.id}:enter`);
+            const from = w.ops.length;
+            for (let m = 0; m < 40; m++) await w.pass(MINUTE);
+            assert.ok(w.ops.slice(from).filter((x) => x === 'edit').length <= tries, `${no().message}: ${w.ops.slice(from).filter((x) => x === 'edit').length} tries`);
+        }
+        assert.deepStrictEqual(w.reports.filter((r) => r.act), []);
+        w.trouble = {}; await w.enter(g, '7'); await w.pass(HOUR);
+        assert.match(said(w.posts()[0].body), /\*\*4\*\* people have entered/, 'the next entry tries again');
+        w.join([], '0', '7'); await w.pass(3 * DAY);
+        assert.strictEqual(w.results().length, 1);
+    }
+});
+test('the draw does not wait longer because the number failed before, and its own errors are counted from the start', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 3 hours'); w.join([], '1'); await w.pass(MINUTE);
+    w.next('edit', ...Array(9).fill(DOWN)); await w.enter(g, '1');
+    for (let k = 0; k < 178; k++) await w.pass(MINUTE);
+    w.trouble = {}; w.next('member', ...Array(5).fill(DOWN));
+    await w.pass(g.closesAt - w.now + SECOND); assert.strictEqual(w.results().length, 0);
+    assert.ok(w.reports.every((r) => !r.act), 'one error is not worth a message');
+    w.trouble = {}; await w.pass(2 * MINUTE);
+    assert.strictEqual(w.results().length, 1, 'a minute or two later, not an hour');
+    const x = await w.open('Other | 1 | 3 hours'); await w.pass(MINUTE);
+    w.next('edit', ...Array(9).fill(DOWN)); await w.enter(x, '1');
+    for (let k = 0; k < 178; k++) await w.pass(MINUTE);
+    w.trouble = {}; w.next('member', ...Array(99).fill(DOWN));
+    for (let k = 0; k < 60; k++) await w.pass(MINUTE);
+    assert.strictEqual(w.reports.filter((r) => r.act).length, 1, 'but a draw that keeps failing is');
+});
+test('no answer claims something that did not happen: the channel or the post is gone', async () => {
+    for (const kind of ['', 'test ']) {
+        const w = world(); w.join([], ...many(3));
+        const g = await w.open(`${kind}Skin | 1 | 1 hour`); await w.enter(g, ...many(3)); await w.pass(HOUR + MINUTE);
+        w.lostChannels.add('c');
+        const heard = await w.type(BOSS, 'reroll 1', { channel: 'd' }), { lost, winners: [winner] } = w.one().rounds[1];
+        assert.strictEqual(lost, true);
+        assert.ok(heard.includes(`the channel is gone. Please tell the winner: <@${winner}>.`) && !/✅|https:/.test(heard), heard);
+
+        const h = await w.open(`${kind}Other | 1 | 1 hour`, { channel: 'e' }); await w.enter(h, '1');
+        w.messages = w.messages.filter((m) => m.id !== h.messageId);
+        const answer = await w.type(BOSS, 'cancel 2 real', { channel: 'e' });
+        assert.match(answer, /is cancelled\. Its post was gone already/); assert.ok(!/says so/.test(answer), answer);
+    }
+    const w = world(); w.join([], '1');
+    const g = await w.open('Skin | 1 | 1 hour'); await w.enter(g, '1');
+    w.next('send', () => { w.lostChannels.add('c'); return NO_CHANNEL(); });
+    const heard = await w.type(BOSS, 'end 1 real', { channel: 'd' });
+    assert.ok(heard.includes('Please tell the winner: <@1>.') && !/✅|https:/.test(heard), heard);
+});
+test('a cancel that the post does not show yet says exactly that, and it is no news for the officials', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 1 day'); w.join([], '1'); await w.enter(g, '1'); await w.pass(MINUTE);
+    w.next('edit', ...Array(9).fill(DOWN));
+    const heard = await w.type(BOSS, 'cancel 1 real');
+    assert.match(heard, /is cancelled, and nobody can enter any more[^]*the post does not say so yet: socket hang up/);
+    assert.ok(!/list/.test(heard), 'the list does not show it any more');
+    assert.match((await w.press('2', `gw:${g.id}:enter`)).heard, /is over/);
+    assert.ok(!/"1"/.test(w.disk), 'the entries are gone at once');
+    for (let k = 0; k < 20; k++) await w.pass(HOUR);
+    assert.match(said(w.posts()[0].body), /was cancelled/);
+    assert.deepStrictEqual([w.state().all, w.reports.filter((r) => r.act)], [[], []]);
+});
+test('the result is out and only the post is behind: the answer to `end` says exactly that', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 1 day'); w.join([], '1'); await w.enter(g, '1'); await w.pass(MINUTE);
+    w.next('edit', FORBIDDEN, DOWN);
+    assert.match(await w.type(BOSS, 'end 1 real'), /the result is out, but the post of the giveaway does not say so yet: socket hang up/);
+    assert.strictEqual(w.results().length, 1);
+    await w.pass(MINUTE); await w.pass(MINUTE);
+    assert.match(said(w.posts()[0].body), /\[See the result\]/);
+});
+test('nobody is left for one more draw: the answer says why, and nothing advises a `reroll` that cannot find anybody', async () => {
+    const w = world(); w.join([PXY], '1', '2');
+    const none = await w.open('A | 1 | 1 hour'), all = await w.open('B | 2 | 1 hour | pxy'), one = await w.open('C | 1 | 1 hour');
+    await w.enter(all, '1', '2'); await w.enter(one, '1', '2');
+    await w.pass(HOUR + MINUTE); assert.strictEqual(w.results().length, 3);
+    for (const typed of ['end 1', 'cancel 1', 'end 2', 'cancel 2']) { const heard = await w.type(BOSS, typed); assert.match(heard, /is over already\.$/, heard); }
+    assert.match(await w.type(BOSS, 'end 3'), /is over already\. `!giveaway reroll 3`/);
+    const list = await w.type(BOSS, 'list');
+    assert.strictEqual(list.match(/reroll until/g).length, 1, list);
+    assert.match(await w.type(BOSS, 'reroll 1'), /Nobody entered[^]*#1/);
+    assert.match(await w.type(BOSS, 'reroll 2'), /everybody who entered has won, left the server or lost the role\. Nothing was posted/);
+    await w.type(BOSS, 'reroll 3');
+    assert.match(await w.type(BOSS, 'reroll 3'), /everybody who entered has won or left the server\. Nothing was posted/);
+    const x = await w.open('D | 1 | 1 day'); await w.enter(x, '1');
+    assert.ok(!/reroll/.test(await w.type(BOSS, 'end 4 real')), 'the only one who entered has won');
+    assert.ok(none && one);
 });
 
 // ── Looking after them ──────────────────────────────────────────────────────
@@ -744,12 +1000,16 @@ test('the post or its channel was deleted by hand: it ends without a winner, or 
     assert.deepStrictEqual([w.results().length, w.state().all], [0, []]);
     assert.match(w.reports.at(-1).line, /its post was deleted, so it ended without a winner/);
 
+    const early = await w.open('Third | 1 | 1 day'); w.messages = w.messages.filter((m) => m.id !== early.messageId);
+    await w.enter(early, '1'); await w.pass(10 * SECOND);
+    assert.deepStrictEqual(w.state().all, [], 'the next entry already shows it');
+
     const h = await w.open('Other | 1 | 1 hour'); await w.enter(h, '1');
     w.next('send', DOWN); await w.pass(HOUR + SECOND);                          // drawn, and not out yet
     w.lostChannels.add('c'); await w.pass(HOUR); await w.pass(HOUR);
     const asked = w.reports.filter((r) => r.act);
     assert.strictEqual(asked.length, 1);
-    assert.match(asked[0].line, /could not be posted, because the channel is gone[^]*Please tell the winners: <@1>/);
+    assert.match(asked[0].line, /could not be posted: the channel is gone[^]*Please tell the winner: <@1>/);
 });
 test('a test: marked everywhere, whoever started it can win it, no line in the log, and nothing in #general', async () => {
     const w = world();

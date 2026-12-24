@@ -11,13 +11,14 @@
 //   { last, drafts, all }
 //   last: the number of the newest giveaway. A number is never used twice, so `end 3` can only mean one
 //   drafts: { id, prize, winners, ms, who, test, by, guildId, channelId, at }, previews nobody has decided about yet
-//   all: { id, n, prize, winners, who, test, by, guildId, channelId, messageId, startedAt, closesAt, entries, rounds, shown, cancelledAt }
-//     id: that of its preview. No messageId: whether the post arrived is not known yet
+//   all: { id, n, prize, winners, who, test, by, guildId, channelId, messageId, triedAt, startedAt, closesAt, entries, rounds, shown, cancelledAt, unposted }
+//     id: that of its preview. No messageId: whether the post arrived is not known yet. triedAt: when Discord answered it with an error
 //     entries: the ids of the members who are in
 //     rounds: the draw first, and then one for each `reroll`: { at, count, order, winners, triedAt, messageId, lost }
 //       order: everybody who can win this round, shuffled. Saved before anything else happens, see shuffle()
-//       lost: the result can never be posted, because its channel is gone
+//       lost: the result will never be posted, because its channel is gone or an official gave up
 //     shown: the post says that it is over
+//     unposted: 7 days went by without a result. Only the post still has to say so, and nobody's id is left in here
 //
 // THE DRAW IS THE SHUFFLE. The winners are the first ones in `order` who may still win. So
 // an error or a restart in the middle goes on with the same order and never draws again.
@@ -79,14 +80,16 @@ function split(argText) {
 
 const FILLER = new Set(['only', 'the', 'for', 'in', 'of', 'and', 'our', 'two', 'guild', 'guilds', 'member', 'members', 'role', 'verified']);
 const EVERYONE = new Set(['everyone', 'everybody', 'anyone', 'all']);
+/** With one of these words, "everyone" does not mean the whole server: "everyone in the guild", "all verified members". */
+const OF_A_GUILD = ['guild', 'guilds', 'verified', 'role'];
 /** What was typed as the last part: 'everyone', 'both', the key of a guild, or null when it is not clear. It never guesses. */
 function parseWho(typed) {
     if (!oneLine(typed)) return 'everyone';
     const words = String(typed).toLowerCase().replace(/project[\s_-]+xy/g, 'projectxy').split(/[^a-z0-9]+/).filter(Boolean);
     const named = words.filter((w) => !FILLER.has(w));
     if (!named.length) return null;                                             // "guild", or only signs: which one?
-    if (named.every((w) => w === 'both' || (w === 'all' && words.includes('guilds')))) return 'both';
-    if (named.every((w) => EVERYONE.has(w))) return 'everyone';
+    if (named.every((w) => w === 'both' || (EVERYONE.has(w) && words.includes('guilds')))) return 'both';
+    if (named.every((w) => EVERYONE.has(w))) return OF_A_GUILD.some((w) => words.includes(w)) ? null : 'everyone';     // which guild?
     const keys = named.map((w) => (resolveGuildArg(w) || {}).key);
     if (keys.includes(undefined)) return null;
     return new Set(keys).size > 1 ? 'both' : keys[0];
@@ -139,9 +142,15 @@ const isOpen = (g, now) => !g.cancelledAt && !g.rounds.length && now < g.closesA
 const isDone = (round) => Boolean(round.messageId || round.lost);
 /** Drawn, and the result is out. */
 const isOver = (g) => Boolean(g.cancelledAt || (g.rounds.length && isDone(g.rounds[0])));
+/** The time is up, and the newest result is not out. */
+const isDue = (g, now) => !isOpen(g, now) && !g.cancelledAt && !(g.rounds.length && isDone(g.rounds.at(-1)));
 /** Everything about it can go. */
 const isOld = (g, now) => now - (g.cancelledAt || (g.rounds[0] || { at: Infinity }).at) >= KEEP_MS;
 const winnersOf = (g) => g.rounds.flatMap((r) => r.winners || []);
+/** Whether somebody who entered has not won, so that a `reroll` can find anybody. */
+const othersLeft = (g) => { const won = winnersOf(g); return g.entries.some((id) => !won.includes(id)); };
+/** 7 days without a result: only what the post needs to say so stays, and nobody's id. From here on it is treated like a cancelled one. */
+const asUnposted = (g, now) => ({ ...g, by: null, entries: [], rounds: [], cancelledAt: now, unposted: true });
 
 /**
  * The same people in an order that only chance decides, and every order is equally likely: Fisher and Yates.
@@ -192,6 +201,7 @@ function openBox(g, { preview } = {}) {
 /** The post as it has to look now. `url`: of the result. */
 function post(g, now, url) {
     const n = g.entries.length, title = `## 🎁 ${g.prize}\n`, whole = (component) => ({ flags: COMPONENTS_V2, components: [component], allowedMentions: NO_PINGS });
+    if (g.unposted || (g.rounds.length && g.rounds[0].lost)) return whole(box(words(`${title}This giveaway is over, but the result could not be posted here. Did you enter? Then please ask an official about it.${note(g)}`)));
     if (g.cancelledAt) return whole(box(words(`${title}This giveaway was cancelled, so there is no winner. Sorry!${note(g)}`)));
     if (isOver(g)) return whole(box(words(`${title}This giveaway is over. ${n ? `${some(n, 'person', 'people')} entered.` : 'Nobody entered this time.'}${url ? ` [See the result](${url})` : ''}${note(g)}`)));
     if (!isOpen(g, now)) return whole(box(words(`${title}⏳ The time is up, so nobody can enter any more. ${some(n, 'person', 'people')} entered. The result comes in a moment.${note(g)}`)));
@@ -254,6 +264,19 @@ const LIMIT_WORDS = `1 to ${LIMITS.winners}`;
 /** "until 7 days after the draw" */
 const rerollEnds = (g) => g.rounds[0].at + KEEP_MS;
 const named = (g) => `**#${g.n}** (${g.test ? '🧪 test, ' : ''}“${g.prize}”)`;
+/** The bot will not post this result any more, so an official has to pass it on. */
+const passOn = ({ winners }) => (!winners ? 'Nobody was drawn, and the bot has stopped trying.'
+    : winners.length ? `Please tell the winner${winners.length > 1 ? 's' : ''}: ${listed(winners.map((id) => `<@${id}>`))}.` : 'There is no winner.');
+/** What has not happened yet, for officials. The error comes after it, and often that is not about a message. */
+function hangs(g) {
+    const round = g.rounds.at(-1), more = g.rounds.length > 1;
+    if (g.cancelledAt) return 'it is cancelled, and nobody can enter any more, but the post does not say so yet';
+    if (!round || !round.winners) return `${more ? 'one more winner' : 'the winners'} cannot be drawn yet`;
+    if (!isDone(round)) return `${more ? 'one more winner is' : 'the winners are'} drawn, but the result is not out yet`;
+    return 'the result is out, but the post of the giveaway does not say so yet';
+}
+/** Before the first result is out, an official can make it stop. */
+const canStop = (g) => (isOver(g) ? '' : ` \`!giveaway cancel ${g.n}\` makes it stop.`);
 
 const text = {
     /** 3 days, 12 hours, 90 minutes. */
@@ -262,6 +285,8 @@ const text = {
     // For members, only for the one who pressed.
     entered: (g) => `🎉 **You are in. Good luck!**\nThe draw is ${stamp(g.closesAt, 'R')}. Stay in the server until then${g.who === 'everyone' ? '' : `, and keep your role ${rolesFor(g.who)}`}.\nChanged your mind? Press **Enter** again.${note(g)}`,
     askOut: () => 'You have entered already. Do you want your entry back?\nIf not, you don\'t have to do anything: you are in. 🎉',
+    /** They had the role when they entered. At the draw they would be out, and this is the moment to say so. */
+    roleLost: (g) => `⚠️ You have entered, but you don't have the role ${rolesFor(g.who)} any more. Without it you cannot win.\nAre you still in ${g.who === 'both' ? 'one of our guilds' : 'the guild'}? Ask an official to give you the role again before ${stamp(g.closesAt, 'F')}, and your entry counts again. 💜\nOr do you want your entry back?`,
     out: (g) => `↩️ You have your entry back, so you are not in this giveaway any more. You can press **Enter** again until ${stamp(g.closesAt, 'F')}.`,
     notIn: () => 'You are not in this giveaway, so there is nothing to take back.',
     over: () => '⌛ This giveaway is over. Thank you for your interest!',
@@ -290,21 +315,28 @@ const text = {
     dropped: () => '🗑️ Cancelled. Nothing was posted.',
     started: (g, url) => `✅ Giveaway ${named(g)} is open until ${stamp(g.closesAt, 'F')}: ${url}\nThe bot draws the winners by itself. \`!giveaway end ${g.n}\` draws now, and \`!giveaway cancel ${g.n}\` stops it.`,
     alreadyStarted: (g, url) => `✅ This one has started already, as ${named(g)}: ${url}`,
+    /** Discord answered with an error, and the post can still appear. See settle(). */
+    notSure: () => '⏳ It is not clear yet if this giveaway got into its channel. Please try again in a minute.',
     notStarted: (e) => `❌ That did not work: ${e.message}. Look if the giveaway is in the channel in a minute. If not, press **Start** again.`,
 
     which: (action) => `❌ Which one? Type its number: \`!giveaway ${action} 3\`. \`!giveaway list\` shows the numbers.`,
     unknown: (n) => `❌ There is no giveaway #${n}. \`!giveaway list\` shows the numbers.`,
     sureEnd: (g) => `⚠️ That draws the winners of ${named(g)} **now**, with ${some(g.entries.length, 'entry', 'entries')}. It cannot be undone. If you are sure, type \`!giveaway end ${g.n} real\`.`,
     sureCancel: (g) => `⚠️ That stops ${named(g)} without a winner, and ${g.entries.length ? `${some(g.entries.length, 'entry', 'entries')} ${g.entries.length === 1 ? 'is' : 'are'} lost` : 'nobody has entered yet'}. It cannot be undone. If you are sure, type \`!giveaway cancel ${g.n} real\`.`,
-    ended: (g, url) => `✅ ${named(g)} is over, and the result is out: ${url}${winnersOf(g).length ? `\nA winner does not answer? \`!giveaway reroll ${g.n}\` draws one more, until ${stamp(rerollEnds(g), 'F')}.` : ''}`,
-    endedAlready: (g) => `${named(g)} is over already. \`!giveaway reroll ${g.n}\` draws one more winner, until ${stamp(rerollEnds(g), 'F')}.`,
-    cancelled: (g) => `🗑️ ${named(g)} is cancelled, and its post says so. The entries are deleted.`,
+    ended: (g, url) => `✅ ${named(g)} is over, and the result is out: ${url}${winnersOf(g).length && othersLeft(g) ? `\nA winner does not answer? \`!giveaway reroll ${g.n}\` draws one more, until ${stamp(rerollEnds(g), 'F')}.` : ''}`,
+    endedAlready: (g) => `${named(g)} is over already.${othersLeft(g) ? ` \`!giveaway reroll ${g.n}\` draws one more winner, until ${stamp(rerollEnds(g), 'F')}.` : ''}`,
+    /** The result went nowhere, so there is no link. */
+    unposted: (g, round) => `⚠️ ${named(g)}: the result could not be posted, because the channel is gone. ${passOn(round)}`,
+    cancelled: (g, postIsGone) => `🗑️ ${named(g)} is cancelled${postIsGone ? '. Its post was gone already' : ', and its post says so'}. The entries are deleted.`,
+    sureGiveUp: (g) => `⚠️ The winners of ${named(g)} are drawn already, but the result is not in the channel yet. The bot keeps trying. If you want it to stop, it tells you here who won, and then you have to tell them. It cannot be undone. If you are sure, type \`!giveaway cancel ${g.n} real\`.`,
+    gaveUp: (g, round) => `🗑️ ${named(g)}: the bot has stopped trying to post the result. ${passOn(round)}`,
     postGone: (g) => `The post of ${named(g)} was deleted by hand, so it ended without a winner.`,
     stillRunning: (g) => `❌ ${named(g)} is not over yet, so there is no winner to replace. It ends ${stamp(g.closesAt, 'R')}.`,
-    nobodyLeft: (g) => `Nobody is left to draw for ${named(g)}: everybody who entered has won, left the server${g.who === 'everyone' ? '' : ', or lost the role'}. Nothing was posted.`,
+    nobodyLeft: (g) => (g.entries.length ? `Nobody is left to draw for ${named(g)}: everybody who entered has won${g.who === 'everyone' ? ' or left the server' : ', left the server or lost the role'}. Nothing was posted.`
+        : `Nobody entered ${named(g)}, so there is nobody to draw. Nothing was posted.`),
     rerolled: (g, url) => `✅ One more winner for ${named(g)}: ${url}`,
     /** Saved, but Discord does not take the message right now. */
-    later: (g, e) => `⚠️ ${named(g)} is saved, but a message did not go out: ${e.message}. The bot keeps trying, so do not type it again. \`!giveaway list\` shows where it stands.`,
+    later: (g, e) => `⚠️ ${named(g)}: ${hangs(g)}: ${e.message}. The bot keeps trying, so do not type it again.${canStop(g)}`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!giveaway list\` shows where the giveaways stand.`,
 
     // For the log. No names of people who entered.
@@ -316,9 +348,9 @@ const text = {
         cancelled: (g, by) => `🎁 **Giveaway** ${named(g)}: cancelled by <@${by}> with ${some(g.entries.length, 'entry', 'entries')}.`,
         gone: (g) => `⚠️ **Giveaway** ${named(g)}: its post was deleted, so it ended without a winner.`,
         dropped: (g) => `⚠️ **Giveaway** ${named(g)} could not be posted. <@${g.by}> can press **Start** again, or type the command again.`,
-        stuck: (g, e) => `⚠️ **Giveaway** ${named(g)} in <#${g.channelId}> cannot go on: ${e.message}. The bot keeps trying. Can it still write in that channel, and do the guild roles still have their names?`,
+        stuck: (g, e) => `⚠️ **Giveaway** ${named(g)} in <#${g.channelId}>: ${hangs(g)}: ${e.message}. The bot keeps trying. Can it still write in that channel, and do the guild roles still have their names?${canStop(g)}`,
         /** The draw counts, so somebody has to tell the winners. */
-        lost: (g, round) => `⚠️ **Giveaway** ${named(g)}: the result could not be posted, because the channel is gone or closed to the bot. ${(round.winners || []).length ? `Please tell the winners: ${listed(round.winners.map((id) => `<@${id}>`))}. The prize comes from <@${g.by}>.` : 'There is no winner.'}`,
+        lost: (g, round, why) => `⚠️ **Giveaway** ${named(g)}: the result could not be posted: ${why}. ${passOn(round)}${(round.winners || []).length ? ` The prize comes from <@${g.by}>.` : ''}`,
     },
 };
 
@@ -327,7 +359,7 @@ function list(all, now, urlOf) {
     const line = (g, ...facts) => `**#${g.n}** · ${g.test ? '🧪 test · ' : ''}${short(g.prize, 60)} · ${facts.join(' · ')} · [open](${urlOf(g)})`;
     const running = all.filter((g) => !isOver(g)).map((g) => line(g, some(g.winners, 'winner'), g.who === 'everyone' ? 'everyone' : guildNames(g.who), `${g.entries.length} entered`,
         isOpen(g, now) ? `ends ${stamp(g.closesAt, 'R')}` : 'being drawn'));
-    const over = all.filter((g) => isOver(g) && !g.cancelledAt).slice(-LIMITS.listed).reverse().map((g) => line(g, `${g.entries.length} entered`, `reroll until ${stamp(rerollEnds(g), 'D')}`));
+    const over = all.filter((g) => isOver(g) && !g.cancelledAt).slice(-LIMITS.listed).reverse().map((g) => line(g, `${g.entries.length} entered`, ...(othersLeft(g) ? [`reroll until ${stamp(rerollEnds(g), 'D')}`] : [])));
     return {
         embeds: [{
             title: '🎁 Giveaways', color: COLOR,
@@ -341,9 +373,9 @@ function list(all, now, urlOf) {
 }
 
 /** The private question after a second press on Enter. */
-const askOut = (g) => ({ content: text.askOut(), components: [row(button(g.id, 'out', 'Take my entry back', 2))] });
+const askOut = (g, roleLost) => ({ content: roleLost ? text.roleLost(g) : text.askOut(), components: [row(button(g.id, 'out', 'Take my entry back', 2))] });
 
 module.exports = {
-    LIMITS, KEEP_MS, DRAFT_MS, guildsOf, refusal, split, parseWho, parseTime, parse, parseNumber, emptyState, create, draftIsOver, isOpen, isDone, isOver, isOld,
-    winnersOf, shuffle, withRound, withLast, withWinners, post, preview, isPostOf, result, isResultOf, askOut, list, text,
+    LIMITS, KEEP_MS, DRAFT_MS, guildsOf, refusal, split, parseWho, parseTime, parse, parseNumber, emptyState, create, draftIsOver, isOpen, isDone, isOver, isDue, isOld,
+    asUnposted, shuffle, withRound, withLast, withWinners, post, preview, isPostOf, result, isResultOf, askOut, list, text,
 };

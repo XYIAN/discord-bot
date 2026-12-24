@@ -27,8 +27,10 @@ const FIRST_EDIT_MS = 1500;
 const EDIT_EVERY_MS = 5000;
 /** tick() comes once a minute. What ends before the next one gets a timer, so that nobody waits at the clock. */
 const TICK_MS = 60 * 1000;
-/** After this many errors in a row, about a quarter of an hour, an official is asked to look. */
+/** After this many errors in a row, about a quarter of an hour, an official is asked to look. Only when a result is due: a number or a line that is missing on the post is no reason. */
 const ASK_AFTER = 5;
+/** After an error a post can still appear, some seconds later. Only this long after it does "not there" mean that it never comes. */
+const ARRIVES_MS = 60 * 1000;
 const ONLY_YOU = 64;
 
 /** Discord's "Unknown Channel" and "Unknown Message": deleted. */
@@ -118,7 +120,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         e.waiting = true;
         later(async () => {
             e.waiting = false;
-            await refresh(id).catch((err) => { if (!isGone(err)) console.warn(`⚠️  Giveaway ${id}: could not update the number (tick() will retry): ${err.message}`); });
+            await refresh(id).catch((err) => { if (!isGone(err)) console.warn(`⚠️  Giveaway ${id}: could not update the number: ${err.message}`); });
         }, Math.max(FIRST_EDIT_MS, (e.last ?? -Infinity) + EDIT_EVERY_MS - now()));
     }
     async function refresh(id) {
@@ -126,21 +128,25 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         if (!g || !g.messageId || !e.dirty || !G.isOpen(g, now())) return;
         e.dirty = false;
         e.last = now();
-        await editPost(id).catch((err) => { e.dirty = true; throw err; });
+        // After a plain no, for example in a thread that has gone to sleep, only the next entry or the draw tries again. A deleted post is for step().
+        await editPost(id).catch((err) => { e.dirty = isGone(err) || !isNo(err); throw err; });
     }
 
     // ── Posting one ─────────────────────────────────────────────────────────
 
     /** The post is up. One save for both: from now on the preview leads to this giveaway. */
-    const posted = (id, messageId) => { mustCommit(withoutDraft(id, having({ ...find(id), messageId }))); return find(id); };
+    const posted = (id, messageId) => { const { triedAt: _, ...g } = find(id); mustCommit(withoutDraft(id, having({ ...g, messageId }))); return find(id); };
+    const remove = (id) => { mustCommit(without(id)); numbers.delete(id); };
 
-    /** Saved without a message id: the bot stopped while posting, or Discord's answer got lost. Is the post there? If not, the giveaway never began. */
+    /**
+     * Saved without a message id: the bot stopped while posting, or Discord answered with an error. Returns the giveaway if its post is there.
+     * If not, it never began, and it goes. But not before ARRIVES_MS: until then find() still has it, entries count, and nobody may post it again.
+     */
     async function settle(id) {
         const g = find(id);
         const sent = await findSent(g, g.startedAt, (m) => G.isPostOf(m, id)).catch((e) => { if (isGone(e) || isClosedOff(e)) return null; throw e; });
         if (sent) return posted(id, sent.id);
-        mustCommit(without(id));
-        numbers.delete(id);
+        if (now() - (g.triedAt || g.startedAt) >= ARRIVES_MS) remove(id);
         return null;
     }
 
@@ -149,8 +155,9 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         try {
             return posted(g.id, (await send(g, G.post(g, now()), `gw-${g.id}`)).id);
         } catch (e) {
-            // Discord said no, so it is not there. After any other error we look, and when that fails too, tick() looks again.
+            // Discord said no, so it is not there. After any other error we look, and when it is not there yet or that fails too, tick() looks again.
             if (isNo(e)) commit(without(g.id));
+            else commit(having({ ...find(g.id), triedAt: now() }));
             const there = find(g.id) && await settle(g.id).catch(() => null);
             if (there) return there;
             throw e;
@@ -180,41 +187,55 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     /** Without its role nobody could enter or win, and the bot would say that nobody was left. */
     const missingRoles = (who, guild) => G.guildsOf(who).map((x) => x.roleName).filter((name) => !guild.roles.cache.some((r) => r.name === name));
 
+    /** The result of the last round, if a try to send it got through and only the answer was lost. */
+    async function findResult(g) {
+        const { triedAt } = g.rounds.at(-1), known = new Set(g.rounds.map((r) => r.messageId));                        // an earlier round has the same link
+        return triedAt ? findSent(g, triedAt, (m) => G.isResultOf(m, urlOf(g)) && !known.has(m.id)) : null;
+    }
+    /** The result of the last round will never be posted. The draw counts, so the officials hear who won. */
+    async function loseResult(id, why) {
+        const g = patchRound(id, { lost: true });
+        await tellOf(g, G.text.log.lost(g, g.rounds.at(-1), why), { act: true });
+    }
     /** Send the result of the last round, once. */
     async function announce(id) {
-        const g = find(id), k = g.rounds.length - 1, round = g.rounds[k], url = urlOf(g);
+        const g = find(id), k = g.rounds.length - 1, url = urlOf(g);
         try {
-            const known = new Set(g.rounds.map((r) => r.messageId));            // an earlier round has the same link
-            const found = round.triedAt ? await findSent(g, round.triedAt, (m) => G.isResultOf(m, url) && !known.has(m.id)) : null;
+            const found = await findResult(g);
             if (!found) patchRound(id, { triedAt: now() });
             patchRound(id, { messageId: (found || await send(g, G.result(g, k, url), `gw-${id}-${k}`)).id });
         } catch (e) {
             if (!isGone(e)) throw e;
-            patchRound(id, { lost: true });                                    // the channel is gone, so asking again will not help
-            await tellOf(g, G.text.log.lost(g, round), { act: true });
-            return;
+            return loseResult(id, 'the channel is gone');                      // so asking again will not help
         }
         const done = find(id);
         await tellOf(g, k ? G.text.log.rerolled(done, resultUrl(done, k)) : G.text.log.drawn(done, resultUrl(done)));
     }
 
-    /** Everything that is due for one giveaway, from where the last try ended. Runs in turn. */
+    /** Everything that is due for one giveaway, from where the last try ended. Runs in turn. Returns 'no post' when it was to change the post of a cancelled one, and that was deleted. */
     async function step(id) {
         let g = find(id);
         if (g && !g.messageId) {
             const lost = g;
             g = await settle(id);
-            if (!g) return void await tellOf(lost, G.text.log.dropped(lost));
+            if (!g && !find(id)) await tellOf(lost, G.text.log.dropped(lost));
         }
         if (!g) return;
-        if (G.isOpen(g, now())) return refresh(id).catch((e) => { if (isGone(e)) return endGone(id); throw e; });
+        if (G.isOpen(g, now())) return refresh(id).catch((e) => { if (isGone(e)) return endGone(id); if (!isNo(e)) throw e; });
         if (g.cancelledAt) {
-            if (!G.isOld(g, now())) await editPost(id).catch((e) => { if (!isGone(e)) throw e; });
-            mustCommit(without(id));
-            numbers.delete(id);
-            return;
+            let how;
+            if (!G.isOld(g, now())) await editPost(id).catch((e) => { if (!isGone(e)) throw e; how = 'no post'; });
+            remove(id);
+            return how;
         }
-        if (G.isOld(g, now())) return forget(id);
+        // 7 days after the draw all of it goes. What is not done by then gets one last try, for example because the bot was off.
+        const old = G.isOld(g, now());
+        try { await finish(id); } catch (e) { if (!old) throw e; return stopTrying(id, e); }
+        if (old) remove(id);
+    }
+    /** The draw, the result and the last change of the post, as far as they are not done yet. */
+    async function finish(id) {
+        let g = find(id);
         if (!g.rounds.length) {
             // Nobody can enter any more. If the post was deleted by hand, somebody wanted to stop it. If Discord does not let us change it,
             // for example in a thread that has gone to sleep, the draw goes on: the result wakes the thread up.
@@ -242,19 +263,20 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     /** The post was deleted by hand while it was running. */
     async function endGone(id) {
         const g = find(id);
-        mustCommit(without(id));
-        numbers.delete(id);
+        remove(id);
         await tellOf(g, G.text.log.gone(g));
     }
-    /** 7 days after the draw. A result that never went out until now never will. */
-    async function forget(id) {
-        const g = find(id);
-        mustCommit(without(id));
-        numbers.delete(id);
-        if (!G.isDone(g.rounds.at(-1))) await tellOf(g, G.text.log.lost(g, g.rounds.at(-1)), { act: true });
+    /** 7 days after the draw, and the last try did not work either. Who entered is forgotten on time, but the post must not go on promising a result. */
+    async function stopTrying(id, e) {
+        const g = find(id), round = g.rounds.at(-1);
+        const sent = G.isDone(round) ? null : await findResult(g).catch(() => null);                                  // maybe only the answer to the last try got lost
+        if (sent) { patchRound(id, { messageId: sent.id }); return step(id); }
+        if (G.isOver(g)) remove(id); else mustCommit(having(G.asUnposted(g, now())));
+        if (!G.isDone(round)) await tellOf(g, G.text.log.lost(g, round, e.message), { act: true });
+        if (find(id)) await step(id);
     }
 
-    /** Per giveaway: { failures, retryAt }. Only in memory: after a restart each one gets a try at once. */
+    /** Per giveaway: { failures, open, retryAt }. `open`: people could still enter at the last failure. Only in memory: after a restart each one gets a try at once. */
     const pauses = new Map();
     const soon = new Set();
     let cleanUpAt = 0;
@@ -266,17 +288,19 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         // Every failed save is a line in #debug-logs, so this one does not try again every minute.
         if (now() >= cleanUpAt && state.drafts.some(isOver) && !commit({ ...state, drafts: state.drafts.filter((d) => !isOver(d)) })) cleanUpAt = now() + 60 * TICK_MS;
         for (const { id } of [...state.all]) {
-            const pause = pauses.get(id) || { failures: 0, retryAt: 0 };
+            let pause = pauses.get(id);
+            // What failed while it was open was only the number on the post. The draw starts to count anew, and does not wait.
+            if (!pause || (pause.open && !G.isOpen(find(id), now()))) pause = { failures: 0, retryAt: 0 };
             if (now() < pause.retryAt) continue;
             try {
                 await step(id);
                 pauses.delete(id);
             } catch (e) {
-                const g = find(id), failures = pause.failures + 1, wait = now() + Math.min(60, 2 ** (failures - 1)) * TICK_MS;
-                pauses.set(id, { failures, retryAt: G.isOpen(g, now()) ? Math.min(wait, g.closesAt) : wait });        // the draw is never late because the number failed
+                const g = find(id), open = G.isOpen(g, now()), failures = pause.failures + 1;
+                pauses.set(id, { failures, open, retryAt: now() + Math.min(60, 2 ** (failures - 1)) * TICK_MS });
                 // Errors are copied to #debug-logs, so only the first one is one. The repeats stay in Railway's log.
                 console[failures === 1 ? 'error' : 'warn'](`❌ Giveaway #${g.n} did not go through (will retry): ${e.message}`);
-                if (failures === ASK_AFTER) await tellOf(g, G.text.log.stuck(g, e), { act: true });
+                if (failures === ASK_AFTER && G.isDue(g, now())) await tellOf(g, G.text.log.stuck(g, e), { act: true });
             }
         }
         for (const { id, closesAt, messageId } of state.all) {
@@ -315,14 +339,20 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
 
     /** What is due after a command, at once. The answer, or what to say when Discord does not play along: it is saved, so tick() goes on with it. */
     async function carryOut(id, answer) {
-        const g = find(id);
-        try { await step(id); }
+        let how;
+        try { how = await step(id); }
         catch (e) {
+            const g = find(id);
             console.error(`❌ Giveaway #${g.n} did not go through (will retry): ${e.message}`);
             return G.text.later(g, e);
         }
-        return answer();
+        return answer(how);
     }
+    /** Go on until the first result is out, and say what came of it. */
+    const finishNow = (g) => carryOut(g.id, () => {
+        const done = find(g.id);
+        return !done ? G.text.postGone(g) : resultUrl(done) ? G.text.ended(done, resultUrl(done)) : G.text.unposted(done, done.rounds[0]);
+    });
 
     /** Each one runs in turn. `g`: the giveaway with the number they typed. */
     const actions = {
@@ -330,25 +360,36 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
             if (G.isOver(g)) return G.text.endedAlready(g);
             if (G.isOpen(g, now()) && !g.test && !real) return G.text.sureEnd(g);
             if (G.isOpen(g, now())) patch(g.id, { closesAt: now() });           // from here on nobody can enter
-            return carryOut(g.id, () => { const done = find(g.id); return done ? G.text.ended(done, resultUrl(done) || urlOf(done)) : G.text.postGone(g); });
+            return finishNow(g);
         },
         async cancel(g, real, by) {
-            if (g.rounds.length) return G.text.endedAlready(g);
-            if (!g.test && !real) return G.text.sureCancel(g);
+            if (G.isOver(g)) return G.text.endedAlready(g);
+            const drawn = Boolean(g.rounds.length && g.rounds[0].winners);      // then there are winners, and they must not just vanish
+            if (!g.test && !real) return drawn ? G.text.sureGiveUp(g) : G.text.sureCancel(g);
+            if (drawn) {
+                if (await findResult(g).catch(() => null)) return finishNow(g);  // it is out after all, only the answer got lost
+                await loseResult(g.id, 'an official told the bot to stop trying');
+                await step(g.id).catch((e) => console.warn(`⚠️  Giveaway #${g.n}: could not change the post (tick() will retry): ${e.message}`));
+                return G.text.gaveUp(g, g.rounds[0]);
+            }
             const line = G.text.log.cancelled(g, by);
-            patch(g.id, { cancelledAt: now(), entries: [] });
+            patch(g.id, { cancelledAt: now(), by: null, entries: [], rounds: [] });     // nobody's id stays: the order in `rounds` has them too
             await tellOf(g, line);
-            return carryOut(g.id, () => G.text.cancelled(g));
+            return carryOut(g.id, (how) => G.text.cancelled(g, how === 'no post'));
         },
         async reroll(g) {
-            if (!G.isOver(g)) return G.text.stillRunning(g);
+            if (G.isOpen(g, now())) return G.text.stillRunning(g);
+            if (!G.isOver(g)) return finishNow(g);                              // nobody has seen a winner yet, so there is none to replace
             const waiting = !G.isDone(g.rounds.at(-1)), k = g.rounds.length - (waiting ? 1 : 0);
             if (!waiting) {                                                     // otherwise an earlier one is still on its way out, and there is no second one on top
                 const next = G.withRound(g, 1, now());
                 if (!next.rounds[k].order.length) return G.text.nobodyLeft(g);
                 mustCommit(having(next));
             }
-            return carryOut(g.id, () => { const done = find(g.id); return done.rounds.length > k ? G.text.rerolled(g, resultUrl(done, k) || urlOf(g)) : G.text.nobodyLeft(g); });
+            return carryOut(g.id, () => {
+                const done = find(g.id), round = done.rounds[k];
+                return !round ? G.text.nobodyLeft(g) : round.lost ? G.text.unposted(done, round) : G.text.rerolled(g, resultUrl(done, k));
+            });
         },
     };
 
@@ -356,6 +397,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     async function change(message, action, { n, real }) {
         const known = state.all.find((g) => g.n === n);
         const g = known && !known.messageId ? await settle(known.id) : known;
+        if (known && !g && find(known.id)) return G.text.notSure();
         if (!g || g.cancelledAt || G.isOld(g, now())) return G.text.unknown(n);
         return actions[action](g, real, message.author.id);
     }
@@ -386,6 +428,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         async start(id) {
             const before = find(id), mine = before && !before.messageId ? await settle(id) : before;
             if (mine) return { answer: G.text.alreadyStarted(mine, urlOf(mine)), done: true };
+            if (find(id)) return { answer: G.text.notSure() };
             const draft = draftOf(id);
             if (!draft) return { answer: G.text.previewOver(), done: true };
             if (running().length >= G.LIMITS.running) return { answer: G.text.tooMany() };
@@ -396,6 +439,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         async drop(id) {
             const before = find(id), mine = before && !before.messageId ? await settle(id) : before;
             if (mine) return { answer: G.text.alreadyStarted(mine, urlOf(mine)), done: true };
+            if (find(id)) return { answer: G.text.notSure() };
             if (draftOf(id)) mustCommit(withoutDraft(id));
             return { answer: G.text.dropped(), done: true };
         },
@@ -422,8 +466,8 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     function enter({ user, member }, id) {
         const g = find(id);
         if (!g || !G.isOpen(g, now())) return G.text.over();
-        if (g.entries.includes(user.id)) return G.askOut(g);
         const no = G.refusal(g, { userId: user.id, roles: rolesOf(member) });
+        if (g.entries.includes(user.id)) return G.askOut(g, no === 'role');
         if (no) return G.text.refused[no](g);
         if (!commit(having({ ...g, entries: [...g.entries, user.id] }))) return G.text.notSaved();
         touch(id);

@@ -13,7 +13,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
 | A picture you send in for a vote, its name, your id, and how many you sent | So the officials can pick some for the vote | Until that vote starts, or 7 days after the last day for sending one in. Picked ones and their names are in the vote for everyone to see, without your id |
-| That you entered a giveaway: your id. If you win, that too | To draw the winners | Until you take your entry back, the giveaway is cancelled, or 7 days after the draw. The post that names the winners stays |
+| That you entered a giveaway: your id. If you win, that too. If you started one: your id | To draw the winners, and to tell them who to write to | Until you take your entry back, the giveaway is cancelled, or 7 days after the draw. A preview that nobody started: one day. The post that names the winners and who started it stays |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
 It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.

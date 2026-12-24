@@ -191,9 +191,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   without chat rights is to be checked on the first real vote, 1 January 2027.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. The only feature with
-  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`, and those with `pc:` go on to the pictures from members.
+  `!picvote start` posts a plain one at once, from one line. The ids of its buttons,
+  menus and text boxes start with `pv:`, and those with `pc:` go on to the pictures from
+  members. Giveaways use `gw:` and have an `interactionCreate` listener of their own. Each
+  listener ignores ids that are not its own, so a new feature needs its own prefix.
   A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
@@ -299,9 +300,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
   one, so put a new step in there as well. A result is found again by its link button to the
   post, and the post by the id of its button; keep both. Guild members are known by the names
   in `GUILDS` of `lib/guild-verify.js`: with such a role renamed, a draw waits and asks the
-  officials, because otherwise it would say that nobody won. Winners get no private message,
-  because the only switch for those is about votes. Everything about a giveaway, also who
-  entered, is deleted 7 days after the draw. The legal page says so.
+  officials, because otherwise it would say that nobody won. When Discord answers Start with an
+  error, the post can still appear some seconds later: `settle()` waits a minute before it
+  believes that there is none. Once winners are saved they must never just vanish: a result
+  that cannot be posted, also when somebody types `cancel` then, names them to the officials.
+  Winners get no private message, because the only switch for those is about votes. Everything
+  about a giveaway, also who entered, is deleted 7 days after the draw. The legal page says so.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
