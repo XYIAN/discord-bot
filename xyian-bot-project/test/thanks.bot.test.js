@@ -27,6 +27,7 @@ stateStore.loadState = (name, defaults) => (name === 'achievements' ? store : de
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 for (const k of ['log', 'warn']) console[k] = quiet[k];
 
