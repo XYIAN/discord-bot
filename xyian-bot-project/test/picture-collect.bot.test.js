@@ -170,7 +170,7 @@ test('from the command to the vote, with everything that Discord sends read by d
 
     const [panel] = await say(BEN, '!picvote new', ADMIN);
     const [draft] = saved['picture-vote'].drafts;
-    assert.deepStrictEqual([draft.question, draft.choices, panel.files.length], ['New server icon?', ['[Free gems](https://evil.example)', 'Wukong'], 2]);
+    assert.deepStrictEqual([draft.question, draft.choices, panel.files.map((f) => f.name || f.data.name)], ['New server icon?', ['[Free gems](https://evil.example)', 'Wukong'], ['1.png', '2.png', 'board.webp']]);
     await arrives(BEN, [OFFICIAL_ROLE], 3, { component_type: 3, custom_id: `pv:${draft.id}:options`, values: ['other', 'dms', 'call', 'names'] }, { on: panel.id, channel: LAB });
     await click(BEN, [OFFICIAL_ROLE], `pv:${draft.id}:start`);
     assert.strictEqual(saved['picture-vote'].open.length, 1);

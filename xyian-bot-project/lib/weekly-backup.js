@@ -53,10 +53,15 @@ function daysSince(at, now) {
     return Number.isFinite(then) ? (now - then) / DAY_MS : Infinity;
 }
 
-/** Should this run post? `news`: something new, or something waiting for a review. */
-function isDue({ force = false, state, ledger, now, news }) {
+/**
+ * Should this run post? `news`: something new, or something waiting for a review. `newMembers`: the line of
+ * lib/newcomers.js. A week in which somebody joined is due until it was in a report, also when one was posted by hand on
+ * Wednesday: the report of the next Sunday is about the next week.
+ */
+function isDue({ force = false, state, ledger, now, news, newMembers }) {
     if (force || ledgerUnsaved(state, ledger)) return true;
     if ((state || {}).uploadFailed) return true;
+    if (newMembers?.joined > 0 && newMembers.week !== (state || {}).newMembersWeek) return true;
     // Not twice in one week: a redeploy arms the timer again.
     return news && daysSince((state || {}).lastWeeklyReportAt, now) >= 6;
 }
@@ -108,7 +113,7 @@ function backupNote({ attached, available, problem, records }) {
 }
 
 /** The state after a post that reached the channel. A ledger that was not attached stays unsaved. */
-function afterPost(state, { attached, available, ledger, now }) {
+function afterPost(state, { attached, available, ledger, now, newMembers }) {
     const saved = attached.includes('ledger');
     return {
         ...state,
@@ -116,6 +121,7 @@ function afterPost(state, { attached, available, ledger, now }) {
         ledgerMark: saved ? ledger.mark : (state || {}).ledgerMark || null,
         ledgerSavedAt: saved ? new Date(now).toISOString() : (state || {}).ledgerSavedAt || null,
         uploadFailed: available.some((n) => !attached.includes(n)),
+        ...(newMembers ? { newMembersWeek: newMembers.week } : {}),
     };
 }
 
@@ -127,7 +133,7 @@ function readBackup(raw) {
     if (ledger.ok) {
         if (!ledger.records.some((r) => r.userId)) return { problem: 'it is a ledger that names nobody, so not a backup of the live one' };
         const approved = ledger.records.filter((r) => r.status === 'approved').length;
-        return { file: 'suggestions.json', size: `${ledger.records.length} records, ${approved} of them approved`, next: `No restart needed. !contributions must now say "${approved} approved contributions total"; then type !reconcile dry.` };
+        return { file: 'suggestions.json', size: `${ledger.records.length} records, ${approved} of them approved`, next: `No restart needed. !contributions must now say "${approved} approved contributions total"; then type !reconcile dry. If anybody was ever deleted with !forget, restart all the same: that takes them out of the file again.` };
     }
     let facts = null;
     try { facts = JSON.parse(raw).custom_facts; } catch { /* not JSON, or null */ }

@@ -89,6 +89,7 @@ await test('on the day the clocks change and the day before, a timer that fires 
         for (const early of [59_000, 3000, 1, 0, -3000]) {
             const post = buildDailyReset({ now: at(reset) - early, knowledge });
             assert.ok(post.description.includes(`next reset at **${time}**`), `${reset}, ${early} ms early: ${post.description.split('\n')[1]}`);
+            assert.ok(post.description.includes(`(<t:${(at(reset) + 86_400_000) / 1000}:t> on your clock)`), `the same moment as a Discord time stamp, ${reset}`);
         }
     }
 });

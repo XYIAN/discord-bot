@@ -356,7 +356,7 @@ test('render: one picture is a gallery of one and no thumbnails; one per choice 
         assert.ok(s.components.map((c) => c.content).join('\n').includes(CHOICES[which]), `the thumbnail ${s.accessory.media.url} sits beside ${CHOICES[which]}`);
     }
 });
-test('render: with a picture per choice every picture is as big as the others, so they go up in pairs and an odd one gets the tile for Other', () => {
+test('render, a vote without a board: every picture is as big as the others, so they go up in pairs and an odd one gets the tile for Other', () => {
     for (let n = 2; n <= 6; n++) {
         const images = SIX.slice(0, n), v = vote({ images, choices: ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, n) });
         for (const state of ['open', 'preview', 'closed']) {
@@ -710,6 +710,8 @@ const snowflake = (ms, n) => String(((BigInt(ms) - 1420070400000n) << 22n) + Big
 const settle = () => new Promise((done) => setImmediate(done));
 const quietly = async (fn) => { const e = console.error, l = console.log, wn = console.warn; console.error = console.log = console.warn = () => {}; try { return await fn(); } finally { console.error = e; console.log = l; console.warn = wn; } };
 let picSeq = 0;
+const noBoard = () => { throw new Error('picture 2: it moves, and a board cannot'); };
+const boardOf = (of) => `one picture of ${of.join(' and ')}`;
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 /** An attachment as a member uploaded it. */
 const pic = (contentType = 'image/png', size = 40_000) => { const n = ++picSeq; return { id: String(700000 + n), name: `IMG ${n} (final).${EXT[contentType] || 'bin'}`, contentType, size, url: `https://cdn.invalid/${n}`, proxyURL: `https://media.invalid/${n}` }; };
@@ -729,6 +731,7 @@ function world({ at = T0 } = {}) {
         dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         private: [], privateEdits: [], privateCalls: [], onPrivate: null, closedTo: new Map(),
         generalId: 'general', saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general', 'office']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
+        boards: [], onBoard: null,                                      // what a board was made of, and what happens while it is made
     };
     let seq = 0, timerSeq = 0, interactionSeq = 0;
     const alive = () => { if (w.dead) throw killed(); };
@@ -876,6 +879,13 @@ function world({ at = T0 } = {}) {
             report: async (text, options) => { w.reports.push(String(text)); w.acts.push(Boolean(options && options.act)); if (w.onReport) w.onReport(text); },
             download: async (a) => { w.downloads.push(a); if (w.onDownload) await w.onDownload(a); return Buffer.from(a.name ? `bytes of ${a.name}` : `bytes behind ${a.url}`); },
             isGeneral: (c) => Boolean(c) && c.id === 'general',
+            makeBoard: async (pictures, { tile, maxBytes }) => {
+                const of = [...pictures.map(String), ...(tile ? ['Other'] : [])];
+                if (tile) assert.strictEqual(String(tile), TILE);
+                w.boards.push({ of, maxBytes });
+                if (w.onBoard) await w.onBoard(of);
+                return Buffer.from(boardOf(of));
+            },
             now: () => w.now,
             later: (fn, ms) => { assert.ok(Number.isFinite(ms) && ms >= 0, `later(${ms})`); const t = { fn, due: w.now + ms, n: ++timerSeq }; w.timers.push(t); return t; },
         });
@@ -1041,10 +1051,12 @@ test('start posts one message in the vote channel, pictures uploaded again under
     pingsNobody(m.payload);
     assert.strictEqual(m.payload.enforceNonce, true);
     assert.ok(typeof m.payload.nonce === 'string' && m.payload.nonce.length >= 1 && m.payload.nonce.length <= 25, `nonce ${m.payload.nonce}`);
-    assert.deepStrictEqual(m.files.map((f) => f.name), ['1.png', '2.jpg', '3.gif', '4.webp']);
-    assert.deepStrictEqual(m.files.map((f) => String(f.bytes)), files.map((f) => `bytes of ${f.name}`), 'the downloaded bytes, in the order of the choices');
+    assert.deepStrictEqual(m.files.map((f) => f.name), ['1.png', '2.jpg', '3.gif', '4.webp', 'board.webp']);
+    const bytes = files.map((f) => `bytes of ${f.name}`);
+    assert.deepStrictEqual(m.files.map((f) => String(f.bytes)), [...bytes, boardOf(bytes)], 'the downloaded bytes, in the order of the choices, and all of them in one picture');
     assert.deepStrictEqual(w.downloads.map((a) => a.id), files.map((f) => f.id));
-    assert.ok(media(m.body, 12).flatMap((g) => g.items).every((i) => /^attachment:\/\/[1-4]\.(png|jpg|gif|webp)$/.test(i.media.url)));
+    assert.deepStrictEqual(shownIn(m.body), [['board.webp']]);
+    assert.deepStrictEqual(media(m.body, 11).map((t) => t.media.url), ['1.png', '2.jpg', '3.gif', '4.webp'].map((n) => `attachment://${n}`));
     const v = w.vote();
     assert.deepStrictEqual({ question: v.question, choices: v.choices, days: v.days, images: v.images, guildId: v.guildId, channelId: v.channelId, test: Boolean(v.test), startedAt: v.startedAt, closesAt: v.closesAt, messageId: v.messageId, ballots: v.ballots },
         { question: 'Best cake?', choices: ['Apple', 'Berry', 'Cocoa', 'Date'], days: 2, images: ['1.png', '2.jpg', '3.gif', '4.webp'], guildId: 'g', channelId: 'votes', test: false, startedAt: T0, closesAt: T0 + 2 * DAY, messageId: m.id, ballots: {} });
@@ -1091,7 +1103,7 @@ test('pictures: at most 24 MB together', async () => {
 test('pictures can come from the message the command replies to; its own pictures win when it has some', async () => {
     const replied = world(), theirs = [pic('image/jpeg'), pic('image/jpeg'), pic('image/jpeg')];
     await replied.say(START, { reference: theirs });
-    assert.deepStrictEqual(replied.posts()[0].files.map((f) => String(f.bytes)), [...theirs.map((f) => `bytes of ${f.name}`), TILE]);
+    assert.deepStrictEqual(replied.posts()[0].files.map((f) => String(f.bytes)), [...theirs.map((f) => `bytes of ${f.name}`), boardOf([...theirs.map((f) => `bytes of ${f.name}`), 'Other'])]);
     assert.deepStrictEqual(replied.vote().images, ['1.jpg', '2.jpg', '3.jpg']);
 
     const own = world(), mine = pic('image/webp');
@@ -1133,7 +1145,7 @@ test('the worst allowed start goes through whole: 6 choices of 60, a question of
     const answer = await w.say(`start ${WORST_QUESTION} | ${WORST_CHOICES.join(' | ')} | 14 days`, { files: [pic('image/png'), pic('image/jpeg'), pic('image/gif'), pic('image/webp'), pic(), pic()] });
     assert.strictEqual(w.posts().length, 1, answer);
     assert.ok(answer.length <= 2000);
-    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), SIX);
+    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), [...SIX, 'board.webp']);
     assert.strictEqual(w.vote().closesAt, T0 + 14 * DAY);
 });
 test('preview answers with the vote and disabled buttons; nothing is posted or saved', async () => {
@@ -1145,7 +1157,8 @@ test('preview answers with the vote and disabled buttons; nothing is posted or s
     assert.ok(buttons(b).every((x) => x.disabled === true));
     assert.ok(said(w.lastReply).includes('Best cake?'));
     assert.match(said(w.lastReply), /preview/i);
-    assert.deepStrictEqual((w.lastReply.files || []).map((f) => f.name || f.data.name), ['1.png', '2.png', '3.png', 'other.png']);
+    assert.deepStrictEqual((w.lastReply.files || []).map((f) => f.name || f.data.name), ['1.png', '2.png', '3.png', 'board-other.webp']);
+    assert.deepStrictEqual(shownIn(b), [['board-other.webp']]);
     assert.deepStrictEqual({ sends: w.sends, saves: w.saves, disk: w.disk, messages: w.messages.length }, { sends: 0, saves: 0, disk: JSON.stringify(P.emptyState()), messages: 0 });
     const next = await w.say(START, { files: [pic()] });
     assert.strictEqual(w.posts().length, 1, `a preview does not stand in the way of the real one: ${next}`);
@@ -1501,8 +1514,7 @@ test('the result shows the picture that won, taken from the post, whose link has
     const w = await opened({}, START, pics(3));
     await w.click('1001', 1);
     const post = w.posts()[0];
-    assert.deepStrictEqual(post.files.map((f) => f.name), ['1.png', '2.png', '3.png', 'other.png']);
-    assert.strictEqual(String(post.files[3].bytes), TILE);
+    assert.deepStrictEqual(post.files.map((f) => f.name), ['1.png', '2.png', '3.png', 'board-other.webp']);
     w.downloads.length = 0;
     await w.run(w.vote().closesAt);
     const url = `https://cdn.invalid/attachments/${post.id}/2.png?ex=fresh`;
@@ -2544,7 +2556,7 @@ test('without Other the last choice is a choice like the others: it can win, tie
     assert.deepStrictEqual(s.rows.map((r) => r.label), CHOICES);
     assert.match(heading(P.result(JSON.parse(JSON.stringify(s)))), /🏆 Cocoa wins/, 'also from the stored entry');
 });
-test('without Other an odd number of pictures is shown small for all: every picture is as big as the others, and none is missing', () => {
+test('without Other and without a board an odd number of pictures is shown small for all: every picture is as big as the others, and none is missing', () => {
     for (let n = 2; n <= 6; n++) {
         const images = SIX.slice(0, n), v = vote({ other: false, images, choices: ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, n) });
         for (const state of ['open', 'preview', 'closed']) {
@@ -2602,7 +2614,8 @@ test('a vote without Other, end to end: its buttons, a forged Other, a lost answ
     w.onSend = null;
     assert.strictEqual(w.posts().length, 1, 'found again without a button for Other');
     assert.strictEqual(w.vote().messageId, w.posts()[0].id);
-    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), EACH, 'no tile');
+    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), [...EACH, 'board.webp']);
+    assert.strictEqual(w.boards.at(-1).of.length, 3, 'no tile on it');
     for (const [what, options] of [['other', {}], ['idea', { kind: 'modal', text: 'Lemon' }]]) {
         const i = w.press('1001', `pv:${w.vote().id}:${what}`, options);
         await i.done;
@@ -2703,7 +2716,7 @@ test('new answers with a panel: the vote as members will see it, then the contro
     const files = pics(3), w = await panelled('new Best cake? | Apple | Berry | Cocoa | 3 days', files);
     const b = fits(w.lastReply, 'the panel');
     pingsNobody({ ...w.lastReply, allowedMentions: { parse: w.lastReply.allowedMentions.parse } });
-    const preview = P.render(P.createVote({ id: 'x', question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, now: T0 }), { state: 'preview' });
+    const preview = P.render(P.createVote({ id: 'x', question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, board: 'board-other.webp', now: T0 }), { state: 'preview' });
     const shape = (list) => JSON.parse(JSON.stringify(list).replace(/"pv:[a-z0-9]+:/g, '"pv:_:'));
     assert.deepStrictEqual(shape([b.components[0]]), shape(preview.components), 'drawn by the same code as the vote');
     assert.ok(buttons({ components: [b.components[0]] }).every((x) => x.disabled));
@@ -2713,9 +2726,9 @@ test('new answers with a panel: the vote as members will see it, then the contro
     assert.deepStrictEqual(menuOf(b, 'color').options.map((o) => [o.value, o.emoji.name]), Object.entries(SQUARES));
     assert.deepStrictEqual(menuOf(b, 'options').options.map((o) => o.label), ['Let people type their own idea', 'Hide the numbers until it closes', 'Message the voters', 'Last call in #general', 'Show who voted for what']);
     assert.deepStrictEqual([chosen(b, 'days'), chosen(b, 'color'), chosen(b, 'options')], [['3'], ['purple'], ['other', 'dms', 'call']]);
-    assert.deepStrictEqual(w.panel.files.map((f) => String(f.bytes)), [...files.map((f) => `bytes of ${f.name}`), TILE]);
+    assert.deepStrictEqual(w.panel.files.map((f) => String(f.bytes)), [...files.map((f) => `bytes of ${f.name}`), boardOf([...files.map((f) => `bytes of ${f.name}`), 'Other'])]);
     assert.deepStrictEqual([w.sends, w.state().open.length, w.state().drafts.length], [0, 0, 1]);
-    assert.deepStrictEqual(w.draft(), { id: w.draftId, question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, by: ADMIN, at: T0 });
+    assert.deepStrictEqual(w.draft(), { id: w.draftId, question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, board: 'board-other.webp', by: ADMIN, at: T0 });
     assert.ok(!said(b).includes(w.draftId), 'no internal id to read');
 });
 test('new without a text: a question, and a choice for every picture; one picture gets two choices that are not pictures', async () => {
@@ -2726,7 +2739,7 @@ test('new without a text: a question, and a choice for every picture; one pictur
     }
     const replied = world(), theirs = pics(2);
     await replied.say('new', { reference: theirs });
-    assert.deepStrictEqual(replied.answers[0].files.map((f) => String(f.bytes)), theirs.map((f) => `bytes of ${f.name}`), 'the pictures of the message it replies to');
+    assert.deepStrictEqual(replied.answers[0].files.slice(0, 2).map((f) => String(f.bytes)), theirs.map((f) => `bytes of ${f.name}`), 'the pictures of the message it replies to');
 });
 test('new refuses what start refuses, in the same words, and saves nothing', async () => {
     const cases = [['Q? | A', pics(1)], ['Q? | A | a', pics(1)], ['Q? | A | B | 15 days', pics(1)], ['Q? | A | B | 3d', pics(1)], ['Q? | A | B', []], ['Q? | A | B', pics(3)], ['Q? | A | B', [pic('image/bmp')]], ['Q? | A | B', [pic('image/png', 9e6)]]];
@@ -2772,8 +2785,8 @@ test('every menu is saved before the handler first waits, and redraws the panel 
         ['days', ['14'], { days: 14 }, (b) => said(b).includes('closes 14 days after it starts')],
         ['color', ['green'], { color: 'green' }, (b) => b.components[0].accent_color === ACCENTS.green],
         ['options', ['other', 'hide', 'dms', 'call'], { hideNumbers: true }, (b) => /numbers appear when/.test(said(b)) && said(b).includes(NOTE)],
-        ['options', ['hide', 'dms', 'call'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).length === 0],
-        ['options', ['other', 'call'], { dms: false }, (b) => /\*\*Other\*\*/.test(said(b)) && shownIn(b).flat().includes('other.png') && !said(b).includes(NOTE)],
+        ['options', ['hide', 'dms', 'call'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).flat().join() === 'board.webp'],
+        ['options', ['other', 'call'], { dms: false }, (b) => /\*\*Other\*\*/.test(said(b)) && shownIn(b).flat().join() === 'board-other.webp' && !said(b).includes(NOTE)],
         ['options', ['other', 'dms'], { lastCall: false }, (b) => said(b).includes(NOTE)],
         ['options', ['other', 'dms', 'call'], {}, (b) => said(b).includes(NOTE) && !/who voted for what\./.test(said(b))],
         ['options', ['other', 'dms', 'call', 'names'], { names: true }, (b) => /Everybody who votes here can see who voted for what\./.test(said(b))],
@@ -2781,7 +2794,7 @@ test('every menu is saved before the handler first waits, and redraws the panel 
         ['color', ['purple'], {}, (b) => b.components[0].accent_color === ACCENTS.purple],
     ]) {
         const i = w.reach(what, { values });
-        const { id, question, choices, images, by, at, days, ...options } = w.draft();
+        const { id, question, choices, images, board, by, at, days, ...options } = w.draft();
         assert.deepStrictEqual({ ...(what === 'days' ? { days } : {}), ...options }, { ...(what !== 'days' && w.draft().color === 'green' && what === 'options' ? { color: 'green' } : {}), ...saved }, `${what} ${values}: on disk before the first await`);
         await i.done;
         assert.strictEqual(w.now, now, 'at once');
@@ -2831,8 +2844,28 @@ test('another color or other days leave the options as they were picked', async 
     const { other, hideNumbers, dms, color, days } = w.draft();
     assert.deepStrictEqual({ other, hideNumbers, dms, color, days }, { other: false, hideNumbers: true, dms: false, color: 'blue', days: 2 });
 });
-test('three pictures, Other off and on again: Discord may have dropped the tile in between, then all pictures go up again', async () => {
+test('three pictures, Other off and on again: the panel says so at once, and gets the board that fits as soon as it is made', async () => {
     const w = await panelled();
+    w.forgets = true;                                                            // Discord may drop a file that the message does not show any more
+    for (const [values, name, count] of [[[], 'board.webp', 3], [['other'], 'board-other.webp', 4]]) {
+        const before = shownIn(w.panel.body);
+        let meanwhile;
+        w.onBoard = () => { meanwhile = [/\*\*Other\*\*/.test(said(w.panel.body)), shownIn(w.panel.body)]; };
+        const i = await w.use('options', { values });
+        assert.deepStrictEqual(meanwhile, [values.length > 0, before], 'the words do not wait for the pictures');
+        assert.deepStrictEqual([i.replies.length, w.draft().board, w.boards.at(-1).of.length], [0, name, count]);
+        assert.deepStrictEqual(shownIn(w.panel.body), [[name]]);
+        assert.deepStrictEqual(w.panel.files.map((f) => f.name), [...EACH, name], 'the old board is gone from the message');
+    }
+    assert.strictEqual(w.boards.length, 3);
+    await w.use('start');
+    assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), [...EACH, 'board-other.webp']);
+    assert.strictEqual(w.boards.length, 3, 'the vote takes the one from the panel');
+});
+test('the same without a board: Discord may have dropped the tile in between, then all pictures go up again', async () => {
+    const w = world();
+    w.onBoard = noBoard;
+    await panelled('new', pics(3), {}, w);
     w.forgets = true;
     await w.use('options', { values: [] });
     assert.deepStrictEqual(w.panel.files.map((f) => f.name), EACH, 'the tile is gone from the message');
@@ -2842,6 +2875,7 @@ test('three pictures, Other off and on again: Discord may have dropped the tile 
     assert.deepStrictEqual(w.panel.files.map((f) => f.name), [...EACH, 'other.png']);
     await w.use('start');
     assert.deepStrictEqual(w.posts()[0].files.map((f) => f.name), [...EACH, 'other.png']);
+    assert.deepStrictEqual([w.boards.length, w.reports.filter((r) => /into one/.test(r)).length], [1, 1], 'nobody tries again, and the log has one line');
 });
 test('Edit the words opens a box with the words, one choice per line, and the new ones are on the panel at once', async () => {
     const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
@@ -2933,8 +2967,9 @@ test('Start opens the real vote in the usual channel with everything that was se
     fits(post.payload); pingsNobody(post.payload);
     assert.strictEqual(post.body.components[0].accent_color, ACCENTS.gold);
     const fresh = (n) => `https://cdn.invalid/attachments/${w.panel.id}/${n}?ex=fresh`;
-    assert.deepStrictEqual(w.downloads.map((a) => a.url), EACH.map(fresh), 'the pictures come from the panel');
-    assert.deepStrictEqual(post.files.map((f) => String(f.bytes)), [...EACH.map((n) => `bytes behind ${fresh(n)}`), TILE]);
+    assert.deepStrictEqual(w.downloads.map((a) => a.url), [...EACH, 'board-other.webp'].map(fresh), 'the pictures come from the panel, the board too');
+    assert.deepStrictEqual(post.files.map((f) => String(f.bytes)), [...EACH, 'board-other.webp'].map((n) => `bytes behind ${fresh(n)}`));
+    assert.strictEqual(w.boards.length, 1, 'it is made once');
     overWith(w, /open until/);
     assert.ok(said(w.panel.body).includes(w.link(post)));
     pingsNobody(w.edits.at(-1).payload);
@@ -4745,7 +4780,9 @@ test('a tie: the officials get one message, the button starts the run-off, and m
     const post = runoffs(w)[0], v = w.vote();
     assert.deepStrictEqual([runoffs(w).length, post.channelId, v.messageId, v.closesAt - v.startedAt, v.by, v.runoffOf], [1, 'votes', post.id, 2 * DAY, ADMIN, w.first.id]);
     assert.deepStrictEqual([v.question, v.choices, v.other], ['Run-off: Best cake?', ['Apple', 'Cocoa'], false]);
-    assert.deepStrictEqual(post.files.map((f) => [f.name, String(f.bytes)]), ['1.png', '3.png'].map((n) => [n, `bytes behind https://cdn.invalid/attachments/${w.first.messageId}/${n}?ex=fresh`]), 'the pictures of the first vote');
+    const behind = ['1.png', '3.png'].map((n) => `bytes behind https://cdn.invalid/attachments/${w.first.messageId}/${n}?ex=fresh`);
+    assert.deepStrictEqual(post.files.map((f) => [f.name, String(f.bytes)]), [['1.png', behind[0]], ['3.png', behind[1]], ['board.webp', boardOf(behind)]], 'the pictures of the first vote, and a new board of these two');
+    assert.deepStrictEqual(shownIn(post.body), [['board.webp']]);
     assert.deepStrictEqual(ids(fits(post.payload)), [`pv:${v.id}:0`, `pv:${v.id}:1`]);
     pingsNobody(post.payload);
     assert.deepStrictEqual([i.deferred, i.replies.length, i.replies[0].flags], [true, 1, ONLY_YOU]);
@@ -6514,6 +6551,291 @@ for (const version of ['3.47.0', '3.48.0', '3.49.0']) {
         assert.deepStrictEqual(Object.keys(w.state()).filter((k) => !(k in old.state)).sort(), version === '3.47.0' ? ['fixes', 'mailings', 'offers'] : ['fixes', 'offers']);
     });
 }
+
+// ── The board: all pictures in one ──────────────────────────────────────────
+
+/** A world where no board can be made. */
+const boardless = (options) => { const w = world(options); w.onBoard = noBoard; return w; };
+const noBoardLines = (w) => w.reports.filter((r) => /could not be put together/.test(r));
+const large = (b) => media(b, 12).flatMap((g) => g.items);
+const small = (b) => media(b, 11).map((t) => t.media.url.replace('attachment://', ''));
+
+test('a vote with a board shows it as the only large picture, without a description; the small ones beside the choices keep theirs', () => {
+    for (let n = 2; n <= 6; n++) for (const other of [true, false]) {
+        const images = SIX.slice(0, n), choices = ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, n), name = P.boardName({ images, choices, other });
+        assert.strictEqual(name, n % 2 && other ? 'board-other.webp' : 'board.webp');
+        const v = vote({ images, choices, board: name, ...(other ? {} : { other }) });
+        assert.deepStrictEqual([v.board, 'tile' in v], [name, false], 'the tile for Other is on the board already');
+        for (const state of ['open', 'preview', 'closed']) {
+            const b = fits(P.render(v, { state }), `${n} pictures, ${state}`);
+            assert.deepStrictEqual(large(b), [{ media: { url: `attachment://${name}` } }], 'Discord prints ALT over a picture with a description');
+            assert.deepStrictEqual([small(b), media(b, 11).map((t) => t.description)], [images, choices]);
+        }
+        const longest = { ...P.createDraft({ id: 'mjzzzzzz', question: WORST_QUESTION, choices: WORST_CHOICES.slice(0, n), days: 9, images, board: name, by: ADMIN, now: T0 }), names: true, ...(other ? {} : { other }) };
+        assert.deepStrictEqual(large(fits(P.panel(longest, T0), `the panel with ${n} pictures`)), [{ media: { url: `attachment://${name}` } }]);
+    }
+    assert.deepStrictEqual([P.boardName({ images: ['1.png'], choices: CHOICES }), P.boardName({ images: ['1.png'], choices: CHOICES, other: false })], [null, null], 'one picture for the whole vote is one picture already');
+});
+test('one picture for the whole vote: no board is made, and the log has nothing to say about it', async () => {
+    const w = boardless();
+    await w.say(START, { files: [pic()] });
+    await w.say('preview Best cake? | A | B', { files: [pic()] });
+    await panelled('new', [pic()], {}, w);
+    await w.use('options', { values: [] }); await w.use('test');
+    assert.deepStrictEqual([w.boards, noBoardLines(w), w.vote().images, 'board' in w.vote(), 'board' in w.draft()], [[], [], ['1.png'], false, false]);
+});
+test('the board of a vote is made once, of its own pictures in their order: no click, no change, no closing and no restart makes another', async () => {
+    const w = await opened({}, START, pics(3)), post = w.posts()[0], drawn = () => shownIn(post.body);
+    assert.deepStrictEqual([w.vote().board, w.boards[0].of.length, w.boards[0].of.at(-1)], ['board-other.webp', 4, 'Other']);
+    await w.click('1001', 1); await w.idea('1002', 'Lemon'); await w.advance(MINUTE);
+    await w.boot();
+    const panel = await editing(w);
+    await panel.words('Better cake?', ['Apple', 'Berry', 'Cherry']); await panel.days(1); await w.advance(MINUTE);
+    assert.ok(/Better cake\?/.test(said(post.body)) && /Cherry/.test(said(post.body)));
+    assert.deepStrictEqual(drawn(), [['board-other.webp']]);
+    await w.say('close real');
+    assert.deepStrictEqual([drawn(), w.boards.length, post.files.map((f) => f.name)], [[['board-other.webp']], 1, [...EACH, 'board-other.webp']]);
+    const [result] = w.results();
+    assert.deepStrictEqual([shownIn(result.body), small(result.body), result.files.map((f) => f.name)], [[['2.png']], [], ['2.png']], 'the winner alone, as before');
+    assert.strictEqual(w.state().past[0].board, true);
+});
+test('a tie of a vote with a board: the tied pictures are small beside their names, because a phone cuts two that stand side by side', async () => {
+    for (const files of [pics(3), pics(4)]) for (const withBoard of [true, false]) {
+        const w = withBoard ? world() : boardless();
+        await w.say(files.length === 4 ? 'start Best cake? | Apple | Berry | Cocoa | Date' : START, { files });
+        await w.click('1001', 0); await w.click('1002', 2);
+        await w.say('close real');
+        const [result] = w.results();
+        fits(result.payload);
+        assert.deepStrictEqual([shownIn(result.body), small(result.body)], withBoard ? [[], ['1.png', '3.png']] : [[['1.png', '3.png']], []], `${files.length} pictures, board ${withBoard}`);
+        assert.ok(all(result.body).filter((c) => c.type === 9).every((s, i) => s.components[0].content === `**${['Apple', 'Cocoa'][i]}**`));
+        await w.say('');
+        fits(w.lastReply);
+    }
+});
+test('how much room the board has: what the pictures leave of the 25 MB that Discord takes', async () => {
+    const MB = 1024 * 1024, files = (sizes) => sizes.map((n) => ({ attachment: { length: n } }));
+    assert.strictEqual(P.roomForBoard(files([MB, MB])), 22 * MB + 900 * 1024);
+    assert.strictEqual(P.roomForBoard(files(Array(6).fill(4 * MB))), 900 * 1024, 'also beside the largest pictures that are allowed');
+    const w = await opened({}, START, pics(3));
+    assert.strictEqual(w.boards[0].maxBytes, P.LIMITS.totalBytes + 900 * 1024 - w.posts()[0].files.slice(0, 3).reduce((n, f) => n + f.bytes.length, 0));
+});
+test('no board can be made: start, test, preview and new go on and look as they did before there were boards; one line goes to the log, and no answer says a word about it', async () => {
+    for (const n of [2, 3]) for (const command of ['start', 'test', 'preview', 'new']) {
+        const typed = `${command} Best cake? | ${CHOICES.slice(0, n).join(' | ')} | 3 days`, files = pics(n);
+        const good = world(), bad = boardless();
+        for (const w of [good, bad]) await w.say(typed, { files });
+        const what = `${command} with ${n}`, shown = (w) => (command === 'start' ? w.posts()[0] : command === 'test' ? w.posts('admin')[0] : w.answers[0]);
+        const old = P.render(P.createVote({ id: 'x', question: 'Best cake?', choices: CHOICES.slice(0, n), days: 3, images: EACH.slice(0, n), now: T0 }), { state: 'open' });
+        const m = shown(bad), b = fits(m.payload, what);
+        assert.deepStrictEqual(shownIn(b), shownIn(old), what);
+        assert.deepStrictEqual(shownIn(b).flat(), [...EACH.slice(0, n), ...(n === 3 ? ['other.png'] : [])], what);
+        assert.deepStrictEqual(m.files.map((f) => f.name), shownIn(b).flat(), `${what}: no board among the files`);
+        assert.strictEqual(said(b), said(shown(good).payload), `${what}: the same words`);
+        const link = (w) => said(w.lastReply).replace(/\d{15,}/g, 'ID');
+        assert.strictEqual(link(bad), link(good), what);
+        assert.deepStrictEqual([noBoardLines(bad).length, noBoardLines(good).length, bad.reports.length - good.reports.length], [1, 0, 1], `${what}: ${bad.reports}`);
+        assert.match(noBoardLines(bad)[0], /“Best cake\?”.*picture 2: it moves, and a board cannot/);
+        assert.deepStrictEqual(bad.acts.filter(Boolean), [], 'nothing for an official to do');
+        const [kept] = [...bad.state().open, ...(bad.state().drafts || [])];
+        if (kept) assert.deepStrictEqual([kept.board, kept.tile], command === 'new' ? [false, undefined] : [undefined, n === 3 ? 'other.png' : undefined], what);
+    }
+});
+test('no board, and the log is not there either: the vote starts all the same', async () => {
+    const w = boardless();
+    w.onReport = () => { throw unavailable(); };
+    await quietly(() => w.say(START, { files: pics(3) }));
+    assert.deepStrictEqual([w.posts().length, shownIn(w.posts()[0].body)], [1, [['1.png', '2.png'], ['3.png', 'other.png']]]);
+});
+test('a panel without a board starts its vote without one, and nobody tries again', async () => {
+    const w = await panelled('new', pics(4), {}, boardless());
+    w.onBoard = null;
+    await w.use('color', { values: ['gold'] }); await w.use('test'); await w.use('start');
+    for (const m of [w.panel, ...w.posts(), ...w.posts('admin')].slice(1)) assert.deepStrictEqual(shownIn(m.body), [['1.png', '2.png'], ['3.png', '4.png']]);
+    assert.deepStrictEqual([w.boards.length, noBoardLines(w).length, w.posts().length, w.posts('admin').length], [1, 1, 1, 1]);
+});
+test('Try it here and Start take the board from the panel, and make a new one only when it is no longer there', async () => {
+    const w = await panelled('new', pics(4));
+    await w.use('test');
+    assert.deepStrictEqual([shownIn(w.posts('admin')[0].body), w.vote(true).board, w.boards.length], [[['board.webp']], 'board.webp', 1]);
+    assert.ok(String(w.posts('admin')[0].files.at(-1).bytes).includes(`/${w.panel.id}/board.webp`));
+    w.onDownload = (a) => { if (/board/.test(a.url || a)) throw new Error('404'); };
+    await w.use('start');
+    assert.deepStrictEqual([shownIn(w.posts()[0].body), w.boards.length, noBoardLines(w).length], [[['board.webp']], 2, 0]);
+    assert.strictEqual(String(w.posts()[0].files.at(-1).bytes), boardOf(w.posts()[0].files.slice(0, 4).map((f) => String(f.bytes))));
+});
+test('Other is switched off while Start makes the board: the vote gets the one that fits', async () => {
+    const w = await panelled();
+    w.onDownload = (a) => { if (/board/.test(a.url || a)) throw new Error('404'); };                // so that Start has to make one
+    let picked = null;
+    w.onBoard = () => { w.onBoard = null; picked = w.reach('options', { values: ['dms', 'call'] }); };
+    await quietly(async () => { await w.use('start'); await picked.done; });
+    const v = w.vote(), post = w.posts()[0];
+    assert.deepStrictEqual([v.other, v.board, shownIn(post.body), post.files.map((f) => f.name)], [false, 'board.webp', [['board.webp']], [...EACH, 'board.webp']]);
+    assert.strictEqual(w.boards.at(-1).of.length, 3);
+    assert.doesNotMatch(said(post.body), /Other/);
+    overWith(w, /open until/);
+});
+test('the setup is thrown away while its board is being made: nothing is posted, and nothing comes back', async () => {
+    for (const how of ['start', 'options']) {
+        const w = await panelled();
+        w.onDownload = (a) => { if (/board/.test(a.url || a)) throw new Error('404'); };
+        let dropped = null;
+        w.onBoard = () => { dropped ||= w.reach('drop'); return dropped.done; };
+        const i = await quietly(async () => { const pressed = await w.use(how, how === 'options' ? { values: [] } : {}); await dropped.done; return pressed; });
+        assert.deepStrictEqual([w.posts().length, w.state().open, w.state().drafts, heard(i)], [0, [], [], ''], `${how}: the panel says it, so nobody is told that something went wrong`);
+        overWith(w, /thrown away/i);
+    }
+});
+test('the new board of a panel cannot go up: the choice is saved, and Start still posts the right one', async () => {
+    const w = await panelled();
+    let edits = 0;
+    w.onEdit = (when) => { if (when === 'before' && ++edits === 2) throw unavailable(); };
+    const i = await quietly(() => w.use('options', { values: [] }));
+    w.onEdit = null;
+    assert.strictEqual(heard(i), P.text.notRedrawn());
+    assert.deepStrictEqual(shownIn(w.panel.body), [['board-other.webp']], 'it still shows the old one');
+    await w.use('start');
+    assert.deepStrictEqual([shownIn(w.posts()[0].body), w.vote().other], [[['board.webp']], false]);
+});
+test('a stop at any moment while a panel gets its new board: after the restart it can still be used, and starts one vote with the right board', async () => {
+    const reference = await panelled(), before = reference.calls;
+    await reference.use('options', { values: [] });
+    for (let call = before + 1; call <= reference.calls; call++) for (const when of ['before', 'after']) for (const stop of [true, false]) {
+        const w = await panelled();
+        w.breakAt = { call, when, stop };
+        await quietly(() => w.use('options', { values: [] }));
+        w.breakAt = null;
+        await quietly(() => w.boot());
+        await quietly(() => w.use('start'));
+        const what = `${stop ? 'stop' : 'error'} ${when} call ${call - before}`;
+        assert.deepStrictEqual([w.posts().length, w.vote().other, shownIn(w.posts()[0].body), w.boards.at(-1).of.length], [1, false, [['board.webp']], 3], what);
+    }
+});
+test('a run-off gets a board of its own, also when the first vote had none; without one it looks as before', async () => {
+    for (const [first, second, shown] of [[noBoard, null, [['board.webp']]], [null, noBoard, []], [null, null, [['board.webp']]]]) {
+        const w = world();
+        w.onBoard = first;
+        await tied({ voters: [['1001', 0], ['1002', 1], ['1003', 2]], w });
+        w.onBoard = second;
+        const i = await w.again(), [post] = runoffs(w);
+        assert.deepStrictEqual([shownIn(fits(post.payload)), small(post.body), heard(i).includes(w.link(post))], [shown, EACH, true]);
+        assert.deepStrictEqual([w.vote().board, w.vote().tile, w.vote().other], [second ? undefined : 'board.webp', undefined, false]);
+        assert.strictEqual(noBoardLines(w).length, (first ? 1 : 0) + (second ? 1 : 0));
+        assert.deepStrictEqual(w.boards.at(-1).of.length, 3, 'no tile: a run-off has no Other');
+    }
+});
+test('the file of the board is gone from an open post: the vote shows its single pictures, goes on counting and closes', async () => {
+    for (const [files, start, pairs] of [[3, START, [['1.png', '2.png'], ['3.png']]], [4, 'start Best cake? | Apple | Berry | Cocoa | Date', [['1.png', '2.png'], ['3.png', '4.png']]]]) for (const closing of ['by itself', 'by hand']) {
+        const w = await opened({}, start, pics(files)), post = w.posts()[0], what = `${files} pictures, closed ${closing}`;
+        await w.click('1001', 1); await w.advance(MINUTE);
+        // Going back to a version without boards and forward again can do that: it draws the vote without the board, and Discord may drop a file no post shows.
+        w.forgets = true;
+        post.files = post.files.filter((f) => !P.isBoard(f.name));
+        await quietly(async () => {
+            await w.boot(); await w.click('1002', 1); await w.advance(MINUTE);
+            assert.deepStrictEqual([shownIn(fits(post.body, what)), small(post.body), /2 votes/.test(said(post.body))], [pairs, w.vote().images, true], what);
+            if (closing === 'by hand') await w.say('close real'); else await w.run(w.vote().closesAt + MINUTE, HOUR);
+        });
+        assert.deepStrictEqual([w.state().open, w.results().length, shownIn(w.results()[0].body), w.reports.filter((r) => /did not go through/.test(r))], [[], 1, [['2.png']], []], what);
+        assert.match(said(post.body), /Closed/, what);
+    }
+});
+test('Discord says no to an edit for another reason: the vote keeps its board, and the edit is tried again', async () => {
+    for (const [error, tries] of [[unavailable(), 1], [noAccess(), 1], [refused(), 2]]) {
+        const w = await opened({}, START, pics(3)), post = w.posts()[0], before = w.editTries;
+        w.onEdit = (when) => { if (when === 'before') throw error; };
+        await quietly(async () => { await w.click('1001', 0); await w.advance(5000); });
+        assert.strictEqual(w.editTries - before, tries, `${error.message}: only a post that Discord finds wrong is sent in the other look`);
+        w.onEdit = null;
+        await quietly(() => w.run(w.now + 3 * MINUTE));
+        assert.deepStrictEqual([shownIn(post.body), /1 vote/.test(said(post.body))], [[['board-other.webp']], true], error.message);
+    }
+});
+test('the log says of a test that it is one, also when its board cannot be made', async () => {
+    const typed = boardless();
+    await typed.say('test Best cake? | Apple | Berry', { files: pics(2) });
+    const tried = await panelled('new', pics(4));
+    tried.onDownload = (a) => { if (/board/.test(a.url || a)) throw new Error('404'); };              // so that Try it here has to make one
+    tried.onBoard = noBoard;
+    await tried.use('test');
+    for (const w of [typed, tried]) assert.deepStrictEqual([noBoardLines(w).length, /Picture vote \(test\)/.test(noBoardLines(w)[0])], [1, true], noBoardLines(w)[0]);
+    const real = boardless();
+    await real.say(START, { files: pics(3) });
+    assert.doesNotMatch(noBoardLines(real)[0], /\(test\)/);
+});
+
+const NEARLY = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'picture-vote-before-board.json'), 'utf8'));
+/** What the last version without boards left behind, and this one started on it. */
+function fromBefore() {
+    const w = world();
+    w.now = NEARLY.now; w.disk = JSON.stringify(NEARLY.state);
+    for (const m of NEARLY.messages) (m.channelId === 'admin' ? w.answers : w.messages).push({ id: m.id, channelId: m.channelId, at: m.at, authorId: 'elder', body: JSON.parse(JSON.stringify({ flags: m.flags, content: m.content, components: m.components })), files: m.files.map((name) => ({ name, bytes: name })) });
+    for (const m of NEARLY.private) w.private.push({ id: m.id, channelId: `dm-${m.to}`, to: m.to, at: m.at, authorId: 'elder', body: { embeds: m.embeds, components: m.components }, files: m.files.map((name) => ({ name, bytes: name })) });
+    w.panel = w.answers[0];
+    return w.restart();
+}
+const messageOf = (id) => NEARLY.messages.find((m) => m.id === id);
+test('a vote from before the board: its post, its closed post and its result are drawn exactly as they were', () => {
+    const [vote] = NEARLY.state.open, [past] = NEARLY.state.past;
+    assert.deepStrictEqual(P.render(vote, { state: 'open' }).components, messageOf(vote.messageId).components);
+    const closed = NEARLY.messages.find((m) => /Best cake\?/.test(JSON.stringify(m.components)) && m.files.length === 4);
+    assert.deepStrictEqual(shownIn(closed), [['1.png', '2.png'], ['3.png', 'other.png']]);
+    assert.deepStrictEqual(shownIn({ components: P.render(vote, { state: 'closed' }).components }), shownIn(closed));
+    assert.deepStrictEqual(P.result(past).components, messageOf(past.resultId).components, 'a tie of two keeps its pair');
+});
+test('a vote that was open when the board came: clicks, changed words, a restart and the closing leave its pictures alone, and no board is made', async () => {
+    const w = fromBefore(), [vote] = NEARLY.state.open, post = w.messages.find((m) => m.id === vote.messageId), pairs = [['1.png', '2.png'], ['3.png', 'other.png']];
+    const files = post.files.map((f) => f.name);
+    await w.boot();
+    assert.deepStrictEqual(post.body.components, messageOf(post.id).components, 'the deploy changes nothing on it');
+    await w.click('1009', 0); await w.idea('1010', 'Kiwi'); await w.advance(MINUTE);
+    assert.deepStrictEqual([shownIn(post.body), 'board' in w.vote(), w.vote().tile], [pairs, false, 'other.png']);
+    const panel = await editing(w);
+    await panel.words('Better pie?', ['Plum', 'Rye', 'Figs']); await panel.days(1); await w.advance(MINUTE);
+    assert.match(said(post.body), /Better pie\?/);
+    assert.deepStrictEqual(shownIn(post.body), pairs);
+    await w.run(w.vote().closesAt + MINUTE, HOUR);
+    assert.deepStrictEqual([shownIn(post.body), post.files.map((f) => f.name), w.boards], [pairs, files, []]);
+    const result = w.results().at(-1);
+    assert.deepStrictEqual([shownIn(result.body), 'board' in w.state().past.at(-1)], [[['1.png', '2.png']], false], 'Plum and Rye have 2 votes each, side by side as always');
+});
+test('a tie from before the board: Vote again makes one for the run-off, and the old result only gets its link', async () => {
+    const w = fromBefore();
+    await w.say('cancel real');
+    const ask = w.messages.find((m) => m.channelId === 'office');
+    const result = w.messages.find((m) => m.id === NEARLY.state.past[0].resultId), was = shownIn(result.body);
+    await w.press(ADMIN, buttons(ask.body)[0].custom_id, { on: ask }).done; await settle(); await w.advance(MINUTE);
+    const [post] = runoffs(w);
+    assert.deepStrictEqual([shownIn(post.body), w.vote().choices, w.vote().board, post.files.map((f) => f.name)], [[['board.webp']], ['Apple', 'Cocoa'], 'board.webp', ['1.png', '3.png', 'board.webp']]);
+    assert.match(said(result.body), /This tie goes to a run-off/);
+    assert.deepStrictEqual([shownIn(result.body), was], [was, [['1.png', '3.png']]]);
+});
+test('a panel from before the board gets one with the next change, and with Start', async () => {
+    const [draft] = NEARLY.state.drafts, use = async (w, what, more = {}) => { await w.press(ADMIN, `pv:${draft.id}:${what}`, { on: w.panel, ...more }).done; await settle(); };
+    const changed = fromBefore();
+    assert.deepStrictEqual(shownIn(changed.panel.body), [['1.png', '2.png'], ['3.png', 'other.png']]);
+    await use(changed, 'color', { kind: 'select', values: ['gold'] });
+    assert.deepStrictEqual([shownIn(changed.panel.body), changed.panel.files.map((f) => f.name), changed.boards.length], [[['board-other.webp']], [...EACH, 'board-other.webp'], 1]);
+
+    for (const how of ['start', 'test']) {
+        const w = fromBefore();
+        await w.say('cancel real');
+        await use(w, how);
+        const post = w.posts(how === 'start' ? 'votes' : 'admin').at(-1);
+        assert.deepStrictEqual([shownIn(post.body), post.files.map((f) => f.name), w.boards.length], [[['board-other.webp']], [...EACH, 'board-other.webp'], 1], how);
+    }
+    // And when none can be made, it looks as it always did.
+    const none = fromBefore();
+    none.onBoard = noBoard;
+    await use(none, 'color', { kind: 'select', values: ['gold'] }); await use(none, 'color', { kind: 'select', values: ['red'] });
+    assert.deepStrictEqual([shownIn(none.panel.body), none.boards.length, noBoardLines(none).length, none.state().drafts[0].board], [[['1.png', '2.png'], ['3.png', 'other.png']], 1, 1, false]);
+    const twice = fromBefore();
+    twice.onBoard = noBoard;
+    await twice.say('cancel real');
+    await use(twice, 'test'); await use(twice, 'start');
+    assert.deepStrictEqual([twice.vote().id, twice.vote(true).choices, twice.boards.length, noBoardLines(twice).length], [draft.id, draft.choices, 1, 1], 'Try it here and then Start: one line in the log');
+});
 
 // ── Every text ──────────────────────────────────────────────────────────────
 

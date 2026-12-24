@@ -15,6 +15,7 @@ process.env.OWNER_ID = 'owner';
 process.env.PORT = '0';
 
 const assert = require('assert');
+const zlib = require('zlib');
 const { ButtonInteraction, Client, Collection, DMChannel, Message, MessageComponentInteraction, MessagePayload, Options } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const P = require('../lib/picture-vote');
@@ -28,7 +29,12 @@ stateStore.loadState = (name, defaults) => defaults;
 
 // No network: pictures "download" from here, and anything else that tries is an error.
 const fetched = [];
-global.fetch = async (url) => { fetched.push(String(url)); return new Response(Buffer.from(`picture ${url}`), { status: 200, headers: { 'content-type': 'image/png' } }); };
+const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+const chunk = (name, data = '') => { const all = Buffer.concat([Buffer.from(name), Buffer.from(data)]); return Buffer.concat([u32(all.length - 4), all, u32(zlib.crc32(all))]); };
+/** A real one, because the bot makes one picture out of them, in a process of its own. */
+const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', Buffer.concat([u32(300), u32(300), Buffer.from([8, 0, 0, 0, 0])])), chunk('IDAT', zlib.deflateSync(Buffer.alloc(300 * 301))), chunk('IEND')]);
+let download = () => PNG;
+global.fetch = async (url) => { fetched.push(String(url)); return new Response(download(String(url)), { status: 200, headers: { 'content-type': 'image/png' } }); };
 for (const name of ['https', 'http']) { const mod = require(name); mod.request = mod.get = () => { throw new Error(`${name} request in a test`); }; }
 
 // What bot.js hands to the vote, for the parts that only show hours before a vote closes.
@@ -265,6 +271,23 @@ test('an admin can preview: disabled buttons, said to be a preview, nothing post
     assert.strictEqual(state(), undefined);
 });
 
+test('the pictures go up in one, drawn for real; when one of them is broken they go up as before, and only #debug-logs hears why', async () => {
+    const galleries = (p) => [...nodes(body(p).components)].filter((c) => c.type === 12).map((g) => g.items.map((x) => x.media.url));
+    const asked = ['ben', '!picvote preview Which banner next? | Red | Blue', { ...ADMIN, files: pictures(2) }];
+    const good = await say(...asked), drawn = good.reply.files.at(-1);
+    assert.deepStrictEqual([galleries(good.reply), good.log.length, drawn.name], [[['attachment://board.webp']], 0, 'board.webp']);
+    assert.deepStrictEqual([drawn.attachment.toString('latin1', 0, 4), drawn.attachment.toString('latin1', 8, 12)], ['RIFF', 'WEBP'], 'a real picture');
+    download = (url) => (url.endsWith('/2.png') ? PNG.subarray(0, 60) : PNG);
+    const bad = await say(...asked);
+    download = () => PNG;
+    assert.deepStrictEqual([galleries(bad.reply), bad.reply.files.map((f) => f.name)], [[['attachment://1.png', 'attachment://2.png']], ['1.png', '2.png']]);
+    assert.strictEqual(said(bad.reply), said(good.reply), 'not a word about it');
+    assert.deepStrictEqual([bad.log.length, bad.officials.length], [1, 0]);
+    assert.match(bad.log[0].content, /^⚠️ .*“Which banner next\?”: its pictures could not be put together into one: picture 2: it /);
+    pingsOnly(bad.log[0], null, 'the line in the log');
+    assert.strictEqual(state(), undefined);
+});
+
 test('test is refused in #general, even for an admin', async () => {
     const { reply, votes, all } = await say('ben', '!picvote test Trial run? | A | B', { ...ADMIN, channel: GENERAL, files: pictures(1) });
     assert.ok(said(reply).length > 10);
@@ -304,7 +327,7 @@ test('an admin starts the real vote from another channel: one post, pictures upl
     assert.deepStrictEqual(vote.allowedMentions.parse, []);
     assert.strictEqual(vote.enforceNonce, true);
     assert.ok(typeof vote.nonce === 'string' && vote.nonce.length <= 25);
-    assert.deepStrictEqual(vote.files.map((f) => f.name || f.data.name), ['1.png', '2.png']);
+    assert.deepStrictEqual(vote.files.map((f) => f.name || f.data.name), ['1.png', '2.png', 'board.webp']);
     assert.deepStrictEqual(fetched.slice(before), ['https://cdn.invalid/attachments/1.png', 'https://cdn.invalid/attachments/2.png'], 'downloaded from the attachment urls');
     assert.deepStrictEqual(buttons(vote).map((b) => b.custom_id), [0, 1, 'other'].map((k) => `pv:${open().id}:${k}`));
     assert.strictEqual(open().messageId, vote.id);
@@ -479,7 +502,7 @@ test('an official sets a vote up in the panel: menus, words, start, through the 
     await press('ben', id('start'), { on, ...ADMIN });
     const post = sent.filter((p) => isVote(p));
     assert.deepStrictEqual([post.length, open().color, open().hideNumbers, open().other, open().question], [1, 'gold', true, false, 'Which frame?']);
-    assert.deepStrictEqual(fetched.slice(before), [1, 2].map((n) => `https://cdn.invalid/attachments/${on}/${n}.png`), 'the pictures come from the panel');
+    assert.deepStrictEqual(fetched.slice(before), ['1.png', '2.png', 'board.webp'].map((name) => `https://cdn.invalid/attachments/${on}/${name}`), 'the pictures come from the panel');
     pingsOnly(post[0], null, 'the vote');
     assert.ok(said(panel()).includes(`/${post[0].id}`));
     assert.deepStrictEqual(state().drafts, []);

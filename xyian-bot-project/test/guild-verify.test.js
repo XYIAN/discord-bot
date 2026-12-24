@@ -3,7 +3,7 @@
 // Tests for guild-verification argument parsing. Run:
 //   node xyian-bot-project/test/guild-verify.test.js
 const assert = require('assert');
-const { GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply } = require('../lib/guild-verify');
+const { GUILDS, resolveGuildArg, guildOf, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyHandledDm, alreadyVerifiedDm, mismatchReply } = require('../lib/guild-verify');
 
 let passed = 0;
 function test(name, fn) {
@@ -66,7 +66,7 @@ const everyText = () => [
     ...ALL.map((guild) => verifiedReply({ displayName: 'Name', username: 'name', guild })),
     ...ALL.map((guild) => verifiedDm(guild, 'ARCH2 Addicts')),
     ...ALL.map((guild) => verifiedDm(guild)),
-    requestSentDm(), requestFailedDm(), alreadyAskedDm(),
+    requestSentDm(), requestFailedDm(), alreadyAskedDm(), alreadyHandledDm(),
     ...ALL.map((guild) => alreadyVerifiedDm(guild)),
     ...MISMATCHES,
     usageLine(),
@@ -130,6 +130,12 @@ test('the member DM names their role, their guild as a guild, and the server it 
     }
 });
 
+test('which guild somebody is verified for goes by the exact name of the role', () => {
+    const member = (...names) => ({ roles: { cache: names.map((name) => ({ name })) } });
+    for (const guild of ALL) assert.strictEqual(guildOf(member('Moderator', guild.roleName)), guild);
+    assert.strictEqual(guildOf(member('XYIAN OFFICIAL', 'ProjectXY Official', 'AI Enabled')), undefined, 'the leadership roles are something else');
+});
+
 test('the answer to a ⚔️ says whether the request was sent, and what to do if not', () => {
     assert.match(requestSentDm(), /request was sent/);
     assert.match(requestFailedDm(), /did not go through/);
@@ -138,14 +144,16 @@ test('the answer to a ⚔️ says whether the request was sent, and what to do i
     assert.match(requestFailedDm(), /add it again/, 'the welcome DM stays open, so a second try works');
 });
 
-test('the other two answers to a ⚔️: asked already, verified already', () => {
+test('the other answers to a ⚔️: asked already, handled already, verified already', () => {
     assert.match(alreadyAskedDm(), /already have your guild verification request/);
     assert.match(alreadyAskedDm(), /Ask an official in the server/, 'who waits for long must have a way on');
+    assert.ok(!/already have|don't have to/.test(alreadyHandledDm()), 'nobody has it any more, so nobody will answer it');
+    assert.match(alreadyHandledDm(), /ask an official in the server/);
     for (const guild of ALL) assert.ok(alreadyVerifiedDm(guild).includes(`**${guild.roleName}**`));
 });
 
-test('every answer to a ⚔️ ends with a thank-you, like every private message to a member', () => {
-    for (const dm of [requestSentDm(), requestFailedDm(), alreadyAskedDm(), alreadyVerifiedDm(GUILDS.xyian)]) assert.match(dm.split('\n').at(-1), /^💜 Thank you /, dm);
+test('every answer to a ⚔️, and the news that they are verified, ends with a thank-you, like every private message to a member', () => {
+    for (const dm of [requestSentDm(), requestFailedDm(), alreadyAskedDm(), alreadyHandledDm(), alreadyVerifiedDm(GUILDS.xyian), ...ALL.map((guild) => verifiedDm(guild, 'ours'))]) assert.match(dm.split('\n').at(-1), /^💜 Thank you /, dm);
 });
 
 test('the wrong-guild error, both directions: guilds as guilds, and the role each command gives', () => {

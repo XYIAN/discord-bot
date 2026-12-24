@@ -27,6 +27,7 @@ function png(mark, size = 1024) {
     return Buffer.concat([head, Buffer.from(mark)]);
 }
 const JPG = Buffer.from('\xff\xd8\xff\xe0 a photo', 'latin1');
+const BOARD = Buffer.from('RIFF1234WEBP all in one', 'latin1');
 const onDisk = (name, data) => { const file = path.join(folder, name); fs.writeFileSync(file, data); return file; };
 const NEW = ['1.png', '2.png', '3.png'].map((name) => `${name}=${onDisk(`new-${name}`, png(`new ${name}`))}`);
 
@@ -46,8 +47,9 @@ const post = (v, state = 'open') => returned(P.render(v, { state }));
 const goBack = (printed) => printed.split('\n').at(-1).match(/(?:[^\s"]|"[^"]*")+/g).map((a) => a.replace(/"/g, ''));
 
 /** One message, and what was asked of it. `between` runs before the second look, `answer` can refuse the change. */
-function discord(message, { between, answer } = {}) {
-    const calls = [];
+function discord(message, { between, answer, makeBoard } = {}) {
+    const calls = [], boards = [];
+    makeBoard ||= async (pictures, options) => { boards.push({ pictures, options }); return BOARD; };
     let looks = 0;
     const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
     const fetch = async (url, { method = 'GET', headers = {}, body } = {}) => {
@@ -62,9 +64,9 @@ function discord(message, { between, answer } = {}) {
         return json(message = returned(sent, 'new'));
     };
     const patches = () => calls.filter((c) => c.method === 'PATCH');
-    return { calls, patches, run: async (...argv) => {
+    return { calls, boards, patches, run: async (...argv) => {
         const lines = [], keepIn = fs.mkdtempSync(path.join(folder, 'kept-'));
-        const error = await swap(argv, { token: 'secret', fetch, now: () => NOW, keepIn, log: (l) => lines.push(l) }).then(() => null, (e) => e);
+        const error = await swap(argv, { token: 'secret', fetch, now: () => NOW, keepIn, log: (l) => lines.push(l), makeBoard }).then(() => null, (e) => e);
         return { error, out: lines.join('\n'), kept: fs.readdirSync(keepIn).map((d) => path.join(keepIn, d)) };
     } };
 }
@@ -172,6 +174,41 @@ test('a vote that comes in while it works stops it, so no number goes back', asy
     const { error } = await d.run(LINK, ...NEW, '--apply', '--real');
     assert.match(error.message, /somebody voted just now/);
     assert.deepStrictEqual([d.patches().length, Boolean(error.unsure)], [0, false]);
+});
+test('a vote with a board gets a new one, made of the new pictures in their order, and the way back brings the old one', async () => {
+    for (const [more, name, tile] of [[{}, 'board-other.webp', true], [{ other: false }, 'board.webp', false]]) {
+        const v = pressed(vote({ test: true, board: name, ...more }), 'ana', 1), d = discord(post(v));
+        const { error, out, kept } = await d.run(LINK, NEW[2], NEW[0], NEW[1], '--apply');
+        assert.strictEqual(error, null);
+        const [{ pictures, options }, ...others] = d.boards;
+        assert.deepStrictEqual([others.length, pictures], [0, [1, 2, 3].map((n) => png(`new ${n}.png`))]);
+        assert.ok(tile ? options.tile && options.tile.equals(fs.readFileSync(path.join(__dirname, '..', 'assets', 'picture-vote-other.png'))) : options.tile === undefined, `the tile for Other on ${name}`);
+        assert.ok(options.maxBytes > 20 * 1024 * 1024);
+        const [{ sent, files }] = d.patches();
+        assert.deepStrictEqual(files.map((f) => [f.name, f.type]), [['1.png', 'image/png'], ['2.png', 'image/png'], ['3.png', 'image/png'], [name, 'image/webp']], 'and no tile of its own');
+        assert.deepStrictEqual(files[3].data, BOARD);
+        assert.deepStrictEqual(sent.components, JSON.parse(JSON.stringify(P.render(v, { state: 'open' }).components)));
+        assert.match(out, new RegExp(`${name.replace('.', '\\.')} <- made new of these pictures`));
+        assert.deepStrictEqual(fs.readdirSync(kept[0]).sort(), ['1.png', '2.png', '3.png', name, 'message.json'].sort());
+
+        const again = discord(post(v));
+        fs.writeFileSync(path.join(kept[0], name), 'RIFF1234WEBP the old one');
+        assert.strictEqual((await again.run(...goBack(out).slice(2))).error, null, 'the printed command works');
+        assert.deepStrictEqual([again.boards.length, String(again.patches()[0].files[3].data)], [0, 'RIFF1234WEBP the old one']);
+    }
+});
+test('the new board cannot be made: nothing is changed, and it says why, also without --apply', async () => {
+    for (const [why, said] of [['picture 2: it moves, and a board cannot', /into one: picture 2: it moves, and a board cannot$/], ['the package sharp is missing', /Run npm ci in this folder first$/]]) for (const yes of [[], ['--apply']]) {
+        const d = discord(post(vote({ test: true, board: 'board-other.webp' })), { makeBoard: async () => { throw new Error(why); } });
+        const { error, kept } = await d.run(LINK, ...NEW, ...yes);
+        assert.match(error.message, said);
+        assert.deepStrictEqual([d.calls.map((c) => c.method), kept, Boolean(error.unsure)], [['GET'], [], false]);
+    }
+});
+test('a vote from before the board gets none', async () => {
+    const d = discord(post(vote({ test: true })));
+    assert.strictEqual((await d.run(LINK, ...NEW, '--apply')).error, null);
+    assert.deepStrictEqual([d.boards.length, d.patches()[0].files.map((f) => f.name)], [0, ['1.png', '2.png', '3.png', 'other.png']]);
 });
 test('a wrong set of files is refused before anything is sent', async () => {
     for (const files of [NEW.slice(1), [...NEW, `4.png=${onDisk('4.png', png('x'))}`]]) {

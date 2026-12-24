@@ -4,13 +4,42 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.53.1] - 2026-12-23
+## [3.55.1] - 2026-12-24
 ### A reminder before lanes lock
 - ⚔️ **For our guild members:** in the next Guild Expedition season, XY Elder will remind you once a week, before lanes lock. Then you have time to check two things: your **arena preset** and your **lane**.
 - 🔒 Lanes lock on Fridays at 12:00 UTC. The post shows that time in your own time zone, and how many hours are left.
 - 📅 The first one is planned for Thursday, 31 December, 18:00 UTC. Each new one replaces the one from the week before, and it pings nobody.
 - 📍 It comes in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY. You cannot see that channel? Then you do not have the **Guild Verified** role yet. Ask an official for it.
 - 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
+
+## [3.55.0] - 2026-12-24
+### Want the bot to forget you? Ask an official
+- 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.
+
+## [3.54.0] - 2026-12-24
+### A warmer, shorter welcome
+- 👋 **New here?** The welcome in #general and the private message are much shorter now: where to talk, how to use the AI, the rules, the guilds. That is all you need on your first day.
+- 💬 **Say hi to new members!** When somebody joins, XY Elder writes a line in #cross-server and asks for their power and their main hero. Please answer them.
+- 🤖 **AI access with one tap.** No access in #arch-ai yet? XY Elder tells you so and puts a 🤖 right under it. Tap it and ask again. You can also type 🤖 in #community-ai-discussion.
+- 🏰 **Joining one of our guilds:** XYIAN OFFICIAL (15M+ power) and ProjectXY (8M+) both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here. The recruitment post, the welcome and Arch AI all say the same now.
+- ⏰ The daily reset post also shows the time of the next reset on your own clock.
+- 🛡️ **Officials:** the list of members who wait for a guild role shows the name you know them by, not only their username.
+- 🔒 For 7 days XY Elder remembers when you joined and if you wrote something. Then only the numbers stay: how many joined, wrote something and left. The [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says so too.
+
+## [3.53.0] - 2026-12-23
+### Nobody waits for a guild role without an answer
+- ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. Your request now stays on a list until an official has answered it.
+- 📬 If you lost the role, or left the server and came back, you can ask again right away.
+- 🛡️ **Officials:** a request in #leadership-roundtable now has three buttons. **XYIAN** and **ProjectXY** give the role, just like `!newxy` and `!newpxy`. **Handled** only takes the name off the list, for somebody who is in no guild or already got an answer. If they press ⚔️ again within a week, the bot tells them to ask one of you.
+- 🛡️ **The list:** every day at 9 AM Pacific, everybody who has waited for more than 12 hours is in one post in #leadership-roundtable, with the same buttons. A newer request still has its own post there. No list means that nobody has waited that long.
+- 🛡️ `!waiting` shows the list right away. `!waiting @user` puts somebody on it who asked in another way, also several at once. Did somebody press ⚔️ before it worked? This is how they get on the list.
+
+## [3.52.0] - 2026-12-23
+### Picture votes look right on your phone
+- 📱 **Nothing is cut off any more.** On a phone, the pictures of a vote lost a piece on the left and on the right. New votes show all of them together in one large picture, and you see every one whole, on a phone and on a computer.
+- 🔍 Tap the picture to see it larger. Each choice still has its own small picture next to its name.
+- 🤝 After a tie, the result shows the tied pictures next to their names.
+- 🗳️ A vote that is open right now stays as it is.
 
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote

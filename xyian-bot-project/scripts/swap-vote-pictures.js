@@ -9,7 +9,9 @@
 //
 // The votes are in the bot's own records, not in the post, so only the post changes. The pictures keep their
 // names (1.png, 2.png, …): the running bot points at those names with every edit, and takes the winner's picture for
-// the result from the post. The tile for Other (other.png) is added without asking for it.
+// the result from the post. The large picture of a vote is one picture made of all of them (board.webp, or board-other.webp
+// with the tile for Other on it). It is made new here, without asking for it. A vote from before version 3.52.0 has none, and
+// there the tile (other.png) is added.
 //
 // Refuses anything but an open vote, any other set of names, a post whose numbers changed while it was working, and
 // the real vote without the word --real: a rehearsal with the wrong link must not reach the vote members are using.
@@ -18,7 +20,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { LIMITS, mediaOf } = require('../lib/picture-vote');
+const { BOARD_WITH_OTHER, LIMITS, isBoard, mediaOf, roomForBoard } = require('../lib/picture-vote');
+const board = require('../lib/vote-board');
 
 const API = 'https://discord.com/api/v10';
 const OTHER_TILE = path.join(__dirname, '..', 'assets', 'picture-vote-other.png');
@@ -80,7 +83,7 @@ function problemWith(pictures, names) {
         if (type !== name.split('.').pop()) return `the file for ${name} is ${type ? `a ${type}` : 'not a picture'}. It has to be what the name says`;
         if (data.length > LIMITS.imageBytes) return `the file for ${name} is ${mb(data.length)}. The most is ${mb(LIMITS.imageBytes)}`;
     }
-    const total = Object.values(pictures).reduce((sum, data) => sum + data.length, 0);
+    const total = Object.entries(pictures).reduce((sum, [name, data]) => sum + (isBoard(name) ? 0 : data.length), 0);          // the board fits into what they leave
     return total > LIMITS.totalBytes ? `the pictures are ${mb(total)} together. The most is ${mb(LIMITS.totalBytes)}` : null;
 }
 
@@ -92,7 +95,15 @@ function withFiles(value) {
         .map(([key, v]) => [key, key === 'media' ? { url: `attachment://${nameOf(v)}` } : withFiles(v)]));
 }
 
-async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, keepIn = KEPT, log = console.log }) {
+/** The board, made of these pictures ({ '1.png': Buffer }). Their numbers are the order of the choices. */
+async function boardFor(name, pictures, makeBoard) {
+    const inOrder = Object.keys(pictures).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((key) => pictures[key]);
+    const tile = name === BOARD_WITH_OTHER ? fs.readFileSync(OTHER_TILE) : undefined;
+    return makeBoard(inOrder, { tile, maxBytes: roomForBoard(inOrder.map((attachment) => ({ attachment }))) })
+        .catch((e) => { throw new Error(`the pictures could not be put together into one: ${e.message}${/sharp is missing/.test(e.message) ? '. Run npm ci in this folder first' : ''}`); });
+}
+
+async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, keepIn = KEPT, log = console.log, makeBoard = board.makeBoard }) {
     const { guildId, channelId, messageId, files, apply, real } = parseArgs(argv);
     if (!token) throw new Error('DISCORD_TOKEN is not set (.env or environment)');
     const url = `${API}/channels/${channelId}/messages/${messageId}`;
@@ -107,11 +118,14 @@ async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, kee
     const vote = readVote(before, now());
     if (vote.names.includes('other.png') && !files['other.png']) files['other.png'] = OTHER_TILE;
     const pictures = Object.fromEntries(Object.entries(files).map(([name, file]) => [name, fs.readFileSync(file)]));
-    const problem = problemWith(pictures, vote.names);
+    const made = vote.names.find((name) => isBoard(name) && !files[name]);       // the way back brings the old one along
+    const problem = problemWith(pictures, vote.names.filter((name) => name !== made));
     if (problem) throw new Error(problem);
+    if (made) pictures[made] = await boardFor(made, pictures, makeBoard);
 
     log(`${vote.test ? '🧪 A test vote' : '🖼️ The REAL vote'}: ${vote.texts[0].split('\n')[0].replace(/^## 🖼️ /, '')}`);
     for (const name of vote.names) {
+        if (name === made) { log(`  ${name} <- made new of these pictures, ${mb(pictures[name].length)}`); continue; }
         const { width, height } = mediaOf(before, name), old = `${width}x${height}`, size = sizeOf(pictures[name]);
         log(`  ${name} <- ${path.basename(files[name])}, ${mb(pictures[name].length)}${size ? `, ${size}` : ''}${size === old ? '' : `  ⚠️ it was ${old}${size ? '' : ', check the size of the new one'}`}`);
     }

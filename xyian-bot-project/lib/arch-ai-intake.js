@@ -20,8 +20,8 @@
  *     replying to another, and it sent a newcomer with a real question to an
  *     admin when the role is self-serve (react 🤖). isMemberToMemberReply()
  *     keeps the bot out of conversations it was not part of; accessGateText()
- *     is the single copy of the instructions, pointing where the welcome DM
- *     already points.
+ *     is the single copy of the instructions, and since v3.54.0 the 🤖 that
+ *     gives the role is right under it.
  *
  *  3. Members WITH the role still got an AI answer to every line they said to
  *     each other: 7 of 57 answers in 120 days, plus one to a lone emoji. And
@@ -227,20 +227,49 @@ function decide({ content, authorId, repliedUser, mentionsBot, thanksMember, has
     return command ? { action: 'command', command } : { action: 'answer' };
 }
 
+// ── Getting the AI role ─────────────────────────────────────────────────────
+// It is self-serve: a 🤖 under the notice, under the welcome post or under the pinned message
+// in #community-ai-discussion, or a 🤖 typed there. Three members typed it before that worked.
+
+const NOTICE_START = '🔒 **Arch AI needs the ';
+
 /**
- * The one copy of "you don't have AI access yet". The role is self-serve, so
- * this says how to get it rather than sending people to an admin, and points
- * at the same channel the welcome DM does (the pinned 🤖 message there is a
- * tracked reaction-role message).
+ * The one copy of "you don't have AI access yet". bot.js puts the emoji under it, and that
+ * one gives the role, so nobody is sent to another channel or to an admin.
  */
 function accessGateText({ emoji, roleName }) {
-    return `🔒 **Arch AI needs the ${roleName} role.**\n` +
-        `React with ${emoji} on the pinned message in <#${welcome.CHANNELS.communityAi.id}> and you'll have it straight away — no admin needed. Then ask again here.\n\n` +
-        `Already in one of the guilds? An admin can verify you instead.`;
+    return `${NOTICE_START}${roleName} role.**\n` +
+        `Tap ${emoji} under this message, and you have it. Then ask again.`;
+}
+
+/** Is this message such a notice from the bot? Also one from before v3.54.0, which had no 🤖 under it. */
+const isAccessNotice = (message, botId) => message.author?.id === botId && Boolean(message.embeds?.[0]?.description?.startsWith(NOTICE_START));
+
+/** Only a 🤖, or more of them. Not every device turns `:robot:` into one. */
+const isTypedRobot = (content) => /^\s*(?:(?:🤖|:robot:)\uFE0F?\s*)+$/u.test(String(content || ''));
+
+/**
+ * Is this message a 🤖 that asks for the role? Takes what decide() takes. From somebody who has access, or as an
+ * answer to another member, it is a lone emoji like any other and gets no answer.
+ */
+const asksForAccess = ({ content, authorId, repliedUser, hasAccess }) => !hasAccess && isTypedRobot(content) && !isMemberToMemberReply(repliedUser, authorId);
+
+/** What somebody hears who typed it: 'given' or 'failed'. */
+function robotAnswer(how, roleName) {
+    return {
+        given: `🤖 Done, you have the **${roleName}** role now! Ask me anything about Archero 2 in <#${welcome.CHANNELS.archAi.id}>.`,
+        failed: `😕 Sorry, I could not give you the **${roleName}** role. Please ask an official for it.`,
+    }[how];
+}
+
+/** The private message to somebody who tapped it. */
+function accessGivenDm(roleName) {
+    return `🤖 You have the **${roleName}** role now! Ask me anything about Archero 2 in <#${welcome.CHANNELS.archAi.id}>.\n\n💜 Thank you for being here!`;
 }
 
 module.exports = {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isImage, extractImageUrls, isNoticeDue, recentNotices, decide, accessGateText,
+    isImage, extractImageUrls, isNoticeDue, recentNotices, decide,
+    accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 };
