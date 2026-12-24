@@ -626,7 +626,7 @@ function addDays(vote, days, now) {
 
 const rewordModal = (vote) => wordsModal({ ...vote, typed: null }, {
     // With the number of changes: a box that was opened before somebody else's change must not undo it.
-    customId: `pv:${vote.id}:rewords${vote.changes || 0}`,
+    customId: `pv:${vote.id}:rewords:${vote.changes || 0}`,
     title: 'Change the words',
     which: `The same ${vote.choices.length} choices in the same order`,
 });

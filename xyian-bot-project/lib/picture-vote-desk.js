@@ -936,11 +936,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         try {
             const kind = i.isButton() ? 'button' : i.isModalSubmit() ? 'box' : i.isStringSelectMenu() ? 'menu' : null;
             if (!kind || !i.customId.startsWith('pv:')) return;
-            const [, draftId, part] = /^pv:([a-z0-9]+):([a-z]+)$/.exec(i.customId) || [];
-            if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, draftId, part);
-            if (part === 'again' && kind === 'button') return await voteAgain(i, draftId);
-            const [, voteId, edit, changes] = /^pv:([a-z0-9]+):([a-z]+)(\d*)$/.exec(i.customId) || [];
-            if (Object.hasOwn(EDIT, edit) && EDIT[edit] === kind) return await change(i, voteId, edit, Number(changes));
+            const [, named, part, seenChanges] = /^pv:([a-z0-9]+):([a-z]+)(?::(\d+))?$/.exec(i.customId) || [];
+            if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, named, part);
+            if (Object.hasOwn(EDIT, part) && EDIT[part] === kind) return await change(i, named, part, Number(seenChanges));
+            if (part === 'again' && kind === 'button') return await voteAgain(i, named);
             if (kind === 'menu') return;                                        // a vote has none
             if (i.customId === 'pv:dm:off' || i.customId === 'pv:dm:on') return await flip(i, i.customId === 'pv:dm:off');
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];

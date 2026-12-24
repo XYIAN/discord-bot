@@ -116,16 +116,21 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
 
     async function sendCall(id) {
         if (await callIsThere(id)) return;
-        const channelId = generalId(), channel = await client.channels.fetch(channelId);
-        const vote = openVote(id);                                              // only now: it can have ended, or have more days
+        const vote = openVote(id), channelId = generalId();                     // only now: it can have ended, or have more days
         if (!vote || !P.callDue(vote, now())) return;
-        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined });
+        setCall(id, { for: vote.closesAt, channelId, triedAt: now() });
         const payload = P.callMessage(openVote(id), urlOf(vote));
-        const sent = await channel.send({ ...payload, nonce: `pv-${id}-c`, enforceNonce: true });
+        const sent = await (await client.channels.fetch(channelId)).send({ ...payload, nonce: `pv-${id}-c`, enforceNonce: true });
         if (openVote(id)) return setCall(id, { messageId: sent.id, text: payload.content });
         // The vote ended while this was on its way, and what the line has to say now is waiting for it.
         mustCommit({ ...state(), fixes: fixes().map((f) => (f.id === `call-${id}` ? { ...f, messageId: sent.id } : f)) });
     }
+
+    /** The vote has more days, and nobody knows whether the line for the old time is there. If it is, it needs the new one. */
+    async function lookForCall(id) {
+        if (!await callIsThere(id) && openVote(id)) forgetCall(id);
+    }
+    const forgetCall = (id) => setCall(id, { triedAt: undefined });
 
     /** Too late for another try. False when there is nothing to report. */
     async function missCall(id) {
@@ -146,6 +151,9 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (!generalId()) return [];
         if (P.callDue(vote, now())) return [{ key, until: vote.closesAt - P.CALL.notAfter + 1, run: () => sendCall(id) }];
         if (P.callMissed(vote, now())) return [{ key, over: true, end: () => missCall(id), line: line('did not get through, so there is none') }];
+        if (call && call.triedAt && !P.hasCall(vote) && now() < vote.closesAt - P.CALL.before) {
+            return [{ key, until: vote.changedAt + P.ERRANDS.ms, run: () => lookForCall(id), end: () => forgetCall(id), line: line('may still have the old closing time') }];
+        }
         if (!P.hasCall(vote) || call.over || now() >= vote.closesAt || P.callText(vote, urlOf(vote)) === call.text) return [];
         return [{ key, until: (vote.changedAt || call.triedAt) + P.ERRANDS.ms, run: () => changeCall(id), end: () => setCall(id, { text: P.callText(openVote(id), urlOf(openVote(id))) }), line: line('could not be changed and stays as it is') }];
     }
