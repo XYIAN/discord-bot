@@ -182,7 +182,7 @@ function modal(collection, { web = false } = {}) {
             field('Your picture', `PNG, JPG or WebP, up to ${mb(LIMITS.bytes)}. If you sent one in before, this one takes its place.`, {
                 type: TYPE.upload, custom_id: 'picture', min_values: 1, max_values: 1, required: true, file_types: ['.png', '.jpg', '.jpeg', '.webp'],
             }),
-            field('Its name', web ? 'If picked, the vote and a public web page show it with the picture. Only officials see who sent it.' : 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
+            field('Its name', web ? 'If picked, everyone sees both, maybe also on a public web page. Only officials see who sent them.' : 'Everybody sees it if it gets into the vote. Officials also see who sent it.', { type: TYPE.textInput, custom_id: 'name', style: 1, required: true, min_length: 1, max_length: LIMITS.name }),
             field('Is it yours?', 'Pictures you may not use cannot go into a vote.', {
                 type: TYPE.checkboxes, custom_id: 'mine', min_values: 1, max_values: 1, required: true, options: [{ value: 'yes', label: 'I made it, or I may use it' }],
             }),
@@ -193,7 +193,7 @@ function modal(collection, { web = false } = {}) {
 /** The message to the officials, with the picture blurred. Its buttons are how the bot finds it again when Discord's answer got lost. */
 function review({ question }, { id, by, name, file, picked, replaces, web: told }, { web = false } = {}) {
     const instead = replaces ? `\n🔁 It takes the place of ${called(replaces.name)} from the same member${replaces.picked ? ', **which was picked** and is out now' : ''}.` : '';
-    const page = !web ? '' : told ? '\n-# 🔗 In a vote, it is also on the public web page of that vote. The member has read that.' : '\n-# 🔗 The member was not told about web pages. With this picture in a vote, its web page is switched off in the setup.';
+    const page = !web ? '' : told ? '\n-# 🔗 It can also get on a public web page. The member has read that.' : '\n-# 🔗 The member was not told about web pages. With this picture in a vote, its web page is switched off in the setup.';
     return box(
         words(`### 📮 ${P.asTyped(name)}\nFrom <@${by}>, for “${question}”${instead}${page}`),
         { type: TYPE.gallery, items: [{ media: { url: `attachment://${file}` }, description: name, spoiler: true }] },
