@@ -4,8 +4,8 @@
 // Railway does. Run:
 //   node xyian-bot-project/test/health.test.js
 //
-// Written for the Express 4 -> 5 upgrade: /health is what railway.json's
-// healthcheckPath points at, and nothing exercised it.
+// Written for the Express 4 -> 5 upgrade: /health is what Railway's health check
+// asks (docs/ENV-AND-CHANNELS.md, "Railway settings"), and nothing exercised it.
 const assert = require('assert');
 const { createHealthApp } = require('../lib/health');
 
