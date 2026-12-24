@@ -15,6 +15,7 @@ const R = require('../lib/event-list');
 const { createEventList, SETTLE_MS, LOOK_AGAIN_MS } = require('../lib/event-list-desk');
 const { EVENTS } = require('../lib/event-calendar');
 const intake = require('../lib/arch-ai-intake');
+const forget = require('../lib/forget-member');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -409,6 +410,37 @@ test('a removed round does not keep the next round away', async () => {
     assert.match(await w.say('preview'), /so they stay away\*\*\nSign-up \(only this round\)\. `!events on` brings them back\./);
     await w.run(T('2027-03-04T01:00:00Z'));
     assert.deepStrictEqual(w.list.map((e) => e.scheduled_start_time.slice(0, 10)), ['2027-03-09']);
+});
+
+test('its file never holds anything about a person, whatever happens, so !forget has nothing to do there', async () => {
+    const w = world({ events: [entry(), entry({ name: 'Other' }), entry({ name: 'Sign-up', start: '2027-03-02', end: '2027-03-03', round: 1 })] });
+    const person = { creator_id: PERSON, creator: { id: PERSON, username: 'movie_fan' } };
+    const files = [], ours = new Set();
+    /** Everything that was ever on the disk, not only the end of it. */
+    let disk = w.disk;
+    Object.defineProperty(w, 'disk', { get: () => disk, set: (text) => { disk = text; files.push(JSON.parse(text)); for (const e of w.list) if (e.creator_id === ELDER) ours.add(e.id); } });
+    w.byHand(person);
+    w.byHand({ ...person, name: 'Test Event', description: 'Copied\n\nMade by XY Elder · code test-event' });
+    await w.say('on');
+    await w.say('preview');
+    Object.assign(w.list.find((e) => e.name === 'Other'), { description: 'by movie_fan' });
+    w.list.splice(w.list.findIndex((e) => e.name === 'Sign-up'), 1);
+    await w.release([entry({ start: '2027-03-11' }), entry({ name: 'New' })]);
+    await w.run(w.now + 20 * DAY);
+    await w.say('off');
+    await w.say('on');
+    await w.say('off clear');
+
+    assert.ok(files.length > 10 && ours.size >= 4, `${files.length} files, ${ours.size} events`);
+    for (const { enabledAt, clearing, comparedDay, made, ...more } of files) {
+        assert.deepStrictEqual(more, {}, 'nothing else in it: a new field needs a look at lib/forget-member.js');
+        assert.deepStrictEqual([enabledAt === null || Number.isSafeInteger(enabledAt), typeof clearing, comparedDay === null || comparedDay < 1e6], [true, 'boolean', true]);
+        for (const [code, { id, start, ...rest }] of Object.entries(made)) {
+            assert.ok(['test-event', 'other', 'sign-up', 'new'].includes(code), code);
+            assert.deepStrictEqual([ours.has(id), Number.isSafeInteger(start), rest], [true, true, {}], 'the number of an event of ours, and when it starts');
+        }
+    }
+    assert.match(forget.NO_MEMBER_DATA['event-list'], /own events/);
 });
 
 // ── When something goes wrong ───────────────────────────────────────────────

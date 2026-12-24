@@ -368,7 +368,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   with `retries: 0`, never `guild.scheduledEvents.create()`. Of two copies the older one stays, never "the one
   in our state": two bots that clean up at the same moment would each remove the other's. What somebody removed
   by hand stays away until `!events on` is typed again. `off` and `off clear` do not wait for Discord and `on`
-  does, so `on` looks right before it saves whether one of them was typed after it.
+  does, so `on` looks right before it saves whether one of them was typed after it. Its file has the ids of the
+  bot's own events and nothing about a member, so `!forget` has nothing to do there (`NO_MEMBER_DATA`). Never save
+  who made an event, although Discord sends that with every list, who is interested, or who typed a command.
 - **`!forget`** (`lib/forget-member.js` rules and texts, `lib/forget-member-desk.js` the
   steps; `docs/FORGET-A-MEMBER.md`): what is saved about one member, and how it goes. Owner
   only, only in #debug-logs. **Every file the bot writes is in one of two lists there:**

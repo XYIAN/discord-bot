@@ -36,7 +36,8 @@ const isAboutThisOne = (e) => e.status === 400;
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
- * @param {object} deps.state          as loaded: { enabledAt, clearing, comparedDay, made: { code: { id, start, cover? } } }
+ * @param {object} deps.state          as loaded: { enabledAt, clearing, comparedDay, made: { code: { id, start, cover? } } }. `id` is an
+ *                                     event of ours. Nothing about a person may get in here, see NO_MEMBER_DATA in lib/forget-member.js
  * @param {(state: object) => boolean} deps.save    false when the write failed
  * @param {(text: string) => Promise<*>} deps.report   one line to #debug-logs
  * @param {() => number} [deps.now]
