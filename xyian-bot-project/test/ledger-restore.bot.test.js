@@ -30,7 +30,7 @@ const inLedger = (r) => ({ id: r.id, text: r.text, by: r.contributor === 'c1' ? 
 // ── files in memory ─────────────────────────────────────────────────────────
 
 const CUT = '[{"id":1,"text":"cut in the mid';
-const files = { [SEED]: JSON.stringify(seed), [KNOWLEDGE[0]]: '{"custom_facts":[]}', [KNOWLEDGE[1]]: '{"custom_facts":[]}', [LEDGER]: CUT };   // what the bot finds when it is loaded
+const files = { [SEED]: JSON.stringify(seed), [KNOWLEDGE[0]]: '{"custom_facts":[]}', [KNOWLEDGE[1]]: '{"custom_facts":[]}' };   // no ledger: an empty volume
 const real = { read: fs.readFileSync, exists: fs.existsSync, save: stateStore.saveState };
 const mine = (file) => [LEDGER, SEED, ...KNOWLEDGE].includes(file) || String(file).startsWith(at('data', 'suggestions'));
 fs.readFileSync = (file, ...rest) => {
@@ -56,6 +56,11 @@ const realTimeout = global.setTimeout;
 global.setInterval = () => ({ unref() {} });                         // a boot arms daily timers; none is waited for
 const quiet = {}; const said = [];
 for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = (...a) => said.push(a.join(' ')); }
+// Loaded twice, because some of it happens before any message or event: on an empty volume, then on a damaged ledger.
+require('../bot.js');
+const onEmptyVolume = files[LEDGER];
+files[LEDGER] = CUT;
+delete require.cache[require.resolve('../bot.js')];
 require('../bot.js');
 const ready = client.listeners('clientReady')[0];
 
@@ -104,8 +109,11 @@ const aboutMembers = () => sent.filter((p) => /ana_name|ben_name|Scholar|Sage/.t
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('an empty volume is not given a raw copy of the seed', () => {
+    assert.strictEqual(onEmptyVolume, undefined);
+});
 test('a damaged ledger is set aside before the bot is connected, so a !suggest during the boot cannot write over it', async () => {
-    assert.deepStrictEqual([kept().map((f) => files[f]), files[LEDGER]], [[CUT], undefined], 'before the first message or ready, and without a raw copy of the seed');
+    assert.deepStrictEqual([kept().map((f) => files[f]), files[LEDGER]], [[CUT], undefined], 'before the first message or ready');
     assert.match(await suggest('a suggestion sent during the boot'), /submitted for admin review/);
     assert.deepStrictEqual(ledger().map((r) => r.text), ['a suggestion sent during the boot']);
     const lines = (await boot(RIGHT)).join('\n');
