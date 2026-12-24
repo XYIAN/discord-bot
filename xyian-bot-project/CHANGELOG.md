@@ -4,6 +4,13 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.53.1] - 2026-12-23
+### A reminder before lanes lock
+- ⚔️ **For our guild members:** during a Guild Expedition season, XY Elder reminds you every Thursday that lanes lock on Friday. You find the post in your guild's channel: #gvg-expedition-strategy for XYIAN, #official-projectxy-guild for ProjectXY.
+- 🔒 It shows the time of the lock in your own time zone, and how many hours are left. Check two things before that: your **arena preset** and your **lane**.
+- 📅 The first one is planned for Thursday, 31 December. Each new one replaces the one from the week before, and it pings nobody.
+- 🛡️ **Officials:** `!lanes preview` shows you the post. Nothing is posted when you type it.
+
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote
 - 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.

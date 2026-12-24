@@ -8,7 +8,7 @@ are linked below. Read the page again before you build on a limit.
 
 | What | Where members see it | Code |
 |---|---|---|
-| **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
+| **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, lane reminder, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
 | **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:`, or with `pc:` for the pictures from members | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
@@ -16,6 +16,7 @@ are linked below. Read the page again before you build on a limit.
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
+| **A time that everybody sees in their own time zone,** with "in 18 hours": `<t:1798804800:F>` and `<t:1798804800:R>`. Works in text and in the description of an embed, not in its title or footer | Lane reminder, votes | `lib/lane-reminder.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
@@ -79,7 +80,7 @@ emoji squares.
 ## I want to …
 
 Commands with `!` are typed as Kyle, in Chrome on the Mac (skill `official-discord` first,
-for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`,
+for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`, `!lanes on`,
 `!reset`, `!recruit`, `!approve`, `!reject`, a role, `!ai off`, and `post-message.js` without
 `--dry`. If Kyle asked for exactly that, it is the yes.
 
@@ -95,6 +96,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
 | let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
+| remind both guilds on Thursdays that lanes lock | It runs by itself in a Guild Expedition season, once Kyle has typed `!lanes on`. `!lanes` shows the next date, `!lanes preview` the text. The weeks come from the sign-up entries in `lib/event-calendar.js`: a new season has to be added there, or #debug-logs says every Thursday that there is no round |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |
