@@ -73,6 +73,11 @@ emoji squares.
 
 ## I want to …
 
+Commands with `!` are typed as Kyle, in Chrome on the Mac (skill `official-discord` first,
+for the trap channels). **Anything members notice needs Kyle's yes first:** `!herovote start`,
+`!reset`, `!recruit`, `!approve`, `!reject`, a role, `!ai off`, and `post-message.js` without
+`--dry`. If Kyle asked for exactly that, it is the yes.
+
 | I want to … | Use |
 |---|---|
 | let members vote on pictures | skill `picture-vote`, `!picvote new` |
@@ -80,7 +85,7 @@ emoji squares.
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
-| let members vote on the best hero | `!herovote preview`, then `!herovote start` |
+| let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

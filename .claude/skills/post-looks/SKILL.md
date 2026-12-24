@@ -28,6 +28,9 @@ const payload = render(/* made-up data */);
 const files = { /* '1.png': '/path/to/picture.png' */ };   // the names the post uses
 
 const { allowedMentions, files: _, ...body } = JSON.parse(JSON.stringify(payload));
+const note = '🧪 Sample, not real.';
+if (body.flags & 32768) body.components.unshift({ type: 10, content: note });   // a container takes no plain text
+else body.content = `${note}\n${body.content || ''}`;
 const off = (c) => { if (c.custom_id) c.disabled = true; [...(c.components || []), c.accessory].filter(Boolean).forEach(off); };
 (body.components || []).forEach(off);
 const names = Object.keys(files), form = new FormData();
@@ -43,8 +46,17 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/sample.js
 ```
 
-- Members can see that channel, and one has voted in a test there. The sample says it
-  is a test, pings nobody, and its buttons are off.
+- **`payload` is a whole message.** If the function returns only an embed, as
+  `buildDailyReset`, `resultEmbed` and `recordsEmbed` do, write `{ embeds: [render(…)] }`.
+  For text only, `{ content: '…' }`. A color or footer that `bot.js` adds is missing here.
+- **Built inside `bot.js`,** like most embeds? Move it into a function in `lib/` first.
+  Never `require` `bot.js`: it logs in, and that is a second copy.
+- **Not for Discord's own polls.** `!herovote preview` shows the words of the hero polls,
+  as the live bot has them.
+- **A vote with 3 or 5 pictures and Other** also needs `'other.png'` in `files`:
+  `<worktree>/xyian-bot-project/assets/picture-vote-other.png`.
+- Members can see that channel, and one has voted in a test there. So the script writes
+  `🧪 Sample, not real.` on top, pings nobody and switches the buttons off.
 - Invent every id. The bot finds its own votes by the ids of their buttons.
 - A private message goes there as a sample too, never to a member.
 - Send the hard cases as well: one vote and many, a tie, nobody, the longest words
@@ -91,8 +103,9 @@ Then the same post for other people:
   a preview: Server Settings, Roles, **View Server As Role**, and **Disable** to end it.
   We have not used it yet.
 - **In a private message:** after the release, run a test vote as Kyle and open the
-  chat with XY Elder. One message, changed in place, picture under the result. Its
-  switch is real, in a test too: leave the messages switched on.
+  chat with XY Elder. Two messages: one with the vote, which changes in place when you
+  press another picture, and one with the result and the winner's picture. The switch
+  is real, in a test too: leave the messages on.
 - **Dark and light:** Kyle's Discord is dark, and our vote posts have only been looked
   at in that so far. Light is a setting of Kyle's account: ask first and switch back.
 
