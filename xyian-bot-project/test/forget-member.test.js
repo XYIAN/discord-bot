@@ -268,7 +268,8 @@ test('the quiz: her answers, counts and new badges go, and in a closed one only 
     assert.deepStrictEqual(after.open.map((r) => r.players), [{ [BEN]: before.open[0].players[BEN] }, {}]);
     assert.deepStrictEqual(after.past.map((p) => p.players), [[{ right: 2, all: true }, ...before.past[0].players.slice(1)], [before.past[1].players[0], { right: 1, all: true }]]);
     assert.deepStrictEqual([after.players, after.news], [{ [BEN]: before.players[BEN] }, [before.news[1]]]);
-    const rest = ({ open, past, players, news, ...more }) => [more, open.map((r) => ({ ...r, players: 0 })), past.map((p) => ({ ...p, players: 0 }))];
+    assert.deepStrictEqual(after.open.map((r) => r.forgotten), [1, 1], 'a number, so that a win of the others still counts');
+    const rest = ({ open, past, players, news, ...more }) => [more, open.map(({ forgotten, ...r }) => ({ ...r, players: 0 })), past.map((p) => ({ ...p, players: 0 }))];
     assert.deepStrictEqual(rest(after), rest(before), 'and nothing else changes');
     assert.deepStrictEqual(Q.standings(after.past[0]).map((s) => [s.place, s.right, s.n, s.ids]), [[1, 2, 1, []], [2, 1, 1, [BEN]], [3, 0, 1, [CAL]]]);
     const items = (quiz, who = ana) => F.look({ quiz }, who).flatMap((p) => p.items.map((i) => i.text));

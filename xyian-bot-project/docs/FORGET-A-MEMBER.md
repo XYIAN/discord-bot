@@ -51,7 +51,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
 | `trap-channel` | What happened after they wrote in the trap channel, once it is over: decided, left, or the 7 days are up. Their name as the official who decided. The posts in `#leadership-roundtable` are written again: one about them without who it was and what they wrote, one that they decided with "an official" | A case that is still open, with its mute, its post and its buttons. What was done and how it ended, on the post. A ban, and a mute that still runs for somebody who left |
-| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. `!quiz` then says "and 1 more" or "1 person" in place of the name |
+| `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. In an open one, that somebody was taken out, as a number. `!quiz` then says "and 1 more" or "1 person" in place of the name |
 | `giveaway` | Their entry, open or drawn. Their name as a winner, their previews, their name as the official who started one. Tags of them in the name of a prize | **The draw of everybody else:** the order that was drawn only closes up, the other winners have still won, nobody moves up into an empty place, and a `reroll` cannot find somebody who was taken out. How many entered, once it is drawn. If they started one that is still open, a code made from their number until the draw, because they cannot win it. The message of their preview, until an official presses a button under it: it does not work any more |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
@@ -117,7 +117,9 @@ deletion itself (in UTC) loses their name at the next start.
   message they see says so again. They get no counts and no badges for it, also not when you type
   `back` before that quiz closes. To delete this too, type `real` once more.
 - **They had played the quiz that is open:** they can play it a second time, because the bot does not
-  know any more that they did.
+  know any more that they did. By then they know the answers, so the result can show them in first place.
+  Nobody else loses anything: the win for the badge goes to the best of the others, and it still counts
+  when they were one of only five.
 
 **When a backup is put back** (or the merge with `seeds/` brings something): the ledger is
 cleaned whenever the bot reads it, and both files at every start, by the number and by the

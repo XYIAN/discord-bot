@@ -327,7 +327,7 @@ for a test and not as Kyle, except with an account made for testing.
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, contributor roles, `!grant`) lack it so far.
-- **Quiz** (v3.59.0, `lib/quiz.js` rules and texts, `lib/quiz-desk.js` the Discord half,
+- **Quiz** (`lib/quiz.js` rules and texts, `lib/quiz-desk.js` the Discord half,
   `lib/quiz-questions.js`, day and hour in `lib/quiz-config.js`): off until the owner types
   `!quiz on`. **`checked: true` means that an official has read that question. Never set it
   yourself,** and set it back to `false` when you change one. `says` has the exact words from
@@ -345,7 +345,8 @@ for a test and not as Kyle, except with an account made for testing.
   `!forget`** a closed quiz still has how many that member had right, but no id: `standings()` has
   `n` for how many are in a place and `ids` for who, so count with `n`. If they play again, their
   player has `uncounted: true` and that quiz gives them nothing, also when they are counted again
-  before it closes. After every `await`, look up the round or the item of the news again: they can
+  before it closes. They take the win from nobody either, and an open quiz keeps how many were taken out
+  of it (`forgotten`), so that five stay five for a win of the others. After every `await`, look up the round or the item of the news again: they can
   be gone from it.
 - **New members** (v3.54.0, `lib/newcomers.js` rules, `lib/newcomers-desk.js` the Discord half,
   texts in `lib/welcome.js`): role, post in #general, line in #cross-server, private message, in this

@@ -2336,9 +2336,11 @@ const quiz = createQuiz({
     },
 });
 
+/** After setupHeroVote(): when both are due in the same minute, which is the 1st on a Friday in summer, the quiz must not land between the two polls. */
 function setupQuiz() {
-    setInterval(quiz.tick, 60 * 1000);
-    quiz.tick();
+    const tick = () => heroVote.idle().then(quiz.tick);
+    setInterval(tick, 60 * 1000);
+    tick();
     console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
 }
 
