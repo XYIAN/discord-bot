@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.53.0] - 2026-12-24
+## [3.54.0] - 2026-12-24
 ### A warmer, shorter welcome
 - 👋 **New here?** The welcome in #general and the private message are much shorter now: where to talk, how to use the AI, the rules, the guilds. That is all you need on your first day.
 - 💬 **Say hi to new members!** When somebody joins, XY Elder writes a line in #cross-server and asks for their power and their main hero. Please answer them.
@@ -12,6 +12,21 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🏰 **Joining one of our guilds:** XYIAN OFFICIAL (15M+ power) and ProjectXY (8M+) both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range. Then you can't join, but you're welcome here. The recruitment post, the welcome and Arch AI all say the same now.
 - ⏰ The daily reset post also shows the time of the next reset on your own clock.
 - 🔒 For 7 days XY Elder remembers when you joined and if you wrote something. Then only the numbers stay: how many joined, wrote something and left. The [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says so too.
+
+## [3.53.0] - 2026-12-23
+### Nobody waits for a guild role without an answer
+- ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. Your request now stays on a list until an official has answered it.
+- 📬 If you lost the role, or left the server and came back, you can ask again right away.
+- 🛡️ **Officials:** a request in #leadership-roundtable now has three buttons. **XYIAN** and **ProjectXY** give the role, just like `!newxy` and `!newpxy`. **Handled** only takes the name off the list, for somebody who is in no guild or already got an answer. If they press ⚔️ again within a week, the bot tells them to ask one of you.
+- 🛡️ **The list:** every day at 9 AM Pacific, everybody who has waited for more than 12 hours is in one post in #leadership-roundtable, with the same buttons. A newer request still has its own post there. No list means that nobody has waited that long.
+- 🛡️ `!waiting` shows the list right away. `!waiting @user` puts somebody on it who asked in another way, also several at once. Did somebody press ⚔️ before it worked? This is how they get on the list.
+
+## [3.52.0] - 2026-12-23
+### Picture votes look right on your phone
+- 📱 **Nothing is cut off any more.** On a phone, the pictures of a vote lost a piece on the left and on the right. New votes show all of them together in one large picture, and you see every one whole, on a phone and on a computer.
+- 🔍 Tap the picture to see it larger. Each choice still has its own small picture next to its name.
+- 🤝 After a tie, the result shows the tied pictures next to their names.
+- 🗳️ A vote that is open right now stays as it is.
 
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote

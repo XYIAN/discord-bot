@@ -20,7 +20,7 @@
  *     replying to another, and it sent a newcomer with a real question to an
  *     admin when the role is self-serve (react 🤖). isMemberToMemberReply()
  *     keeps the bot out of conversations it was not part of; accessGateText()
- *     is the single copy of the instructions, and since v3.53.0 the 🤖 that
+ *     is the single copy of the instructions, and since v3.54.0 the 🤖 that
  *     gives the role is right under it.
  *
  *  3. Members WITH the role still got an AI answer to every line they said to
@@ -242,7 +242,7 @@ function accessGateText({ emoji, roleName }) {
         `Tap ${emoji} under this message, and you have it. Then ask again.`;
 }
 
-/** Is this message such a notice from the bot? Also one from before v3.53.0, which had no 🤖 under it. */
+/** Is this message such a notice from the bot? Also one from before v3.54.0, which had no 🤖 under it. */
 const isAccessNotice = (message, botId) => message.author?.id === botId && Boolean(message.embeds?.[0]?.description?.startsWith(NOTICE_START));
 
 /** Only a 🤖, or more of them. Not every device turns `:robot:` into one. */

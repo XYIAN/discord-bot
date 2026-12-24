@@ -314,7 +314,7 @@ test('names the role, and the emoji right under it instead of another channel', 
 test('does not send people to an admin for a self-serve role', () => {
     assert.doesNotMatch(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' }), /admin/i);
 });
-test('a notice is known again by its author and its first words, also one from before v3.53.0', () => {
+test('a notice is known again by its author and its first words, also one from before v3.54.0', () => {
     const notice = (description, id = 'elder') => ({ author: { id }, embeds: [{ description }] });
     assert.ok(isAccessNotice(notice(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' })), 'elder'));
     assert.ok(isAccessNotice(notice('🔒 **Arch AI needs the AI Enabled role.**\nReact with 🤖 on the pinned message in <#1>'), 'elder'));

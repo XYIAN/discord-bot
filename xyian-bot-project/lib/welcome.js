@@ -4,7 +4,7 @@
  * The texts somebody reads who has just joined: the post in #general, the private
  * message, and the line in #cross-server that asks everybody to say hi.
  *
- * SHORT ON PURPOSE. Until v3.53.0 the post had 176 words and named 16 channels, and the
+ * SHORT ON PURPOSE. Until v3.54.0 the post had 176 words and named 16 channels, and the
  * private message had 375. Of the 20 people who joined between 24 October and 23 December 2026, 9 never
  * wrote anything. test/welcome.test.js holds the two to 85 and 170 words: for something new in
  * here, something else has to go.
