@@ -156,14 +156,17 @@ old `seeds/` over them leaves a mix:
 
 - **Stays:** every new entry, and every correction no earlier release had made to
   the same entry.
-- **Goes back to its older text:** a path or community fact that an earlier release
-  also repaired, because the old `seeds/knowledge.json` still lists it in
-  `_repairs` or `_custom_facts_repairs`.
+- **Goes back to its older text:** a path that an earlier release also repaired,
+  because the old `seeds/knowledge.json` still lists it in `_repairs`.
+- **Stays, and `#debug-logs` names it on every boot:** a corrected community fact that
+  still opens with the same 60 characters. The old text is held back.
 - **Old and new side by side:** a community fact whose first 60 characters changed.
   The boot merge takes the two for different facts.
 
-Simulated on v3.38.4, a rollback undoes 21 of its 44 corrected paths and 5 of its
-11 corrected community facts. Booting the newer `seeds/` again brings the newer
+A rollback to v3.48.1 or older also sets corrected community facts back, and drops one
+of the two Twinborn facts. The next newer version brings them back. Simulated on
+v3.38.4, a rollback undoes 21 of its 44 corrected paths and 5 of its 11 corrected
+community facts. Booting the newer `seeds/` again brings the newer
 text back, the wrong part included, which is what the corrective fragment has to
 match.
 

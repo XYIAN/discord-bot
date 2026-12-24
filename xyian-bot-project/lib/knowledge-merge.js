@@ -175,6 +175,7 @@ function mergeFragment(live, fragment, opts) {
                 if (!satisfied) unmatchedRepairs.push(from);
                 continue;
             }
+            if (merged.custom_facts[idx].text === to) continue;   // a replayed repair of capitals or spacing alone
             if (!allowed) { conflicts.push(`custom_facts[${idx}]`); continue; }
             const entry = clone(merged.custom_facts[idx]);
             entry.text = to;
@@ -309,18 +310,20 @@ function withSeedManifests(existingSeed, merged, repairedPaths, customRepairs) {
     }
 
     const cf = Array.isArray(prev._custom_facts_repairs) ? prev._custom_facts_repairs.slice() : [];
-    const seen = new Set(cf.map((r) => normFactText(r && r.match_text)));
     for (const r of customRepairs || []) {
         if (!r || typeof r.match_text !== 'string' || typeof r.text !== 'string') continue;
         const key = normFactText(r.match_text);
-        if (!key || seen.has(key)) continue;
-        cf.push({
+        if (!key) continue;
+        const recorded = cf.findIndex((e) => normFactText(e && e.match_text) === key);
+        // A recorded repair of capitals or spacing alone also matches its own result, so the
+        // boot would undo the next repair of that fact with it. The next one takes its place.
+        if (recorded !== -1 && normFactText(cf[recorded].text) !== key) continue;
+        cf.splice(recorded === -1 ? cf.length : recorded, recorded === -1 ? 0 : 1, {
             match_text: r.match_text,
             text: r.text,
             ...(r.reason ? { reason: r.reason } : {}),
             ...(r.repaired_at ? { repaired_at: r.repaired_at } : {}),
         });
-        seen.add(key);
     }
 
     const out = clone(merged);

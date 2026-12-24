@@ -336,6 +336,25 @@ test('manifests ACCUMULATE across runs and never duplicate', () => {
     assert.deepStrictEqual(second._repairs, ['x.y', 'p.q']);
     assert.deepStrictEqual(second._custom_facts_repairs.map((r) => r.match_text), ['old', 'o2']);
 });
+test('a repair of capitals alone: a replay is a no-op, and the next repair of that fact takes its place', () => {
+    const { applyCustomFactRepairs } = require('../lib/contributions');
+    const step = (seed, match_text, text) => {
+        const repairs = [{ match_text, text }];
+        const r = mergeFragment(withoutSeedManifests(seed), { custom_facts_repairs: repairs }, { allowRepair: ['custom_facts'] });
+        assert.deepStrictEqual(r.repaired, ['custom_facts[0]']);
+        const replay = mergeFragment(r.merged, { custom_facts_repairs: repairs });
+        assert.deepStrictEqual([replay.repaired, replay.conflicts, replay.unmatchedRepairs], [[], [], []]);
+        return withSeedManifests(seed, r.merged, r.repaired, repairs);
+    };
+    const first = step({ custom_facts: [{ text: 'the Bow' }] }, 'the Bow', 'The bow');
+    for (const next of ['The Bow', 'The bow does 10%']) {
+        const seed = step(first, 'The bow', next);
+        for (const live of ['the Bow', 'The bow', next]) {
+            const { knowledge } = applyCustomFactRepairs({ custom_facts: [{ text: live }] }, seed);
+            assert.deepStrictEqual(knowledge.custom_facts, [{ text: next }], `${live} → ${next}`);
+        }
+    }
+});
 test('custom_facts[N] paths are NOT topic repairs — they go in the fact manifest by text', () => {
     const out = withSeedManifests({}, {}, ['custom_facts[36]', 'a.b'], []);
     assert.deepStrictEqual(out._repairs, ['a.b']);
