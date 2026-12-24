@@ -52,6 +52,7 @@ const isVote = (p) => Boolean(body(p).flags & V2);
 
 const sent = [];           // everything since the last say()
 const posted = [];         // every message that exists in a channel: { id, to, payload }
+const answered = [];       // the same for the bot's answers to commands
 let seq = 0;
 const snowflake = () => String(((BigInt(Date.now()) - 1420070400000n) << 22n) + BigInt(++seq));
 const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008, status: 404 });
@@ -61,7 +62,7 @@ function channelNamed(id, name) {
         id, name, type: 0, guildId: 'g', guild: { id: 'g' }, isThread: () => false, isTextBased: () => true, sendTyping: async () => {},
         send: async (p) => { const m = { id: snowflake(), to: id, payload: asPayload(p) }; posted.push(m); sent.push({ to: id, id: m.id, ...asPayload(p) }); return { id: m.id, channelId: id, guildId: 'g', poll: null }; },
         messages: {
-            edit: async (mid, p) => { const m = posted.find((x) => x.to === id && x.id === String(mid)); if (!m) throw gone(); m.payload = { ...m.payload, ...asPayload(p) }; return { id: m.id }; },
+            edit: async (mid, p) => { const m = [...posted, ...answered].find((x) => x.to === id && x.id === String(mid)); if (!m) throw gone(); m.payload = { ...m.payload, ...asPayload(p) }; return { id: m.id }; },
             delete: async (mid) => { const i = posted.findIndex((x) => x.to === id && x.id === String(mid)); if (i < 0) throw gone(); posted.splice(i, 1); },
         },
     };
@@ -72,7 +73,7 @@ client.channels.fetch = async (id) => channels[id] || channelNamed(id, `channel-
 client.rest.get = async (route, options = {}) => {
     const [, , channelId, , messageId] = route.split('/');
     const raw = (m) => { const b = body(m.payload); return { id: m.id, channel_id: m.to, author: { id: 'elder', bot: true }, content: b.content || '', embeds: b.embeds || [], components: JSON.parse(JSON.stringify(b.components || []).replace(/attachment:\/\//g, `https://cdn.invalid/attachments/${m.id}/`)), flags: b.flags || 0 }; };
-    const here = posted.filter((m) => m.to === channelId);
+    const here = [...posted, ...answered].filter((m) => m.to === channelId);
     if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw gone(); return raw(m); }
     const after = options.query && options.query.get && options.query.get('after');
     return here.filter((m) => !after || BigInt(m.id) > BigInt(after)).slice(0, 100).reverse().map(raw);
@@ -92,18 +93,18 @@ async function say(from, text, { channel = LAB, held = [], files = [] } = {}) {
         id: String(messageSeq++), author: user, member, guild, guildId: 'g', channel: channels[channel], channelId: channel, content: text, createdTimestamp: Date.now(), webhookId: null, system: false, partial: false, reference: null,
         attachments: new Collection(files.map((f) => [f.id, f])), embeds: [], reactions: { cache: new Collection() }, mentions: { repliedUser: null, users: new Collection(), members: new Collection(), roles: new Collection() },
         fetchReference: async () => { throw gone(); },
-        reply: async (p) => { sent.push({ to: channel, reply: true, ...asPayload(p) }); return { id: 'r' }; },
+        reply: async (p) => { const m = { id: snowflake(), to: channel, payload: asPayload(p) }; answered.push(m); sent.push({ to: channel, reply: true, id: m.id, ...asPayload(p) }); return { id: m.id }; },
     };
     for (const fn of client.listeners('messageCreate')) await fn(message);
     const replies = sent.filter((p) => p.reply);
     return { reply: replies[0], replies, log: sent.filter((p) => p.to === DEBUG), officials: sent.filter((p) => p.to === ROUNDTABLE), votes: sent.filter((p) => !p.reply && isVote(p)), all: sent.slice() };
 }
-/** A button or a text box arriving. Runs every interactionCreate listener of the real bot. */
-async function press(userId, customId, { kind = 'button', text } = {}) {
+/** A button, a menu or a text box arriving. Runs every interactionCreate listener of the real bot. */
+async function press(userId, customId, { kind = 'button', text, values = [], held = [], on = '1', channel = LAB } = {}) {
     const i = {
-        id: String(messageSeq++), customId, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: LAB, message: { id: '1' }, replies: [], modals: [], replied: false, deferred: false,
-        isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isChatInputCommand: () => false, isCommand: () => false, isContextMenuCommand: () => false, isAutocomplete: () => false, isStringSelectMenu: () => false, isAnySelectMenu: () => false, isMessageComponent: () => kind === 'button', isRepliable: () => true, inGuild: () => true,
-        fields: { getTextInputValue: (key) => { assert.strictEqual(key, 'idea'); return text; } },
+        id: String(messageSeq++), customId, values, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])) } }, guildId: 'g', channelId: channel, message: { id: on }, replies: [], modals: [], replied: false, deferred: false,
+        isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isChatInputCommand: () => false, isCommand: () => false, isContextMenuCommand: () => false, isAutocomplete: () => false, isStringSelectMenu: () => kind === 'menu', isAnySelectMenu: () => kind === 'menu', isMessageComponent: () => kind === 'button', isRepliable: () => true, inGuild: () => true,
+        fields: { getTextInputValue: (key) => (key === 'idea' ? text : text[key]) },
         reply: async (p) => { i.replied = true; i.replies.push(p); return {}; },
         showModal: async (m) => { i.replied = true; i.modals.push(typeof m.toJSON === 'function' ? m.toJSON() : m); },
         deferReply: async () => { i.deferred = true; }, deferUpdate: async () => { i.deferred = true; }, editReply: async (p) => { i.replies.push(p); }, followUp: async (p) => { i.replies.push(p); },
@@ -142,7 +143,7 @@ test('any member can look, also in #general, under both names', async () => {
 });
 
 test('a member is refused start, test, preview, close, cancel and hide, with a line in #debug-logs, and nothing changes', async () => {
-    for (const typed of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close', 'close real', 'cancel', 'cancel real', 'cancel test', 'hide 12345', 'START Q? | A | B', 'Cancel REAL']) {
+    for (const typed of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close', 'close real', 'cancel', 'cancel real', 'cancel test', 'hide 12345', 'new', 'new Q? | A | B', 'START Q? | A | B', 'Cancel REAL']) {
         for (const channel of [LAB, GENERAL]) {
             const { reply, replies, log, votes, officials } = await say('ana', `!picvote ${typed}`, { channel, files: pictures(1) });
             const word = typed.split(' ')[0].toLowerCase();
@@ -169,6 +170,8 @@ test('SECURITY: a refusal repeats nothing the member typed after the first word,
         ['!picvote start@everyone ZEBRA | A | B', ['@everyone', 'ZEBRA']],
         ['!picvote START\t@everyone\tZEBRA', ['@everyone', 'ZEBRA']],
         ['!picvote hide <@&123>', ['<@&', '123']],
+        ['!picvote new @everyone ZEBRA | A | B', ['@everyone', 'ZEBRA']],
+        ['!picvote history @everyone ZEBRA', ['@everyone', 'ZEBRA']],
         ['!picvote hide @everyone <@&123> ZEBRA', ['@everyone', '<@&', '123', 'ZEBRA']],
         ['!picvote hide\n<@&123>', ['<@&', '123']],
         ['!picvote cancel real @here ZEBRA', ['@here', 'ZEBRA', 'real']],
@@ -206,7 +209,7 @@ test('a moderator can hide, but cannot start, close or cancel', async () => {
     const hide = await say('mia', '!picvote hide 12345', MOD);
     assert.doesNotMatch(said(hide.reply), DENIED);
     assert.strictEqual(hide.log.length, 0);
-    for (const word of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close real', 'cancel real']) {
+    for (const word of ['new', 'start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close real', 'cancel real']) {
         const { reply, log } = await say('mia', `!picvote ${word}`, { ...MOD, files: pictures(1) });
         assert.match(said(reply), DENIED, word);
         assert.match(log[0].content, new RegExp(`Denied.*!picvote ${word.split(' ')[0]}`));
@@ -408,17 +411,57 @@ test('a cancelled real vote is reported in #debug-logs, without pings, and not t
     assert.strictEqual(state().past.length, 1, 'a cancelled vote has no result to keep');
 });
 
+test('any member can look at the past, also in #general, without a ping and without a line in #debug-logs', async () => {
+    for (const typed of ['!picvote history', '!picturevote history 1', '!picvote HISTORY 9']) {
+        const { reply, log } = await say('ana', typed, { channel: GENERAL });
+        assert.doesNotMatch(said(reply), DENIED, typed);
+        assert.match(said(reply), /Which banner next\?|past vote/, typed);
+        assert.strictEqual(log.length, 0);
+        pingsOnly(reply, 'ana', typed);
+    }
+});
+
+test('an official sets a vote up in the panel: menus, words, start, through the real listener', async () => {
+    const { reply, votes } = await say('ben', '!picvote new', { ...ADMIN, files: pictures(2) });
+    assert.ok(isVote(reply), said(reply));
+    pingsOnly(reply, 'ben', 'the panel');
+    assert.strictEqual(votes.length, 0);
+    const on = reply.id, draft = state().drafts[0], id = (what) => `pv:${draft.id}:${what}`;
+    const panel = () => answered.find((m) => m.id === on).payload;
+    const stranger = await press('ana', id('start'), { on });
+    assert.deepStrictEqual([stranger.replies.length, stranger.replies[0].flags, stranger.deferred], [1, ONLY_YOU, false]);
+    const demoted = await press('ben', id('start'), { on });
+    assert.match(said(demoted.replies[0]), /Only officials/, 'the role was taken away after the panel was opened');
+    assert.ok(!open());
+
+    await press('ben', id('color'), { on, ...ADMIN, kind: 'menu', values: ['gold'] });
+    await press('ben', id('options'), { on, ...ADMIN, kind: 'menu', values: ['hide'] });
+    assert.strictEqual((await press('ben', id('edit'), { on, ...ADMIN })).modals[0].custom_id, id('words'));
+    await press('ben', id('words'), { on, ...ADMIN, kind: 'modal', text: { question: 'Which frame?', choices: 'Oak\nSteel' } });
+    assert.ok(said(panel()).includes('Which frame?') && said(panel()).includes('**Steel**'));
+    const before = fetched.length;
+    sent.length = 0;
+    await press('ben', id('start'), { on, ...ADMIN });
+    const post = sent.filter((p) => isVote(p));
+    assert.deepStrictEqual([post.length, open().color, open().hideNumbers, open().other, open().question], [1, 'gold', true, false, 'Which frame?']);
+    assert.deepStrictEqual(fetched.slice(before), [1, 2].map((n) => `https://cdn.invalid/attachments/${on}/${n}.png`), 'the pictures come from the panel');
+    pingsOnly(post[0], null, 'the vote');
+    assert.ok(said(panel()).includes(`/${post[0].id}`));
+    assert.deepStrictEqual(state().drafts, []);
+    await say('ben', '!picvote cancel real', ADMIN);
+});
+
 test('!help names it for members and admins, and still fits in an embed', async () => {
     for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
         const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
-        assert.match(help, /!picvote/, who);
+        for (const part of ['!picvote history', '!picvote new', '!picvote hide']) assert.ok(help.includes(part), `${who}: ${part}`);
         assert.ok(help.length <= 4096, `${who}: ${help.length} characters`);
     }
 });
 
 test('the vote only ever writes its own state file, never the knowledge base or the hero vote', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['picture-vote']);
-    assert.deepStrictEqual(Object.keys(state()).sort(), ['open', 'past']);
+    assert.deepStrictEqual(Object.keys(state()).sort(), ['drafts', 'open', 'past']);
 });
 
 test('nothing but the picture downloads touched the network', () => {
