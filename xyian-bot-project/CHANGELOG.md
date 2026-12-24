@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [Unreleased]
+### Arch AI has new answers, most of them from players here
+- 🔧 **Four answers were wrong or misleading. They are fixed.** Your gear does not count in Shackled Jungle. The rating there is not your total Power. After the Dragoon Crossbow, Godforge the Amulet if you wear all six Dragoon pieces, or the Helmet in a mixed set. And Enkidu is not only from an event: Epic choice shards work too.
+- ⚔️ **Ask about gear:** what a Swapping Orb does, how to swap your whole set, and how to get from full Dragoon to the mixed set for PvE.
+- 🌿 **Ask about runes and skills:** what Life Surge and Piercing Arrow do, why Charged Arrow does not go with Energy Ring, and the best runes for Shackled Jungle.
+- 🏟️ **Ask about Hero Arena:** why you can lose a battle although you lost fewer heroes, and which opponent to attack if you only want the rewards.
+- 🐒 **Ask about heroes and more:** how many stars Wukong's stone monkey skin should have, a good skin for Otta, which artifact to take first, and tips from the last Umbral Tempest season.
+- 🙏 Most of this is advice from experienced players, not official. Thank you for sharing it! Do you know better? Tell XY Elder with `!suggest`.
+
 ## [3.56.0] - 2026-12-24
 ### A picture vote that comes late still counts
 - 🖼️ Sometimes the post of a new picture vote shows up a little late, because Discord was slow. Its buttons work now, and your vote counts.
