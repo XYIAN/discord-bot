@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.49.5] - 2026-12-23
+## [3.49.3] - 2026-12-23
 
 Your 👍 and 👎 count as yours again.
 

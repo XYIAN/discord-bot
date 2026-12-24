@@ -4,7 +4,7 @@
 // 👍 and 👎 under an answer in #arch-ai: which question, how the answer began,
 // which of the two, and who pressed it. legal/xy-elder-privacy.md tells members so.
 // v3.49.1 left the name out and took the older ones off; the owner wants it kept,
-// so ratings have it again since v3.49.5. The id is there because names change.
+// so ratings have it again since v3.49.3. The id is there because names change.
 //
 // The file (data/feedback.json) lives on the bot's private storage only. It is in
 // .gitignore, and test/feedback-log.test.js fails if it could get into this public repo.

@@ -20,7 +20,7 @@ test('a rating keeps the question, the start of the answer, the emoji and who pr
     assert.deepStrictEqual(addRating([], rating({ answer: 'x'.repeat(300) })),
         [{ question: 'q', answer: 'x'.repeat(200), emoji: '👍', userId: '1001', username: 'somebody', timestamp: '2026-12-24T05:00:00.000Z' }]);
 });
-test('ratings without a name, saved by v3.49.1 to v3.49.4, stay as they are', () => {
+test('ratings without a name, saved by v3.49.1 and v3.49.2, stay as they are', () => {
     const nameless = { question: 'p', answer: 'b', emoji: '👎', timestamp: 't' };
     const next = addRating([nameless], rating());
     assert.deepStrictEqual(next[0], nameless);
