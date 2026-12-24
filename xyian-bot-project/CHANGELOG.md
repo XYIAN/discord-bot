@@ -12,6 +12,24 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🛡️ **The list:** every day at 9 AM Pacific, everybody who has waited for more than 12 hours is in one post in #leadership-roundtable, with the same buttons. A newer request still has its own post there. No list means that nobody has waited that long.
 - 🛡️ `!waiting` shows the list right away. `!waiting @user` puts somebody on it who asked in another way, also several at once. Did somebody press ⚔️ before it worked? This is how they get on the list.
 
+## [3.51.0] - 2026-12-23
+### Your picture in a vote
+- 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
+- 👀 The officials look at every picture first, see who sent it, and pick up to 6. Not every one gets in, and the bot does not tell you if yours did. You see it when the vote starts.
+- 🔁 One picture each. Changed your mind? Send a new one and it takes the place of the old one. You have 3 tries.
+- 🖼️ PNG, JPG or WebP, up to 4 MB, and 256 to 4096 pixels on each side. Square ones look best. GIFs do not work.
+- 📍 Phones often write into a photo where it was taken. The bot cuts that out before it passes your picture on.
+- 🛡️ **Officials:** `!picvote collect New server icon?` asks for pictures, for 7 days or as long as you say (`| 3 days`). Each one comes to #leadership-roundtable, blurred, with the buttons **Put it in the vote** and **No**.
+- 🛡️ Then type `!picvote new` without a picture. The panel opens with the picked pictures, their names and the question. Once the vote starts, the messages with the pictures go away and the bot forgets who sent what. Only the line in #debug-logs about a refused one stays.
+
+## [3.50.2] - 2026-12-23
+
+XY Elder knows how long an Umbral Tempest season lasts: 4 weeks.
+
+- 🌪️ **The last season is over.** It began on 16 November with the Plant class, so it ended around 14 December. The start of the next one hasn't been announced.
+- 🙏 Thank you to the players in the official Archero 2 Discord who confirmed it.
+- **Do you see a new season in the game?** Tell XY Elder with `!suggest`.
+
 ## [3.50.1] - 2026-12-23
 
 The ⚔️ in the welcome message works now.

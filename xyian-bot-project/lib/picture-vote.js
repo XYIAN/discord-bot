@@ -93,6 +93,20 @@ function cleanIdea(s) {
  */
 const plain = (s) => s.replace(/[\\*_~`|[\]()<>#@:]/g, '\\$&');
 const short = (s, most) => (s.length > most ? `${s.slice(0, most - 1).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : s);
+/** The name of a picture that a member sent in: it shows as it was typed too. With very many signs its end is cut off, or six of them would not fit into one post. */
+function asTyped(name) {
+    let out = '';
+    for (const sign of name) {
+        if (out.length + plain(sign).length > 90) return `${out}…`;
+        out += plain(sign);
+    }
+    return out;
+}
+/**
+ * A choice in a text. On a button and beside a picture Discord shows it as it is. `fromMembers`: see lib/picture-collect.js. Officials may use bold and emoji in theirs.
+ * The rows of tally() have it done already, also the ones that are kept after closing, so "Who voted?" and the results use them as they are.
+ */
+const choiceText = ({ fromMembers }, choice) => (fromMembers ? asTyped(choice) : choice);
 
 // ── Options ─────────────────────────────────────────────────────────────────
 
@@ -107,13 +121,14 @@ const COLORS = {
 const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
 
 /** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
-const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color }) => ({
+const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color, fromMembers }) => ({
     ...(other === false ? { other: false } : {}),
     ...(hideNumbers ? { hideNumbers: true } : {}),
     ...(dms === false ? { dms: false } : {}),
     ...(lastCall === false ? { lastCall: false } : {}),
     ...(names ? { names: true } : {}),
     ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
+    ...(fromMembers ? { fromMembers: true } : {}),
 });
 
 /** Other is always the last row, unless the vote has none. */
@@ -190,7 +205,7 @@ function createVote({ id, question, choices, days, images, guildId, channelId, t
 // ── The panel of `!picvote new` ─────────────────────────────────────────────
 // A draft becomes a vote with the SAME id, so one panel can never open two.
 
-const createDraft = ({ id, question, choices, days, images, by, now }) => ({ id, question, choices, days, images, by, at: now });
+const createDraft = ({ id, question, choices, days, images, by, now, fromMembers }) => ({ id, question, choices, days, images, by, at: now, ...(fromMembers ? { fromMembers } : {}) });
 const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
 /** Without the oldest ones that are too many. `inUse(id)`: that one has to stay. */
 function newestDrafts(drafts, inUse) {
@@ -264,7 +279,7 @@ function tally(vote) {
         const votes = ballots.filter(([, b]) => b.choice === choice).length;
         // 199 of 200 is not 100%, and 1 of 300 is not 0%.
         const rounded = Math.min(99, Math.max(1, Math.round((votes / total) * 100)));
-        return { label, votes, percent: !votes ? 0 : votes === total ? 100 : rounded };
+        return { label: choiceText(vote, label), votes, percent: !votes ? 0 : votes === total ? 100 : rounded };
     });
     const most = Math.max(...rows.map((r) => r.votes));
     return {
@@ -356,7 +371,7 @@ function render(vote, { state, buttons: withButtons = true }) {
     if (vote.tile) pictures.push(picture(vote.tile, 'Other: your own idea'));
 
     const choices = choiceRows({ rows, other: vote.other }).map((r, i) => (onePerChoice
-        ? { type: TYPE.section, components: [text(line(r))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
+        ? { type: TYPE.section, components: [text(line(r))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], vote.choices[i]) } }
         : text(line(r))));
     const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE, vote.reworded && REWORDED_NOTE].filter(Boolean).join(' ');
     const ends = closed
@@ -486,7 +501,7 @@ function standings({ rows, other, color }) {
 /** The pictures that belong on the result: the winner's, all of them in a tie, or the only one there is. */
 function winnerPictures(vote) {
     if (vote.images.length !== vote.choices.length) return vote.images.map((name) => ({ name, label: vote.question }));
-    return choiceRows({ ...tally(vote), other: vote.other }).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label }] : []));
+    return choiceRows({ ...tally(vote), other: vote.other }).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label, ...(r.label === vote.choices[i] ? {} : { alt: vote.choices[i] }) }] : []));
 }
 
 const written = (components = []) => components.reduce((n, c) => n + (c.content || '').length + written(c.components), 0);
@@ -503,8 +518,8 @@ function result({ id, question, closedAt, total, rows, ideas, url, pictures = []
     const typed = ideaLines(ideas);
     // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
     const shown = pictures.length > 1 && pictures.length % 2
-        ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
-        : inPairs(pictures.map((p) => picture(p.name, p.label)));
+        ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.alt || p.label) } }))
+        : inPairs(pictures.map((p) => picture(p.name, p.alt || p.label)));
     const words = [
         text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
         ...shown,
@@ -656,7 +671,7 @@ function switched(message, off) {
  */
 function voteLetter(vote, userId, { url, off }) {
     const { choice, text: idea, hidden } = ballotOf(vote, userId);
-    const what = choice !== 'other' ? `You voted for **${vote.choices[choice]}**.` : hidden ? text.ideaHidden() : `You voted for your own idea: “${plain(idea)}”`;
+    const what = choice !== 'other' ? `You voted for **${choiceText(vote, vote.choices[choice])}**.` : hidden ? text.ideaHidden() : `You voted for your own idea: “${plain(idea)}”`;
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
@@ -705,7 +720,7 @@ function reword(vote, { question, choices, seen, now }) {
     const moved = (names) => words.choices.find((c, i) => c !== vote.choices[i] && names.some((name, j) => i !== j && asRead(name) === asRead(c)));
     if (moved(vote.choices)) return no(text.edit.order());
     const before = vote.reworded || [], taken = before.map(moved).find(Boolean);
-    if (taken) return no(text.edit.taken(taken));
+    if (taken) return no(text.edit.taken(choiceText(vote, taken)));
     if (words.question === vote.question && words.choices.every((c, i) => c === vote.choices[i])) return { why: text.edit.nothing() };
     const voted = Object.keys(vote.ballots).length > 0;
     return { vote: changed(vote, { question: words.question, choices: words.choices, ...(voted ? { reworded: [...before, vote.choices] } : {}) }, now) };
@@ -730,7 +745,7 @@ const rewordModal = (vote) => wordsModal({ ...vote, typed: null }, {
 function editPanel(vote, { url, done }) {
     const { total } = tally(vote);
     return {
-        content: `${done ? `${done}\n\n` : ''}✏️ **Change the ${vote.test ? 'test ' : ''}vote:** “${vote.question}”\n${vote.choices.map((c, i) => `${i + 1}. ${c}`).join('\n')}\nOpen until ${stamp(vote.closesAt, 'F')}, ${count(total)} so far. Every vote stays with its choice. [Go to the vote](${url})`,
+        content: `${done ? `${done}\n\n` : ''}✏️ **Change the ${vote.test ? 'test ' : ''}vote:** “${vote.question}”\n${vote.choices.map((c, i) => `${i + 1}. ${choiceText(vote, c)}`).join('\n')}\nOpen until ${stamp(vote.closesAt, 'F')}, ${count(total)} so far. Every vote stays with its choice. [Go to the vote](${url})`,
         flags: NO_EMBEDS,
         components: [
             { type: TYPE.row, components: [{ type: TYPE.button, style: 1, label: 'Change the words', custom_id: `pv:${vote.id}:reword` }] },
@@ -745,7 +760,7 @@ function changesOf(before, after) {
     const line = (what, a, b) => (a === b ? [] : [`${what}: ${a} → ${b}`]);
     return [
         ...line('Question', `“${before.question}”`, `“${after.question}”`),
-        ...before.choices.flatMap((c, i) => line(`Choice ${i + 1}`, `“${c}”`, `“${after.choices[i]}”`)),
+        ...before.choices.flatMap((c, i) => line(`Choice ${i + 1}`, `“${choiceText(before, c)}”`, `“${choiceText(after, after.choices[i])}”`)),
         ...line('Open until', stamp(before.closesAt, 'f'), stamp(after.closesAt, 'f')),
     ].join('\n');
 }
@@ -805,10 +820,10 @@ const offerIsOver = (offer, now) => now - offer.at >= RUNOFF.ms;
 function createRunoff(offer, { by, now }) {
     const { id, question, choices, votes, url, asked, test } = offer;
     const vote = createVote({ ...offer, question: short(`Run-off: ${question}`, LIMITS.question), days: RUNOFF.days, runoffOf: offer.of, by, now });
-    return { ...vote, tie: { id, question, choices, votes, url, asked, ...(test ? { test } : {}) } };
+    return { ...vote, tie: { id, question, choices, votes, url, asked, ...(offer.fromMembers ? { fromMembers: true } : {}), ...(test ? { test } : {}) } };
 }
 
-const tieLine = ({ question, choices, votes, url, last }) => `🤝 **${last ? 'The run-off is a tie too' : 'A tie'}:** “${question}”\n${listed(choices)} have ${count(votes)} each. [See the result](${url})`;
+const tieLine = ({ question, choices, votes, url, last, fromMembers }) => `🤝 **${last ? 'The run-off is a tie too' : 'A tie'}:** “${question}”\n${listed(choices.map((c) => choiceText({ fromMembers }, c)))} have ${count(votes)} each. [See the result](${url})`;
 /** The message to the officials. `then` takes the place of the button, once that is of no use any more. */
 function offerMessage(offer, then) {
     const asks = !offer.last && !then;
@@ -893,7 +908,7 @@ const text = {
     noneOpen: () => 'There is no open picture vote.',
     noTestOpen: () => 'There is no open test vote.',
     elsewhere: (vote) => `The only open vote is the test vote in <#${vote.channelId}>. Add the word \`test\` to mean that one.`,
-    sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.\nIf you mean it, type \`!picvote ${action} real\`.`,
+    sure: (action, vote) => `⚠️ This would ${action === 'close' ? 'end the real vote now' : 'delete the real vote with all its votes'}: “${vote.question}”, ${count(Object.keys(vote.ballots).length)} so far.${action === 'cancel' && vote.fromMembers && !vote.tie ? ' Its pictures came from members and go with it, so save the ones you still need.' : ''}\nIf you mean it, type \`!picvote ${action} real\`.`,
     closed: (vote) => `✅ The ${vote.test ? 'test ' : ''}vote is closed and the result is posted in <#${vote.channelId}>.`,
     endedByHand: () => 'The post was already deleted, so the vote ended without a result.',
     cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,
@@ -992,4 +1007,5 @@ module.exports = {
     whoVoted, trialOf,
     letterOf, setLetter, oweLetter, lettersDue, createMailing, mailingIsOver, checkOff, switched, voteLetter, resultLetter,
     render, ideaModal, winnerPictures, result, resultPayload, isResultOf, leadsTo, mediaOf, historyList, colorOf, stamp, count, text,
+    cleanIdea, asRead, asTyped, choiceText,
 };

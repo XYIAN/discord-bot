@@ -1,0 +1,20 @@
+{
+  "_meta": {
+    "source": "The guild owner asked in the official Archero 2 Discord, #archero-2, on 23 December 2026: 'Quick check: an Umbral Tempest season runs 4 weeks, right?' Two players answered with a thumbs up, one of them with that server's 'Archero 2 Helper' role. The guild owner accepted it the same day.",
+    "confidence": "Community confirmation, not a developer statement. It fits our own #umbral-tempest channel: members wrote about last minute ranking runs on 13 December 2026, four weeks after the start on 16 November, and nothing since. The end of that season is worked out from start and length, so it is told as 'around'.",
+    "transcript": "docs/game-knowledge/updates/2026-12-23-umbral-tempest-season.md",
+    "conflictsWithLive": [
+      "umbral_tempest.overview",
+      "umbral_tempest.season_4_status",
+      "umbral_tempest.coverage_caveat",
+      "umbral_tempest.new_season_november_2026"
+    ]
+  },
+  "umbral_tempest": {
+    "season_length": "An Umbral Tempest season lasts 4 weeks, confirmed by players in the official Archero 2 Discord (December 2026). No official notice prints the length.",
+    "overview": "Umbral Tempest is a large recurring seasonal event in Archero 2, opened from the bottom action bar on the home screen. A season lasts 4 weeks (see season_length). The last season recorded here began on 16 November 2026 (UTC), so it ended around 14 December 2026. It came after Season 4 (31 August 2026). Its announcement (Halloween update in-game Notice, captured 3 November 2026) prints no season number — do not call it Season 5 (see new_season_november_2026).",
+    "season_4_status": "Umbral Tempest Season 4 is over: it began on 31 August 2026 (the start date given in the official Archero 2 patch notes of 28 Aug 2026). The season after it began on 16 November 2026 (UTC) and ended around 14 December 2026 (see new_season_november_2026). The day Season 4 ended is not documented. All Season 4 detail here comes from those pre-launch patch notes and describes the season as it was ANNOUNCED, not as observed in play. The Version 1.1.9 in-game Notice of 17 September 2026 mentions the [Umbral Tempest] season only in a bug fix (see sword_strike_affixes_fix).",
+    "coverage_caveat": "Coverage of Umbral Tempest is thin: everything recorded is Season 4 pre-launch announcement material from the 28 Aug 2026 patch notes, plus one bug fix from the Version 1.1.9 in-game Notice of 17 September 2026 about the Sword Strike buff affixes (see sword_strike_affixes_fix), plus the announcement, in the Halloween update in-game Notice captured 3 November 2026, of the season that began 16 November 2026 (UTC) with the Plant class (see new_season_november_2026 and plant_class), plus the length of a season from players (see season_length). The event's core loop, currencies, rewards, affixes and the seasons before Season 4 are NOT documented. Do not infer general Umbral Tempest mechanics from these notes.",
+    "new_season_november_2026": "The last Umbral Tempest season recorded here began on 16 November 2026 (UTC), the date given in the Halloween update in-game Notice captured 3 November 2026. A season lasts 4 weeks (see season_length), so it ended around 14 December 2026. The start of the next season had not been announced when this was written on 23 December 2026: say so, and never work out a date for it. This season brought the all-new Plant class and its skills, with new progression paths and build combos, to team up against the enemy tide. That notice does not print the season's number (do not call it Season 5), say when Season 4 ended or list the Plant class's skills — say so and point at !suggest. This season is not the Guild Expedition season, not an All-Star Cup season, and not the Pumpkin Rhapsody Halloween event."
+  }
+}
