@@ -26,8 +26,9 @@ messages that voters already have do not change. They link to the post.
 
 ## 2. Dry run
 
-The link to the vote is in the bot's answer to `!picvote`. Use the main checkout's copy:
-it has the `.env`, and what the script keeps does not go away with a worktree.
+The bot's answer to `!picvote` has the link to the REAL vote, never to a test. Use the
+main checkout's copy of the script: it has the `.env`, and what it keeps does not go away
+with a worktree. Not there? Then that checkout is behind: `git -C "$MAIN" pull --ff-only`.
 
 ```bash
 MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
@@ -36,18 +37,21 @@ node "$MAIN/xyian-bot-project/scripts/swap-vote-pictures.js" '<link to the vote>
 ```
 
 It names the vote (`🖼️ The REAL vote` or `🧪 A test vote`), lists which file goes
-where, and marks a picture of another size with `⚠️`. Read the list slowly. **The
-script cannot see that two pictures are mixed up,** and members would then vote for
-the wrong one.
+where, and marks a PNG of another size with `⚠️`. It cannot read the size of a JPEG, GIF
+or WebP, so there it always names the old one: compare with
+`sips -g pixelWidth -g pixelHeight <file>`. Read the list slowly. **The script cannot see
+that two pictures are mixed up,** and members would then vote for the wrong one.
 
 ## 3. Rehearse on a test vote
 
 In `#beta-testing`, as Kyle in Chrome on the Mac (`picture-vote`, section 2):
 
 1. `!picvote test Swapping pictures? | … | 1 day` with the OLD pictures. Press one.
-2. Run the script on the link of the test vote, with `--apply`.
-3. **Press a different button.** The numbers change, and the new pictures have to
-   stay: this is the bot's own edit.
+2. Take the link from the bot's answer to `!picvote test`, not the one from section 2.
+   Run the script without `--apply`. The first line has to say `🧪 A test vote`. Then
+   add `--apply`.
+3. **Press a different picture,** not Other…, so that a picture wins. The numbers change,
+   and the new pictures have to stay: this is the bot's own edit.
 4. `!picvote close test`. The result has to show the new picture of the winner.
 
 ## 4. Kyle's yes
@@ -58,9 +62,9 @@ A yes to a picture is not a yes to the swap, so ask for both.
 
 ## 5. Swap
 
-The same command as in step 2, with `--apply` at the end. It keeps the old post and
-its pictures in a folder under `screenshots/`, looks at the post once more, and only
-then changes it. It pings nobody.
+The same command as in section 2, with `--apply --real` at the end. Without `--real` the
+script leaves the real vote alone. It keeps the old post and its pictures in a folder under
+`screenshots/`, looks at the post once more, and only then changes it. It pings nobody.
 
 ## 6. Prove it
 
@@ -72,12 +76,13 @@ then changes it. It pings nobody.
 
 ## 7. If it goes wrong
 
-**To go back,** run the command the script printed at the end. It puts the kept
-pictures in again, and the votes stay as they are. Never commit that folder: it can
+**To go back,** run the command the script printed at the end, from any folder. It puts
+the kept pictures in again, and the votes stay as they are. Never commit that folder: it can
 hold the names of members who typed an idea.
 
 | The script says | It means |
 |---|---|
+| `this is the real vote` | Rehearsing? Then the link is wrong. Swapping? Kyle's yes first, then `--real` |
 | `the post shows 1.png, 2.png, …` | Other names, or one too few or too many. Use exactly the names it lists |
 | `somebody voted just now` | The numbers changed while it worked, so it stopped. Run the same command again |
 | `not an open picture vote`, `a setup or a preview`, `this vote is over` | The wrong link, or too late. A result is never changed |

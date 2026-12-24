@@ -42,6 +42,8 @@ function returned({ components }, batch = 'old') {
     return { id: MESSAGE, components: walk(components), attachments: [] };
 }
 const post = (v, state = 'open') => returned(P.render(v, { state }));
+/** The command to go back, as a shell would read it: ['node', script, ...arguments]. */
+const goBack = (printed) => printed.split('\n').at(-1).match(/(?:[^\s"]|"[^"]*")+/g).map((a) => a.replace(/"/g, ''));
 
 /** One message, and what was asked of it. `between` runs before the second look, `answer` can refuse the change. */
 function discord(message, { between, answer } = {}) {
@@ -71,8 +73,8 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
 test('the command line: a link, the files by name, and nothing it does not know', () => {
-    assert.deepStrictEqual(parseArgs([LINK, '1.png=/a b/x=y.png', '--apply']), { guildId: GUILD, channelId: CHANNEL, messageId: MESSAGE, files: { '1.png': '/a b/x=y.png' }, apply: true });
-    assert.strictEqual(parseArgs([`<${LINK}>`]).apply, false);
+    assert.deepStrictEqual(parseArgs([LINK, '1.png=/a b/x=y.png', '--apply']), { guildId: GUILD, channelId: CHANNEL, messageId: MESSAGE, files: { '1.png': '/a b/x=y.png' }, apply: true, real: false });
+    assert.deepStrictEqual([parseArgs([`<${LINK}>`]).apply, parseArgs([LINK, '--real']).apply, parseArgs([LINK, '--real']).real], [false, false, true]);
     assert.throws(() => parseArgs(['1.png=/x']), /which vote/);
     for (const wrong of ['--aply', '/x/1.png', LINK]) assert.throws(() => parseArgs([LINK, wrong]), /not understood/, wrong);
     assert.throws(() => parseArgs([LINK, '1.png=/x', '1.png=/y']), /there twice/);
@@ -123,8 +125,21 @@ test('without --apply nothing is changed or kept, and a picture of another size 
     const d = discord(post(vote()));
     const { error, out, kept } = await d.run(LINK, NEW[0], NEW[1], `3.png=${onDisk('small.png', png('x', 600))}`);
     assert.strictEqual(error, null);
-    assert.match(out, /^🖼️ The REAL vote: New icon\?\n {2}1\.png <- new-1\.png.*1024x1024\n[\s\S]*3\.png <- small\.png.*600x600 {2}⚠️ it was 1024x1024[\s\S]*Nothing was changed\. Add --apply/);
+    assert.match(out, /^🖼️ The REAL vote: New icon\?\n {2}1\.png <- new-1\.png.*1024x1024\n[\s\S]*3\.png <- small\.png.*600x600 {2}⚠️ it was 1024x1024[\s\S]*Nothing was changed\. Add --apply --real/);
     assert.deepStrictEqual([d.calls.map((c) => c.method), kept], [['GET'], []]);
+    // The size of a JPEG is not read, so it says what to compare with.
+    const jpegs = await discord(post(vote({ images: ['1.jpg'], test: true }))).run(LINK, `1.jpg=${onDisk('one.jpg', JPG)}`);
+    assert.match(jpegs.out, /1\.jpg <- one\.jpg.*⚠️ it was 1024x1024, check the size of the new one\n[\s\S]*Add --apply to exchange/);
+});
+test('the real vote is changed only with the word --real, and so is the way back', async () => {
+    const d = discord(post(vote()));
+    const refused = await d.run(LINK, ...NEW, '--apply');
+    assert.match(refused.error.message, /this is the real vote.*--apply --real/);
+    assert.deepStrictEqual([d.calls.map((c) => c.method), refused.kept, Boolean(refused.error.unsure)], [['GET'], [], false]);
+
+    const { error, out } = await d.run(LINK, ...NEW, '--apply', '--real');
+    assert.deepStrictEqual([error, d.patches().length], [null, 1]);
+    assert.strictEqual((await discord(post(vote())).run(...goBack(out).slice(2))).error, null, 'the printed command works on the real vote');
 });
 test('--apply exchanges every picture, adds the tile, keeps the old post, and says how to go back', async () => {
     const v = pressed(vote({ test: true }), 'ana', 1), before = post(v);
@@ -144,14 +159,15 @@ test('--apply exchanges every picture, adds the tile, keeps the old post, and sa
     assert.deepStrictEqual(fs.readdirSync(kept[0]).sort(), ['1.png', '2.png', '3.png', 'message.json', 'other.png']);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(kept[0], 'message.json'))), before);
     assert.deepStrictEqual(fs.readFileSync(path.join(kept[0], '2.png')), png('old 2.png'));
-    const back = out.split('\n').at(-1).split(' ').slice(2).map((a) => a.replace(/"/g, ''));
+    const [node, script, ...back] = goBack(out);
+    assert.deepStrictEqual([node, path.isAbsolute(script), script], ['node', true, require.resolve('../scripts/swap-vote-pictures')], 'the way back works from any folder');
     assert.strictEqual((await discord(post(v)).run(...back)).error, null, 'the printed command works');
     assert.ok(d.calls.every((c) => Boolean(c.token) === c.url.startsWith('https://discord.com/')), 'the token goes to Discord only');
 });
 test('a vote that comes in while it works stops it, so no number goes back', async () => {
     const v = vote();
     const d = discord(post(v), { between: post(pressed(v, 'ana', 1)) });
-    const { error } = await d.run(LINK, ...NEW, '--apply');
+    const { error } = await d.run(LINK, ...NEW, '--apply', '--real');
     assert.match(error.message, /somebody voted just now/);
     assert.deepStrictEqual([d.patches().length, Boolean(error.unsure)], [0, false]);
 });
@@ -163,12 +179,12 @@ test('a wrong set of files is refused before anything is sent', async () => {
     }
 });
 test('a plain no from Discord means nothing changed. After anything else, or with the old pictures still there, it says to look, and how to go back', async () => {
-    const no = (await discord(post(vote()), { answer: (json) => json({ message: 'Missing Permissions' }, 403) }).run(LINK, ...NEW, '--apply')).error;
+    const no = (await discord(post(vote()), { answer: (json) => json({ message: 'Missing Permissions' }, 403) }).run(LINK, ...NEW, '--apply', '--real')).error;
     assert.deepStrictEqual([/403.*Missing Permissions/.test(no.message), Boolean(no.unsure)], [true, false]);
     for (const answer of [(json) => json({}, 502), () => { throw new Error('the connection broke'); }, (json) => json(post(vote({ question: 'Something else?' }))), (json) => json(post(vote()))]) {
-        const { error } = await discord(post(vote()), { answer }).run(LINK, ...NEW, '--apply');
+        const { error } = await discord(post(vote()), { answer }).run(LINK, ...NEW, '--apply', '--real');
         assert.strictEqual(error.unsure, true);
-        assert.match(error.message, /To go back:\nnode .*swap-vote-pictures\.js .* --apply$/);
+        assert.match(error.message, /To go back:\nnode ".*swap-vote-pictures\.js" .* --apply --real$/);
     }
 });
 

@@ -5,8 +5,8 @@ description: "Run a picture vote in the Arch 2 Addicts Discord from idea to resu
 
 # Run a picture vote
 
-All commands: [README](../../../xyian-bot-project/README.md#commands). The reasons:
-"Picture vote" in `CLAUDE.md`. Every text: `xyian-bot-project/lib/picture-vote.js`.
+Commands: [README](../../../xyian-bot-project/README.md#commands). Reasons: "Picture vote"
+in `CLAUDE.md`. Texts: `xyian-bot-project/lib/picture-vote.js`.
 
 **The iron rule: Kyle says yes to the exact pictures before the vote opens, and
 again before a winner goes live.** The bot changes nothing when a vote ends, so
@@ -14,29 +14,32 @@ never promise members that it does.
 
 ## 1. Pictures
 
-- **One per choice,** 2 to 6, in the order of the choices, or one for the whole vote.
+- **One per choice,** 2 to 6, in the order of the choices, or one for all.
   PNG, JPEG, GIF or WebP, at most 8 MB each and 24 MB together.
 - **Square, and all the same size,** best 1024x1024:
   `sips -g pixelWidth -g pixelHeight <files>`. Discord cuts others.
-- **The same border and finish on all.** With a border on only one, people vote for
-  the border. Server icons with borders are made in the private icons repo.
+- **The same border and finish on all,** or people vote for the border. Server icons with
+  borders are made in the private icons repo.
 
-The bot shows each one small beside its bar, and large in pairs: 2, 4 or 6 pictures
-fill their pairs, and with 3 or 5 the last one stands beside a tile for Other. 3 or 5
-**without** Other are only shown small, because the odd one would come out bigger.
+Each one is shown small beside its bar, and large in pairs. Of 3 or 5, the last one gets
+a tile for Other beside it. 3 or 5 **without** Other are only shown small.
 
 ## 2. Try it in #beta-testing
 
-Commands are typed as Kyle, with Claude in Chrome on the Mac. The bot ignores its own
-messages, so no script can start a vote. Read the trap channel rules in the
-`official-discord` skill first. `find` the hidden file input of the message box,
-`file_upload` the pictures in the order of the choices, then type:
+**Every member can see that channel and vote there.** If Kyle has not seen the pictures
+yet, show him first, or test with old ones. Close the test as soon as you are done.
+
+Commands are typed as Kyle, with Claude in Chrome on the Mac: the bot ignores its own
+messages. First read the trap channel rules in the `official-discord` skill. `find` the
+hidden file input of the message box, `file_upload` the pictures in the order of the
+choices, then type:
 
 ```
 !picvote test New server icon? | Thor | Wukong | Gilgamesh | 1 day
 ```
 
-1. Press a picture, then another one, then **Other…** and type an idea.
+1. Press a picture, then **Other…** and type an idea. Is it on the post? Then press
+   another picture: you have one vote, and a picture has to win.
 2. **Look at it,** wide and as narrow as a phone (skill `post-looks`). Is each picture
    whole and beside its own name?
 3. `!picvote close test`. The result has to show the winning picture.
@@ -49,18 +52,12 @@ pressed it, press **Turn them back on** before you close the test.
 `!picvote new` with the pictures attached, in `#beta-testing`, opens a panel that shows
 the vote as it will look. Only whoever opened it can use it, for 24 hours.
 
-| Menu | What it does |
-|---|---|
-| Edit the words | Question up to 200 characters, choices up to 60, one per line |
-| Open for … | 1 to 14 days, 7 unless changed |
-| Color | The line at the side, and the bars |
-| Let people type their own idea | The button **Other…**. Ideas are public at once, with the name |
-| Hide the numbers until it closes | Until then only how many voted, and the typed ideas |
-| Message the voters | Their vote as a private message, and later the result |
+The panel explains its menus. What it leaves out: a question has at most 200 characters, a
+choice 60, a vote runs 1 to 14 days (7 unless changed), and typed ideas are public at once
+with the name.
 
-**Try it here** opens a test vote. Do not press **Start the vote** yet: it
-posts in `#community-votes` at once. So does `!picvote start …`, the way without a panel.
-`!picvote preview …` only shows what `start` would post.
+**Try it here** opens a test vote. Do not press **Start the vote** yet: it posts in
+`#community-votes` at once. So does `!picvote start …`, the way without a panel.
 
 ## 4. Ask Kyle once
 
@@ -70,18 +67,23 @@ needs its own clear yes.
 
 ## 5. Start, and prove it
 
-1. Press **Start the vote.** The panel becomes `✅ The vote is open until …` with the link,
-   and `read-channel.js debug-logs 5` has a line with `is open in`.
+Run each command inside the repo, with this line in the same call:
+
+```bash
+MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+```
+
+1. Press **Start the vote.** The panel becomes `✅ The vote is open until …` with the link, and
+   `node "$MAIN/xyian-bot-project/scripts/read-channel.js" debug-logs 5` shows `is open in`.
 2. Look at the post in Chrome again. `read-channel.js` shows nothing for it.
 3. **The intro** goes right under it, as XY Elder: what it is about, the link, and
-   `<t:SECONDS:D>` for the last day (the seconds are in that log line). Mention Other only
-   if the vote has it.
+   `<t:SECONDS:D>` for the last day (seconds: see that log line). Mention Other only if the
+   vote has it. First with `--dry`, then without:
    ```bash
-   MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
-   node "$MAIN/xyian-bot-project/scripts/post-message.js" community-votes --file intro.txt --dry
+   node "$MAIN/xyian-bot-project/scripts/post-message.js" community-votes --file <scratch>/intro.txt --dry
    ```
-   Then without `--dry`. This script never pings everyone, on purpose. With Kyle's yes for
-   `@everyone`, save this as `intro.mjs` in your scratch folder instead:
+   This script never pings everyone, on purpose. With Kyle's yes for `@everyone`, save this
+   as `<scratch>/intro.mjs` instead:
    ```js
    import fs from 'node:fs';
    const content = `@everyone\n${fs.readFileSync(process.argv[2], 'utf8').trim()}`;
@@ -93,8 +95,11 @@ needs its own clear yes.
    });
    console.log(res.status, 'pinged everyone:', (await res.json()).mention_everyone);
    ```
-   `node --env-file="$MAIN/xyian-bot-project/.env" intro.mjs intro.txt`, read it, then once
-   with `--send`. A second run is a second ping.
+   ```bash
+   MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+   node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/intro.mjs <scratch>/intro.txt
+   ```
+   This only prints it. Then once with `--send` at the end: a second time pings twice.
 
 ## 6. While it is open
 
@@ -109,8 +114,9 @@ needs its own clear yes.
 ## 7. When it closes
 
 It closes by itself, within about a minute. Prove it: the result with the winning picture
-in `#community-votes`, and in `#debug-logs` `closed with … votes`, then
-`result sent to … of … voters`. `!picvote history` lists past votes.
+in `#community-votes`, and in `#debug-logs` `closed with … votes`. If the voters get
+messages, `result sent to … of … voters` follows, after about a second for each.
+`!picvote history` lists past votes.
 
 - **A tie,** or **Other ideas got the most votes:** the bot names no winner. Kyle decides.
 - **A winner:** show Kyle the exact picture that would go up, border included. A server icon
@@ -120,6 +126,6 @@ in `#community-votes`, and in `#debug-logs` `closed with … votes`, then
 
 | The bot says | Do |
 |---|---|
-| `Is the last part the time?` | It took a choice such as `3D` for a time. Add `\| 7 days` after it |
-| `could not be posted and is dropped` | Nothing is public. Start it again |
-| `did not go through and is retried` | It tries again by itself. Look at the channel before you do anything |
+| `Is the last part the time?` | A time such as `1 week`: write `7 days`. A choice such as `3D`: add `\| 7 days` after it |
+| `could not be posted and is dropped`, in `#leadership-roundtable` | Nothing is public. Start it again |
+| `did not go through and is retried`, in `#debug-logs` | It tries again by itself. Look at the channel before you do anything |

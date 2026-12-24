@@ -4,13 +4,15 @@
 // Exchange the pictures inside an OPEN picture vote and keep every vote.
 //
 //   node xyian-bot-project/scripts/swap-vote-pictures.js <link to the vote> 1.png=<file> 2.png=<file> …            # changes nothing
-//   node xyian-bot-project/scripts/swap-vote-pictures.js <link to the vote> 1.png=<file> 2.png=<file> … --apply
+//   node xyian-bot-project/scripts/swap-vote-pictures.js <link to the vote> 1.png=<file> 2.png=<file> … --apply          # a test vote
+//   node xyian-bot-project/scripts/swap-vote-pictures.js <link to the vote> 1.png=<file> 2.png=<file> … --apply --real   # the real one
 //
 // The votes are in the bot's own records, not in the post, so only the post changes. The pictures keep their
 // names (1.png, 2.png, …): the running bot points at those names with every edit, and takes the winner's picture for
 // the result from the post. The tile for Other (other.png) is added without asking for it.
 //
-// Refuses anything but an open vote, any other set of names, and a post whose numbers changed while it was working.
+// Refuses anything but an open vote, any other set of names, a post whose numbers changed while it was working, and
+// the real vote without the word --real: a rehearsal with the wrong link must not reach the vote members are using.
 // Before it changes the post it keeps the old one and its pictures under screenshots/, which git ignores, and
 // it prints the command that puts them back. When to do this, and Kyle's yes: .claude/skills/vote-picture-swap.
 
@@ -25,13 +27,14 @@ const TYPES = { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'im
 const mb = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** { guildId, channelId, messageId, files: { '1.png': path }, apply }. Throws when something is not understood. */
+/** { guildId, channelId, messageId, files: { '1.png': path }, apply, real }. Throws when something is not understood. */
 function parseArgs(argv) {
-    const args = { files: {}, apply: false };
+    const args = { files: {}, apply: false, real: false };
     for (const a of argv) {
         const link = /^<?https:\/\/(?:\w+\.)?discord\.com\/channels\/(\d{17,20})\/(\d{17,20})\/(\d{17,20})>?$/.exec(a);
         const file = /^([\w-]+\.\w+)=(.+)$/.exec(a);
         if (a === '--apply') args.apply = true;
+        else if (a === '--real') args.real = true;
         else if (link && !args.messageId) [, args.guildId, args.channelId, args.messageId] = link;
         else if (file && !args.files[file[1]]) args.files[file[1]] = file[2];
         else throw new Error(`"${a}" is not understood, or is there twice`);
@@ -90,7 +93,7 @@ function withFiles(value) {
 }
 
 async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, keepIn = KEPT, log = console.log }) {
-    const { guildId, channelId, messageId, files, apply } = parseArgs(argv);
+    const { guildId, channelId, messageId, files, apply, real } = parseArgs(argv);
     if (!token) throw new Error('DISCORD_TOKEN is not set (.env or environment)');
     const url = `${API}/channels/${channelId}/messages/${messageId}`;
     async function api(method, body) {
@@ -109,10 +112,12 @@ async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, kee
 
     log(`${vote.test ? '🧪 A test vote' : '🖼️ The REAL vote'}: ${vote.texts[0].split('\n')[0].replace(/^## 🖼️ /, '')}`);
     for (const name of vote.names) {
-        const { width, height } = mediaOf(before, name), size = sizeOf(pictures[name]);
-        log(`  ${name} <- ${path.basename(files[name])}, ${mb(pictures[name].length)}${size ? `, ${size}` : ''}${size && size !== `${width}x${height}` ? `  ⚠️ it was ${width}x${height}` : ''}`);
+        const { width, height } = mediaOf(before, name), old = `${width}x${height}`, size = sizeOf(pictures[name]);
+        log(`  ${name} <- ${path.basename(files[name])}, ${mb(pictures[name].length)}${size ? `, ${size}` : ''}${size === old ? '' : `  ⚠️ it was ${old}${size ? '' : ', check the size of the new one'}`}`);
     }
-    if (!apply) return log('\nNothing was changed. Add --apply to exchange the pictures.');
+    const yes = vote.test ? '--apply' : '--apply --real';
+    if (!apply) return log(`\nNothing was changed. Add ${yes} to exchange the pictures.`);
+    if (!vote.test && !real) throw new Error('this is the real vote, the one members are using. With a yes to the swap, run it again with --apply --real');
 
     const folder = path.join(keepIn, `vote-${messageId}-${now()}`);
     fs.mkdirSync(folder, { recursive: true });
@@ -122,7 +127,8 @@ async function swap(argv, { token, fetch = globalThis.fetch, now = Date.now, kee
         if (!res.ok) throw new Error(`the old ${name} could not be kept, its link answered ${res.status}`);
         fs.writeFileSync(path.join(folder, name), Buffer.from(await res.arrayBuffer()));
     }
-    const back = `node xyian-bot-project/scripts/swap-vote-pictures.js https://discord.com/channels/${guildId}/${channelId}/${messageId} ${vote.names.map((n) => `${n}="${path.join(folder, n)}"`).join(' ')} --apply`;
+    // The full path of this script, so that it works from any folder.
+    const back = `node "${__filename}" https://discord.com/channels/${guildId}/${channelId}/${messageId} ${vote.names.map((n) => `${n}="${path.join(folder, n)}"`).join(' ')} ${yes}`;
 
     // The bot writes new numbers after every vote. Sending the old ones back would hide a vote until the next one comes in.
     const latest = await api('GET');
