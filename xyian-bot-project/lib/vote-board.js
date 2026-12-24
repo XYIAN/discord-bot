@@ -29,6 +29,8 @@ const LIMITS = {
 };
 /** Of the shorter side of a place. */
 const CORNER = 0.045;
+/** How flat a place may be made for one long strip, or how narrow: beside it, a square still gets a third of the width of a place. */
+const FLATTEST = 1 / 3;
 /** All the drawing process gets from the environment. It has no business with the token of the bot. */
 const ENVIRONMENT = ['PATH', 'LD_LIBRARY_PATH', 'HOME', 'TMPDIR', 'TEMP', 'SystemRoot'];
 
@@ -41,9 +43,11 @@ const ENVIRONMENT = ['PATH', 'LD_LIBRARY_PATH', 'HOME', 'TMPDIR', 'TEMP', 'Syste
 function layout(sizes, { hasTile = false } = {}) {
     const { gap, grow } = LIMITS;
     const rows = Math.ceil(sizes.length / 2), deciding = hasTile ? sizes.slice(0, -1) : sizes;
-    // Pictures of one shape fill their places. With different ones the widest and the tallest give up equally much.
-    const shapes = deciding.map(({ width, height }) => height / width);
-    const shape = Math.sqrt(Math.min(...shapes) * Math.max(...shapes));
+    // Pictures of one shape fill their places. With different ones the widest and the tallest give up equally much, but one long strip must not
+    // make all the others tiny. Only strips among themselves get places as flat as they are.
+    const shapes = deciding.map(({ width, height }) => height / width), flat = Math.min(...shapes), tall = Math.max(...shapes);
+    const between = (low, x, high) => Math.min(high, Math.max(low, x));
+    const shape = between(flat, between(FLATTEST, Math.sqrt(flat * tall), 1 / FLATTEST), tall);
     // Small pictures get small places, or they would swim in there.
     const needed = Math.max(...deciding.map(({ width, height }) => Math.max(width, height / shape) * grow));
     const widest = Math.min((LIMITS.width - 3 * gap) / 2, (LIMITS.height - (rows + 1) * gap) / rows / shape, needed);

@@ -104,6 +104,18 @@ test('pictures of one shape fill their places; small ones get small places and d
     assert.strictEqual(layout([tiny, square]).places[0].width, 256, 'beside a large one it is still only twice as large');
     assert.strictEqual(layout([tiny, tiny, tiny, { width: 600, height: 600 }], { hasTile: true }).width, layout([tiny, tiny]).width, 'the tile makes nothing larger');
 });
+test('one long strip among the others does not make them tiny; strips among themselves fill their places', () => {
+    const thin = { width: 3000, height: 100 }, line = { width: 20000, height: 1 }, high = { width: 100, height: 3000 }, tile = { width: 600, height: 600 };
+    for (const long of [thin, line, high]) for (let n = 2; n <= 6; n++) for (const hasTile of n % 2 ? [true, false] : [false]) {
+        const { places } = layout([long, ...Array(n - 1).fill(square), ...(hasTile ? [tile] : [])], { hasTile });
+        for (const p of places.slice(1)) assert.ok(Math.min(p.width, p.height) >= 200, `${n} with ${JSON.stringify(long)}: ${JSON.stringify(p)}`);
+    }
+    for (const long of [strip, thin]) {
+        const { places, height } = layout(Array(4).fill(long));
+        assert.ok(places[0].width >= 655, `${places[0].width} of 664`);
+        assert.strictEqual(height, 2 * places[0].height + 3 * LIMITS.gap, 'no empty space above and below them');
+    }
+});
 
 // ── Real boards ─────────────────────────────────────────────────────────────
 
@@ -209,7 +221,8 @@ test('a small file that would unpack to a giant picture is refused by its size, 
     const chunk = (name, data) => { const all = Buffer.concat([Buffer.from(name), data]); return Buffer.concat([u32(all.length - 4), all, u32(zlib.crc32(all))]); };
     const giant = (width, height, interlaced = 0) => Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', Buffer.concat([u32(width), u32(height), Buffer.from([8, 6, 0, 0, interlaced])])), chunk('IDAT', zlib.deflateSync(Buffer.alloc(1e6))), chunk('IEND', Buffer.alloc(0))]);
     const good = await png(GREEN);
-    for (const [w, h, laced] of [[30000, 30000, 0], [8000, 6300, 0], [5000, 5000, 1]]) {
+    // The last three have few dots, but one of their lines takes a lot of memory: 9,900,000 dots in a row took several GB.
+    for (const [w, h, laced] of [[30000, 30000, 0], [8000, 6300, 0], [5000, 5000, 1], [9_900_000, 5, 0], [20_001, 100, 0], [100, 20_001, 0]]) {
         const start = Date.now();
         assert.strictEqual(await reason(makeBoard([giant(w, h, laced), good])), 'picture 1: it is too large', `${w}x${h}`);
         assert.ok(Date.now() - start < 3000);

@@ -10,8 +10,10 @@ const { layout } = require('./vote-board');
 
 /** 4096 x 4096. Some pictures have to be unpacked whole before the first line can be used, 4 bytes for each dot. */
 const MOST_WHOLE = 4096 * 4096;
-/** The others are read line by line, so even a photo of 48 megapixels needs little. */
+/** The others are read some lines at a time, so even a photo of 48 megapixels needs little. */
 const MOST_IN_LINES = 50e6;
+/** But then a line must not be endless: one of a million dots takes 2.6 GB, one of 20,000 no more than any other picture. A panorama from a phone has 16,000. */
+const LONGEST_SIDE = 20_000;
 /**
  * The first one that fits is taken. 90 looks like the original, and even pure noise is no more than 2.4 MB with it. The others are for
  * large pictures that leave little room in the post.
@@ -41,6 +43,7 @@ async function look(sharp, data, name) {
         .catch((e) => { throw no(`${name}: ${/exceeds pixel limit/.test(e.message) ? 'it is too large' : 'it cannot be read'}`); });
     if (!KINDS.includes(format)) throw no(`${name}: it is no PNG, JPEG, WebP or GIF`);
     if (pages > 1) throw no(`${name}: it moves, and a board cannot`);
+    if (Math.max(width, height) > LONGEST_SIDE) throw no(`${name}: it is too large`);
     const turned = orientation > 4;
     // The picture has to be there whole before it is turned, or when it was saved to appear blurred first and sharp later. A JPEG gets smaller while it is read.
     const whole = isProgressive || (format !== 'jpeg' && (format !== 'png' || turned));
