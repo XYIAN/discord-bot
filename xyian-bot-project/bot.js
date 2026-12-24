@@ -45,6 +45,7 @@ const { createLaneReminder } = require('./lib/lane-reminder');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { createTrapChannel } = require('./lib/trap-channel-desk');
+const { createEventList } = require('./lib/event-list-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2338,6 +2339,23 @@ function setupQuiz() {
     console.log(quiz.isOn() ? '✅ Quiz is on' : 'ℹ️  Quiz is off until the owner types !quiz on');
 }
 
+// ── Event list ──────────────────────────────────────────────────────────────
+// The dated entries of lib/event-calendar.js as events in Discord's own event list. What belongs in it is in
+// lib/event-list.js, the Discord half in lib/event-list-desk.js. Off until the owner types `!events on`.
+
+const eventList = createEventList({
+    client,
+    state: stateStore.loadState('event-list', {}),
+    save: (state) => stateStore.saveState('event-list', state),
+    report: (text) => sendToAdmin({ content: clip(text), allowedMentions: { parse: [] } }),
+});
+
+function setupEventList() {
+    setInterval(eventList.tick, 60 * 1000);
+    eventList.tick();
+    console.log(eventList.isOn() ? '✅ Event list is on' : 'ℹ️  Event list is off until the owner types !events on');
+}
+
 // ── Reaction-role system ────────────────────────────────────────────────────
 
 /**
@@ -2871,7 +2889,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote\n' +
                         '`!lanes on` / `off` — The lane reminder on Thursdays\n' +
-                        '`!quiz on` / `off` — The weekly quiz' })
+                        '`!quiz on` / `off` — The weekly quiz\n' +
+                        '`!events` — The game\'s events in the server\'s event list (also `preview`, `on`, `off`)' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -3064,6 +3083,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'admin' && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `quiz ${word}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 const answer = await quiz.command(message, argText);
                 return message.reply({ ...(typeof answer === 'string' ? { content: answer } : answer), allowedMentions: { parse: [], repliedUser: true } });
+            }
+            case 'events': {
+                if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!events\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                return message.reply(await eventList.command(argText));
             }
             case 'picvote':
             case 'picturevote': {
@@ -4187,6 +4210,7 @@ client.once('clientReady', async () => {
     setupLaneReminder();
     setupPictureVote();
     setupQuiz();
+    setupEventList();
     setupNewcomers();
     setupOpenRequests();
     trapChannel.start();

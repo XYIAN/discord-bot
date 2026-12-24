@@ -379,7 +379,9 @@ follows the chains.
 
 **Dated events:** if the drop has something that starts or ends on a day, add it
 to `lib/event-calendar.js` too. The daily reset in #general reads its events from
-there; the rules for an entry are at the top of the file.
+there; the rules for an entry are at the top of the file. Once `!events on` was typed,
+the same entries are events in Discord's event list. A corrected date changes the event;
+a new name makes a new one, and whoever pressed "Interested" has to press again.
 
 **A new Guild Expedition season** needs two entries there: the season itself, and
 `...weekly(12, { name: 'Guild Expedition sign-up', … })` from its first Monday. The lane

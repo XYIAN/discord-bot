@@ -22,7 +22,12 @@
  * The same thing every week: wrap the first one in weekly(rounds, entry).
  *   told       optional, only with `end: null`: the last day on which the AI is told "has started". Without it that is
  *              four weeks, because after that nobody can say whether it still runs. 'always' for a change that stays.
+ *   lasts      optional, only with `end: null`: one sentence with the length, when a source prints that but no end. The event
+ *              list says it instead of "The game does not say when it ends".
  * Old entries drop out of the post by themselves and can be deleted any time.
+ *
+ * The same entries are the events in Discord's own event list (lib/event-list.js), once `!events on` was typed. There a
+ * corrected date changes the event, but a new `name` makes a new one, and whoever pressed "Interested" has to press again.
  */
 
 const V120 = 'docs/game-knowledge/updates/2026-12-07-version-1.2.0.md';
@@ -101,7 +106,7 @@ const EVENTS = Object.freeze([
     // The notice gives the season's first day. The knowledge base says that a season lasts 84 days. The sign-up window is the weekly
     // schedule every round follows: Monday 00:00 to Tuesday 23:59 UTC.
     {
-        name: 'Guild Expedition Season 6', start: '2026-12-28', end: null, told: '2027-03-21',
+        name: 'Guild Expedition Season 6', start: '2026-12-28', end: null, told: '2027-03-21', lasts: 'A season lasts 12 weeks.',
         why: 'a new season, with better reward distribution.',
         source: V120, knowledge: 'guild.guild_expedition.season_6_december_2026',
     },
@@ -251,4 +256,4 @@ function sentence(text) {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };
+module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };

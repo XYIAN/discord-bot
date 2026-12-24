@@ -29,6 +29,10 @@ Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
 the old webhooks wrote before v3.39.0; the bot can always delete its own.
 
+For the game events in Discord's event list (`!events on`) it needs **Create Events**.
+Not checked at start either: `!events` and `!events on` say it when it is missing, and so
+does one line in `#debug-logs`.
+
 The trap channel needs **Time out members**, **Manage Messages**, **Read Message History**
 and **Ban Members** in the whole server. The start names the ones that are missing, if the
 trap channel is on. A channel the bot cannot see cannot be cleaned up.
