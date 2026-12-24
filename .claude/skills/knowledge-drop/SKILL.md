@@ -81,7 +81,7 @@ Yours must list only what you mean to replace, and nothing after you apply it.
 `npm test` proves a fact reached the prompt. Only `scripts/answer-check.js` shows
 what the bot **says**. It is required before a knowledge release.
 
-- It costs money and runs for over an hour. Current cost and time are in
+- It costs money and runs for about 15 minutes. Current cost and time are in
   [`scripts/README.md`](../../../xyian-bot-project/scripts/README.md). Run it in
   the background, with nothing else using OpenAI. In a worktree run your own copy
   with `--env-file` ("From a worktree" in that file). The main checkout's copy

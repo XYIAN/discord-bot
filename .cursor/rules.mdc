@@ -26,5 +26,5 @@
 
 - Update changelog after every completed task
 - Keep bot.js as single file (split only if >600 lines)
-- Errors go to admin webhook, never shown to users
+- Errors go to `#debug-logs`, never shown to users
 - Never commit tokens; use env vars

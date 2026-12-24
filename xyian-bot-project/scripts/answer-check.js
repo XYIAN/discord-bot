@@ -2,7 +2,7 @@
 
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
-//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~90 min)
+//   node scripts/answer-check.js        (needs OPENAI_API_KEY; ~$2.10 a run, ~15 min)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -39,7 +39,8 @@ const { renderKnowledge, PRODUCTION_OPTIONS } = require(path.join(ROOT, 'lib', '
 const prompts = require(path.join(ROOT, 'lib', 'prompt'));
 const priceGuard = require(path.join(ROOT, 'lib', 'price-guard'));
 const { dropFalseEmptyOpener } = require(path.join(ROOT, 'lib', 'empty-opener'));
-const { chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
+const { CHAT_MODEL, chatSettings } = require(path.join(ROOT, 'lib', 'ai-model'));
+const { estimateCost } = require(path.join(ROOT, 'lib', 'usage'));
 
 const KB = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'knowledge.json'), 'utf8'));
 
@@ -405,6 +406,6 @@ async function askWithRetry(openai, question, attempt = 0) {
         // into a 429 and relying on the retry.
         if (c !== cases[cases.length - 1]) await sleep(PACING_MS);
     }
-    console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${(tin / 1e6 * 0.15 + tout / 1e6 * 0.6).toFixed(4)}`);
+    console.log(`${cases.length - fails}/${cases.length} passed  ·  ${tin} prompt + ${tout} completion tokens  ·  ~$${estimateCost(CHAT_MODEL, tin, tout).toFixed(4)}`);
     process.exitCode = fails ? 1 : 0;
 })();
