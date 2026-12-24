@@ -1,0 +1,140 @@
+{
+  "_meta": {
+    "source": "Community advice from our own Discord channels, April to December 2026, and two notes of our own from August 2026 (the Shackled Jungle rating and the Etched rune Life Surge). 20 items, each approved by guild owner XYIAN on 24 December 2026.",
+    "confidence": "Opinion of players, not official, and worded that way with month and year; the two notes of our own say when they were recorded. How many members stand behind each item, who disagreed and how sure it is: see the transcript.",
+    "transcript": "docs/game-knowledge/updates/2026-12-24-community-answers.md",
+    "conflictsWithLive": [
+      "characters.acquisition_event_only_heroes",
+      "characters.enkidu.acquisition",
+      "characters.acquisition_not_from_chests_or_hunt",
+      "characters.wukong.note",
+      "characters.best_heroes_pve_and_pvp",
+      "resonance.pvp_note",
+      "pvp_meta.best_resonance_combos.s_tier_p2p.note",
+      "weapons.oracle_helmet",
+      "weapons.pve_vs_pvp_rankings",
+      "skins.wukong_awakened_stone_monkey",
+      "skins._placeholder",
+      "skin_exchange_shop.naming_note",
+      "game_modes.arena.nian_beast_boss",
+      "gear_sets.dragoon_set.old_and_new_version_switch",
+      "currencies.swapping_orbs",
+      "guild.guild_store.swapping_orbs",
+      "game_modes.arena.rumble_shop",
+      "game_modes.arena.all_star_cup_shop",
+      "runes._coverage",
+      "game_modes.dungeon.shackled_jungle",
+      "game_modes.dungeon.shackled_jungle_mechanics",
+      "game_modes.events.hero_arena",
+      "umbral_tempest.plant_class",
+      "umbral_tempest.classes",
+      "umbral_tempest.new_season_november_2026",
+      "umbral_tempest.coverage_caveat",
+      "custom_facts"
+    ]
+  },
+  "resonance": {
+    "pvp_note": "Best PvP resonance picks as of December 2026: Wukong (2 stars, with his Awakened Stone Monkey skin, which should have at least 3 stars) and Thor (0 stars is enough), per community advice, not official. Phynx's Desert Tribunal was the top PvP pick until the Dragoon Set changes of September 2026 and has not been as good since."
+  },
+  "characters": {
+    "acquisition_event_only_heroes": "The event-only heroes — obtainable ONLY during a limited-time event — are: Wukong, Rick, Morty and Gilgamesh. Wukong returns with a recurring event. Rick and Morty were obtained from [Interdimensional Summon] during the Archero 2 x Rick and Morty collab, which was scheduled to end on or about 11 September 2026; whether they can still be obtained, or whether the collab will return, is not documented. Gilgamesh (Legendary) is new in Version 1.2.0: his Characters screen (captured 7 December 2026, still locked) prints 'Obtained through limited-time events'. Gilgamesh comes from the Celestial Dominion Summon Event, dated 19 December 2026 (UTC) in Week 1 of the 2nd Anniversary Celebration (Version 1.2.0 in-game Notice: 'Get the all-new Legendary character Gilgamesh from this event!'); whether that event returns is not documented. Enkidu (Epic) is not event-only: Epic choice shards also give him (see enkidu.acquisition). Artemis and Demeter unlock in the Island Treasure Hunt event at 400,000 points from 2 January 2027; whether they can also be obtained outside events is not documented, so do not call them event-only. Nezha is not event-only either: the Arena Shop sells Nezha shards (see nezha.acquisition).",
+    "enkidu": {
+      "acquisition": "Community advice, December 2026: You can get Enkidu with Epic choice shards. They work for any Epic hero. One player also got him from the Epic chests in passes; which passes is not known here. The game itself only says 'Obtained through limited-time events' (Characters screen, captured 7 December 2026) and names no event. Which event it is, is not documented, so never name one."
+    },
+    "acquisition_not_from_chests_or_hunt": "Hero shards do NOT drop from Mythstone or Chromatic Chests, and do NOT drop from Hunt. Those two chests give gear; Hunt gives gear, runes, gear scrolls, gold and EXP only. This is not about the Epic chests in passes (see enkidu.acquisition).",
+    "wukong": {
+      "note": "Best hero for both PvE and PvP as of December 2026, at 2 stars with his Awakened Stone Monkey skin. The skin should have at least 3 stars. Without this skin he is weak, so wait with him until you can get it (community advice; see best_heroes_pve_and_pvp). Summon-based. Star-up [All] buff: see stat_boost — Wukong's Characters screen captured 30 September 2026 prints it on the 1-star, 4-star and 7-star cards, with Monkey Brethren LV.2, LV.3 and LV.4 on the 2-star, 5-star and 8-star cards. The screen prints no rarity; the guild owner (XYIAN) confirmed on 30 September 2026 that Wukong is Legendary. Whether [Monkey Mirages] count as Sprites is not printed — not documented."
+    },
+    "best_heroes_pve_and_pvp": "Best heroes as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). For PvP, rarity comes first: Legendary heroes are the best, then Epic, then Rare, when they have the same number of stars. Stars change a lot, so check the star level too. Best for PvP and PvE both: Wukong at 2 stars with his Awakened Stone Monkey skin (the green jade one). The skin should have at least 3 stars. Without this skin he is weak, so wait with him until you can get it. The skin adds projectiles, so you no longer need the Oracle Helmet, which players wear for its extra projectiles: wear the Dragoon Helmet instead. Thor is good for both from 0 stars, because his weapon detaches and you keep shooting while you move. Otta is worth it from 2 stars. Cleo is weak until 5 stars, where she gets ATK +40%. Phynx used to be the top pick, but since the Dragoon Set changes of September 2026 he has not been as good. For PvE, Dracoola helps because you get hit a lot and he recovers HP; in Sky Tower and Hard Mode one hit kills you, so skip him there unless he is at 8 stars, where he gives ATK PWR +40% at full HP. Helix is the best of the Rare heroes: a good cheap choice, but not better than an Epic or Legendary with the same stars."
+  },
+  "pvp_meta": {
+    "best_resonance_combos": {
+      "s_tier_p2p": {
+        "note": "Best PvP picks as of December 2026 (community advice reviewed by guild owner XYIAN on 22 December 2026, not official). Borrow both onto your main hero: that takes a main hero at 6 stars, which has two resonance slots. Both are Legendary. Wukong needs 2 stars and his Awakened Stone Monkey skin, which should have at least 3 stars; the skin adds projectiles. Thor is enough at 0 stars: his weapon detaches, so you keep shooting while you move. Other Legendary heroes are good in PvP too. Phynx + Cleo held this spot until the Dragoon Set changes of September 2026 and is outdated."
+      }
+    }
+  },
+  "skins": {
+    "wukong_awakened_stone_monkey": "Awakened Stone Monkey is Wukong's green jade character skin, and the skin that makes him the best hero for PvE and PvP. Community advice, December 2026: The skin should have at least 3 stars. Without this skin Wukong is weak, so wait with him until you can get it. With it you do not need the Oracle Helmet: wear the Dragoon Helmet. It costs 12 skin cores in the Skin Exchange Shop. In-game panel, shown before owning it: Collectible Stats ATK PWR +114, Max HP +459. Skin Skill: 'The initial three [Monkey Mirages] each gain one of the following abilities: Attacks have 10% chance to restore 1% Max HP (triggers at most once per second); attacks have 10% chance to dispel 1 debuff and grant +9 projectiles to the' — the rest was cut off in the capture, so the third ability and what each star of the skin adds are not documented.",
+    "otta_nian_slayer": "Community advice, December 2026: Nian Slayer is a very good skin for Otta. One player found Otta with this skin, together with Thor, better in PvE than Cleo at 3 stars. The Skin Exchange Shop lists two Nian Slayer skins, Prosperity and Longevity. Which of the two is Otta's is not known here.",
+    "_placeholder": "Characters have skins, most with their own ability (Gilgamesh's King of Uruk has none), and 5 star levels that upgrade the skin's stats. Per-skin ability and star data is not recorded for most skins. Skins documented by name here: Mymu's skin (mymu_skin_note), Wukong's Awakened Stone Monkey (wukong_awakened_stone_monkey), Cleo's Fiery Reckoning and Eternal Nightglow (custom facts), Otta's Nian Slayer (otta_nian_slayer), the Version 1.1.9 festival-limited skins Moonwake Shimmer (Artemis) and Silkveil Harvest (Demeter), Phynx's Halloween skin Modern Godfather (phynx_modern_godfather, Halloween update captured 3 November 2026), and the four new character skins of Version 1.2.0 (in-game Notice captured 7 December 2026): Royal Soiree (Gilgamesh; its skill is documented, and his other skin King of Uruk is in the same entry), Emerald Socialite (Enkidu), Sugarspell (Rolla) and Galepaw Wanderer (Nyanja) — answer from those entries and say any other character skin is not documented. Weapon skins are a different thing, documented under gear_sets.weapon_skins."
+  },
+  "guild": {
+    "guild_store": {
+      "swapping_orbs": "Since the Halloween update (in-game Notice captured 3 November 2026), Swapping Orbs can be exchanged in the Guild shop. The notice does not say what they cost or which of the Guild shop's sub-tabs carries them (see shop_tabs). What they do: currencies.swapping_orbs."
+    }
+  },
+  "gear_sets": {
+    "godforge_order_dragoon": "Community advice, November 2026: For Dragoon gear, Godforge the Crossbow first. If you wear all six Dragoon pieces, the Amulet is next. If you wear a mixed set with the Dragoon Helmet, the Helmet is next. The Boots can wait.",
+    "swap_whole_gear_set": "Community advice, December 2026: You can swap your whole S-Ranked gear set to another one, for example from Dragoon to Oracle. The pieces keep their rank, so a Chaotic piece stays Chaotic. After that you have to wait 30 days before you can swap again. This is not the switch between the old and the new version of the Dragoon Set, and not changing between your saved loadouts.",
+    "dragoon_set": {
+      "old_and_new_version_switch": "From Version 1.1.9 (in-game Notice captured 17 September 2026, which words it 'once changes go live') the Dragoon Set can be switched between its old version and its new (adjusted) version — pick whichever suits your loadout and playstyle. The adjusted version is used by default after release and can be switched manually. This switch is stated for the Dragoon Set only; the notice does not state it for Griffin, Oracle, or any rune (the same notice item also rebalances Meteor build runes but says nothing about a switch for them — whether Meteor runes can be switched is not documented). Where the switch is in the UI is not documented — point at !suggest. Swapping the whole set to Oracle or Griffin is something else: gear_sets.swap_whole_gear_set."
+    },
+    "swap_to_griffin_for_the_amulet": "Community advice, December 2026: Do not swap your whole set to Griffin only to get the Griffin Amulet. A full Griffin set does little damage now, and you have to wait 30 days to swap back. Make the Griffin Amulet with Swapping Orbs. That takes longer, but you keep your good set.",
+    "full_chaotic_dragoon_to_pve_mixed_set": "Community advice, December 2026, for when your whole Dragoon set is Chaotic (the highest rank) and you want the mixed set for PvE with the Oracle Amulet and Oracle Armor (the other four pieces, also the Helmet, are Dragoon): 1) Build an extra Oracle Amulet and Oracle Armor to Mythic +3. Swapping Orbs help. 2) Swap your whole set to Oracle. 3) Wait 30 days. 4) Swap back to Dragoon with the two Mythic +3 pieces, and leave the Chaotic Oracle Amulet and Armor as they are. This way you only build two extra pieces, and only to Mythic +3."
+  },
+  "weapons": {
+    "oracle_helmet": "Do you need the Oracle Helmet? Not if you have Wukong at 2 stars with his Awakened Stone Monkey skin: wear the Dragoon Helmet instead, for PvE and PvP. That skin should have at least 3 stars. Without that skin, the Oracle Helmet is the pick for PvE (community advice, December 2026).\n\nThe Oracle Quality Skills: \n\nOracle Helmet\nFine: Max HP+5%\nRare: Red Heart Heal+20%\nEpic: Gain 2x combo hits on CRIT\nEpic +1: No additional buff\nEpic +2: No additional buff\nLegendary:",
+    "pve_vs_pvp_rankings": "Best gear sets as of December 2026: Dragoon is the base for both PvP and PvE, mixed with Griffin and Oracle pieces. Best PvP set: Dragoon Crossbow, Dragoon Ring, Dragoon Boots, Dragoon Helmet, Griffin Amulet, Oracle Armor. Best PvE set: Dragoon Crossbow, Dragoon Ring, Dragoon Boots, Oracle Amulet, Oracle Armor, plus the Dragoon Helmet if you have Wukong at 2 stars with his Awakened Stone Monkey skin, otherwise the Oracle Helmet. That skin should have at least 3 stars. This is community advice reviewed by guild owner XYIAN on 22 December 2026, not official. The older ranking (Oracle best for PvE, Griffin best for PvP) dates from before Version 1.1.9 rebalanced the Dragoon Set in September 2026 and is outdated."
+  },
+  "runes": {
+    "life_surge": "Life Surge is an Etched rune for Plant builds. When enough of your Plants have died, it sends a wave of vines across the whole screen. Epic: after every 5 Plant deaths. Legendary: after every 2. From Legendary +2, a wave that hits a boss or a player has a 10% chance to summon a Plant Guardian. At Mythic it is 30%. (Recorded in August 2026. The numbers may have changed since then.)",
+    "_coverage": "Rune names catalogued: 13 Ability, 13 Enhancement, 7 Blessing and 13 Etched (names: ability_overview and enhancement_overview for Ability and Enhancement runes, overview_4_types for Blessing and Etched runes), and the original source notes more Etched Runes likely exist beyond those documented. The rune screens captured 30 September 2026 added no new single-rune name. Quality ladders are recorded for all 13 Ability and all 13 Enhancement runes. Blessing ladders recorded: Revive (its Mythic line is not captured), Guardian and Lucky Shadow; no ladder is recorded for Intelligence, Rabbit's Foot, Devil Pact or Resilience. Etched ladders recorded: Arrow of Echoes, Echo Scythe, Elemental Domain, Elemental Crit and Sprite's Awe (for those two the Common and Fine values are from the original source record of 4 August 2026, not the 30 September 2026 capture), Pulsing Orb, Meteor Split and Sword Strike Split; Swordstrike Aerie is recorded in part — its Epic, Legendary, Legendary +2 and Mythic lines only, from Habby's December 2026 balance sheet for Version 1.2.0 (etched_strikes); Life Surge is recorded in part — what it does at Epic, Legendary, Legendary +2 and Mythic (life_surge); no ladder is recorded for Sprite Assist, Potion Spring or Orbital Orb. One Twinborn rune is recorded: Twinborn - Twin Meteors (twinborn_twin_meteors). For a rune with no ladder, say it is not documented and point at !suggest."
+  },
+  "game_modes": {
+    "arena": {
+      "nian_beast_boss": "Nian Beast is a boss that appears in All-Star Cup and Mega All-Star Cup. Version 1.1.9 (in-game Notice captured 17 September 2026) fixed an issue where the Nian Beast boss's flame trail was not cleared when it passed through a room. Nothing else about the Nian Beast boss is documented — point at !suggest. It is not one of the two Nian Slayer skins in the Skin Exchange Shop (see skins.otta_nian_slayer).",
+      "rumble_shop": "Spends Rumble Tokens (yellow trophy icon). Observed: Random Epic Enhancement Rune 1,350 (3 purchases left), Random Epic Ability Rune 1,350 (3), Universal Rare Artifact Shard 75 (30), Ruin Shovel 100 at 50% off (10) or 200 full price (50), Chromatic Chest Key 400 (50), Wish Coin 400 (50), Gold x50 for 1 (9,999). Sold out at snapshot: Random S/Epic Gear, Random Rare Character, Universal Epic and Universal Legendary Artifact Shards, and the discounted Chromatic Chest Key and Wish Coin. That snapshot predates the Halloween update (in-game Notice captured 3 November 2026), since when Swapping Orbs can also be exchanged in the Rumble Shop; the notice does not say what they cost here. What they do: currencies.swapping_orbs.",
+      "all_star_cup_shop": "Spends All-Star Cup Tokens (yellow star icon). Observed: Random Epic Enhancement Rune 6,750 (2 purchases), Random Epic Ability Rune 6,750 (2), Random Epic Blessing Rune 10,125 (2), Universal Rare Artifact Shard 375 (30), Universal Epic Artifact Shard 1,125 (20), Universal Legendary Artifact Shard 2,250 (10), Chromatic Chest Key 1,600 at 50% off (5) or 2,000 full price (20), Ruin Shovel 800 at 50% off (5) or 1,000 full price (20), Wish Coin 1,600 at 50% off (5) or 2,000 full price (20), Enchantium x1,000 for 2,000 (20), Gold x10 for 1 (9,999). Rare Character Universal Shard was sold out. That snapshot predates the Halloween update (in-game Notice captured 3 November 2026), since when Swapping Orbs can also be exchanged in the All-Star Cup shop; the notice does not say what they cost here. What they do: currencies.swapping_orbs."
+    },
+    "dungeon": {
+      "shackled_jungle": "Shackled Jungle is focused on runes and your rune setup. Community advice, October 2026: Your gear does not count in Shackled Jungle. Your runes and the skills you pick decide. Players also say that every hero only has the level 1 skill there, even if you unlocked more. You defeat waves of enemies, picking skills along the way. If you pick skills that synergize with your runes (good rune synergy), you'll do well; without synergy, it's very difficult.",
+      "shackled_jungle_mechanics": "Stage-based dungeon. The game shows your rating against the recommended rating for the next stage, e.g. Current 128,130 / Rec. Rating 128,400 at Stage 638 (recorded in August 2026). The rating in Shackled Jungle is not your total Power. It is a separate, much smaller number. How the game counts it is not known here yet. Whether only the runes you wear count is not known either. If your rating is well below the recommendation, success is unlikely. Each Start costs 1 entry, and a 1st Clear Reward is previewed for the next stage.",
+      "shackled_jungle_best_runes": "Community advice, November 2026: A full Sprite build is very strong in Shackled Jungle, best with the Etched rune Sprite's Awe at Legendary. Circle runes work well too. Community advice, July 2026: In Shackled Jungle, use the Blessing rune Intelligence instead of Revive. It gives you more EXP in the run."
+    },
+    "events": {
+      "hero_arena_strategy": "Community advice, December 2026: When you attack in Hero Arena, you have to defeat all enemy heroes to win. If one of them is still alive at the end, the defender wins, even if you lost fewer heroes. Some players find it very hard to win when they attack. If you only want the rewards for attacking, choose the opponent where a loss costs you the fewest points. Your team can still earn points when others attack you.",
+      "hero_arena": "Hero Arena is an event mode: assemble a team of characters, set up the lineup and its formation paths, and let them take turns in automatic battles; take on challenges, climb the group ranking and win event rewards (the wording of the Halloween update in-game Notice captured 3 November 2026). It has been announced in two events. (1) It debuted as a new mode in Week 1 of the Halloween event Pumpkin Rhapsody, 31 October 2026 to 13 November 2026 (UTC); that notice printed no Week 1 dates. (2) It returns in Week 1 of the 2nd Anniversary Celebration [Two Years Together], dated 19 December 2026 (UTC), in an event that runs 12 December 2026 to 8 January 2027 (Version 1.2.0 in-game Notice, captured 7 December 2026, item 'Hero Arena Returns'): this Hero Arena has its own event points ranking, and you can check projected win and loss points before each challenge. Hero Arena is an event mode — it is NOT the standard (Main) Arena, not Peak Arena, not the All-Star Cup or Mega All-Star Cup, and not Rumble Ladder; do not answer Hero Arena questions with those modes' tiers, shops, schedules or rules. How a battle is won and whom to attack: hero_arena_strategy. Neither notice prints Hero Arena's rewards, how event points or the projected win and loss points are worked out, when the December 2026 run closes, or any other rules — say so and point at !suggest."
+    }
+  },
+  "skills": {
+    "piercing_arrow": {
+      "name": "Piercing Arrow",
+      "description": "Community advice, December 2026: Piercing Arrow is a skill that lets your projectiles fly through enemies. It works well with Dragoon gear and with Tracking Eye. One player says it also removes the limit on how often Energy Rings can hit. If you only use lasers, it does not do much, because lasers already fly through enemies.",
+      "added_by": "XYIAN",
+      "added_at": "2026-12-24",
+      "source": "community_advice"
+    },
+    "energy_ring_with_charged_arrow": {
+      "name": "Energy Ring with Charged Arrow",
+      "description": "Community advice, August 2026: Do not take Charged Arrow together with Energy Ring. It makes the rings faster. Slow rings stay on the enemy longer, so they do more damage.",
+      "added_by": "XYIAN",
+      "added_at": "2026-12-24",
+      "source": "community_advice"
+    }
+  },
+  "collectibles": {
+    "which_artifact_first": "Community advice, December 2026: Not sure which artifact to get? Choose one that completes a set bonus."
+  },
+  "currencies": {
+    "swapping_orbs": "Community advice, December 2026: A Swapping Orb changes an S-Ranked gear piece into the same piece of another set, for example a Dragoon Amulet into a Griffin Amulet. It does not give you an extra piece, so you still have to pull enough copies. How many Orbs one piece needs is not documented. Where to get them: since the Halloween update (in-game Notice captured 3 November 2026; it prints no version number), Swapping Orbs can be exchanged in the Guild, All-Star Cup and Rumble shops — the notice does not say what they cost in any of the three, or which Guild shop tab carries them. Before that update, a Swapping Orb was observed in the Peak Arena Shop at 1,200 Peak Arena Coins at 50% off, limit 2 purchases (see game_modes.arena.peak_arena_shop)."
+  },
+  "skin_exchange_shop": {
+    "naming_note": "This shop sells character skins: the panel for Awakened Stone Monkey, opened from here in December 2026, prints 'Wukong——Character Skin', and Cleo's Fiery Reckoning and Eternal Nightglow are character skins too, and so is Otta's Nian Slayer (skins.otta_nian_slayer). An earlier record called the whole list weapon skins; whether any of the other names are weapon skins is not documented."
+  },
+  "umbral_tempest": {
+    "plant_class": "The Plant class is an Umbral Tempest CLASS that came with the season that began 16 November 2026 (UTC) (Halloween update in-game Notice, captured 3 November 2026), joining Ranger, Alchemist, Druid and Diviner. The notice says it brings new progression paths and build combos but does not list its skills. Community advice for the Umbral Tempest season that ended in mid-December 2026: With the Plant class, get these four skills before the boss: Root Network, Unnatural Death, Colony Parasite and Lucky Dodge (names as players typed them). Then use your active skill as often as you can, most of all while the boss's shield is down. What each of these skills does is not documented. The Plant CLASS is an Umbral Tempest class and nothing else: it is not the 'Plants' rune theme (the Etched/Ability/Enhancement Plant runes), not the Plant rune build under runes.build_patterns.plant_build, not the All-Star Cup 'Plant build' season theme that started 5 October 2026, and not the Magic Plant Defense challenge mode — do not answer a Plant class question with any of their data.",
+    "fast_time_advice": "Community advice for the Umbral Tempest season that ended in mid-December 2026: For a fast time, use Thor and get as much ATK SPD as you can. If you take Swift Arrow, also get Tracking Eye and Energy Beam, or the bosses take too long.",
+    "classes": "Umbral Tempest has its own CLASSES — Ranger, Alchemist, Druid, Diviner, and, since the season that began 16 November 2026 (UTC), the Plant class (Halloween update in-game Notice, captured 3 November 2026 — see plant_class) — which are separate from the heroes in the characters category. How you pick or change class is NOT documented; only the Season 4 Class Abilities of Ranger, Alchemist, Druid and Diviner are documented. The notice does not list the Plant class's skills; player advice names four skills to get with this class (see plant_class).",
+    "new_season_november_2026": "The last Umbral Tempest season recorded here began on 16 November 2026 (UTC), the date given in the Halloween update in-game Notice captured 3 November 2026. A season lasts 4 weeks (see season_length), so it ended around 14 December 2026. The start of the next season had not been announced when this was written on 23 December 2026: say so, and never work out a date for it. This season brought the all-new Plant class and its skills, with new progression paths and build combos, to team up against the enemy tide. That notice does not print the season's number (do not call it Season 5) or say when Season 4 ended — say so and point at !suggest. Player advice for that season: plant_class and fast_time_advice. This season is not the Guild Expedition season, not an All-Star Cup season, and not the Pumpkin Rhapsody Halloween event.",
+    "coverage_caveat": "Coverage of Umbral Tempest is thin: everything recorded is Season 4 pre-launch announcement material from the 28 Aug 2026 patch notes, plus one bug fix from the Version 1.1.9 in-game Notice of 17 September 2026 about the Sword Strike buff affixes (see sword_strike_affixes_fix), plus the announcement, in the Halloween update in-game Notice captured 3 November 2026, of the season that began 16 November 2026 (UTC) with the Plant class (see new_season_november_2026 and plant_class), plus the length of a season and two pieces of advice from players (see season_length, plant_class and fast_time_advice). The event's core loop, currencies, rewards, affixes and the seasons before Season 4 are NOT documented. Do not infer general Umbral Tempest mechanics from these notes."
+  },
+  "custom_facts_repairs": [
+    {
+      "match_text": "Best oracle pieces to godforge after weapon are necklace and then helmet then chest piece",
+      "text": "Best oracle pieces to godforge after weapon are necklace and then helmet then chest piece. This order is only for Oracle gear. For Dragoon gear see gear_sets.godforge_order_dragoon.",
+      "reason": "Without the last two sentences the bot gave this Oracle order for Dragoon gear too, where another order holds (gear_sets.godforge_order_dragoon).",
+      "repaired_at": "2026-12-24"
+    }
+  ]
+}
