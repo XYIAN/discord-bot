@@ -109,6 +109,23 @@ function verifiedDm(guild, serverName) {
         + 'Welcome to the family — see you in the guild!';
 }
 
+// The two answers to a ⚔️ under the welcome DM. Like every private message to a member
+// they end with a thank-you: the owner's rule.
+
+/** The request stands in #leadership-roundtable. */
+function requestSentDm() {
+    return '⚔️ **Your guild verification request was sent!**\n\n'
+        + 'An official will check it and give you your role. You don\'t have to do anything else.\n\n'
+        + '💜 Thank you for joining us! It\'s good to have you here.';
+}
+
+/** It does not, so nobody will look at it. */
+function requestFailedDm() {
+    return '⚔️ **Sorry, your guild verification request did not go through.** That is our mistake, not yours.\n\n'
+        + 'Please ask an official in the server to verify you. Or try again later: take your ⚔️ off the welcome message and add it again.\n\n'
+        + '💜 Thank you for your patience, and for being here!';
+}
+
 /**
  * `!newpxy @user xy`: the command fixes one guild and the text names the other.
  * "named", not "wrote": the leader typed an alias (xy, pxy, 213797 …), not the label.
@@ -119,5 +136,5 @@ function mismatchReply({ cmd, fixed, named }) {
 }
 
 module.exports = {
-    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, mismatchReply,
+    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, mismatchReply,
 };

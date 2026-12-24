@@ -22,7 +22,7 @@ It also keeps small helper lists, for example who switched off vote messages and
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.
-- **Staff channels** get suggestions, records, joins, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay.
+- **Staff channels** get suggestions, records, joins, guild verification requests, role changes, refused commands, bans, errors and a weekly facts and suggestions backup, with usernames and ids. These posts stay.
 - **The bot's owner** reads channels through the bot to improve it, with AI tools such as Claude from Anthropic ([privacy](https://www.anthropic.com/legal/privacy)). They get those messages, with usernames.
 
 ## Removing or correcting data

@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.3] - 2026-12-23
+
+The ⚔️ in the welcome message works now.
+
+- ⚔️ **Are you in one of our guilds?** React with ⚔️ on the private message XY Elder sent you when you joined, and the officials get your request to be verified. Before, that reaction never reached the bot.
+- 📬 XY Elder now writes back whether your request was sent.
+- **Did you press it before and nothing happened?** Take your ⚔️ off and add it again. If no answer comes, ask an official.
+
 ## [3.49.2] - 2026-12-23
 
 XY Elder now works for this server only.
