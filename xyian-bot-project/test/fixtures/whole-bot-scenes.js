@@ -213,6 +213,18 @@ async function spamOnArrival(w) {
     await w.write(spammer, 'do-not-post-here', 'free nitro https://evil.example', { pass: 5 * MIN });
     return { dms: w.dms(spammer).map(wordsOf), general: w.messages('general').filter((m) => has(m, spammer)).map(wordsOf), hello: w.messages('cross-server').filter((m) => has(m, spammer)).map(wordsOf) };
 }
+/** Everything is on, and then the bot is away from half past five on 31 December (UTC) until after everything of 1 January was due. */
+async function beforeTheOutage(w) {
+    for (const text of ['!lanes on', '!quiz on', '!events on', '!executeorder66 on']) await w.say(OWNER, 'debug-logs', text, { pass: 20e3 });
+    await w.to('2026-12-30T17:00:00Z');
+    await w.say(OWNER, 'debug-logs', '!executeorder66', { pass: 20e3 });
+    for (const [prize, iso] of [['A blue egg', '2027-01-01T17:00:00Z'], ['A red egg', '2027-01-01T18:00:00Z']]) {
+        await giveaway(w, 'general', `${prize} | 1 | ${Math.round((Date.parse(iso) - w.now()) / MIN)} min`);
+        const post = giveawayOf(w, prize);
+        for (const who of REGULARS.slice(3, 7)) await w.press(who, idsOn(post, 'gw:').find((x) => x.endsWith(':enter')), post, { pass: 5e3 });
+    }
+    await w.to('2026-12-31T17:30:00Z');
+}
 /** The notes of a release with several features: only the ones on top go out by themselves. */
 async function notes(w) {
     const titles = () => w.messages('changelog').map((m) => m.embeds[0].title);
@@ -230,4 +242,4 @@ async function forgetAgain(w) {
     return { after, later: await look(w), left: Object.entries(files(w)).filter(([, text]) => text.includes(ANA) || text.includes(ANA_NAME)).map(([f]) => f) };
 }
 
-module.exports = { notes, spamOnArrival, ANA, ANA_NAME, wordsOf, forgetOne, forgetAgain, giveawayOf, giveaway, play, everything, ID, CONTRIBUTORS, ROLES, MEMBERS, CHANNELS, OWNER, OFFICIAL, OFFICIAL_2, MOD, REGULARS, DAY, HOUR, MIN, roleId, ours, idsOn, has, chatter, prepare, days, idle: async () => null };
+module.exports = { beforeTheOutage, notes, spamOnArrival, ANA, ANA_NAME, wordsOf, forgetOne, forgetAgain, giveawayOf, giveaway, play, everything, ID, CONTRIBUTORS, ROLES, MEMBERS, CHANNELS, OWNER, OFFICIAL, OFFICIAL_2, MOD, REGULARS, DAY, HOUR, MIN, roleId, ours, idsOn, has, chatter, prepare, days, idle: async () => null };

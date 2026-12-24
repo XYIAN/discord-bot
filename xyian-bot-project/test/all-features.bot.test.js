@@ -77,6 +77,10 @@ const START = '2026-12-20T12:00:00Z', RELEASE = '2026-12-24T09:05:00Z', END = '2
     ]);
     const [all, allSlow, spam, forgot] = await Promise.all([live(HERE, 'everything', RELEASE, { to: '2027-01-08T12:00:00Z', after: before, on: true }), live(HERE, 'everything', RELEASE, { to: '2027-01-08T12:00:00Z', after: before, on: true, latency: 270 }),
         live(HERE, 'spamOnArrival', RELEASE, { after: before, on: true, latency: 250 }), live(HERE, 'forgetOne', RELEASE, { after: before, on: true })]);
+    const outage = await live(HERE, 'beforeTheOutage', RELEASE, { after: before, on: true, latency: 270 });
+    const [late, october, twoNotes] = await Promise.all([live(HERE, 'idle', '2027-01-01T18:30:00Z', { to: '2027-01-01T18:45:00Z', after: outage, on: true, latency: 270 }), live(HERE, 'idle', '2027-10-01T16:50:00Z', { to: '2027-10-01T17:05:00Z', after: outage, on: true, latency: 270 }),
+        live(HERE, 'notes', RELEASE, { after: before, notes: 'own' })]);
+    const notesAgain = await live(HERE, 'idle', '2026-12-24T12:05:00Z', { to: '2026-12-24T12:06:00Z', after: twoNotes, notes: 'own' });
     const [again, back] = await Promise.all([live(HERE, 'forgetAgain', '2026-12-24T11:30:00Z', { after: forgot, on: true }), live(mainCode, 'idle', '2027-01-08T12:05:00Z', { to: '2027-01-10T12:00:00Z', after: all })]);
 
     console.log('Nobody types a new command');
@@ -179,6 +183,20 @@ const START = '2026-12-20T12:00:00Z', RELEASE = '2026-12-24T09:05:00Z', END = '2
     });
 
     console.log('Around it');
+    test('back after an outage with everything of 1 January due at once: all of it comes, once', () => {
+        assert.deepStrictEqual(late.problems, []);
+        assert.deepStrictEqual(late.logs.filter((l) => l.k !== 'log' && !/CONTRIBUTORS/.test(l.line)).map((l) => l.line), []);
+        assert.strictEqual(posts(late, 'community-votes').length, 3, 'two polls and the quiz');
+        assert.strictEqual(posts(late, 'general').filter((a) => /Congratulations/.test(line(a))).length, 2);
+        assert.strictEqual(posts(late, 'leadership-roundtable').length, 1);
+        assert.match(text(late), /Lane reminder\*\*: not posted/);
+    });
+    test('known: when the 1st is a Friday in summer, the quiz stands between the two polls of the hero vote (branch feat/quiz)', () => {
+        assert.deepStrictEqual(posts(october, 'community-votes').map((a) => a.body.nonce.replace(/-[a-z0-9]+/, '')), ['hv-pvp', 'qz', 'hv-pve']);
+    });
+    test('known: after `!post-changelog` for older notes, the next start posts the newest ones a second time (main)', () => {
+        assert.deepStrictEqual(posts(notesAgain, 'changelog').map((a) => a.body.embeds[0].title), ['📦 XYIAN Bot v3.61.1']);
+    });
     test('back to main with everything that was used: it starts, and goes on with what it knows', () => {
         assert.deepStrictEqual(back.problems, []);
         assert.deepStrictEqual(back.logs.filter((l) => l.k !== 'log' && !/CONTRIBUTORS/.test(l.line)).map((l) => l.line), []);
