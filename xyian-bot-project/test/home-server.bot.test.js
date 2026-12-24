@@ -87,11 +87,25 @@ test('a private message is still answered, and gives nobody a role', async () =>
     await deliver('messageCreate', message(null, '!usage'));
     assert.match(JSON.stringify(sent), /Moderator/, 'without a server there is no role, so an official command is refused');
 });
-test('every event bot.js listens to is either tested here or carries nothing from members', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf-8');
-    const heard = [...src.matchAll(/client\.(?:on|once)\('(\w+)'/g)].map((m) => m[1]);
-    assert.ok(heard.length >= 6, 'the search found the listeners');
-    assert.deepStrictEqual([...new Set(heard)].filter((e) => !EVENTS[e] && !NOT_FROM_MEMBERS.includes(e)), []);
+/** Every client.on() and client.once() in a source: the event as written, and whether home.only() is around its handler. */
+const listenersIn = (src) => [...src.matchAll(/\bclient\s*\.\s*(?:on|once|addListener|prependListener)\(\s*([\w.'"`]+)\s*,\s*(home\.only\()?/g)].map((m) => ({ event: m[1].replace(/^['"`]|['"`]$/g, ''), guarded: Boolean(m[2]) }));
+const unguarded = (src) => listenersIn(src).filter((l) => !l.guarded && !NOT_FROM_MEMBERS.includes(l.event)).map((l) => l.event);
+const root = path.join(__dirname, '..');
+const sources = ['bot.js', ...fs.readdirSync(path.join(root, 'lib')).filter((f) => f.endsWith('.js')).map((f) => `lib/${f}`)];
+
+test('every listener for a server event stands behind home.only(), the second one for an event too', () => {
+    assert.ok(listenersIn(fs.readFileSync(path.join(root, 'bot.js'), 'utf-8')).length >= 6, 'the search found the listeners');
+    for (const file of sources) assert.deepStrictEqual(unguarded(fs.readFileSync(path.join(root, file), 'utf-8')), [], file);
+});
+test('that search notices a listener without it, however it is written', () => {
+    assert.deepStrictEqual(unguarded("client.on('messageCreate', home.only((m) => m.guildId, go));"), []);
+    assert.deepStrictEqual(unguarded("client.on('interactionCreate', async (i) => {});"), ['interactionCreate']);
+    assert.deepStrictEqual(unguarded('client.on(Events.MessageUpdate, go);'), ['Events.MessageUpdate']);
+    assert.deepStrictEqual(unguarded('client.once(\n    "messageCreate",\n    go);'), ['messageCreate']);
+});
+test('each event with a guard is also tried out above', () => {
+    const src = fs.readFileSync(path.join(root, 'bot.js'), 'utf-8');
+    assert.deepStrictEqual([...new Set(listenersIn(src).filter((l) => l.guarded).map((l) => l.event))].sort(), Object.keys(EVENTS).sort());
 });
 test('the bot looks up its server by id, not "the first one"', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf-8');

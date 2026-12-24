@@ -8,7 +8,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 XY Elder now works for this server only.
 
-- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It was never in another one. This makes sure it could not be used against us from there.
+- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It is only in ours, and this makes sure nobody can use it against us from somewhere else.
 
 ## [3.49.1] - 2026-12-23
 

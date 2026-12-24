@@ -3750,6 +3750,7 @@ client.once('clientReady', async () => {
     // Resolve general channel ID for stale-message cleanup
     try {
         const guild = home.of(client);
+        if (!guild) console.error(`❌ The bot is not in its own server (${home.id}, lib/home-server.js), so it answers nobody.`);
         if (guild) {
             const channels = await guild.channels.fetch();
             const general = channels.find(ch =>

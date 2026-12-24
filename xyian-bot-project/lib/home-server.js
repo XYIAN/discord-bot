@@ -7,8 +7,8 @@
  * can make a role with that name in a server of their own, so until v3.49.2 an official
  * command would have been obeyed there too, on our votes and our knowledge. Every event
  * that comes from a server goes through only(): a message, a reaction, a press on a
- * button, a new member. A new client.on() for a server event belongs behind it as well;
- * test/home-server.bot.test.js fails if one is not.
+ * button, a new member. A new client.on() for a server event belongs behind it as well,
+ * also a second one for the same event; test/home-server.bot.test.js fails if one is not.
  *
  * Private messages have no server and stay allowed: there is no member there, so no role.
  */
