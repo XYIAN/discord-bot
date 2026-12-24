@@ -5638,6 +5638,165 @@ test('the last call and the daily reset: other words, at least 12 hours apart, a
     }
 });
 
+// ── Whatever goes wrong with these, and state files of other versions ───────
+
+/** A tied vote of three pictures, from nearly the end until long after it, with a change on the way. `harm(w)` comes first. */
+async function tiedWay(harm, w) {
+    w ||= await opened({}, START, pics(3));
+    for (const [id, choice] of [['1001', 0], ['1002', 2]]) await w.click(id, choice);
+    await w.advance(20 * SECOND);
+    const end = w.vote().closesAt;
+    await quietly(async () => {
+        await w.run(end - 13 * HOUR, 6 * HOUR);
+        harm(w);
+        await w.run(end - 11 * HOUR, 10 * MINUTE);
+        await w.click('1003', 1);
+        await w.run(end, 10 * MINUTE);
+        await w.run(end + 2 * HOUR, 10 * MINUTE);
+        for (const m of inOffice(w)) for (const b of buttons(m.body)) await w.press(ADMIN, b.custom_id, { on: m }).done;
+        await w.run(end + 9 * DAY, 3 * HOUR);
+    });
+    return end;
+}
+test('an error in any of the rules for the last call and the run-off: clicks, closing, result and private messages are untouched', async () => {
+    const names = ['callDue', 'callMissed', 'hasCall', 'callText', 'callMessage', 'isCallOf', 'callResult', 'createOffer', 'offerIsOver', 'createRunoff', 'offerMessage', 'isOfferOf'];
+    for (const name of names) {
+        assert.strictEqual(typeof P[name], 'function', name);
+        const real = P[name], w = await opened({}, START, pics(3));
+        P[name] = () => { throw new Error(`broken: ${name}`); };
+        try {
+            const end = await tiedWay(() => {}, w);
+            const first = w.results()[0], past = w.state().past[0];
+            assert.deepStrictEqual([first.at, past.total, past.question, w.letters(null, 'result').filter((m) => linkOf(m.body) === w.link(first)).length], [end, 3, 'Best cake?', 3], name);
+            assert.deepStrictEqual(w.reports.filter((r) => /❌/.test(r)), [], `${name}: ${w.reports.join('\n')}`);
+            await w.say('start Next one? | A | B', { files: [pic()] });
+            assert.ok(w.vote(), name);
+        } finally { P[name] = real; }
+    }
+});
+test('nothing but the vote\'s own channel works, or nothing but the private messages does not: the vote closes on time, once', async () => {
+    for (const harm of [
+        (w) => { w.exists.delete('general'); w.exists.delete('office'); w.exists.delete('admin'); },
+        (w) => { w.onSend = (phase, p, id) => { if (id !== 'votes') throw unavailable(); }; },
+        (w) => { w.onSend = (phase, p, id) => { if (id !== 'votes' && phase === 'after') throw unavailable(); }; w.onGet = (route) => { if (!route.includes('/votes/')) throw unavailable(); }; },
+        (w) => { w.onEdit = (when, id) => { if (inGeneral(w).concat(inOffice(w)).some((m) => m.id === id)) throw unavailable(); }; },
+        (w) => { w.onPrivate = () => { throw unavailable(); }; },
+    ]) {
+        const w = await opened({}, START, pics(3)), end = await tiedWay(harm, w);
+        assert.deepStrictEqual([w.results().filter((m) => !/Run-off/.test(said(m.body))).map((m) => m.at), inGeneral(w).length <= 2, inOffice(w).length <= 1], [[end], true, true], String(harm));
+        assert.deepStrictEqual(w.reports.filter((r) => /❌/.test(r)), [], String(harm));
+        assert.deepStrictEqual([w.state().offers || [], w.state().fixes || [], w.state().open], [[], [], []], `${harm}: it stopped trying`);
+    }
+});
+test('junk where the new state should be: votes open and close as if it was not there', async () => {
+    for (const junk of [
+        { offers: 5, fixes: 'x' }, { offers: {}, fixes: null }, { offers: [null, 1, {}, { at: 'x' }], fixes: [null, {}, []] },
+        { offers: [{ id: 'junk', at: T0 }, { id: 'old', at: 0 }, { id: 'old2', at: 1, asked: {} }], fixes: [{ id: 'junk', at: T0 }, { id: 'j2', at: T0, result: 'nothing' }, { id: 'j3', at: T0, channelId: 'general', messageId: '5' }] },
+    ]) {
+        const w = await opened({}, START, pics(3));
+        w.disk = JSON.stringify({ ...w.state(), ...junk });
+        w.restart();
+        const end = await tiedWay(() => {}, w);
+        assert.strictEqual(w.results()[0].at, end, JSON.stringify(junk));
+        assert.deepStrictEqual([runoffs(w).length, w.state().offers, w.state().fixes, w.reports.filter((r) => /❌/.test(r))], [1, [], [], []], JSON.stringify(junk));
+    }
+    for (const call of [null, 5, 'x', {}, { triedAt: 'x' }, { messageId: 7 }, []]) {
+        const w = await opened();
+        w.disk = JSON.stringify({ ...w.state(), open: [{ ...w.state().open[0], call }] });
+        w.restart();
+        await quietly(() => w.run(T0 + 8 * DAY, 30 * MINUTE));
+        assert.deepStrictEqual([w.results().length, w.results()[0].at - T0, w.state().open], [1, 7 * DAY, []], JSON.stringify(call));
+    }
+});
+
+test('the vote that 3.46.2 opened gets a last call, and its result at its time, once', async () => {
+    const w = handedOver(), end = OLD.vote.closesAt;
+    const [post] = w.posts();
+    await quietly(async () => { await w.run(end - 12 * HOUR - MINUTE, HOUR); });
+    assert.strictEqual(inGeneral(w).length, 0);
+    await quietly(async () => { await w.run(end - 12 * HOUR + MINUTE); });
+    assert.deepStrictEqual([inGeneral(w).length, inGeneral(w)[0].body.content.includes(OLD.vote.question)], [1, true]);
+    await quietly(async () => { await w.run(end, 5 * MINUTE); await w.run(end + 5 * MINUTE); });
+    assert.deepStrictEqual([w.results().map((m) => m.at), w.posts().length, w.posts()[0].id === post.id], [[end], 1, true]);
+    assert.ok(inGeneral(w)[0].body.content.includes(w.link(w.results()[0])));
+});
+test('the vote that 3.46.2 opened: with everything new failing, it is changed, or closed on time, and its result is there once', async () => {
+    for (const harm of [
+        (w) => { w.exists.delete('general'); w.exists.delete('office'); w.exists.delete('admin'); },
+        (w) => { w.onSend = (phase, p, id) => { if (id !== 'votes') throw unavailable(); }; },
+        (w) => { w.onSend = (phase, p, id) => { if (id !== 'votes' && phase === 'after') throw unavailable(); }; },
+        (w) => { const real = w.client.channels.fetch; w.client.channels.fetch = (id) => (id === 'votes' ? real(id) : new Promise(() => {})); },
+    ]) {
+        const w = handedOver(), end = OLD.vote.closesAt;
+        harm(w);
+        await quietly(() => w.run(end + 30 * HOUR, 10 * MINUTE));
+        assert.deepStrictEqual([w.results().map((m) => m.at), w.state().open.length, w.state().past.length], [[end], 0, 1], String(harm));
+    }
+    const w = handedOver(), end = OLD.vote.closesAt;
+    const panel = await editing(w);
+    await panel.words('Another question?'); await panel.days(1);
+    await quietly(() => w.run(end + DAY + 5 * MINUTE, 10 * MINUTE));
+    assert.deepStrictEqual([w.results().map((m) => m.at), w.state().past[0].question, w.state().past[0].total], [[end + DAY], 'Another question?', Object.keys(OLD.vote.ballots).length]);
+});
+for (const version of ['3.47.0', '3.48.0']) {
+    const old = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', `picture-vote-${version}.json`), 'utf8'));
+    /** The state file and the messages that this version left behind, and the new version started on them. */
+    const handed = () => {
+        const w = world();
+        w.now = old.now; w.disk = JSON.stringify(old.state);
+        for (const m of old.messages) (m.channelId === 'admin' ? w.answers : w.messages).push({ id: m.id, channelId: m.channelId, at: m.at, authorId: 'elder', body: { flags: m.flags, components: JSON.parse(JSON.stringify(m.components)) }, files: m.files.map((name) => ({ name, bytes: name })) });
+        for (const m of old.private) w.private.push({ id: m.id, channelId: `dm-${m.to}`, to: m.to, at: m.at, authorId: 'elder', body: { embeds: m.embeds, components: m.components }, files: m.files.map((name) => ({ name, bytes: name })) });
+        return w.restart();
+    };
+    test(`the state of ${version}: its open vote, its past one and its panel go on working, with the new things on top`, async () => {
+        const w = handed(), [vote] = old.state.open;
+        const plain = (components) => JSON.stringify(components).replace(version === '3.47.0' ? NOTE : '', '');
+        assert.strictEqual(plain(P.render(vote, { state: 'open' }).components), JSON.stringify(old.messages.find((m) => m.id === vote.messageId).components), 'the post looks as that version drew it');
+        await w.desk.tick(); await settle();
+        const panel = await editing(w);
+        await panel.words('Better cake?'); await panel.days(1);
+        await w.click('1005', 2); await w.advance(MINUTE);
+        assert.deepStrictEqual(w.counts(), [2, 0, 2]);
+        if (version === '3.48.0') for (const id of ['1001', '1002', '1004']) assert.deepStrictEqual([w.letters(id, 'vote').filter((m) => /cake/.test(said(m.body))).length, /Better cake\?/.test(said(w.letters(id, 'vote').at(-1).body))], [1, true], id);
+        await w.run(vote.closesAt + DAY - 11 * HOUR, 30 * MINUTE);
+        assert.strictEqual(inGeneral(w).length, 1);
+        await w.run(vote.closesAt + DAY + 5 * MINUTE, 5 * MINUTE);
+        assert.deepStrictEqual(w.results().map((m) => linkOf(m.body)).filter((l) => l.endsWith(`/${vote.messageId}`)).length, 1);
+        assert.match(inGeneral(w)[0].body.content, /ended in a tie/);
+        const [ask] = inOffice(w);
+        await w.press(ADMIN, buttons(ask.body)[0].custom_id, { on: ask }).done; await settle();
+        assert.deepStrictEqual([runoffs(w).length, w.vote().color, w.vote().hideNumbers], [1, 'gold', true]);
+        assert.match(await w.say('history'), /Better cake\?[^]*Best pie\?/);
+    });
+    test(`the panel that ${version} drew starts its vote, and that one has a last call`, async () => {
+        const w = handed();
+        await w.say('close real');
+        const [draft] = old.state.drafts;
+        await w.press(ADMIN, `pv:${draft.id}:options`, { kind: 'select', values: ['other', 'hide'], on: w.answers[0] }).done;
+        await w.press(ADMIN, `pv:${draft.id}:start`, { on: w.answers[0] }).done; await settle();
+        assert.deepStrictEqual([w.vote().question, w.vote().hideNumbers, 'lastCall' in w.vote()], ['Best tart?', true, false]);
+        await w.run(w.vote().closesAt + 5 * MINUTE, 30 * MINUTE);
+        assert.strictEqual(inGeneral(w).length, 1);
+    });
+    test(`going back to ${version}: what it reads is still there with the same meaning, in an open vote, a past one and a panel`, async () => {
+        const w = await tied();
+        await w.again();
+        await w.click('1001', 0);
+        await panelled('new Next? | A | B', pics(2), {}, w);
+        const like = (mine, theirs, what) => {
+            for (const [key, value] of Object.entries(theirs)) {
+                if (['hideNumbers', 'color', 'letters', 'dms'].includes(key)) continue;                  // only there when they are needed
+                assert.ok(key in mine, `${what}: ${key} is missing`);
+                assert.deepStrictEqual([typeof mine[key], Array.isArray(mine[key])], [typeof value, Array.isArray(value)], `${what}: ${key}`);
+            }
+        };
+        like(w.vote(), { ...old.state.open[0] }, 'vote');
+        like(w.state().past[0], old.state.past[0], 'past');
+        like(w.draft(), old.state.drafts[0], 'panel');
+        assert.deepStrictEqual(Object.keys(w.state()).filter((k) => !(k in old.state)).sort(), version === '3.47.0' ? ['fixes', 'mailings', 'offers'] : ['fixes', 'offers']);
+    });
+}
+
 // ── Every text ──────────────────────────────────────────────────────────────
 
 test('the new texts are short, plain, and without em dashes, internal ids or a word that asks for a ping', () => {

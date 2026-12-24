@@ -474,10 +474,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     let turn = Promise.resolve();
     const inTurn = (fn) => { const run = turn.then(fn); turn = run.catch(() => {}); return run; };
 
-    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, isNo, generalId, officialIds, now });
-    /** Ties that can still become a run-off. One whose vote is being posted does not run out. */
-    const offerIsOver = (offer) => P.offerIsOver(offer, now()) && !inUse(offer.id);
-    const offerOf = (id) => errands.offers().find((o) => o.id === id && !offerIsOver(o)) || null;
+    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId, officialIds, now });
 
     async function step(id) {
         let vote = find(id);
@@ -504,8 +501,6 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     async function lookAfterVotes() {
         // Nothing waits for this one, and every failed save is a line in #debug-logs.
         if (now() >= cleanUpAt && drafts().some(isOver) && !commit({ ...state, drafts: drafts().filter((d) => !isOver(d)) })) cleanUpAt = now() + LOOK_EVERY_MS;
-        const ranOut = errands.offers().filter(offerIsOver);
-        if (now() >= cleanUpAt && ranOut.length && !commit(errands.withoutOffers(ranOut, P.text.runoff.ranOut()))) cleanUpAt = now() + LOOK_EVERY_MS;
         for (const vote of [...state.open]) {
             const e = editsOf(vote.id);
             if (now() < (e.retryAt || 0)) continue;
@@ -877,7 +872,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function voteAgain(i, id) {
         if (!mayStart(i)) return whisper(i, P.text.onlyOfficials());
-        const run = { id }, inTime = Boolean(offerOf(id));                     // one that is in use does not run out, so this comes first
+        const run = { id }, inTime = Boolean(errands.offerOf(id));                     // one that is in use does not run out, so this comes first
         starting.add(run);
         await seen(i);
         const answer = await inTurn(() => runOff(i, id, inTime)).catch((e) => {
@@ -894,7 +889,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         const mine = before && !before.messageId ? await settle(id) : before;
         const old = state.past.find((p) => p.id === id);
         if (mine || old) return P.text.runoff.already(mine ? urlOf(mine) : old.url);
-        const offer = inTime && offerOf(id);
+        const offer = inTime && errands.offerOf(id);
         if (!offer) return P.text.runoff.over();
         const already = state.open.find((v) => v.test === Boolean(offer.test));
         if (already) return P.text.runoff.waits(already, urlOf(already), offer);
@@ -904,7 +899,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         try { files = await copies(offer, offer.images); }
         catch (e) {
             if (!isGone(e) && !e.missing) throw e;
-            mustCommit(errands.withoutOffers(errands.offers().filter((o) => o.id === id), P.text.runoff.noPictures()));
+            errands.endOffer(id, P.text.runoff.noPictures());
             errands.run();
             return P.text.runoff.noPictures();
         }

@@ -33,6 +33,7 @@ const P = require('./picture-vote');
  * @param {(vote: object) => string} deps.nameOf
  * @param {(line: string) => Promise<*>} deps.tell    one line for the log
  * @param {(fn: Function) => Promise<*>} deps.inTurn  not at the same moment as a command or a closing
+ * @param {(id: string) => boolean} deps.inUse        a vote with this id is being posted right now
  * @param {(e: Error) => boolean} deps.isGone
  * @param {(e: Error) => boolean} deps.isClosedOff
  * @param {() => string|null} [deps.generalId]        where the last call goes. Without it there is none
@@ -41,10 +42,13 @@ const P = require('./picture-vote');
  *                                                    The order of sendToOfficials(), which cannot be used: it does not tell a no from a lost answer
  * @param {() => number} deps.now
  */
-function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], now }) {
+function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], now }) {
     const list = (key) => (Array.isArray(state()[key]) ? state()[key].filter((x) => x && Number.isFinite(x.at)) : []);
     const offers = () => list('offers');
     const fixes = () => list('fixes');
+    /** One whose vote is being posted does not run out. */
+    const ranOut = (offer) => P.offerIsOver(offer, now()) && !inUse(offer.id);
+    const offerOf = (id) => offers().find((o) => o.id === id && !ranOut(o)) || null;
     const openVote = (id) => state().open.find((v) => v.id === id) || null;
 
     // ── What goes into the save of a closing, a start or an end ─────────────
@@ -98,8 +102,9 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     /** The message to the officials without its button. */
     const offerFix = (offer, then) => (offer.asked ? [{ id: `offer-${offer.id}`, ...offer.asked, content: P.offerMessage(offer, then).content, ...about(offer) }] : []);
 
-    /** The state without offers that are of no use any more. `why`: what their messages say from now on. */
-    const withoutOffers = (gone, why) => ({ ...state(), ...withFixes(...gone.flatMap((o) => offerFix(o, why))), offers: offers().filter((o) => !gone.includes(o)) });
+    /** An offer that is of no use any more. `why`: what its message says from now on. */
+    const endOffer = (id, why) => mustCommit({ ...state(), ...withFixes(...offerFix(offers().find((o) => o.id === id), why)), offers: offers().filter((o) => o.id !== id) });
+    const dropOffer = (id) => mustCommit({ ...state(), offers: offers().filter((o) => o.id !== id) });
     const setOffer = (id, change) => mustCommit({ ...state(), offers: offers().map((o) => (o.id === id ? { ...o, ...change } : o)) });
 
     // ── The last call ───────────────────────────────────────────────────────
@@ -216,13 +221,17 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
             asked = { channelId: sent.channelId, messageId: sent.id };
         }
         if (!offer()) return;                                                   // the button was faster than Discord's answer
-        if (offer().last) mustCommit({ ...state(), offers: offers().filter((o) => o.id !== id) });
+        if (offer().last) dropOffer(id);
         else setOffer(id, { asked });
     }
 
     const offerJob = (offer) => ({
         key: `offer-${offer.id}`, until: offer.at + P.ERRANDS.ms, run: () => ask(offer),
-        end: () => mustCommit(withoutOffers([offer], '')), line: `${nameOf(offer)}: it is a tie, and the question about a run-off did not get through to the officials`,
+        end: () => dropOffer(offer.id), line: `${nameOf(offer)}: it is a tie, and the question about a run-off did not get through to the officials`,
+    });
+    const ranOutJob = (offer) => ({
+        key: `over-${offer.id}`, until: offer.at + P.RUNOFF.ms + P.ERRANDS.ms, run: () => endOffer(offer.id, P.text.runoff.ranOut()),
+        end: () => dropOffer(offer.id), line: `${nameOf(offer)}: the button for a run-off has run out, and its message could not be changed`,
     });
 
     // ── The queue ───────────────────────────────────────────────────────────
@@ -230,17 +239,18 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
     const jobs = () => [
         ...state().open.flatMap((vote) => (vote.test ? [] : callJobs(vote))),
         ...fixes().map(fixJob),
-        ...offers().filter((o) => !o.asked && placesFor(o).length).map(offerJob),
+        ...offers().filter(ranOut).map(ranOutJob),
+        ...offers().filter((o) => !o.asked && !ranOut(o) && placesFor(o).length).map(offerJob),
     ];
 
     /** Per job: { tries, retryAt, reason }. Only in memory: after a restart everything gets one more try, however late it is. */
     const pauses = new Map();
-    const isOver = ({ key, over, until }) => over || (now() >= until && pauses.has(key));
+    const isLate = ({ key, over, until }) => over || (now() >= until && pauses.has(key));
 
     async function one(job) {
         const pause = pauses.get(job.key) || { tries: 0, retryAt: 0, reason: 'the bot was stopped meanwhile' };
         try {
-            if (!isOver(job)) await job.run();
+            if (!isLate(job)) await job.run();
             else if (await job.end() !== false) {
                 const line = `⚠️ ${job.line}. ${pause.reason}`;
                 console.log(line);                                              // #debug-logs may be what does not work
@@ -277,7 +287,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         }
     }
 
-    return { run, atClose, atEnd, atStart, offers, setOffer, withoutOffers };
+    return { run, atClose, atEnd, atStart, offers, offerOf, setOffer, endOffer };
 }
 
 module.exports = { createErrands };
