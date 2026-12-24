@@ -3193,6 +3193,16 @@ test('Throw away while Start looks up the vote channel: nothing is posted, and n
     assert.strictEqual(heard(start), '');
     overWith(w, /thrown away/i);
 });
+test('Throw away while Start fetches the pictures, and the download fails because of it: no message about an error', async () => {
+    for (const what of ['start', 'test']) {
+        const w = await panelled();
+        let drop = null;
+        w.onDownload = () => { drop ??= w.reach('drop'); throw new Error('a picture could not be downloaded (404)'); };
+        const press = await w.use(what); await drop.done;
+        assert.deepStrictEqual([w.sends, w.state().open, w.state().drafts, heard(press)], [0, [], [], ''], what);
+        overWith(w, /thrown away/i);
+    }
+});
 test('a panel is not the one that goes when it is too many: Start was just pressed on the five before it', async () => {
     const w = world(), panels = [], starts = [];
     for (let n = 0; n < 5; n++) { await w.say(`new Round ${n}? | A | B`, { files: pics(2) }); panels.push(w.answers.at(-1)); }
