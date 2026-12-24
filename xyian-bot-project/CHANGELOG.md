@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.48.2] - 2026-12-23
+
+Small repairs.
+
+- Arch AI could forget a fact when another one starts with the same words, like the note on when Twinborn runes unlock. Now it keeps both.
+
 ## [3.48.1] - 2026-12-23
 
 Arch AI now knows what day it is.

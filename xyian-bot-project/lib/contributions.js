@@ -93,9 +93,12 @@ function normalizeText(t, length = 60) {
     return String(t || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase().slice(0, length);
 }
 
+/** Facts are compared whole: two different ones can open with the same 60 characters, and so do a fact and its correction. */
+const wholeText = (t) => normalizeText(t, Infinity);
+
 /** The same words, or the same up to where one of them was cut: the fact sync stores 200 characters. */
 function sameText(a, b) {
-    const [x, y] = [a, b].map((t) => normalizeText(t, Infinity));
+    const [x, y] = [a, b].map(wholeText);
     const n = Math.min(x.length, y.length);
     return x === y ? n > 0 : n >= 150 && x.slice(0, n) === y.slice(0, n);
 }
@@ -269,36 +272,42 @@ function restoreReport(plan, had) {
 }
 
 /**
- * Merge archived custom_facts into a live knowledge base. Same contract as
- * mergeLedgers: additive only, live wins, dedup by normalized text. This is how
- * curated fact drops (e.g. patch notes) reach production — the volume already
- * has a knowledge.json so first-mount seeding won't fire for it.
- * @returns {{knowledge:object, added:number}}
+ * Merge archived custom_facts into a live knowledge base: additive only, live wins.
+ * This is how curated fact drops (e.g. patch notes) reach production — the volume
+ * already has a knowledge.json so first-mount seeding won't fire for it.
+ *
+ * A fact is known when its WHOLE text is live, as a fact or as a topic. One that only
+ * opens like a live fact is added, unless that live fact is no text of ours: then
+ * somebody wrote their own version, and ours beside it would contradict it. It is held
+ * back, and the caller has to say so.
+ * @returns {{knowledge:object, added:number, heldBack:Array}}
  */
 function mergeCustomFacts(liveKb, seedKb) {
     const live = liveKb && typeof liveKb === 'object' ? liveKb : {};
     const seed = seedKb && typeof seedKb === 'object' ? seedKb : {};
+    const seedFacts = (Array.isArray(seed.custom_facts) ? seed.custom_facts : []).filter((f) => f && typeof f.text === 'string');
+    const liveFacts = Array.isArray(live.custom_facts) ? live.custom_facts : [];
     const seen = new Set();
     const walk = (o) => {
-        if (Array.isArray(o)) o.forEach(walk);
-        else if (o && typeof o === 'object') {
-            if (typeof o.text === 'string') seen.add(normalizeText(o.text));
-            Object.values(o).forEach(walk);
-        } else if (typeof o === 'string') seen.add(normalizeText(o));
+        if (typeof o === 'string') seen.add(wholeText(o));
+        else if (o && typeof o === 'object') Object.values(o).forEach(walk);
     };
-    walk(live);
+    // A volume that began as a copy of the seed has its repair lists too. They name texts, they are not facts.
+    const { _repairs, _custom_facts_repairs, ...liveKnowledge } = live;
+    walk(liveKnowledge);
 
+    const ours = new Set(seedFacts.map((f) => wholeText(f.text)));
+    const ownVersions = new Set(liveFacts.filter((f) => f && !ours.has(wholeText(f.text))).map((f) => normalizeText(f.text)));
     const additions = [];
-    for (const rec of Array.isArray(seed.custom_facts) ? seed.custom_facts : []) {
-        if (!rec || typeof rec.text !== 'string') continue;
-        const t = normalizeText(rec.text);
+    const heldBack = [];
+    for (const rec of seedFacts) {
+        const t = wholeText(rec.text);
         if (!t || seen.has(t)) continue;
-        additions.push(rec);
+        (ownVersions.has(normalizeText(t)) ? heldBack : additions).push(rec);
         seen.add(t);
     }
-    if (additions.length === 0) return { knowledge: live, added: 0 };
-    const next = { ...live, custom_facts: [...(Array.isArray(live.custom_facts) ? live.custom_facts : []), ...additions] };
-    return { knowledge: next, added: additions.length };
+    if (additions.length === 0) return { knowledge: live, added: 0, heldBack };
+    return { knowledge: { ...live, custom_facts: [...liveFacts, ...additions] }, added: additions.length, heldBack };
 }
 
 
@@ -310,9 +319,11 @@ function mergeCustomFacts(liveKb, seedKb) {
  * next boot ADDED the corrected text as a brand-new fact and left the stale one
  * standing beside it — a contradiction the small model resolves by coin-flip.
  *
- * Matched by normalised text, never by index. If the corrected text is already
- * live (an earlier boot added it), the stale entry is REMOVED rather than
- * rewritten, so no duplicate survives. A repair whose match_text is absent is
+ * Matched by the WHOLE text, never by index and never by its opening: a correction
+ * usually opens like the text it corrects, and two facts can open alike. By the first
+ * 60 characters, a repair hit the wrong Twinborn fact and deleted it. If the corrected
+ * text is already live (an earlier boot added it), the stale entry is REMOVED rather
+ * than rewritten, so no duplicate survives. A repair whose match_text is absent is
  * a no-op, which is what makes every boot idempotent.
  *
  * @returns {{knowledge: object, repaired: number, removed: number}}
@@ -326,12 +337,12 @@ function applyCustomFactRepairs(liveKb, seedKb) {
     let repaired = 0;
     let removed = 0;
     for (const r of repairs) {
-        const from = normalizeText(r && r.match_text);
-        const to = normalizeText(r && r.text);
-        if (!from || !to) continue;
-        const idx = facts.findIndex((f) => f && normalizeText(f.text) === from);
+        const from = wholeText(r && r.match_text);
+        const to = wholeText(r && r.text);
+        if (!from || !to || from === to) continue;
+        const idx = facts.findIndex((f) => f && wholeText(f.text) === from);
         if (idx === -1) continue;
-        const alreadyLive = facts.some((f, i) => i !== idx && f && normalizeText(f.text) === to);
+        const alreadyLive = facts.some((f, i) => i !== idx && f && wholeText(f.text) === to);
         if (alreadyLive) {
             facts.splice(idx, 1);
             removed++;

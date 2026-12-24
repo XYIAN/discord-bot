@@ -113,6 +113,16 @@ Consequences worth remembering:
   Do not `cp data → seeds`; that drops them. Let the scripts write seeds.
 - A key **deleted** from the repo is *not* deleted from the volume. Prefer
   repairing a value to a corrected one over deleting the key.
+- The boot compares custom facts by their **whole** text (case, spacing and curly
+  quotes aside), so two facts may open with the same words. Up to v3.48.1 it looked
+  at the first 60 characters only, and lost facts that way.
+- **"A fact from seeds/ was not added"** in `#debug-logs`, on every boot: a live fact
+  opens with the same 60 characters as ours and goes on differently, so somebody
+  wrote their own version. Theirs stays and ours is held back, because the two would
+  contradict each other. A later repair of ours does not reach the live one either.
+  Look with `!listfacts`. If theirs is right, make it ours with a
+  `custom_facts_repairs` fragment (`match_text` our text, `text` theirs). If ours is
+  right, `!removefact` theirs, and the next boot adds ours.
 - The only proof a repair is live is the answer in `#arch-ai`. Ask.
 
 **A fragment must replay as a clean no-op.** Re-run it after applying; if it
