@@ -196,8 +196,11 @@ test('from another server nothing works, not even for somebody with the role of 
     assert.deepStrictEqual([JSON.stringify(saved), posted.length], [before, count]);
     assert.match((await click(BEN, [OFFICIAL_ROLE], 'pc:x:send')).heard, /This is closed/, 'the same press from our own server is answered');
 });
-test('the wiring: one listener for clicks, one setting for the channel, a state file of its own, the officials where sendToOfficials() writes', () => {
-    assert.strictEqual(client.listenerCount('interactionCreate'), 1);
+test('the wiring: one listener for the clicks of both, one setting for the channel, a state file of its own, the officials where sendToOfficials() writes', () => {
+    // Other features have a listener of their own, and each ignores what is not its own.
+    const listeners = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8').match(/^client\.on\('interactionCreate'.*$/gm);
+    assert.strictEqual(client.listenerCount('interactionCreate'), listeners.length);
+    assert.deepStrictEqual(listeners.filter((line) => /picture/.test(line)), ["client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));"]);
     const deps = wiring.createPictureCollect;
     assert.deepStrictEqual([deps.channelId, deps.officialIds()], [VOTES, [ROUNDTABLE, DEBUG]]);
     assert.strictEqual(wiring.createPictureVote.collect, wiring['createPictureCollect made']);

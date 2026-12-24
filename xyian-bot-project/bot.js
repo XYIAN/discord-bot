@@ -42,6 +42,7 @@ const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
+const { createGiveaways } = require('./lib/giveaway-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2132,7 +2133,7 @@ const downloadPicture = async (attachment) => {
     if (!response.ok) throw new Error(`a picture could not be downloaded (${response.status})`);
     return Buffer.from(await response.arrayBuffer());
 };
-/** The same people as `needs` for `!picvote start` and `!picvote collect`. */
+/** The same people as `needs` for `!picvote start` and `!picvote collect`. Giveaways too. */
 const mayStartVotes = ({ user, member }) => isOwner(user) || isAdmin(member);
 /** The same order as sendToOfficials(). */
 const officialIds = () => [postTargets().officials, postTargets().admin];
@@ -2165,7 +2166,7 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
+// A feature with buttons adds its own listener, and each one ignores ids that are not its own. Giveaways have one too, below.
 client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
 
 function setupPictureVote() {
@@ -2173,6 +2174,26 @@ function setupPictureVote() {
     pictureVote.tick();
     setInterval(pictureCollect.tick, 60 * 1000);
     pictureCollect.tick();
+}
+
+// ── Giveaways ───────────────────────────────────────────────────────────────
+// The rules are in lib/giveaway.js, the Discord half in lib/giveaway-desk.js. Nothing
+// happens until an official types `!giveaway`. The buttons have ids with `gw:`.
+
+const giveaways = createGiveaways({
+    client,
+    state: stateStore.loadState('giveaway', null),
+    save: (state) => stateStore.saveState('giveaway', state),
+    report: reportOnVotes,
+    mayRun: mayStartVotes,
+    isGeneral: (channel) => isGeneralChat(channel),          // defined further down
+});
+
+client.on('interactionCreate', home.only((i) => i.guildId, giveaways.interaction));
+
+function setupGiveaways() {
+    setInterval(giveaways.tick, 60 * 1000);
+    giveaways.tick();
 }
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2521,7 +2542,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records', 'giveaway', 'giveaways'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2610,6 +2631,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote'
                     )
+                    // A field, because the text above is close to the 4096 characters Discord allows there.
+                    .addFields({ name: '🎁 Giveaways (XYIAN OFFICIAL / ProjectXY Official / Admin)', value: '`!giveaway <prize> | <winners> | <time> [| everyone, xyian, pxy or both]` — Start one in this channel, after a preview\n`!giveaway list` · `end <n>` · `cancel <n>` · `reroll <n>` — Look after them\n`!giveaway test` — Try it out' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2795,6 +2818,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const may = !needs || isOwner(message.author) || (needs === 'admin' ? isAdmin(message.member) : isModerator(message.member));
                 if (!may) return denyAndLog(message, `picvote ${argText.split(/\s/)[0].toLowerCase()}`, needs === 'admin' ? '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**' : MOD_ROLES_TEXT);
                 return pictureVote.command(message, argText);
+            }
+            case 'giveaway':
+            case 'giveaways': {
+                if (!mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, 'giveaway', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return giveaways.command(message, argText);
             }
             case 'cheer': {
                 if (!achievementTracks.perkAllowed(achievementState, message.author.id, 'cheer')) {
@@ -3911,6 +3939,7 @@ client.once('clientReady', async () => {
     setupMonthlyAward();
     setupHeroVote();
     setupPictureVote();
+    setupGiveaways();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

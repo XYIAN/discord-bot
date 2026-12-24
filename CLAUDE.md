@@ -289,6 +289,19 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `!picvote edit real`. Discord does not say whether a member who may not write in
   #community-votes can send a file from there. **A normal member has to try it before
   anybody announces it;** if it fails, change `CONFIG.channels.pictureCollect` to #general.
+- **Giveaways** (`lib/giveaway.js` rules and texts, `lib/giveaway-desk.js` the Discord half):
+  `!giveaway`, a preview with Start and Cancel, a post with "Enter" (`gw:<id>:enter`), and the
+  draw. **The draw is the shuffle,** `crypto.randomInt` in `shuffle()`, and it is saved before
+  anything else happens. The winners are the first ones in that order who are still in the
+  server and have the role. After an error the bot goes on with the same order: shuffling again,
+  or skipping somebody because Discord did not answer, would make it uneven. `step()` saves
+  after every single thing it does, and `giveaway.test.js` stops the bot before and after each
+  one, so put a new step in there as well. A result is found again by its link button to the
+  post, and the post by the id of its button; keep both. Guild members are known by the names
+  in `GUILDS` of `lib/guild-verify.js`: with such a role renamed, a draw waits and asks the
+  officials, because otherwise it would say that nobody won. Winners get no private message,
+  because the only switch for those is about votes. Everything about a giveaway, also who
+  entered, is deleted 7 days after the draw. The legal page says so.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
