@@ -11,8 +11,8 @@ Use this when setting up `.env` or Railway. The bot (`npm start`) loads `.env` f
 That is the only credential it needs to start. Since v3.39.0 the bot posts the daily
 reset, the recruitment ad and its `#debug-logs` lines with the bot token, to channel IDs.
 The old settings `GENERAL_CHAT_WEBHOOK`, `GUILD_RECRUIT_WEBHOOK` and `ADMIN_WEBHOOK`
-are gone: no code reads them, and on 2026-12-23 they were removed from Railway and the
-webhooks from Discord. Do not add a webhook for a new channel: add its ID to
+are gone: no code reads them, the last webhook of our own was deleted from Discord on
+2026-12-23, and the settings were removed from Railway the same day. Do not add a webhook for a new channel: add its ID to
 `CONFIG.channels` and post as the bot.
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in

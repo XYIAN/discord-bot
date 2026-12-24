@@ -50,7 +50,7 @@ const changelog = require('./lib/changelog');
 const usageLib = require('./lib/usage');
 const knowledgeRender = require('./lib/knowledge-render');
 const prompts = require('./lib/prompt');
-const { CHAT_MODEL, chatSettings } = require('./lib/ai-model');
+const { CHAT_MODEL, CLIENT_SETTINGS, chatSettings } = require('./lib/ai-model');
 const guildReqs = require('./lib/guild-requirements');
 const welcomeCopy = require('./lib/welcome');
 const priceGuard = require('./lib/price-guard');
@@ -306,7 +306,7 @@ let openai = null;
 try {
     const OpenAI = require('openai');
     if (process.env.OPENAI_API_KEY) {
-        openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, ...CLIENT_SETTINGS });
         console.log('✅ OpenAI loaded');
     } else {
         console.log('⚠️  No OPENAI_API_KEY — AI Q&A disabled');

@@ -423,7 +423,7 @@ the ANSWER. Before running:
   must be answered "not documented", not invented.
 
 Run it with the Bash tool's `run_in_background: true` — foreground calls time
-out at 2 min (10 max) and this takes over an hour. The script header and
+out at 2 min (10 max) and this takes about 15 minutes. The script header and
 [`scripts/README.md`](../scripts/README.md) carry the current cost and time;
 both grow with every drop. Log to your scratchpad, not `/tmp`:
 
