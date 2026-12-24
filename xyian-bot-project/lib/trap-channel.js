@@ -18,7 +18,11 @@
 //   said              what they wrote, ONLY until the post to the officials is up. From then on it is in that post alone
 //   post              the post to the officials
 //   end, shown        how it ended, who decided, when, and whether the post says so
+//   redo              the post still shows somebody who was forgotten (`!forget`), so it has to be written again
 // Once everything is done and the post shows the end, only what KEPT names is left, and 30 days later nothing.
+//
+// `!forget` takes a case only when it is over and its post says so: isOver(). Before that somebody is muted, or the bot
+// is still at it. What is left of the case until the post is written again has no `userId` and no id with a number in it.
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -50,7 +54,9 @@ const PACE = {
     lookMs: HOUR_MS,
     tickMs: 60 * 1000,
 };
-const KEPT = ['id', 'userId', 'at', 'until', 'muted', 'post', 'end', 'shown'];
+const KEPT = ['id', 'userId', 'at', 'until', 'muted', 'post', 'end', 'shown', 'redo'];
+/** As `end.by`: an official, but not which one any more. See withoutMember(). */
+const NO_NAME = 'removed';
 
 const NO_PINGS = { parse: [] };
 const COLORS = { open: 0xe74c3c, freed: 0x2ecc71, over: 0x95a5a6 };
@@ -98,8 +104,27 @@ function parseId(customId) {
     return action ? { action, id, userId, at: parseInt(at, 36) } : null;
 }
 
-/** Without the cases that ended more than 30 days ago. */
-const withoutOld = (state, now) => ({ ...state, cases: state.cases.filter((k) => !k.end || now - k.end.at <= LIMITS.keptMs) });
+/** Without the cases that ended more than 30 days ago. One without a member stays until its post is written again. */
+const withoutOld = (state, now) => ({ ...state, cases: state.cases.filter((k) => !k.end || !k.userId || now - k.end.at <= LIMITS.keptMs) });
+
+/** Nothing is left to do, and the post says how it ended. */
+const isOver = (kase) => Boolean(kase.end && kase.shown);
+/**
+ * For `!forget`: without their cases that are over, and without their name on what they decided as an official. The posts
+ * have to be written again: `redo`. A case of theirs loses the official too, because once its post is written, the bot does
+ * not know that post any more and could not take the name out later. What is not about them stays the same object, and so
+ * does the whole state when there is nothing to do.
+ */
+function withoutMember(state, userId) {
+    const cases = state.cases.map((kase) => {
+        const isTheirs = kase.userId === userId && isOver(kase);
+        const { until, muted, post, shown, end } = kase;
+        if (!isTheirs && end?.by !== userId) return kase;
+        const rest = isTheirs ? { id: `gone-${post.messageId}`, until, muted, post, shown } : kase;
+        return { ...rest, end: { ...end, by: end.by && NO_NAME }, redo: true };
+    });
+    return cases.some((k, i) => k !== state.cases[i]) ? { ...state, cases } : state;
+}
 
 /** How many accounts were caught in the last 10 minutes. */
 const accountsLately = (state, now) => new Set(state.cases.filter((k) => now - k.at < RAID.ms).map((k) => k.userId)).size;
@@ -189,10 +214,11 @@ const buttons = (id) => [{ type: 1, components: [
 
 const raidLine = (accounts) => `⚠️ **This looks like a raid:** ${count(accounts, 'account')} wrote in the trap channel within 10 minutes.`;
 
+const official = (by, start = 'an') => (by === NO_NAME ? `${start} official` : `<@${by}>`);
 /** What ended it. `by` is an official, or null when it happened in another way. */
 const ENDS = {
-    banned: ({ end: { by } }) => (by ? `🔨 Banned by <@${by}>. Their messages of the last day are deleted too.` : '🔨 They were banned in another way.'),
-    freed: ({ end: { by } }) => `✅ They can write again, thanks to <@${by}>.`,
+    banned: ({ end: { by } }) => (by ? `🔨 Banned by ${official(by)}. Their messages of the last day are deleted too.` : '🔨 They were banned in another way.'),
+    freed: ({ end: { by } }) => `✅ They can write again, thanks to ${official(by)}.`,
     unmuted: () => '✅ Their mute was ended in another way, so they can write again.',
     // Discord keeps a mute for somebody who leaves and comes back.
     left: ({ muted, until }) => `👋 They are not in the server any more.${muted ? ` If they come back before ${stamp(until, 'f')}, they are still muted. \`!untimeout\` ends that.` : ''}`,
@@ -219,10 +245,21 @@ function didLines({ muted, until, swept, deleted, places, told, problems, end })
     ].filter(Boolean);
 }
 
-/** Who it is. The mention is in an embed, which pings nobody. `joined` and `username` can be missing: somebody who left at once. */
-function whoText(userId, { username, joined } = {}) {
+/** The name officials know them by, and the username when that is another one. '' when nobody knows it. */
+function nameText({ username, shown } = {}) {
+    if (!username) return '';
+    const name = String(shown || '').replace(UNSEEN, '').trim();
+    return name && name.toLowerCase() !== username.toLowerCase() ? `**${plain(name)}** (${plain(username)})` : `**${plain(username)}**`;
+}
+
+/**
+ * Who it is. The mention is in an embed, which pings nobody. The name too: the app shows "@unknown-user" for a tag of somebody
+ * it has not loaded. `joined` and the names can be missing: somebody who left at once.
+ */
+function whoText(userId, { username, shown, joined } = {}) {
+    const name = nameText({ username, shown });
     return [
-        `${username ? `**${plain(username)}** · ` : ''}<@${userId}>`,
+        `${name ? `${name} · ` : ''}<@${userId}>`,
         `Account made ${stamp(timeOf(userId), 'D')}, ${stamp(timeOf(userId), 'R')}`,
         joined && `Joined ${stamp(joined, 'D')}, ${stamp(joined, 'R')}`,
         `-# Id ${userId}`,
@@ -255,6 +292,10 @@ function redraw(kase, embed) {
         allowedMentions: NO_PINGS,
     };
 }
+
+/** The post of a case that is over, once more, because somebody in it was forgotten. What was done and how it ended stays. */
+const withoutName = (kase, embed) => redraw({ problems: {}, ...kase, found: true }, kase.userId ? embed
+    : { description: '🧹 The bot has deleted who it was, and what they wrote.', fields: (embed.fields || []).filter((f) => f.name !== WROTE) });
 
 /** The post as it goes out first. `kase.said` is what they wrote. */
 const post = (kase, who) => redraw(kase, { description: whoText(kase.userId, who), fields: [{ name: WROTE, value: wroteText(kase.said || { text: '', notes: [] }) }] });
@@ -318,8 +359,9 @@ const text = {
     already: (kase, userId) => {
         const { end: { by } } = kase;
         if (!by) return `This is over already. ${endText(kase)}`;
-        return by === userId ? `You did that already. ${endText(kase)}` : `<@${by}> was faster. ${endText(kase)}`;
+        return by === userId ? `You did that already. ${endText(kase)}` : `${official(by, 'An')} was faster. ${endText(kase)}`;
     },
+    deleted: () => '❌ The bot has deleted this case, so its buttons do nothing any more. `!ban @user` and `!untimeout @user` still work.',
     gone: (kase) => `Nothing to do any more. ${endText(kase)}`,
     banned: (name) => `🔨 ${name} is banned.`,
     freedAnswer: (name, told) => `✅ ${name} can write again.${told ? ' I told them.' : ' They got no private message about it, that did not work.'}`,
@@ -334,6 +376,6 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, RAID, PACE, KEPT, NO_PINGS, TOPIC, emptyState, newCase, lastCaseOf, deletedUntil, isWaiting, parseId, withoutOld, accountsLately, timeOf, plain,
-    isTyped, wrote, why, whyNotTold, post, redraw, isPostOf, askToBan, notice, isNotice, text,
+    LIMITS, RAID, PACE, KEPT, NO_PINGS, TOPIC, emptyState, newCase, lastCaseOf, deletedUntil, isWaiting, parseId, withoutOld, isOver, withoutMember, accountsLately, timeOf, nameText,
+    isTyped, wrote, why, whyNotTold, post, redraw, withoutName, isPostOf, askToBan, notice, isNotice, text,
 };

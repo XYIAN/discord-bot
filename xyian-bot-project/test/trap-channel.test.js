@@ -25,6 +25,8 @@ async function world() {
     const w = {
         now: Date.parse('2026-12-23T12:00:00Z'), seq: 0, timers: [], calls: [], saved: null, saves: true, log: [], out: new Set(), office: ['300', '301', '302'], admins: ['300', '301'],
         members: new Map(), bans: new Set(), messages: new Map(PLACES.map((id) => [id, []])), closedChats: new Set(),
+        /** Who was forgotten, and when. */
+        forgotten: new Map(),
         /** What happens before Discord does something, and before its answer arrives. A test refuses, delays or loses things here. */
         before: () => {}, after: () => {},
         pins: [{ message: { author: { id: ELDER }, content: T.notice().content } }],
@@ -92,12 +94,15 @@ async function world() {
                 cache: new Map(PLACES.map((channel) => [channel, { id: channel, guildId: SERVER, parentId: { [THREAD]: CHAT, [TRAP_THREAD]: TRAP }[channel] || 'a category', isTextBased: () => true, get lastMessageId() { return w.last?.[channel] || w.messages.get(channel)?.at(-1)?.id || null; } }])),
                 fetch: async (channelId) => ({ id: channelId, name: 'do-not-post-here', send: (p) => request(gen, `POST ${channelId}`, () => send(channelId, p)), messages: {
                     fetch: ({ message, limit, before }) => (limit ? request(gen, `READ ${channelId}`, () => new Map(at(channelId).filter((m) => !before || BigInt(m.id) < BigInt(before)).slice(-limit).reverse().map((m) => [m.id, heard(m)]))) : request(gen, `GET ${channelId}/${message}`, () => { const m = at(channelId).find((x) => x.id === message); if (!m) throw no(10008, 'Unknown Message', 404); return { embeds: m.embeds.map((e) => ({ toJSON: () => ({ type: 'rich', ...JSON.parse(JSON.stringify(e)) }) })) }; })),
-                    edit: (mid, p) => request(gen, `EDIT ${channelId}`, () => { const m = at(channelId).find((x) => x.id === mid); if (!m) throw no(10008, 'Unknown Message', 404); assert.strictEqual(typeof p.content, 'string'); Object.assign(m, shown(p)); }),
+                    edit: (mid, p) => request(gen, `EDIT ${channelId} ${mid}`, () => { const m = at(channelId).find((x) => x.id === mid); if (!m) throw no(10008, 'Unknown Message', 404); assert.strictEqual(typeof p.content, 'string'); Object.assign(m, shown(p)); }),
                 } }),
             },
         };
         const log = async (text) => { if (alive(gen)) w.log.push(text); };
         const canBan = (userId) => w.admins.includes(userId);
+        /** As `!untimeout` does it, and the button. */
+        const unmute = ({ target, by }) => w.desk.doneBy(by.id, (async () => { await guild.members.edit(target.id, {}); w.desk.lifted(target.id, by.id); await log(`Timeout lifted ${target.id} by ${by.id}`); })());
+        w.untimeout = (userId, by) => unmute({ target: { id: userId }, by: { id: by } });
         w.client = client;
         w.desk = createTrapChannel({
             client, channelId, state: w.saved && JSON.parse(w.saved), save: (s) => { if (!alive(gen) || !w.saves) return false; w.saved = JSON.stringify(s); return true; },
@@ -111,8 +116,9 @@ async function world() {
                 await request(gen, `BAN ${target.id} ${deleteMessageSeconds}`, () => { w.bans.add(target.id); w.members.delete(target.id); });
                 await log(`Ban ${target.id} by ${by.id}`);
             },
-            unmute: async ({ target, by }) => { await guild.members.edit(target.id, {}); w.desk.lifted(target.id, by.id); await log(`Timeout lifted ${target.id} by ${by.id}`); },
+            unmute,
             whoMay: { ban: 'ROLES THAT BAN', untimeout: 'ROLES THAT UNMUTE' },
+            wasForgotten: (userId, at) => at <= w.forgotten.get(userId),
             now: () => w.now, later: (fn, ms) => { if (alive(gen)) w.timers.push({ at: w.now + ms, fn, n: ++w.seq }); },
         });
         if (ready) on.shardReady();
@@ -210,10 +216,16 @@ test('the post says who it is without a ping, how old the account is and when th
     assert.match(description, /Joined <t:1700000000:D>/);
     assert.doesNotMatch(T.post({ ...T.newCase('400', 1), said: said('x') }, {}).embeds[0].description, /undefined|Joined/);
 });
+test('the post has the name they are known by too, because the app shows a tag of somebody it has not loaded as "@unknown-user"', () => {
+    const start = (who) => T.post({ ...T.newCase('400', 1), said: said('x') }, who).embeds[0].description.split('\n')[0];
+    assert.strictEqual(start({ username: 'm_400', shown: 'Free [gems](https://evil.example)' }), '**Free \\[gems\\]\\(https\\://evil.example\\)** (m\\_400) · <@400>');
+    for (const shown of [undefined, 'M_400', '\u202e\u200b ']) assert.strictEqual(start({ username: 'm_400', shown }), '**m\\_400** · <@400>', String(shown));
+    assert.strictEqual(start({ shown: 'x' }), '<@400>');
+});
 test('the longest post fits into Discord, whatever went wrong', () => {
     const many = Array.from({ length: 60 }, (_, k) => String(10n ** 17n + BigInt(k)));
     const problems = { mute: 'x'.repeat(100), dm: 'y'.repeat(100), read: many, restart: true, save: true, erase: Object.fromEntries(many.map((id, k) => [id, { where: many[k], why: `reason ${k}`, open: k % 2 === 0 }])) };
-    const p = T.post({ ...T.newCase('400', 1), raid: 1234, said: said('`'.repeat(5000), { poll: {}, messageSnapshots: new Map([['1', { content: '' }]]) }), problems }, { username: '_'.repeat(32), joined: 1 });
+    const p = T.post({ ...T.newCase('400', 1), raid: 1234, said: said('`'.repeat(5000), { poll: {}, messageSnapshots: new Map([['1', { content: '' }]]) }), problems }, { username: '_'.repeat(32), shown: '*'.repeat(32), joined: 1 });
     for (const f of p.embeds[0].fields) assert.ok(f.value.length <= 1024 && f.value.length > 0, `${f.name}: ${f.value.length}`);
     assert.ok(JSON.stringify(p.embeds[0]).length < 6000);
     assert.match(field(p, FAILED), /and \d+ more$/);
@@ -1513,6 +1525,347 @@ test('the start names the rights that are missing, and a channel that is not the
     await w.pass(1000);
     assert.ok(logged.includes(T.text.on('do-not-post-here', 0)));
     assert.ok(logged.some((l) => /missing Time out members, Ban members/.test(l)), logged.join('\n'));
+});
+
+// ── `!forget` ───────────────────────────────────────────────────────────────
+
+/** What `!forget … real` does with this desk, in its order. Returns how many posts could not be changed. */
+async function forget(w, userId, ms = MINUTE) {
+    w.forgotten.set(userId, w.now);
+    let left;
+    const work = w.desk.removeMember(userId).then((n) => {
+        w.forgotten.set(userId, w.now);
+        w.clean = w.desk.replace(T.withoutMember(w.desk.state(), userId));
+        left = n;
+    });
+    await w.pass(ms);
+    await work;
+    return left;
+}
+/** Caught, let go by 300, and the post says so. */
+async function over(action = 'free') {
+    const w = await caught();
+    await w.press('300', idOf(w.post(), 'ban').replace('ban', action)).done;
+    await w.pass(MINUTE);
+    assert.ok(w.cases()[0].shown);
+    w.calls.length = 0;
+    return w;
+}
+/** Neither the number nor the name is saved, or on a post. */
+const without = (w, id) => { for (const text of [w.saved, JSON.stringify(w.posts())]) assert.doesNotMatch(text, new RegExp(`(?<!\\d)${id}(?!\\d)`)); };
+
+test('withoutMember: what is over goes, what is open stays, and what is not about them is the very same object', () => {
+    const end = (by) => ({ how: 'freed', by, at: 5 }), post = (messageId) => ({ channelId: OFFICE, messageId });
+    const open = { ...T.newCase('400', 1), muted: 1, post: post('91') }, mine = { id: '400-0', userId: '400', at: 0, until: 9, muted: 1, post: post('92'), end: end('300'), shown: true };
+    const other = { ...mine, id: '401-0', userId: '401', post: post('93') }, unseen = { ...T.newCase('401', 2), post: post('94'), end: end('300') }, byNobody = { ...mine, id: '402-0', userId: '402', end: { how: 'banned', by: null, at: 5 } };
+    const state = { cases: [mine, other, unseen, byNobody, open] }, copy = JSON.stringify(state);
+
+    const member = T.withoutMember(state, '400');
+    assert.deepStrictEqual(member.cases[0], { id: 'gone-92', until: 9, muted: 1, post: post('92'), end: end('removed'), shown: true, redo: true }, 'not the official either: the bot will not know this post any more');
+    assert.deepStrictEqual(member.cases.slice(1).map((k, i) => k === state.cases[i + 1]), [true, true, true, true]);
+    const official = T.withoutMember(member, '300');
+    assert.deepStrictEqual(official.cases.map((k) => [k.end?.by, k.redo]), [['removed', true], ['removed', true], ['removed', true], [null, undefined], [undefined, undefined]]);
+    assert.ok(!JSON.stringify(official).includes('"300"'));
+    for (const [again, id] of [[member, '400'], [official, '300'], [official, '400'], [state, '999']]) assert.strictEqual(T.withoutMember(again, id), again, 'nothing to do: nothing changes');
+    assert.strictEqual(JSON.stringify(state), copy, 'it changes nothing it was given');
+    assert.strictEqual(T.withoutMember({ cases: [{ ...byNobody, userId: '400' }] }, '400').cases[0].end.by, null, 'nobody stays nobody');
+    assert.strictEqual(T.accountsLately(T.withoutMember({ cases: [{ ...mine, at: 100 }] }, '400'), 100), 0);
+});
+test('forgotten after it is over: the case goes, and the post is written again without who it was and what they wrote', async () => {
+    const w = await over(), did = field(w.post(), DID), decided = field(w.post(), DECIDED).replace('<@300>', 'an official');
+    assert.strictEqual(await forget(w, '400'), 0);
+    assert.deepStrictEqual(w.cases(), []);
+    without(w, '400');
+    const [embed] = w.post().embeds;
+    assert.deepStrictEqual([embed.description, embed.fields.map((f) => f.name)], ['🧹 The bot has deleted who it was, and what they wrote.', [DID, DECIDED]]);
+    assert.deepStrictEqual([field(w.post(), DID), field(w.post(), DECIDED), ids(w.post())], [did, decided, []], 'the rest of it stays');
+    assert.deepStrictEqual([w.count('PATCH'), w.count('POST'), w.count('EDIT'), w.members.get('400').until], [0, 0, 1, 0]);
+    await w.start();
+    await w.pass(2 * HOUR);
+    assert.deepStrictEqual([w.count('EDIT'), w.count('PATCH'), w.posts().length], [1, 0, 1], 'and that was all');
+});
+test('forgotten while the case is open: the case, the mute, the post and its buttons stay as they are', async () => {
+    const w = await caught(), post = JSON.stringify(w.post()), was = w.saved, { until } = w.members.get('400');
+    w.calls.length = 0;
+    assert.strictEqual(await forget(w, '400'), 0);
+    assert.deepStrictEqual([w.saved, JSON.stringify(w.post()), w.members.get('400').until, w.calls], [was, post, until, []]);
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(MINUTE);
+    assert.match(field(w.post(), DECIDED), /thanks to <@300>/, 'the officials can still decide');
+    assert.strictEqual(await forget(w, '400'), 0);
+    assert.deepStrictEqual(w.cases(), [], 'and then it goes');
+    without(w, '400');
+});
+test('banned, and then forgotten: they stay banned', async () => {
+    const w = await over('yes');
+    await forget(w, '400');
+    without(w, '400');
+    assert.deepStrictEqual([w.bans.has('400'), field(w.post(), DECIDED).split('\n')[0]], [true, '🔨 Banned by an official. Their messages of the last day are deleted too.']);
+});
+test('they left while they were muted, and are forgotten: coming back does not end the mute, and the post still says until when', async () => {
+    const w = await caught(), { until } = w.members.get('400');
+    w.members.delete('400');
+    await w.pass(2 * HOUR);
+    await forget(w, '400');
+    without(w, '400');
+    assert.match(field(w.post(), DECIDED), new RegExp(`If they come back before <t:${until / 1000}:f>, they are still muted`));
+    w.join('400'); w.members.get('400').until = until;
+    await w.pass(DAY);
+    assert.deepStrictEqual([w.members.get('400').until, w.count('PATCH')], [until, 1]);
+});
+test('NEVER TWICE: let go and forgotten, and their message in the trap could not be deleted. The next start only deletes it', async () => {
+    const w = await world();
+    w.before = (call) => { if (/^(DELETE|BULK)/.test(call)) throw no(50013); };
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(MINUTE);
+    await forget(w, '400');
+    for (const works of [false, true]) {
+        if (works) w.before = () => {};
+        await w.start();
+        await w.pass(MINUTE);
+        assert.deepStrictEqual([w.members.get('400').until, w.posts().length, w.cases().length, w.by('400')], [0, 1, 0, works ? 0 : 1]);
+    }
+    assert.strictEqual(w.write('400', TRAP, 'again'), true);
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.members.get('400').until > w.now, w.cases().length, w.posts().length], [true, 1, 2], 'what they write there afterwards is treated like anybody\'s');
+});
+test('NEVER TWICE: an old "Yes, ban" of a case that was decided and forgotten bans nobody', async () => {
+    const w = await over(), yes = `tc:yes:400-${T.parseId(`tc:ban:${w.cases()[0].id}`).at.toString(36)}`;
+    await forget(w, '400');
+    for (const id of [yes, yes.replace('yes', 'free'), yes.replace('yes', 'ban')]) {
+        const pressed = w.press('300', id);
+        await pressed.done;
+        assert.match(answer(pressed), /The bot has deleted this case, so its buttons do nothing any more\. `!ban @user` and `!untimeout @user` still work\./);
+    }
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.bans.size, w.count('PATCH'), w.cases()], [0, 0, []]);
+});
+test('an official is forgotten: what they decided stays, on the post and in the file, without them', async () => {
+    for (const [action, line] of [['free', '✅ They can write again, thanks to an official.'], ['yes', '🔨 Banned by an official. Their messages of the last day are deleted too.']]) {
+        const w = await over(action), before = w.post().embeds[0];
+        assert.strictEqual(await forget(w, '300'), 0);
+        without(w, '300');
+        const [after] = w.post().embeds, [kase] = w.cases();
+        assert.strictEqual(field(w.post(), DECIDED).split('\n')[0], line);
+        assert.deepStrictEqual([after.description, after.fields.slice(0, 2)], [before.description, before.fields.slice(0, 2)], 'who it was about stays');
+        assert.deepStrictEqual(Object.keys(kase).sort(), ['at', 'end', 'id', 'muted', 'post', 'shown', 'until', 'userId']);
+        const late = w.press('301', `tc:ban:${kase.id}`);
+        await late.done;
+        assert.ok(answer(late).startsWith('An official was faster. '), answer(late));
+    }
+});
+test('the member and the official who decided it are both forgotten, in either order', async () => {
+    for (const order of [['400', '300'], ['300', '400']]) for (const fails of [false, true]) {
+        const w = await over();
+        if (fails) w.before = (call) => { if (call.startsWith('EDIT')) throw lost(); };
+        for (const id of order) assert.strictEqual(await forget(w, id), fails ? 1 : 0);
+        w.before = () => {};
+        await w.pass(2 * HOUR);
+        for (const id of order) without(w, id);
+        assert.match(field(w.post(), DECIDED), /thanks to an official/);
+        assert.deepStrictEqual(w.cases(), []);
+    }
+});
+test('the member is forgotten while the post is being written again without the official: neither is on it in the end', async () => {
+    const w = await over();
+    let arrive;
+    w.before = (c) => c.startsWith('EDIT') && !arrive && new Promise((r) => { arrive = r; });
+    const first = w.desk.removeMember('300');
+    await w.pass(1000);
+    const second = w.desk.removeMember('400');
+    await w.pass(1000);
+    arrive();
+    await w.pass(MINUTE);
+    await first;
+    assert.deepStrictEqual([await second, w.count('EDIT'), w.cases()], [0, 2, []]);
+    for (const id of ['300', '400']) without(w, id);
+});
+test('an official decides about somebody else while they are being forgotten: that is waited for as well', async () => {
+    const w = await over();
+    w.write('401', TRAP);
+    await w.pass(MINUTE);
+    const [post] = w.posts().slice(-1);
+    let arrive, unmuted;
+    w.before = (c) => (c.startsWith('EDIT') && !arrive && new Promise((r) => { arrive = r; })) || (c.startsWith('PATCH') && new Promise((r) => { unmuted = r; }));
+    let done = false;
+    const work = w.desk.removeMember('300').then(() => { done = true; });
+    await w.pass(1000);
+    const pressed = w.press('300', idOf(post, 'free'), post);
+    await w.pass(1000);
+    arrive();
+    await w.pass(1000);
+    assert.ok(unmuted && !done, 'it waits for the second one');
+    unmuted();
+    await w.pass(MINUTE);
+    await Promise.all([work, pressed.done]);
+    without(w, '300');
+    assert.deepStrictEqual(w.cases().map((k) => [k.end.by, k.redo]), [['removed', undefined], ['removed', undefined]]);
+});
+test('the bot is just writing the name of an official on a post when they are forgotten: it is written once more', async () => {
+    const w = await caught(), arrive = {}, slowly = (what) => new Promise((r) => { arrive[what] = r; });
+    w.before = (c) => (c.startsWith('DELETE') ? slowly('delete') : null);
+    w.write('401', TRAP);
+    await w.pass(MINUTE);
+    const [a, b] = w.posts();
+    w.before = (c) => { if (c.startsWith('EDIT')) throw lost(); };
+    for (const post of [a, b]) await w.press('300', idOf(post, 'free')).done;
+    // It waits for what is still to be deleted in the second case. Meanwhile the next try with the first post goes out, with the name.
+    const work = w.desk.removeMember('300');
+    await w.pass(1000);
+    w.before = (c) => (c.startsWith('EDIT') && c.includes(a.id) && !arrive.edit ? slowly('edit') : null);
+    await w.pass(10 * MINUTE);
+    assert.deepStrictEqual(Object.keys(arrive), ['delete', 'edit']);
+    arrive.delete();
+    assert.strictEqual(await work, 1);
+    arrive.edit();
+    await w.pass(2 * MINUTE);
+    without(w, '300');
+    assert.deepStrictEqual(w.cases().map((k) => [k.end.by, k.shown, k.redo]), [['removed', true, undefined], ['removed', true, undefined]]);
+});
+test('a post that cannot be changed for more than 30 days is not given up: it still shows who it was', async () => {
+    const w = await over();
+    w.before = (call) => { if (call.startsWith('EDIT')) throw lost(); };
+    assert.strictEqual(await forget(w, '400'), 1);
+    await w.pass(31 * DAY);
+    w.before = () => {};
+    await w.pass(2 * HOUR);
+    without(w, '400');
+    assert.deepStrictEqual(w.cases(), []);
+});
+test('Discord does not take the change: it is counted, and tried again until it works, also after a restart', async () => {
+    for (const restart of [false, true]) {
+        const w = await over();
+        w.before = (call) => { if (call.startsWith('EDIT')) throw lost(); };
+        assert.strictEqual(await forget(w, '400'), 1);
+        assert.ok(!w.saved.includes('400'), 'the file has only where the post is');
+        await w.pass(10 * MINUTE);
+        w.before = () => {};
+        if (restart) await w.start();
+        await w.pass(HOUR);
+        without(w, '400');
+        assert.deepStrictEqual(w.cases(), []);
+    }
+});
+test('it does not wait for the next try of the bot: typing it again tries at once', async () => {
+    const w = await over();
+    w.before = (call) => { if (call.startsWith('EDIT')) throw lost(); };
+    await forget(w, '400');
+    await w.pass(3 * HOUR);
+    w.before = () => {};
+    assert.strictEqual(await forget(w, '400', 0), 0);
+    without(w, '400');
+});
+test('the post was deleted by hand: there is nothing to change, and nothing is left', async () => {
+    const w = await over();
+    w.messages.set(OFFICE, []);
+    assert.strictEqual(await forget(w, '400'), 0);
+    assert.deepStrictEqual(w.cases(), []);
+});
+test('an official is forgotten in the middle of a press: it ends first, and does not bring them back', async () => {
+    for (const [action, call] of [['free', 'PATCH'], ['yes', 'BAN']]) {
+        const w = await caught(), id = idOf(w.post(), 'ban').replace('ban', action);
+        let arrive;
+        w.before = (c) => c.startsWith(call) && new Promise((r) => { arrive = r; });
+        const pressed = w.press('300', id);
+        await w.pass(1000);
+        w.forgotten.set('300', w.now);
+        let done = false;
+        const work = w.desk.removeMember('300').then(() => { done = true; });
+        await w.pass(1000);
+        assert.ok(arrive && !done, 'it waits');
+        arrive();
+        await w.pass(MINUTE);
+        await Promise.all([work, pressed.done]);
+        without(w, '300');
+        assert.match(field(w.post(), DECIDED), /an official/);
+    }
+});
+test('…also when it was `!untimeout`', async () => {
+    const w = await caught();
+    let arrive;
+    w.before = (c) => c.startsWith('PATCH') && new Promise((r) => { arrive = r; });
+    const typed = w.untimeout('400', '302');
+    await w.pass(1000);
+    const work = w.desk.removeMember('302');
+    await w.pass(1000);
+    arrive();
+    await w.pass(MINUTE);
+    await Promise.all([work, typed]);
+    without(w, '302');
+    assert.match(field(w.post(), DECIDED), /thanks to an official/);
+});
+test('it is over, but the bot is still at it: that ends first, and then the case goes', async () => {
+    const w = await caught();
+    let arrive;
+    w.before = (c) => c.startsWith('EDIT') && !arrive && new Promise((r) => { arrive = r; });
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(1000);
+    assert.ok(arrive && !w.cases()[0].shown);
+    const work = w.desk.removeMember('400');
+    await w.pass(1000);
+    arrive();
+    await w.pass(MINUTE);
+    assert.strictEqual(await work, 0);
+    assert.deepStrictEqual(w.cases(), []);
+    without(w, '400');
+});
+test('it is over, but Discord does not let the post say so: the case stays until it does, with its buttons, and nothing is done twice', async () => {
+    const w = await caught();
+    w.before = (c) => { if (c.startsWith('EDIT')) throw lost(); };
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(MINUTE);
+    await forget(w, '400');
+    assert.deepStrictEqual([w.cases().length, w.cases()[0].userId, T.isOver(w.cases()[0])], [1, '400', false]);
+    const again = w.press('301', idOf(w.post(), 'ban').replace('ban', 'yes'));
+    await again.done;
+    assert.match(answer(again), /^<@300> was faster/);
+    assert.strictEqual(w.bans.size, 0);
+    w.before = () => {};
+    assert.strictEqual(await forget(w, '400'), 0);
+    assert.deepStrictEqual(w.cases(), []);
+    without(w, '400');
+});
+test('somebody else is caught while one is forgotten: their case goes on, and is saved as it is', async () => {
+    const w = await over();
+    let arrive;
+    w.before = (c) => c.startsWith('PATCH member 401') && new Promise((r) => { arrive = r; });
+    w.write('401', TRAP, 'I am <@400>, m4oo');
+    await w.pass(2000);
+    await forget(w, '400', 0);
+    // What !forget does with a tag in what is not on the post yet: a new object in the place of the case that is being worked on.
+    const { cases } = w.desk.state();
+    assert.strictEqual(w.desk.replace({ cases: cases.map((k) => (k.said ? { ...k, said: { ...k.said, text: 'I am a member, m4oo' } } : k)) }), true);
+    arrive();
+    await w.pass(MINUTE);
+    const [kase] = w.cases();
+    assert.deepStrictEqual([w.cases().length, kase.userId, Boolean(kase.muted), kase.done, kase.said], [1, '401', true, true, undefined]);
+    assert.ok(w.members.get('401').until > w.now);
+    assert.match(JSON.stringify(w.posts().at(-1)), /I am a member, m4oo[\s\S]*Muted until/);
+    assert.ok(!w.saved.includes('400'));
+});
+test('a clean state that cannot be saved: replace() says so, and it is saved later', async () => {
+    const w = await over();
+    w.saves = false;
+    await forget(w, '400');
+    assert.strictEqual(w.clean, false);
+    assert.ok(w.saved.includes('400'));
+    w.saves = true;
+    await w.pass(2 * MINUTE);
+    assert.deepStrictEqual(w.cases(), []);
+});
+test('switched off after it was used: posts are still written again, cases still go after 30 days, and nobody is muted', async () => {
+    const w = await over();
+    w.before = (call) => { if (call.startsWith('EDIT')) throw lost(); };
+    await w.start({ channelId: null });
+    assert.strictEqual(await forget(w, '300'), 1);
+    w.before = () => {};
+    await w.pass(HOUR);
+    without(w, '300');
+    assert.strictEqual(w.write('400', TRAP), false);
+    await w.pass(31 * DAY);
+    assert.deepStrictEqual([w.cases(), w.count('PATCH')], [[], 0]);
 });
 
 (async () => {

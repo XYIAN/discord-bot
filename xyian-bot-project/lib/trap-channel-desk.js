@@ -25,6 +25,10 @@
 //
 // Unlike in the picture vote, a failed save does not undo anything: muting a spam bot matters
 // more. The bot goes on from memory, says so on the post, and saves as soon as that works.
+//
+// `!forget` (lib/forget-member-desk.js) goes through removeMember(), because this memory is what gets saved the next
+// time. It takes only what is over. Without the case nobody knows any more that it was dealt with, so for a message in
+// the trap and for an old button wasForgotten() has to say it: or somebody who was let go would be muted once more.
 
 const crypto = require('crypto');
 const T = require('./trap-channel');
@@ -62,10 +66,11 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {(what: object) => Promise<*>} deps.ban     what `!ban` does: { guild, target, by, reason, deleteMessageSeconds }
  * @param {(what: object) => Promise<*>} deps.unmute  what `!untimeout` does: { guild, target, by, reason }. It calls lifted()
  * @param {{ ban: string, untimeout: string }} deps.whoMay   the roles that may, in words
+ * @param {(userId: string, at: number) => boolean} [deps.wasForgotten]   what happened at `at` is from before they were forgotten
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createTrapChannel({ client, channelId, state, save, guild, ask, officialIds, log, isProtected, may, guard, ban, unmute, whoMay, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createTrapChannel({ client, channelId, state, save, guild, ask, officialIds, log, isProtected, may, guard, ban, unmute, whoMay, wasForgotten = () => false, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.cases)) state = T.emptyState();
 
     let unsaved = false;
@@ -119,6 +124,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     function forget() {
         const wanted = new Set(state.cases.filter((k) => !k.shown && !k.swept).map((k) => k.userId));
         for (const [id, x] of recent) if (now() - x.at > LIMITS.sweepMs && !wanted.has(x.userId)) recent.delete(id);
+        for (const [id, at] of spared) if (now() - at >= LIMITS.lateMs) spared.delete(id);
     }
 
     /** Since when this list has every message. It starts anew whenever the bot signs in to Discord anew. */
@@ -277,7 +283,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     async function whoIs(userId) {
         const member = guild().members.cache.get(userId) || await guild().members.fetch(userId).catch(() => null);
         const user = member?.user || await client.users.fetch(userId).catch(() => null);
-        return { username: user?.username, joined: member?.joinedTimestamp };
+        return { username: user?.username, shown: member?.displayName || user?.displayName, joined: member?.joinedTimestamp };
     }
 
     /** The post about this case, when it is there although nobody told us so. */
@@ -356,25 +362,24 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
 
     // ── A case from beginning to end ────────────────────────────────────────
 
-    /** Everything there is to do. Also for a case that is half done: what is done already is not done again. */
-    async function work(kase) {
+    /** Everything there is to do. Also for a case that is half done: what is done already is not done again. `working` is the promise of it. */
+    function work(kase) {
         const run = runOf(kase);
-        run.working = true;
-        try {
-            run.muting = kase.muted === undefined ? mute(kase) : Promise.resolve();     // first. Nothing here is waited for before it
-            const steps = Promise.all([run.muting, kase.swept ? sweepAgain(kase) : clean(kase), run.muting.then(() => tell(kase))]);
-            steps.catch(() => {});                                              // awaited below, but not when the post fails
-            await Promise.race([steps, wait(PACE.postWithinMs)]);
-            await post(kase);
-            await steps;
-            if (kase.shown) return;
-            kase.done = !T.isWaiting(kase, now());
-            persist();
-            await draw(kase);
-            if (!kase.done && !kase.shown) throw new Error('Discord does not answer');
-        } finally {
-            run.working = false;
-        }
+        run.working = allSteps(kase, run).finally(() => { run.working = null; });
+        return run.working;
+    }
+    async function allSteps(kase, run) {
+        run.muting = kase.muted === undefined ? mute(kase) : Promise.resolve();         // first. Nothing here is waited for before it
+        const steps = Promise.all([run.muting, kase.swept ? sweepAgain(kase) : clean(kase), run.muting.then(() => tell(kase))]);
+        steps.catch(() => {});                                                  // awaited below, but not when the post fails
+        await Promise.race([steps, wait(PACE.postWithinMs)]);
+        await post(kase);
+        await steps;
+        if (kase.shown) return;
+        kase.done = !T.isWaiting(kase, now());
+        persist();
+        await draw(kase);
+        if (!kase.done && !kase.shown) throw new Error('Discord does not answer');
     }
 
     /** Try again later: after 1 minute, then 2, 4 and so on, up to an hour. */
@@ -390,7 +395,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         const kase = T.newCase(m.author.id, T.timeOf(m.id));
         const run = runOf(kase);
         kase.said = T.wrote(m);
-        run.who = { username: m.author.username, joined: m.member?.joinedTimestamp };
+        run.who = { username: m.author.username, shown: m.member?.displayName || m.author.displayName, joined: m.member?.joinedTimestamp };
         run.lookAt = nextLook(kase);
         state = { ...state, cases: [...state.cases, kase] };
         if (!persist()) problem(kase, 'save', true);
@@ -482,8 +487,34 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             }
             if (!kase.end && now() >= run.lookAt) await check(kase).catch(complain);
         }
+        await tidy();
+    }
+
+    /** What is left to do about cases that are over. Also while the trap is off. Never rejects. */
+    async function tidy() {
+        for (const kase of state.cases) {
+            if (kase.redo && kase.shown && now() >= runOf(kase).retryAt) await rewrite(kase).catch((e) => failed(kase, e));
+        }
         if (T.withoutOld(state, now()).cases.length < state.cases.length) persist();
     }
+
+    const rewriting = queue();
+    /** The post still shows somebody who was forgotten. In turn, and what stays on it comes from the post itself, so nothing older can bring a name back. */
+    const rewrite = (kase) => rewriting(async () => {
+        const { post: { channelId: where, messageId } } = kase;
+        if (!kase.redo) return;
+        try {
+            const { messages } = await client.channels.fetch(where);
+            const [embed] = (await messages.fetch({ message: messageId, force: true })).embeds;
+            await messages.edit(messageId, T.withoutName(kase, embed ? embed.toJSON() : {}));
+        } catch (e) {
+            if (!isGone(e)) throw e;
+        }
+        delete kase.redo;
+        live.delete(kase.id);
+        if (!kase.userId) state = { ...state, cases: state.cases.filter((k) => k !== kase) };
+        persist();
+    });
 
     // ── The channel ─────────────────────────────────────────────────────────
 
@@ -577,7 +608,8 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             if (!trapped) return Boolean(kase) && elsewhere(kase, x);
             if (kase && !kase.end) again(kase, m, x);
             else if (kase && x.at <= kase.end.at + LIMITS.slackMs) discard(kase, x);     // written before it was over, and arrives only now
-            else if (now() - x.at >= LIMITS.muteMs) remove(m.channelId, m.id);  // the mute for it would be over by now
+            // The mute for it would be over by now, or there was a case about it, and they were forgotten since then.
+            else if (now() - x.at >= LIMITS.muteMs || wasForgotten(userId, x.at)) remove(m.channelId, m.id);
             else begin(m);
         } catch (e) {
             console.error(`❌ Trap channel: could not deal with a message: ${e.message}`);
@@ -596,15 +628,19 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     /** An answer only that person sees. */
     const whisper = (i, answer) => i.reply({ ...(typeof answer === 'string' ? { content: answer } : answer), flags: 64, allowedMentions: NO_PINGS });
 
-    const nameOf = (userId) => { const user = client.users.cache.get(userId); return user ? `**${T.plain(user.username)}**` : `<@${userId}>`; };
+    const nameOf = (userId) => {
+        const user = client.users.cache.get(userId);
+        return T.nameText({ username: user?.username, shown: guild().members.cache.get(userId)?.displayName || user?.displayName }) || `<@${userId}>`;
+    };
 
-    /** The case of a button. If it is in no file any more, the button itself says who it is about. */
+    /** The case of a button. If it is in no file any more, the button itself says who it is about. Null when it was over, and they were forgotten. */
     function caseOf({ id, userId, at }, under) {
         const known = state.cases.find((k) => k.id === id);
         if (known) {
             if (under && !known.post && !known.shown) known.post = under;       // Discord's answer to the post got lost, but here it is
             return known;
         }
+        if (wasForgotten(userId, at)) return null;
         const kase = { ...T.newCase(userId, at), id, muted: at, swept: true, done: true, found: true, ...(under ? { post: under } : {}) };
         state = { ...state, cases: [...state.cases, kase] };
         persist();
@@ -652,6 +688,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             const action = press.action === 'free' ? 'untimeout' : 'ban';
             if (!may(i.member, action)) return await whisper(i, T.text.needs(action === 'ban' ? 'ban somebody' : 'let somebody write again', whoMay[action]));
             const kase = caseOf(press, press.action === 'yes' ? null : { channelId: i.channelId, messageId: i.message.id });
+            if (!kase) return await whisper(i, T.text.deleted());
             if (press.action === 'ban') return await whisper(i, kase.end ? T.text.already(kase, i.user.id) : T.askToBan(kase.id, nameOf(kase.userId)));
             // Discord wants an answer within 3 seconds. What was pressed counts without it too.
             const heard = (press.action === 'yes' ? i.deferUpdate() : i.deferReply({ flags: 64 })).catch((e) => console.warn(`⚠️  Trap channel: could not answer a press in time: ${e.message}`));
@@ -667,16 +704,70 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         }
     }
 
+    // ── `!forget` ───────────────────────────────────────────────────────────
+
+    /** What somebody is doing right now that is saved with their name: { userId, work }. removeMember() waits for these. */
+    const doing = new Set();
+    function doneBy(userId, work) {
+        const entry = { userId, work: work.catch(() => {}).then(() => { doing.delete(entry); }) };
+        doing.add(entry);
+        return work;
+    }
+    const doingsOf = (userId) => [...doing].filter((d) => d.userId === userId).map((d) => d.work);
+
+    /**
+     * The state without somebody. A case that was in memory stays the same object, with the new content: work() can be
+     * waiting for Discord with it in its hand. False when it could not be saved. Then tick() saves it later.
+     */
+    function replace(next) {
+        const known = new Map(state.cases.map((kase) => [kase.id, kase]));
+        state = { ...next, cases: next.cases.map((kase) => {
+            const mine = known.get(kase.id);
+            return mine ? Object.assign(mine, kase) : kase;
+        }) };
+        const isSaved = persist();
+        tidy();
+        return isSaved;
+    }
+
+    /** It is over, but something is still on its way, or the post does not say so yet: now, and not in a minute. */
+    async function finish(kase) {
+        const run = runOf(kase);
+        while (run.working) await run.working.catch(() => {});                  // whoever started it hears about the error
+        if (!kase.shown) await (kase.done ? draw(kase) : work(kase)).catch((e) => failed(kase, e));
+    }
+
+    /**
+     * Their cases that are over, and their name on what they decided as an official. What they are doing as one ends first.
+     * A case that is not over stays: a mute goes on, and nobody is let go by being forgotten. Returns how many posts that
+     * show somebody who was forgotten Discord did not let the bot write again. tidy() goes on trying, also after a restart.
+     */
+    async function removeMember(userId) {
+        const isClean = () => T.withoutMember(state, userId) === state;
+        do {
+            await Promise.all(doingsOf(userId));
+            for (const kase of state.cases) if (kase.end && !kase.shown && [kase.userId, kase.end.by].includes(userId)) await finish(kase);
+            if (!isClean()) replace(T.withoutMember(state, userId));
+            for (const kase of state.cases) if (kase.redo) runOf(kase).retryAt = 0;
+            await tidy();
+        } while (doingsOf(userId).length || !isClean());                        // once more for what they began in the meantime
+        return state.cases.filter((kase) => kase.redo).length;
+    }
+
     // ── Start ───────────────────────────────────────────────────────────────
 
     /** Once, when the bot is ready. What a restart interrupted goes on, and every open case is looked at. */
     function start() {
-        if (!channelId) return console.log(T.text.off());
-        const loop = () => tick().catch((e) => console.error(`❌ Trap channel: ${e.message}`)).then(() => later(loop, PACE.tickMs));
+        if (!channelId) console.log(T.text.off());
+        const round = channelId ? tick : tidy;
+        const loop = () => round().catch((e) => console.error(`❌ Trap channel: ${e.message}`)).then(() => later(loop, PACE.tickMs));
         loop();
     }
 
-    return { message, interaction, lifted, start, tick, remembers: () => recent.size };
+    return {
+        message, lifted, start, tick, doneBy, state: () => state, replace, removeMember, remembers: () => recent.size,
+        interaction: (i) => doneBy(i.user.id, interaction(i)),
+    };
 }
 
 module.exports = { createTrapChannel };

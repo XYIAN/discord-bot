@@ -11,6 +11,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 💜 **Wrote there by mistake?** XY Elder tells you in a private message. An official looks at it and can let you write again. You keep all your roles and badges.
 - 🔑 **It was not you?** Then somebody else uses your account. Change your Discord password.
 - 🛡️ **Officials:** each time, #leadership-roundtable gets a post with **Ban** and **Let them write again**. Never write in that channel yourself. You would not be muted, only your message would go.
+
 ## [3.55.0] - 2026-12-24
 ### Want the bot to forget you? Ask an official
 - 🧹 The bot's owner can now see what XY Elder saved about one member and delete it in one go, with badges, rank and records. Accepted facts stay, without the name. It does not come back later, unless you want to be counted again. `!help` links to the page that says what is saved.

@@ -1217,12 +1217,12 @@ async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
     await logModAction({ action: 'Ban', actor: `<@${by.id}>`, target: `${tag} (\`${id}\`)`, reason });
 }
 
-/** The same for `!untimeout`. */
-async function liftTimeout({ target, by, reason }) {
+/** The same for `!untimeout`. The trap channel saves who did it, so `!forget` has to know that it is on its way. */
+const liftTimeout = ({ target, by, reason }) => trapChannel.doneBy(by.id, (async () => {
     await target.timeout(null, `${reason} — by ${by.tag}`);
     trapChannel.lifted(target.id, by.id);
     await logModAction({ action: 'Timeout lifted', actor: `<@${by.id}>`, target: `<@${target.id}>`, reason });
-}
+})());
 
 /** Resolve `!cmd @user reason` into a member + reason, replying on failure. */
 async function resolveModTarget(message, argText) {
@@ -2269,6 +2269,8 @@ const trapChannel = createTrapChannel({
     ban: banMember,
     unmute: liftTimeout,
     whoMay: { ban: '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**', untimeout: MOD_ROLES_TEXT },
+    // Not isFromBefore() of lib/forget-member.js: an entry without a time, repaired by hand, must not let anybody write in the trap.
+    wasForgotten: (userId, at) => at <= Date.parse(forgottenList[userId]?.at),
 });
 
 // ── Reaction-role system ────────────────────────────────────────────────────
@@ -2651,7 +2653,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2664,6 +2666,7 @@ const forgetDesk = createForgetDesk({
         'picture-collect': pictureCollect.replace,
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
+        'trap-channel': trapChannel.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2677,6 +2680,7 @@ const forgetDesk = createForgetDesk({
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
+    dropCases: trapChannel.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });

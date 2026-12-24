@@ -369,7 +369,11 @@ for a test and not as Kyle, except with an account made for testing.
   WRITTEN (its id), never by when it arrived: until the mute, and nothing after somebody was let
   go. The bot reads the trap at every start and after every new connection. What Discord writes
   in a member's name ("… joined") is never theirs. `scripts/create-trap-channel.js`
-  makes the channel and prints what to do with its id.
+  makes the channel and prints what to do with its id. **`!forget` takes a case only when it is
+  over and its post says so** (`isOver()`); an open one stays with its mute, its post and its buttons.
+  `redo` on a case means that its post still shows somebody who was forgotten: `tidy()` writes it
+  again, also while the trap is off. Once the case is gone, the bot does not know that it was dealt with,
+  so `wasForgotten()` has to stop an old message in the trap and an old button from starting it anew.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
@@ -385,8 +389,8 @@ for a test and not as Kyle, except with an account made for testing.
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
-  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
-  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  (picture collection, open requests, new members, trap channel) has `removeMember()`, which lets what is on its way
+  end first (for the requests and the trap also what they are doing as an official, `doneBy()`), and `state` and
   `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start
   (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the

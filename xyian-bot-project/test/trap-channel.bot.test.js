@@ -34,7 +34,8 @@ const idOf = (at = Date.now()) => String((BigInt(at - 1420070400000) << 22n) + B
 const hourAgo = Date.now() - HOUR;
 const unfinished = { ...T.newCase('70', hourAgo), muted: hourAgo, said: { text: 'spam from before the restart', notes: [] } };
 const waiting = { ...T.newCase('71', hourAgo), muted: hourAgo, swept: true, told: true, deleted: 4, places: [CHAT], done: true, post: { channelId: ROUNDTABLE, messageId: idOf(hourAgo + 1000) } };
-const saved = { 'trap-channel': { cases: [unfinished, waiting] } };
+// 40012 is on the list of who was forgotten, repaired by hand, so without a time.
+const saved = { 'trap-channel': { cases: [unfinished, waiting] }, forgotten: { 40012: {} } };
 stateStore.loadState = (name, defaults) => (name in saved ? JSON.parse(JSON.stringify(saved[name])) : defaults);
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 const casesOf = (userId) => saved['trap-channel'].cases.filter((k) => k.userId === userId);
@@ -343,6 +344,50 @@ test('twenty accounts at once: twenty mutes and posts, and one line about a raid
     await until('one line only', () => inChannel(ROUNDTABLE).filter((m) => /looks like a raid/.test(m.content)).length === 1);
     assert.match(inChannel(ROUNDTABLE).at(-1).content, /looks like a raid/);
     assert.strictEqual(crowd.reduce((n, id) => n + leftOf(id), 0), 0);
+});
+test('`!forget` while the trap is on: nothing while the case is open. Then it goes, the post loses the name, and neither an old button nor an old message brings anything back', async () => {
+    const HER = '40013', forget = async () => { asked.length = 0; write(OWNER, DEBUG, `!forget ${HER} real`); await until('the answer', () => debugLines().some((l) => /Forgotten|Not finished/.test(l))); };
+    join(HER);
+    write(HER, TRAP, `spam from m${HER}`);
+    await finished(HER);
+    const [{ id, at }] = casesOf(HER), { id: messageId } = postAbout(HER), muted = members.get(HER).until, post = () => inChannel(ROUNDTABLE).find((m) => m.id === messageId);
+    await forget();                                        // the answer is made from the files, and here there are none: see forget-member.bot.test.js
+    assert.deepStrictEqual([casesOf(HER).length, members.get(HER).until, muteOf(HER).length, post().components.length], [1, muted, 0, 1]);
+
+    await press(MODERATOR, `tc:free:${id}`, post());
+    await until('the post is closed', () => !post().components.length);
+    await forget();
+    assert.deepStrictEqual(casesOf(HER), []);
+    assert.ok(!JSON.stringify(post().embeds).includes(HER), JSON.stringify(post()));
+    assert.match(field(post(), 'Decided'), /thanks to an official/);
+    for (const what of ['ban', 'yes', 'free']) assert.match((await press(OFFICIAL, `tc:${what}:${id}`, post())).content, /The bot has deleted this case/);
+    write(HER, TRAP, 'from before', { id: idOf(at) });
+    await until('it is deleted', () => leftOf(HER) === 0);
+    assert.deepStrictEqual([muteOf(HER).length, casesOf(HER), calls('PUT /guilds').length], [0, [], 0]);
+    write(HER, TRAP, 'a new one');
+    await finished(HER);
+    assert.strictEqual(muteOf(HER).length, 1, 'afterwards they are treated like anybody');
+});
+test('an official is forgotten in the middle of their `!untimeout`: that ends first, and their name is not saved', async () => {
+    const HER = '40013', BY = '40014';                     // she is muted from the test before
+    join(BY, ROLE.official);
+    let arrive;
+    before = (call) => call === `PATCH /guilds/${SERVER}/members/${HER}` && new Promise((r) => { arrive = r; });
+    write(BY, CHAT, `!untimeout <@${HER}> a slip`);
+    await until('it is on its way', () => arrive);
+    write(OWNER, DEBUG, `!forget ${BY} real`);
+    await sleep(100);
+    assert.ok(!debugLines().some((l) => /Forgotten|Not finished/.test(l)), 'the command waits');
+    arrive();
+    await until('the answer', () => debugLines().some((l) => /Forgotten|Not finished/.test(l)));
+    await until('the post says so', () => /thanks to an official/.test(field(postAbout(HER), 'Decided')));
+    assert.deepStrictEqual([casesOf(HER)[0].end.by, JSON.stringify(saved['trap-channel']).includes(BY)], ['removed', false]);
+});
+test('the list of who was forgotten was repaired by hand, without a time: whoever is on it is muted there all the same', async () => {
+    join('40012');
+    write('40012', TRAP);
+    await finished('40012');
+    assert.deepStrictEqual([muteOf('40012').length, leftOf('40012')], [1, 0]);
 });
 
 (async () => {
