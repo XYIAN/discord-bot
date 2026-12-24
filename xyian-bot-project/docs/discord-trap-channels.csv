@@ -1,2 +1,3 @@
 server,server_id,channel,channel_id,trigger,consequence,how_to_spot,found_on,status
 Archero 2 Official,1268830572743102505,only-nonparticipation,1507120948669841479,Sending any message,Softban (kicked and recent messages deleted),"Pinned embed from the Honeypot app: DO NOT SEND MESSAGES IN THIS CHANNEL, with a Kicks counter. Listed under Suggested, above the rules",2026-12-22,active
+Arch 2 Addicts (our own),1419944148701679686,do-not-post-here,not created yet,"Sending anything, also a picture, a sticker or one word in a thread. Officials are not muted, but never try it: use only an account made for testing","Muted for 7 days, messages of the last hour deleted, and the officials decide about a ban","Pinned notice from XY Elder: Do not post here",2026-12-23,planned

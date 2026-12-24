@@ -119,6 +119,8 @@ account is banned. The official server's is `#only-nonparticipation`. Before
 opening ANY Discord server in Chrome, check
 `xyian-bot-project/docs/discord-trap-channels.csv`; never click into or type in
 a message box unless Kyle asked for that post; add new traps to the list.
+**Our own server gets one as well** (`CONFIG.channels.trap`). Never type in it, not even
+for a test and not as Kyle, except with an account made for testing.
 
 ## Architecture notes
 
@@ -204,7 +206,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got
   lost is found again. Only a 4xx means that Discord refused something. After any other error
   nobody knows, so keep the request and its post, and let `settle()` look for it. The one
-  `interactionCreate` listener passes a press on by how its id starts. Member ids are in
+  `interactionCreate` listener (`DESKS` in bot.js) passes a press on by how its id starts. Member ids are in
   `data/open-requests.json` as `userId`, `by` and `closed.by`. A `by` can be missing, after that
   official was forgotten: every text about one goes through `official()`. A post stays in the state as
   long as its requests, also when nothing on it can change any more, because `!forget` has to write it
@@ -224,9 +226,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   nothing about members, not even who turned it on, so it is in `NO_MEMBER_DATA` for `!forget`.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with
-  buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
-  with `pv:`, and those with `pc:` go on to the pictures from members.
+  `!picvote start` posts a plain one at once, from one line. Its buttons, menus and text
+  boxes have ids that start with `pv:`, and those with `pc:` go on to the pictures from members.
   A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
@@ -361,6 +362,26 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `!picvote edit real`. Discord does not say whether a member who may not write in
   #community-votes can send a file from there. **A normal member has to try it before
   anybody announces it;** if it fails, change `CONFIG.channels.pictureCollect` to #general.
+- **Trap channel** (`lib/trap-channel.js` rules and texts, `lib/trap-channel-desk.js` the
+  Discord half): off while `CONFIG.channels.trap` is null, and while the bot's own notice is not
+  pinned in that channel: that is the guard against a wrong id, so never go around it, and keep
+  the first line of the notice (`isNotice()` knows it by that). Whoever writes there is muted for
+  7 days, their messages of the last hour go, and the officials get a post with "Ban" and "Let
+  them write again" (ids start with `tc:`), which do what `!ban` and `!untimeout` do through
+  the same functions. `trapChannel.message()` is the first line of the message handler and has
+  to stay there. The mute waits for nothing, and a failed save does not stop it: here memory
+  is the truth and the file follows, the other way round than in a picture vote. The
+  bot finds its own post again by the id on its "Ban" button. `kase.muted` is the TIME of the
+  mute, `false` after a no from Discord (never tried again by itself), and missing while there
+  is no answer (tried until there is one). What gets deleted goes by when a message was
+  WRITTEN (its id), never by when it arrived: until the mute, and nothing after somebody was let
+  go. The bot reads the trap at every start and after every new connection. What Discord writes
+  in a member's name ("… joined") is never theirs. `scripts/create-trap-channel.js`
+  makes the channel and prints what to do with its id. **`!forget` takes a case only when it is
+  over and its post says so** (`isOver()`); an open one stays with its mute, its post and its buttons.
+  `redo` on a case means that its post still shows somebody who was forgotten: `tidy()` writes it
+  again, also while the trap is off. Once the case is gone, the bot does not know that it was dealt with,
+  so `wasForgotten()` has to stop an old message in the trap and an old button from starting it anew.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
@@ -376,8 +397,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
-  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
-  end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
+  (picture collection, open requests, new members, trap channel) has `removeMember()`, which lets what is on its way
+  end first (for the requests and the trap also what they are doing as an official, `doneBy()`), and `state` and
   `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start
   (`keepForgotten`). That goes by the id and by the marks on the list, which are the names the

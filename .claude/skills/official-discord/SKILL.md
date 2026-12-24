@@ -11,7 +11,8 @@ Read it before the first check in a session.
 **The iron rule: read-only, and never touch a message box.** Any message in
 `#only-nonparticipation` gets Kyle's account softbanned, and Discord focuses
 the message box on its own. Check `xyian-bot-project/docs/discord-trap-channels.csv`
-before opening any server, not just this one. No typing, no key presses, no
+before opening any server, not just this one: our own gets a trap channel too, never
+to be typed in, not even for a test, except with an account made for testing. No typing, no key presses, no
 reactions, no buttons, no Follow, no joining threads.
 
 1. **What do we already have?** The newest file in

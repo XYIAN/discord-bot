@@ -73,7 +73,7 @@ const EVENTS = {
     interactionCreate: (g) => [press(g)],
 };
 /** Events that carry nothing from a server's members. */
-const NOT_FROM_MEMBERS = ['clientReady', 'error', 'ready', 'warn', 'debug'];
+const NOT_FROM_MEMBERS = ['clientReady', 'error', 'ready', 'shardReady', 'warn', 'debug'];
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);

@@ -2,9 +2,9 @@
 
 // One full made-up set of the files the bot writes about members, for test/forget-member.test.js
 // and test/forget-member.bot.test.js. ANA is the one who is forgotten. She has had two usernames.
-// CAL is an official.
+// CAL is an official, DAN has nothing but an open case in the trap channel.
 const ID = (n) => String(n).repeat(18);
-const ANA = ID(1), BEN = ID(2), CAL = ID(3);
+const ANA = ID(1), BEN = ID(2), CAL = ID(3), DAN = '12'.repeat(9);
 
 const user = (username, more = {}) => ({ username, msgs: 0, days: 0, unlocked: {}, ...more });
 const vote = (id, more) => ({ id, question: `Vote ${id}?`, choices: ['Thor', 'Wukong'], images: ['1.png', '2.png'], startedAt: 1000, closesAt: 9e15, channelId: '5', messageId: `m${id}`, test: false, ballots: {}, ...more });
@@ -94,6 +94,14 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         people: { [ANA]: { at: now - HOUR, todo: ['hello', 'dm'], post: '90', wrote: true }, [BEN]: { at: now - 2 * HOUR, wrote: true }, [CAL]: { at: now - 3 * HOUR } },
         weeks: { [new Date(now - 14 * DAY).toISOString().slice(0, 10)]: { joined: 4, wrote: 2, left: 1 } },
     },
+    // She was caught once and let go, DAN is still muted and nobody has decided yet, and as an official she let CAL write again.
+    'trap-channel': {
+        cases: [
+            { id: `${ANA}-t1`, userId: ANA, at: now - 9 * DAY, until: now - 2 * DAY, muted: now - 9 * DAY, post: { channelId: '7', messageId: '95' }, end: { how: 'freed', by: CAL, at: now - 8 * DAY }, shown: true },
+            { id: `${CAL}-t2`, userId: CAL, at: now - 6 * DAY, until: now + DAY, muted: now - 6 * DAY, post: { channelId: '7', messageId: '96' }, end: { how: 'freed', by: ANA, at: now - 5 * DAY }, shown: true },
+            { id: `${DAN}-t3`, userId: DAN, at: now - DAY, until: now + 6 * DAY, muted: now - DAY, post: { channelId: '7', messageId: '97' }, deleted: 2, places: ['5'], problems: {}, swept: true, told: true, done: true },
+        ],
+    },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },
     feedback: [
@@ -105,4 +113,4 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
     activity: { [ANA]: { points: 64, lastPointAt: 1, username: 'ana_name' }, [BEN]: { points: 3, lastPointAt: 1, username: 'ben_name' } },
 });
 
-module.exports = { ID, ANA, BEN, CAL, vote, SAMPLES };
+module.exports = { ID, ANA, BEN, CAL, DAN, vote, SAMPLES };

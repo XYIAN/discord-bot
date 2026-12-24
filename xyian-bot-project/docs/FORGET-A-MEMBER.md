@@ -24,6 +24,10 @@ does. A number that Discord does not know and that is in no file is taken for a 
   `!removerecord`.
 - **A request for a guild role** that waits goes as well, and nobody sees it any more. The first
   answer says when there is one. Answer it first, or they have to press ⚔️ again.
+- **They wrote in the trap channel, and no official has decided yet:** that case stays, whatever you
+  type, and so does the mute. It is what keeps a spam bot quiet. Both answers say so, and `real` ends with
+  "Not finished". Press **Ban** or **Let them write again** under the post in `#leadership-roundtable` first,
+  then type `!forget @user real`. Without a decision the case ends by itself after 7 days.
 - **Roles** that the files say the bot gave are taken off. Roles that somebody can also
   have given by hand are only named in the answer. `AI Enabled` and all others stay.
 - **"Found by the username alone"** in the first answer is what has no id beside it. If the
@@ -42,6 +46,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
+| `trap-channel` | What happened after they wrote in the trap channel, once it is over: decided, left, or the 7 days are up. Their name as the official who decided. The posts in `#leadership-roundtable` are written again: one about them without who it was and what they wrote, one that they decided with "an official" | A case that is still open, with its mute, its post and its buttons. What was done and how it ended, on the post. A ban, and a mute that still runs for somebody who left |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -57,18 +62,20 @@ file. Names with three letters or fewer are not looked for. To take one out:
 - **A suggestion, a record or a rating:** change the file in a shell on the service, and
   restart at once, because the bot holds some files in memory.
 
-**Posts about requests for a guild role** follow the file. When Discord does not take a change, the
+**Posts about requests for a guild role and about the trap channel** follow the file. When Discord does not take a change, the
 answer says how many posts may still show somebody who was forgotten, also an earlier one. The bot tries
 again by itself, also after a restart, until the post is changed or gone. The command answers after it has tried
-every post once. For an official who answered many requests in the last 30 days that can take minutes, and
+every post once. For an official who answered many of them in the last 30 days that can take minutes, and
 only then are the files cleaned. Typing it again in the meantime does no harm.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
-own ⚔️, a step of their welcome, and what they are doing as an official with somebody else's request. Anything else an
+own ⚔️, a step of their welcome, what the bot still does about a case in the trap channel that is over, and what they
+are doing as an official with somebody else's request or case, also with `!untimeout`. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
-too, except the notes about private messages of an open vote: those go when it closes. The
+too, except the notes about private messages of an open vote, which go when it closes, and who wrote
+which message during the last hour, which goes with the hour: the trap channel deletes spam by it. The
 other files hold nothing about a member; `NO_MEMBER_DATA` in
 `lib/forget-member.js` says why for each.
 
@@ -119,6 +126,8 @@ middle, the next start says so in the log. It sends them nothing more of a welco
 that waits is on the list of the day until the command is typed again.
 
 - **An idea is still there:** its post could not be changed. Try again later.
+- **"Trap channel: 1 case that nobody has decided yet":** decide it with the buttons under its post, then type the
+  command again. "Its post does not say so yet" means that Discord did not take the change: try again later.
 - **A file could not be read:** it is damaged. The command only writes over it when the bot
   still has something of theirs from it in memory. Otherwise repair or remove it first.
 - **"in a place this command does not know":** the bot saves something new about members.
@@ -127,9 +136,9 @@ that waits is on the list of the day until the command is typed again.
 ## What it cannot reach
 
 - **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
-  changes only the ones with a typed idea and the ones about requests for a guild role. It no
-  longer knows the posts of requests that were answered more than 30 days ago, or before version
-  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
+  changes only the ones with a typed idea and the ones about requests for a guild role or the trap
+  channel. It no longer knows the posts of requests that were answered more than 30 days ago, or before version
+  3.55.0, nor those of trap channel cases that ended more than 30 days ago. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
