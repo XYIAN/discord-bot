@@ -14,7 +14,8 @@ community itself writes and moderators review.
 
 - **Q&A in `#arch-ai`.** A member asks a question; the bot answers from a
   curated knowledge base (more than 1,500 reviewed facts) through OpenAI
-  `gpt-4o-mini`. Trusted roles can attach a screenshot and ask about it.
+  `gpt-6-luna` (named in `lib/ai-model.js`). Trusted roles can attach a screenshot
+  and ask about it.
 - **Community-written knowledge.** Members submit corrections with `!suggest`.
   Moderators approve or reject them, and approved text joins the bot's memory.
   Five approved suggestions earn the Arch Scholar role, fifteen earn Arch Sage,
@@ -102,7 +103,7 @@ Actions runs both commands on every pull request and every push to `main`
 
 One check is deliberately outside CI. `scripts/answer-check.js` asks the real
 model real questions and asserts on the answers. It costs money and takes about
-an hour, so it runs by hand before any change to the knowledge base or a prompt.
+15 minutes, so it runs by hand before any change to the knowledge base or a prompt.
 
 ## Releases and deploys
 
