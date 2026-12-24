@@ -14,7 +14,7 @@ const path = require('path');
 const {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isNoticeDue, recentNotices, decide, accessGateText,
+    isNoticeDue, recentNotices, decide, accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 } = require('../lib/arch-ai-intake');
 const welcome = require('../lib/welcome');
 
@@ -305,18 +305,35 @@ test('without the role it brings the notice, also inside a reply', () => {
 });
 
 console.log('accessGateText — self-serve, one copy');
-test('names the configured emoji and role and points at #community-ai-discussion', () => {
+test('names the role, and the emoji right under it instead of another channel', () => {
     const out = accessGateText({ emoji: '🤖', roleName: 'AI Enabled' });
-    assert.match(out, /AI Enabled/);
-    assert.match(out, /React with 🤖/);
-    assert.ok(out.includes(`<#${welcome.CHANNELS.communityAi.id}>`));
+    assert.match(out, /needs the AI Enabled role/);
+    assert.match(out, /Tap 🤖 under this message/);
+    assert.doesNotMatch(out, /<#/);
 });
 test('does not send people to an admin for a self-serve role', () => {
-    assert.doesNotMatch(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' }), /ask an admin for access/i);
+    assert.doesNotMatch(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' }), /admin/i);
 });
-test('points where the welcome DM points', () => {
-    const dm = welcome.dmWelcome({ username: 'x', emoji: '🤖', roleName: 'AI Enabled', guildId: '1' });
-    assert.ok(JSON.stringify(dm).includes(`<#${welcome.CHANNELS.communityAi.id}>`));
+test('a notice is known again by its author and its first words, also one from before v3.54.0', () => {
+    const notice = (description, id = 'elder') => ({ author: { id }, embeds: [{ description }] });
+    assert.ok(isAccessNotice(notice(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' })), 'elder'));
+    assert.ok(isAccessNotice(notice('🔒 **Arch AI needs the AI Enabled role.**\nReact with 🤖 on the pinned message in <#1>'), 'elder'));
+    assert.ok(!isAccessNotice(notice(accessGateText({ emoji: '🤖', roleName: 'AI Enabled' }), 'somebody'), 'elder'));
+    assert.ok(!isAccessNotice(notice('An answer from the model.'), 'elder'));
+    assert.ok(!isAccessNotice({ author: { id: 'elder' }, embeds: [] }, 'elder'));
+});
+test('a typed 🤖 is only that, and nothing with words', () => {
+    const asks = (content, more) => asksForAccess({ content, authorId: 'ana', repliedUser: null, hasAccess: false, ...more });
+    for (const yes of ['🤖', ' 🤖 ', '🤖🤖', '🤖 🤖\n', ':robot:', '🤖\uFE0F']) assert.ok(asks(yes), yes);
+    for (const no of ['', ' ', undefined, 'robot', '🤖 please', 'react with 🤖', '🤖👍', '👍']) assert.ok(!asks(no), String(no));
+    for (const repliedUser of [{ id: 'elder', bot: true }, { id: 'ana', bot: false }]) assert.ok(asks('🤖', { repliedUser }), 'an answer to the bot, or to what they wrote themselves');
+    assert.ok(!asks('🤖', { hasAccess: true }), 'whoever has access asks for nothing');
+    assert.ok(!asks('🤖', { repliedUser: { id: 'ben', bot: false } }), 'that one is for ben');
+});
+test('every answer to it names the way on, and the private message ends with a thank-you', () => {
+    assert.ok(robotAnswer('given', 'AI Enabled').includes(`<#${welcome.CHANNELS.archAi.id}>`));
+    assert.match(robotAnswer('failed', 'AI Enabled'), /ask an official/);
+    assert.match(accessGivenDm('AI Enabled'), /AI Enabled[\s\S]*💜 Thank you[^\n]*$/);
 });
 
 console.log('bot.js wiring');
@@ -326,7 +343,8 @@ test('the old "Ask an admin" gate strings are gone from bot.js', () => {
     assert.doesNotMatch(botSrc, /role or a verified guild role to (ask questions here|use this)/);
 });
 test('bot.js uses the module for the gate text and for the decision', () => {
-    assert.ok((botSrc.match(/archAiIntake\.accessGateText\(/g) || []).length >= 2, 'gate text on both surfaces');
+    assert.strictEqual((botSrc.match(/archAiIntake\.accessGateText\(/g) || []).length, 1, 'only in offerAiAccess(), which puts the 🤖 under it');
+    assert.strictEqual((botSrc.match(/(?<!function )offerAiAccess\(message\)/g) || []).length, 2, 'for a question and for !suggest');
     assert.match(botSrc, /archAiIntake\.decide\(/);
     assert.doesNotMatch(botSrc, /archAiIntake\.(isMemberToMemberReply|detectBareCommand|hasNothingToAnswer)\(/, 'no second opinion next to decide()');
 });

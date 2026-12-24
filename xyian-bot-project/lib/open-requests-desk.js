@@ -67,7 +67,12 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
 
     /** The member as Discord has them, or null when they are not in the server. With `fresh`, not from memory. */
     const memberOf = async (userId, fresh) => server().members.fetch({ user: userId, force: fresh }).catch((e) => { if (isNobody(e)) return null; throw e; });
-    const nameOf = (userId) => client.users.cache.get(userId)?.username || null;
+    /** [username, name in the server], the second one only when it says something else. */
+    const nameOf = (userId) => {
+        const user = client.users.cache.get(userId), shown = server().members.cache.get(userId)?.displayName || user?.displayName;
+        if (!user?.username) return null;
+        return shown && shown.toLowerCase() !== user.username.toLowerCase() ? [user.username, shown] : [user.username];
+    };
 
     // ── Posts ───────────────────────────────────────────────────────────────
 

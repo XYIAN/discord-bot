@@ -132,7 +132,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
   `knowledge.json` with nothing comparing them, so the bot could state a number
   the recruitment ad contradicted. `lib/guild-requirements.js` owns them and
   `test/guild-requirements.test.js` fails if any surface drifts. Same reasoning
-  put both system prompts in `lib/prompt.js`.
+  put both system prompts in `lib/prompt.js`. **No text says whether a guild is open or
+  full:** two of them did, and each went on saying it when it was wrong. What happens when
+  somebody applies is `applications()` there, in Kyle's words. The ad, both welcomes and both
+  prompts (`JOINING_NOTE`) render it, and `knowledge.json` has no copy. Only XYIAN OFFICIAL has a
+  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so no
+  text may show it without the minimums.
 - **A message that is not a question must not reach the model.** Only a message
   that STARTS with `!` is a command; `addfact! <fact>` went to gpt-4o-mini, which
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the
@@ -141,7 +146,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   access-gate text (self-serve 🤖, not "ask an admin"), and its `decide()` says
   what happens to every message there: a reply to another member, a lone emoji or
   a "lol" gets nothing, and the access gate shows at most once in 24 hours per
-  member. `lib/history.js` uses the same `decide()`, so a rebuild counts what the
+  member. Since v3.54.0 the 🤖 that gives the role is under that notice
+  (`offerAiAccess()` in bot.js). `lib/history.js` uses the same `decide()`, so a rebuild counts what the
   bot would answer. Kept narrow on purpose — "suggest a build" is a question; its
   test pins the real messages.
 - **Every post goes out with the BOT TOKEN. There are no channel webhooks, and
@@ -297,7 +303,23 @@ a message box unless Kyle asked for that post; add new traps to the list.
   on naming the picture; only the bot's own records forget who picked what (not for `names`).
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
-  older private messages outside picture votes (achievements, roles, welcome) lack it so far.
+  older private messages outside picture votes (achievements, contributor roles, `!grant`) lack it so far.
+- **New members** (v3.54.0, `lib/newcomers.js` rules, `lib/newcomers-desk.js` the Discord half,
+  texts in `lib/welcome.js`): role, post in #general, line in #cross-server, private message, in this
+  order. `people[id].todo` in `data/newcomers.json` says which are still open. Each is saved once it is
+  done. After a restart, or a version of the bot that did not know this file, it first looks whether its
+  message is there already. It finds the post by
+  the title and the member's mention, the line by `👋 Say hi to`, the private message by its title, so
+  keep those three. They do not go through `sendToGeneral`: that turns an error into `null`, and here a
+  no from Discord ends a step, while a lost answer has it tried again within the hour. Tell the two apart by
+  the HTTP `status`, never by `code`: a request that got no answer in time has a `code` too (20). When
+  Discord says that the member is gone, nothing more is sent. The welcomes are short on purpose, and `test/welcome.test.js` counts their words: for
+  something new, something else has to go. The id of a new member is deleted 7 days after they joined,
+  and only `weeks` stays, numbers without ids. The line in the weekly report is about the week that
+  ended 7 days before, so the first one comes 8 to 14 days after the release. A week in which somebody
+  joined makes the Sunday report due until it was in one (`newMembersWeek` in the state of the report).
+  Only a bot that is away at that very moment can still miss a week. There is no
+  listener for somebody leaving: whoever is gone after the 7 days counts as left.
 - **Pictures from members** (v3.51.0, `lib/picture-collect.js` rules and texts,
   `lib/picture-collect-desk.js` the Discord half, `lib/clean-picture.js`):
   `!picvote collect` posts a button, members send in one picture each through a pop-up, officials pick

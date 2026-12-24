@@ -76,7 +76,9 @@ const answered = new Set();
 
 const ROLES = [[SERVER, '@everyone', 0], [XYIAN, 'XYIAN Guild Verified', 5], [PROJECT, 'ProjectXY Guild Verified', 4], [MOD, 'Moderator', 50], [TOP, 'elder', 80]];
 let roles = ROLES;
-const memberData = (id) => ({ user: { id, username: `m${id}`, discriminator: '0', bot: id === ELDER || id === '666' }, roles: people[id], joined_at: '2026-01-01T00:00:00Z' });
+/** What somebody is called in the server, when that is not the username. */
+let nicks = {};
+const memberData = (id) => ({ nick: nicks[id] || null, user: { id, username: `m${id}`, discriminator: '0', bot: id === ELDER || id === '666' }, roles: people[id], joined_at: '2026-01-01T00:00:00Z' });
 const textChannel = (id, name) => ({ id, name, type: 0, guild_id: SERVER, permission_overwrites: [] });
 const CHANNELS = [[ROUNDTABLE, 'leadership-roundtable'], [DEBUG, 'debug-logs'], [GENERAL, 'general'], [CROSS, 'cross-server'], [CHANGELOG, 'changelog'], [FEED, 'achievements']].map(([id, name]) => textChannel(id, name));
 
@@ -920,6 +922,16 @@ test('!waiting @user, several at once: who is on the list now, who was already, 
     assert.deepStrictEqual(people['32'], [XYIAN]);
     assert.ok(toMember('32').at(-1).includes('Thank you'));
     assert.ok(inChannel(ROUNDTABLE).every((m) => m.allowed_mentions.parse.length === 0 && !m.allowed_mentions.users), 'nobody is pinged');
+});
+test('the list says what somebody is called in the server too, because the app may show their tag as "@unknown-user"', async () => {
+    nicks = { 31: 'Ice Queen', 32: 'M32' };
+    try {
+        await fresh({ 31: [], 32: [] });
+        await say(AMY, '!waiting <@31> <@32>');
+        const words = partsOf(theList().components).map((c) => c.content || '').join('\n');
+        assert.match(words, /<@31> \(`Ice Queen` · `m31`\) · added by/);
+        assert.match(words, /<@32> \(`m32`\) · added by/, 'the same name twice helps nobody');
+    } finally { nicks = {}; }
 });
 test('somebody an official put on the list is on the one of the next morning, however short ago that was', async () => {
     await fresh({ 31: [] }, { at: '2026-12-23T16:50:00Z' });

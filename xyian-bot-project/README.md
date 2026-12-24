@@ -21,11 +21,11 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Q&A in #arch-ai** — Ask any Archero 2 question; the bot answers using OpenAI + curated facts, in the Arch AI persona voice (cybernetic wizard with dry wit). It stays out when members reply to each other or post only an emoji; @mention it to bring it in
 - **Screenshot Q&A (vision)** — Trusted contributors (XYIAN OFFICIAL · ProjectXY Official · Admin · Moderator · Arch Legend) can attach an Archero 2 screenshot in #arch-ai and Arch AI will read gear, stats, runes, and answer questions about what it sees. Universal facts spotted in the screenshot get queued for admin approval. Cost-bound: max 2 images, low detail, 60s per-user cooldown.
 - **Reputation-based role tiers** — Contributors earn roles (Arch Scholar, Arch Sage) by getting suggestions approved
-- **Reaction-role access** — React with 🤖 on the pinned message in #community-ai-discussion, or on your welcome message, to get AI Enabled
+- **AI access with one tap** — Tap the 🤖 under your welcome message, under the notice in #arch-ai that says you need the role, or under the pinned message in #community-ai-discussion. Typing only 🤖 in #community-ai-discussion works too
 - **Personal DMs** — Users get notified when suggestions are approved/rejected, roles are granted, or tiers are earned
-- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
+- **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT, and everybody sees the next one on their own clock), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
 - **Guild recruitment** — Every other day in the recruit channel
-- **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
+- **Welcome system** — A short hello in #general, a line in #cross-server that asks everybody to say hi, a private message with what a newcomer needs on the first day, the ArchAddict role, and the ⚔️ for people who are in one of our guilds already. Once a week, how many joined, wrote something and left
 - **Nobody waits for a guild role unseen** — Each ⚔️ request in #leadership-roundtable has buttons that give the role of either guild or mark it as handled. At 9 AM Pacific one post lists everybody who has waited for more than 12 hours, with the same buttons; `!waiting` lists everybody at any time
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
@@ -44,7 +44,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 
 | Tier | Role | How to earn | Access |
 |------|------|-------------|--------|
-| 1 | 🤖 **AI Enabled** | React with 🤖 on the pinned message in #community-ai-discussion or on your welcome message | Q&A in #arch-ai, `!suggest` |
+| 1 | 🤖 **AI Enabled** | Tap the 🤖 under your welcome message, under the notice in #arch-ai or under the pinned message in #community-ai-discussion, or type 🤖 there | Q&A in #arch-ai, `!suggest` |
 | 2 | 🎓 **Arch Scholar** | 5 approved suggestions | + `!addfact`, `!opinion`, `!faq`, `!listfacts`, `!listopinions` |
 | 3 | 🧙 **Arch Sage** | 15 approved suggestions | + `!removefact`, `!removeopinion` |
 
@@ -182,8 +182,8 @@ The bot sends personal DMs to users on key events:
 
 | Event | DM Content |
 |-------|-----------|
-| New member joins | Full community rundown, channels, AI access, tiers, commands, ⚔️ guild verification, and thank-you |
-| React 🤖 for role | Welcome + how to use #arch-ai |
+| New member joins | What they need on the first day: #cross-server, AI access, the rules, the guilds, the ⚔️ for guild members, and a thank-you |
+| Tap 🤖 for the role | That they have it, where to ask, and a thank-you |
 | React ⚔️ on welcome DM | Whether the guild verification request reached the officials in #leadership-roundtable, and what to do if not. Or that they have it already, or that the member is verified already |
 | `!grant` by admin | Onboarding + commands + tier path |
 | Suggestion approved | Which text was approved, progress to next tier |
@@ -262,10 +262,20 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 ## New Member Flow
 
 1. **Join** → Auto-receive **ArchAddict** role (purple community identity)
-2. **#general** → Welcome embed with channel links (#cross-server, #community-ai-discussion, #clips-and-highlights) + 🤖 react
-3. **DM** → Personal welcome with community intro, channels, AI access, role tiers, commands, ⚔️ guild verification, and thank-you
-4. **React 🤖** → AI Enabled role + confirmation DM
-5. **React ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent. It stays open until an official answers it, or the member has the role or leaves
+2. **#general** → A short welcome (#cross-server, #arch-ai, the guilds, the rules) with the 🤖 for AI access under it
+3. **#cross-server** → "Say hi to @name! What is your power, and who is your main hero?" It pings only the new member. When more than 3 join within 10 minutes, only the first 3 get one
+4. **DM** → What they need on the first day, with the ⚔️ for people who are in one of our guilds already
+5. **Tap 🤖** → AI Enabled role + confirmation DM
+6. **Tap ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent. It stays open until an official answers it, or the member has the role or leaves
+
+Bots get nothing. Somebody who has left again before the welcome gets none, and nobody is asked to say hi to them. Somebody
+who comes back within 7 days gets the ArchAddict role again, without a second welcome. After a restart the bot goes on where
+it stopped, and welcomes who joined in the last 24 hours while it was away. When Discord does not answer, it tries again
+within the hour.
+
+The texts are in `lib/welcome.js`, who gets what in `lib/newcomers.js`. That module also counts, without names: the
+weekly report in #debug-logs says how many joined in a week, how many of them wrote something in their first 7 days, and
+how many left again. It is about the week that ended 7 days before, because only then everybody in it has had their 7 days.
 
 ## Server Channels (Bot-Managed Content)
 

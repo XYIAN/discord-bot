@@ -29,7 +29,7 @@ function withPost(state, more = {}) {
     const post = { key: R.newId(state, NOW), ids: R.waiting(state).map((r) => r.id), channelId: '5', messageId: '6', done: 0, at: NOW, ...more };
     return { post, state: { ...state, posts: [...state.posts, post] } };
 }
-const names = (userId) => `m${userId}`;
+const names = (userId) => [`m${userId}`];
 
 /** Everything in a message that Discord counts as a part. */
 const partsOf = (components) => components.flatMap((c) => [c, ...partsOf(c.components || [])]);
@@ -189,6 +189,9 @@ test('the post about one request: who, what to do, three buttons in one row, and
     assert.deepStrictEqual(message.allowedMentions, { parse: [] });
     assert.match(R.render(R.ask(state, '31', NOW), post, names).content, /pressed ⚔️ to be verified again\. They first asked <t:\d+:R>\./);
     assert.ok(!R.render(state, post).content.includes('null'), 'the username can be unknown');
+    const both = R.render(state, post, () => ['m31', 'Ice `Queen`']).content;
+    assert.match(both, /<@31> \(`Ice 'Queen'` · `m31`\) pressed/, 'the name people know comes first');
+    assert.match(both, /`!newxy @m31`/, 'the commands take the username');
     const added = R.add(R.emptyState(), { userId: '31', at: NOW - 8 * DAY, now: NOW, via: 'official', by: '71' }), own = withPost(R.ask(added, '31', NOW));
     assert.match(R.render(own.state, own.post, names).content, /pressed ⚔️ to be verified\. <@71> put them on the list <t:\d+:R>\.\n/, 'their first ⚔️ is not another one');
 });
@@ -239,7 +242,7 @@ test('more than fit: the oldest first, with a line that says how many more there
 });
 test('every list fits into Discord\'s limits, with the longest names and however many are done', () => {
     const long = '1'.repeat(20);
-    const name = () => 'w'.repeat(32);
+    const name = () => ['w'.repeat(32), 'x'.repeat(32)];
     let most = 0;
     for (const n of [1, R.ROWS, R.ROWS + 1, 60]) {
         let s = many(n);
