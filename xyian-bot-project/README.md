@@ -26,6 +26,7 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Daily reset reminder** — Midnight UTC every day in #general (4:00 PM PST, 5:00 PM PDT), with what starts, runs and ends in the game, and a question about a hero Arch AI is missing something on. Each new one replaces the last, unless a member posted in between
 - **Guild recruitment** — Every other day in the recruit channel
 - **Welcome system** — Greets new members in #general with channel links, auto-assigns ArchAddict role, sends a personal DM with full community rundown, and ⚔️ guild verification request
+- **Nobody waits for a guild role unseen** — Each ⚔️ request in #leadership-roundtable has buttons that give the role of either guild or mark it as handled. At 9 AM Pacific one post lists everybody still waiting, with the same buttons; `!waiting` shows it at any time
 - **Knowledge management** — Tiered access to add/remove facts and community opinions
 - **Ranks and achievements** — Community ranks from talking anywhere in the server, plus themed badge tracks per channel, announced in #achievements. Design and thresholds: [docs/ACHIEVEMENTS.md](docs/ACHIEVEMENTS.md)
 - **Thank-you points** — Reply "thanks" to a member, or @mention them (one person per message), and they get a point (once a day per pair). The bot says so in the channel without pinging anyone (in #dab-corner the point counts without a message); five points earn the Arch Mentor role
@@ -128,6 +129,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!approve R<#>` / `!reject R<#> [reason]` | Moderator+ | Approve or reject a server record |
 | `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
 | `!verify @user xy\|pxy` · `!newxy @user` · `!newpxy @user` | Moderator+ | Give a guild member their Guild Verified role |
+| `!waiting` | Moderator+ | Post the list of everybody who waits to be verified in #leadership-roundtable, in the place of the one before. The buttons **XYIAN** and **ProjectXY** do the same as `!newxy` and `!newpxy`, **Handled** only takes the name off the list |
+| `!waiting @user [@user …]` | Moderator+ | Put somebody on that list who asked in another way, 20 at once at most |
 | `!reconcile [dry]` | Moderator+ | Re-apply earned contributor roles from the ledger |
 | `!syncreport` | Moderator+ | Post the weekly report now in #debug-logs, with a dated backup of the knowledge base and of the suggestions ledger ([how to restore](docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it)) |
 | `!role @user add\|remove <role>` | Moderator+ | Add or remove a role |
@@ -260,7 +263,7 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 2. **#general** → Welcome embed with channel links (#cross-server, #community-ai-discussion, #clips-and-highlights) + 🤖 react
 3. **DM** → Personal welcome with community intro, channels, AI access, role tiers, commands, ⚔️ guild verification, and thank-you
 4. **React 🤖** → AI Enabled role + confirmation DM
-5. **React ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent
+5. **React ⚔️** (on welcome DM) → Guild verification request to the officials + a DM that says whether it was sent. It stays open until an official answers it, or the member has the role or leaves
 
 ## Server Channels (Bot-Managed Content)
 

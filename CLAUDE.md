@@ -184,6 +184,18 @@ a message box unless Kyle asked for that post; add new traps to the list.
 - **Member of the Month** (`lib/monthly-award.js`) replays the month from
   history on the first, 9 AM Pacific, rather than counting live. The walk is
   `lib/history.js`, shared with the achievements rebuild.
+- **Open requests** (v3.53.0, `lib/open-requests.js` rules and texts,
+  `lib/open-requests-desk.js` the Discord half): who pressed ⚔️ to be verified and has no
+  answer yet. Post with buttons, list at 9 AM Pacific, `!waiting`. There is one way to a
+  Guild Verified role, `giveGuildRole()` in bot.js, in turn for each member: commands go there
+  through `requestDesk.verify()`. A role that comes in another way (`!role`, by hand) closes the
+  request too, within a minute, but nobody is named for it.
+  A request is open, then closed, and never open again; asking again makes a new one. The posts
+  follow the state: change that, call `fixPosts()`, and every post that shows the request is
+  written again, also after a restart. A post is saved before it is sent, and each of its
+  buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got
+  lost is found again. The one `interactionCreate` listener passes a press on by how its id
+  starts. Member ids are in `data/open-requests.json` as `userId`, `by` and `closed.by`.
 - **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
   posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
   when they close. Off until the owner types `!herovote on`. The daily reset links
@@ -191,7 +203,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   without chat rights is to be checked on the first real vote, 1 January 2027.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
-  `!picvote start` posts a plain one at once, from one line. The only feature with
+  `!picvote start` posts a plain one at once, from one line. Besides the open requests (`gv:`) the only feature with
   buttons, menus and text boxes, so the only `interactionCreate` listener; its ids start
   with `pv:`. A panel's draft is in the vote's state file (24 hours, 5 at most) and its
   pictures are read from the panel message. The vote gets the id of its draft, and the

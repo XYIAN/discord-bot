@@ -54,6 +54,9 @@ function resolveGuildArg(argText) {
     return null;
 }
 
+/** The guild whose Verified role this member has, or undefined. */
+const guildOf = (member) => Object.values(GUILDS).find((g) => member.roles.cache.some((r) => r.name === g.roleName));
+
 // ── What leaders and members read ───────────────────────────────────────────
 // The main guild's in-game name, "XYIAN OFFICIAL", is ALSO the name of the
 // leadership role. Every message below therefore names the ROLE each command
@@ -106,7 +109,8 @@ function verifiedDm(guild, serverName) {
     const where = serverName ? `the ${serverName} server` : 'our Discord server';
     return `⚔️ **You're verified as a member of the ${guild.label} guild!**\n\n`
         + `You now have the **${guild.roleName}** role and access to the private guild channels in ${where}.\n\n`
-        + 'Welcome to the family — see you in the guild!';
+        + 'Welcome to the family — see you in the guild!\n\n'
+        + '💜 Thank you for being part of it!';
 }
 
 // The answers to a ⚔️ under the welcome DM. Like every private message to a member
@@ -150,5 +154,5 @@ function mismatchReply({ cmd, fixed, named }) {
 }
 
 module.exports = {
-    GUILDS, resolveGuildArg, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply,
+    GUILDS, resolveGuildArg, guildOf, usageLine, escapeMarkdown, memberLabel, verifiedReply, verifiedDm, requestSentDm, requestFailedDm, alreadyAskedDm, alreadyVerifiedDm, mismatchReply,
 };

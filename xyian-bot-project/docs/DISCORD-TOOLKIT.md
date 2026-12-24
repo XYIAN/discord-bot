@@ -10,9 +10,9 @@ are linked below. Read the page again before you build on a limit.
 |---|---|---|
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
-| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
-| **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:` | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
+| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `render` in `lib/open-requests.js` |
+| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, and the requests to be verified with their list in `#leadership-roundtable`, `gv:` | `interaction` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way | `whisper` in `lib/picture-vote-desk.js` and `lib/open-requests-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
@@ -96,6 +96,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | add a badge, a rank or a track | skill `achievements` |
 | check a server record | `!records pending`, then `!approve R<#>` or `!reject R<#>` |
 | give a member a role | `!verify`, `!grant` or `!role @user add <role>` |
+| see who waits to be verified, or put somebody on that list | `!waiting`, `!waiting @user`. The list also comes by itself at 9 AM Pacific, when somebody is waiting |
 | send the daily reset or the recruitment ad now | `!reset`, `!recruit` |
 | teach the bot something about the game | skill `knowledge-drop` |
 | look at the official Archero 2 server | skill `official-discord` |

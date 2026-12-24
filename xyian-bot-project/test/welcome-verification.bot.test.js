@@ -101,10 +101,9 @@ test('the bot asks for reactions in private chats, and not for the messages in t
 test('⚔️ on a welcome DM from before a restart: both channels get the request, the member an answer', async () => {
     assert.ok(!client.channels.cache.has(chatOf('31')), 'the bot must not know this chat yet, or the test proves nothing');
     await react('31', '1031');
-    for (const where of [ROUNDTABLE, DEBUG]) {
-        assert.strictEqual(requestsIn(where).length, 1, where);
-        assert.match(requestsIn(where)[0], /<@31> \(`m31`\)[\s\S]*`!newxy @m31`[\s\S]*`!newpxy @m31`/);
-    }
+    for (const where of [ROUNDTABLE, DEBUG]) assert.strictEqual(requestsIn(where).length, 1, where);
+    assert.match(requestsIn(ROUNDTABLE)[0], /<@31> \(`m31`\)[\s\S]*`!newxy @m31`[\s\S]*`!newpxy @m31`/);
+    assert.match(requestsIn(DEBUG)[0], new RegExp(`<@31> \\(\`m31\`\\), waiting in <#${ROUNDTABLE}>`), 'a line for the log, which leads to the post with the buttons');
     assert.deepStrictEqual(wordsTo(chatOf('31')), [guildVerify.requestSentDm()]);
     assert.ok(isAsked('1031'));
     assert.ok(!isAsked('1032'), 'only this one is done');
@@ -208,12 +207,14 @@ test('the request does not reach the officials: the member hears so, and can pre
     assert.ok(alarms.some((l) => /verification request from m33 .*did not reach the officials/.test(l)), logged.join('\n'));
     // The post may be there, and only Discord's answer got lost: it tries once more, and the same nonce makes no second one.
     const nonces = () => asked.filter((a) => a.call.includes(ROUNDTABLE)).map((a) => [a.body.nonce, a.body.enforce_nonce]);
-    assert.deepStrictEqual(nonces(), [['gv-1033', true], ['gv-1033', true]]);
+    const [[nonce]] = nonces();
+    assert.match(nonce, /^gv.{1,23}$/, 'Discord takes 25 characters at most');
+    assert.deepStrictEqual(nonces(), [[nonce, true], [nonce, true]]);
 
     first = () => {}; asked.length = 0;
     await react('33', '1033');
     assert.strictEqual(requestsIn(ROUNDTABLE).length, 1);
-    assert.deepStrictEqual(nonces(), [['gv-1033', true]]);
+    assert.deepStrictEqual(nonces(), [[nonce, true]]);
     assert.deepStrictEqual(wordsTo(chatOf('33')), [guildVerify.requestSentDm()]);
     assert.ok(isAsked('1033'));
 });
