@@ -154,8 +154,15 @@ function createRecordDesk(deps) {
         return reply(message, summary);
     }
 
+    /** `!forget` puts a ledger without somebody in the place of this one. The badges follow, as after `!removerecord`. False when it could not be saved. */
+    function replace(next, forgotten) {
+        if (!commit(next)) return false;
+        deps.syncBadges(R.recordsHeld(state), { revokeFor: forgotten });
+        return true;
+    }
+
     return {
-        submit, list, approve, reject, remove,
+        submit, list, approve, reject, remove, replace,
         isRecordId: (argText) => R.parseRecordId(argText) !== null,
         held: () => R.recordsHeld(state),
     };

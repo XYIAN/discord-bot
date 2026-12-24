@@ -1,0 +1,1096 @@
+{
+ "_": "The state file of the last version without the board (one picture made of all of them), and the messages it is about: a vote that ended in a tie, whose officials can still press Vote again, an open one with the tile for Other, and a panel. Written by its code, not by hand.",
+ "now": 1798056190000,
+ "state": {
+  "open": [
+   {
+    "id": "my0k5qwg",
+    "question": "Best pie?",
+    "choices": [
+     "Plum",
+     "Rye",
+     "Fig"
+    ],
+    "days": 7,
+    "images": [
+     "1.png",
+     "2.png",
+     "3.png"
+    ],
+    "tile": "other.png",
+    "guildId": "g",
+    "channelId": "votes",
+    "test": false,
+    "by": "9001",
+    "startedAt": 1798056070000,
+    "closesAt": 1798660870000,
+    "messageId": "8001",
+    "ballots": {
+     "1001": {
+      "choice": 1,
+      "at": 1798056070000,
+      "n": 1
+     },
+     "1002": {
+      "choice": 1,
+      "at": 1798056070000,
+      "n": 2
+     },
+     "1003": {
+      "choice": "other",
+      "at": 1798056070000,
+      "n": 4,
+      "text": "Lemon"
+     },
+     "1004": {
+      "choice": 0,
+      "at": 1798056070000,
+      "n": 3
+     }
+    },
+    "counter": 4,
+    "letters": {
+     "1001": {
+      "n": 1,
+      "channelId": "dm-1001",
+      "messageId": "8002"
+     },
+     "1002": {
+      "n": 2,
+      "channelId": "dm-1002",
+      "messageId": "8003"
+     },
+     "1003": {
+      "n": 4,
+      "channelId": "dm-1003",
+      "messageId": "8004"
+     },
+     "1004": {
+      "n": 3,
+      "channelId": "dm-1004",
+      "messageId": "8005"
+     }
+    }
+   }
+  ],
+  "past": [
+   {
+    "id": "my0k48w0",
+    "question": "Best cake?",
+    "startedAt": 1798056000000,
+    "closedAt": 1798056010000,
+    "total": 2,
+    "rows": [
+     {
+      "label": "Apple",
+      "votes": 1,
+      "percent": 50,
+      "leads": true
+     },
+     {
+      "label": "Berry",
+      "votes": 0,
+      "percent": 0,
+      "leads": false
+     },
+     {
+      "label": "Cocoa",
+      "votes": 1,
+      "percent": 50,
+      "leads": true
+     },
+     {
+      "label": "Other",
+      "votes": 0,
+      "percent": 0,
+      "leads": false
+     }
+    ],
+    "ideas": [],
+    "url": "https://discord.com/channels/g/votes/8006",
+    "channelId": "votes",
+    "resultId": "8007",
+    "pictures": [
+     {
+      "name": "1.png",
+      "label": "Apple"
+     },
+     {
+      "name": "3.png",
+      "label": "Cocoa"
+     }
+    ]
+   }
+  ],
+  "mailings": [],
+  "offers": [
+   {
+    "id": "my0k4gls",
+    "of": "my0k48w0",
+    "question": "Best cake?",
+    "choices": [
+     "Apple",
+     "Cocoa"
+    ],
+    "votes": 1,
+    "images": [
+     "1.png",
+     "3.png"
+    ],
+    "other": false,
+    "guildId": "g",
+    "channelId": "votes",
+    "messageId": "8006",
+    "url": "https://discord.com/channels/g/votes/8007",
+    "at": 1798056010000,
+    "triedAt": 1798056010000,
+    "asked": {
+     "channelId": "office",
+     "messageId": "8008"
+    }
+   }
+  ],
+  "drafts": [
+   {
+    "id": "my0k7174",
+    "question": "Best tart?",
+    "choices": [
+     "Lemon",
+     "Pear",
+     "Kiwi"
+    ],
+    "days": 3,
+    "images": [
+     "1.png",
+     "2.png",
+     "3.png"
+    ],
+    "by": "9001",
+    "at": 1798056130000
+   }
+  ]
+ },
+ "messages": [
+  {
+   "id": "8006",
+   "channelId": "votes",
+   "at": 1798056000000,
+   "flags": 32768,
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 10181046,
+     "components": [
+      {
+       "type": 10,
+       "content": "## 🖼️ Best cake?"
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://1.png"
+         },
+         "description": "Apple"
+        },
+        {
+         "media": {
+          "url": "attachment://2.png"
+         },
+         "description": "Berry"
+        }
+       ]
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://3.png"
+         },
+         "description": "Cocoa"
+        },
+        {
+         "media": {
+          "url": "attachment://other.png"
+         },
+         "description": "Other: your own idea"
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "🏆 **Apple** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://1.png"
+        },
+        "description": "Apple"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Berry** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://2.png"
+        },
+        "description": "Berry"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "🏆 **Cocoa** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://3.png"
+        },
+        "description": "Cocoa"
+       }
+      },
+      {
+       "type": 10,
+       "content": "**Other** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+      },
+      {
+       "type": 14
+      },
+      {
+       "type": 10,
+       "content": "Closed <t:1798056010:D> · 2 votes"
+      }
+     ]
+    }
+   ],
+   "files": [
+    "1.png",
+    "2.png",
+    "3.png",
+    "other.png"
+   ]
+  },
+  {
+   "id": "8007",
+   "channelId": "votes",
+   "at": 1798056010000,
+   "flags": 32768,
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 10181046,
+     "components": [
+      {
+       "type": 10,
+       "content": "## 🤝 A tie: Apple and Cocoa\nBest cake?\n-# 2 votes · closed <t:1798056010:D>"
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://1.png"
+         },
+         "description": "Apple"
+        },
+        {
+         "media": {
+          "url": "attachment://3.png"
+         },
+         "description": "Cocoa"
+        }
+       ]
+      },
+      {
+       "type": 10,
+       "content": "🏆 **Apple** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n🏆 **Cocoa** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n**Berry** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛\n**Other** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 5,
+         "label": "See the vote",
+         "url": "https://discord.com/channels/g/votes/8006"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "files": [
+    "1.png",
+    "3.png"
+   ]
+  },
+  {
+   "id": "8008",
+   "channelId": "office",
+   "at": 1798056010000,
+   "flags": 4,
+   "content": "🤝 **A tie:** “Best cake?”\nApple and Cocoa have 1 vote each. [See the result](https://discord.com/channels/g/votes/8007)\nWant to settle it? The button starts a second vote with only these 2, open for 2 days. It works until <t:1798660810:F>.",
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 1,
+       "label": "Vote again (2 days)",
+       "custom_id": "pv:my0k4gls:again"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8001",
+   "channelId": "votes",
+   "at": 1798056070000,
+   "flags": 32768,
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 10181046,
+     "components": [
+      {
+       "type": 10,
+       "content": "## 🖼️ Best pie?"
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://1.png"
+         },
+         "description": "Plum"
+        },
+        {
+         "media": {
+          "url": "attachment://2.png"
+         },
+         "description": "Rye"
+        }
+       ]
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://3.png"
+         },
+         "description": "Fig"
+        },
+        {
+         "media": {
+          "url": "attachment://other.png"
+         },
+         "description": "Other: your own idea"
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Plum** · 1 vote · 25%\n🟪🟪⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://1.png"
+        },
+        "description": "Plum"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Rye** · 2 votes · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://2.png"
+        },
+        "description": "Rye"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Fig** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://3.png"
+        },
+        "description": "Fig"
+       }
+      },
+      {
+       "type": 10,
+       "content": "**Other** · 1 vote · 25%\n🟪🟪⬛⬛⬛⬛⬛⬛\n> “Lemon” <@1003>"
+      },
+      {
+       "type": 14
+      },
+      {
+       "type": 10,
+       "content": "4 votes · closes <t:1798660870:R>\n-# One vote each. You can change it until it closes. What you type under Other shows up here with your name. XY Elder sends you your vote and the result as private messages."
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Plum",
+         "custom_id": "pv:my0k5qwg:0"
+        },
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Rye",
+         "custom_id": "pv:my0k5qwg:1"
+        },
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Fig",
+         "custom_id": "pv:my0k5qwg:2"
+        },
+        {
+         "type": 2,
+         "style": 2,
+         "label": "Other…",
+         "custom_id": "pv:my0k5qwg:other"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "files": [
+    "1.png",
+    "2.png",
+    "3.png",
+    "other.png"
+   ]
+  },
+  {
+   "id": "8009",
+   "channelId": "admin",
+   "at": 1798056130000,
+   "flags": 32768,
+   "components": [
+    {
+     "type": 17,
+     "accent_color": 10181046,
+     "components": [
+      {
+       "type": 10,
+       "content": "## 🖼️ Best tart?\n-# 👀 Preview. Nothing is posted yet."
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://1.png"
+         },
+         "description": "Lemon"
+        },
+        {
+         "media": {
+          "url": "attachment://2.png"
+         },
+         "description": "Pear"
+        }
+       ]
+      },
+      {
+       "type": 12,
+       "items": [
+        {
+         "media": {
+          "url": "attachment://3.png"
+         },
+         "description": "Kiwi"
+        },
+        {
+         "media": {
+          "url": "attachment://other.png"
+         },
+         "description": "Other: your own idea"
+        }
+       ]
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Lemon** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://1.png"
+        },
+        "description": "Lemon"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Pear** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://2.png"
+        },
+        "description": "Pear"
+       }
+      },
+      {
+       "type": 9,
+       "components": [
+        {
+         "type": 10,
+         "content": "**Kiwi** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+        }
+       ],
+       "accessory": {
+        "type": 11,
+        "media": {
+         "url": "attachment://3.png"
+        },
+        "description": "Kiwi"
+       }
+      },
+      {
+       "type": 10,
+       "content": "**Other** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛"
+      },
+      {
+       "type": 14
+      },
+      {
+       "type": 10,
+       "content": "0 votes · closes 3 days after it starts\n-# One vote each. You can change it until it closes. What you type under Other shows up here with your name. XY Elder sends you your vote and the result as private messages."
+      },
+      {
+       "type": 1,
+       "components": [
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Lemon",
+         "custom_id": "pv:preview:0",
+         "disabled": true
+        },
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Pear",
+         "custom_id": "pv:preview:1",
+         "disabled": true
+        },
+        {
+         "type": 2,
+         "style": 1,
+         "label": "Kiwi",
+         "custom_id": "pv:preview:2",
+         "disabled": true
+        },
+        {
+         "type": 2,
+         "style": 2,
+         "label": "Other…",
+         "custom_id": "pv:preview:other",
+         "disabled": true
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 1,
+       "label": "Edit the words",
+       "custom_id": "pv:my0k7174:edit"
+      }
+     ]
+    },
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 3,
+       "custom_id": "pv:my0k7174:days",
+       "options": [
+        {
+         "label": "Open for 1 day",
+         "value": "1",
+         "default": false
+        },
+        {
+         "label": "Open for 2 days",
+         "value": "2",
+         "default": false
+        },
+        {
+         "label": "Open for 3 days",
+         "value": "3",
+         "default": true
+        },
+        {
+         "label": "Open for 5 days",
+         "value": "5",
+         "default": false
+        },
+        {
+         "label": "Open for 7 days",
+         "value": "7",
+         "default": false
+        },
+        {
+         "label": "Open for 10 days",
+         "value": "10",
+         "default": false
+        },
+        {
+         "label": "Open for 14 days",
+         "value": "14",
+         "default": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 3,
+       "custom_id": "pv:my0k7174:color",
+       "options": [
+        {
+         "label": "Purple",
+         "value": "purple",
+         "emoji": {
+          "name": "🟪"
+         },
+         "default": true
+        },
+        {
+         "label": "Gold",
+         "value": "gold",
+         "emoji": {
+          "name": "🟨"
+         },
+         "default": false
+        },
+        {
+         "label": "Blue",
+         "value": "blue",
+         "emoji": {
+          "name": "🟦"
+         },
+         "default": false
+        },
+        {
+         "label": "Green",
+         "value": "green",
+         "emoji": {
+          "name": "🟩"
+         },
+         "default": false
+        },
+        {
+         "label": "Red",
+         "value": "red",
+         "emoji": {
+          "name": "🟥"
+         },
+         "default": false
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 3,
+       "custom_id": "pv:my0k7174:options",
+       "options": [
+        {
+         "label": "Let people type their own idea",
+         "description": "Adds the button Other, with a text box",
+         "value": "other",
+         "default": true
+        },
+        {
+         "label": "Hide the numbers until it closes",
+         "description": "Until then: how many voted, and the typed ideas",
+         "value": "hide",
+         "default": false
+        },
+        {
+         "label": "Message the voters",
+         "description": "XY Elder sends them their vote, and later the result",
+         "value": "dms",
+         "default": true
+        },
+        {
+         "label": "Last call in #general",
+         "description": "One line there, 12 hours before it closes, if it is open for 2 days or longer",
+         "value": "call",
+         "default": true
+        },
+        {
+         "label": "Show who voted for what",
+         "description": "To those who have voted, and once it closes to everybody. The post says so",
+         "value": "names",
+         "default": false
+        }
+       ],
+       "min_values": 0,
+       "max_values": 5,
+       "placeholder": "Options: none picked"
+      }
+     ]
+    },
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 3,
+       "label": "Start the vote",
+       "custom_id": "pv:my0k7174:start"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "Try it here",
+       "custom_id": "pv:my0k7174:test"
+      },
+      {
+       "type": 2,
+       "style": 4,
+       "label": "Throw away",
+       "custom_id": "pv:my0k7174:drop"
+      }
+     ]
+    }
+   ],
+   "files": [
+    "1.png",
+    "2.png",
+    "3.png",
+    "other.png"
+   ]
+  }
+ ],
+ "private": [
+  {
+   "id": "8010",
+   "to": "1001",
+   "at": 1798056002000,
+   "embeds": [
+    {
+     "title": "🖼️ Best cake?",
+     "description": "You voted for **Apple**.\nYou can change it until <t:1798660800:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8006"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8011",
+   "to": "1002",
+   "at": 1798056003000,
+   "embeds": [
+    {
+     "title": "🖼️ Best cake?",
+     "description": "You voted for **Cocoa**.\nYou can change it until <t:1798660800:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8006"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8012",
+   "to": "1001",
+   "at": 1798056010000,
+   "embeds": [
+    {
+     "title": "🤝 A tie: Apple and Cocoa",
+     "color": 10181046,
+     "description": "**Best cake?**\n2 votes · closed <t:1798056010:D>\n\n🏆 **Apple** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n🏆 **Cocoa** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n**Berry** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛\n**Other** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛\n\n💜 Thank you for voting! People who join in, like you, are what makes this server so much fun."
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the result",
+       "url": "https://discord.com/channels/g/votes/8007"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8013",
+   "to": "1002",
+   "at": 1798056011000,
+   "embeds": [
+    {
+     "title": "🤝 A tie: Apple and Cocoa",
+     "color": 10181046,
+     "description": "**Best cake?**\n2 votes · closed <t:1798056010:D>\n\n🏆 **Apple** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n🏆 **Cocoa** · 1 vote · 50%\n🟪🟪🟪🟪⬛⬛⬛⬛\n**Berry** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛\n**Other** · 0 votes · 0%\n⬛⬛⬛⬛⬛⬛⬛⬛\n\n💜 Thank you for voting! People who join in, like you, are what makes this server so much fun."
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the result",
+       "url": "https://discord.com/channels/g/votes/8007"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8002",
+   "to": "1001",
+   "at": 1798056072000,
+   "embeds": [
+    {
+     "title": "🖼️ Best pie?",
+     "description": "You voted for **Rye**.\nYou can change it until <t:1798660870:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8001"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8003",
+   "to": "1002",
+   "at": 1798056073000,
+   "embeds": [
+    {
+     "title": "🖼️ Best pie?",
+     "description": "You voted for **Rye**.\nYou can change it until <t:1798660870:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8001"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8004",
+   "to": "1003",
+   "at": 1798056074000,
+   "embeds": [
+    {
+     "title": "🖼️ Best pie?",
+     "description": "You voted for your own idea: “Lemon”\nYou can change it until <t:1798660870:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8001"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  },
+  {
+   "id": "8005",
+   "to": "1004",
+   "at": 1798056075000,
+   "embeds": [
+    {
+     "title": "🖼️ Best pie?",
+     "description": "You voted for **Plum**.\nYou can change it until <t:1798660870:f>, unless the vote ends early. The result comes here once there is one.\n💜 Thanks for voting!",
+     "color": 10181046
+    }
+   ],
+   "components": [
+    {
+     "type": 1,
+     "components": [
+      {
+       "type": 2,
+       "style": 5,
+       "label": "See the vote",
+       "url": "https://discord.com/channels/g/votes/8001"
+      },
+      {
+       "type": 2,
+       "style": 2,
+       "label": "No more vote messages",
+       "custom_id": "pv:dm:off"
+      }
+     ]
+    }
+   ],
+   "files": []
+  }
+ ]
+}

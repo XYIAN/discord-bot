@@ -10,12 +10,17 @@ are linked below. Read the page again before you build on a limit.
 |---|---|---|
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
-| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
-| **Buttons, menus and text boxes** | Picture votes (ids start with `pv:`). Officials: the post about somebody who wrote in the trap channel (`tc:`) | One listener in `bot.js` for all of them. `DESKS` says whose id it is |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, the list behind "Who voted?", and "Ban …?" for an official | `whisper` in `lib/picture-vote-desk.js` and `lib/trap-channel-desk.js` |
+| **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `render` in `lib/open-requests.js` |
+| **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
+| **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:`. Officials: the post about somebody who wrote in the trap channel, `tc:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js`, `lib/open-requests-desk.js` and `lib/trap-channel-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts (`DESKS`) |
+| **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
+| **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js` and `lib/trap-channel-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
-| **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
+| **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
+| **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
+| **Times on everybody's own clock:** `<t:seconds:t>` | The daily reset, when a vote closes | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` |
 | **Muting, banning and deleting messages** | `!timeout`, `!ban` and the trap channel, where nobody should write | `bot.js`, `lib/moderation.js`, `lib/trap-channel-desk.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
@@ -32,8 +37,10 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 - **Pictures that compete are equally large, and full and empty bars equally long.**
   `test/picture-vote.test.js` checks both, and that the largest vote we allow still fits
   Discord.
-- **An older post keeps working.** `test/fixtures/picture-vote-3.46.2.json` holds what
-  an older vote looks like, and the tests compare against it.
+- **Pictures that belong together go up as one.** A phone cuts off the sides of two that stand
+  side by side, see below.
+- **An older post keeps working.** `test/fixtures/picture-vote-*.json` hold what
+  older votes look like, and the tests compare against them.
 - **No internal code on a post,** and never a member's id in this repo.
 - **Private messages come last.** No click and no result ever waits for one, and people
   can switch the ones about votes off.
@@ -49,10 +56,12 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
 | More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
 | More than 2,000 characters of plain text, or 6,000 in the embeds of one post (title 256, text 4,096) | `post-message.js` refuses longer text | [Message][msg] |
-| A post of more than 25 MB with its pictures | 8 MB each and 24 MB together | [Message][msg] |
+| A post of more than 25 MB with its pictures | 8 MB each and 24 MB together. The picture made of all of them takes what is left, 4 MB at most | [Message][msg] |
 | Buttons: a label over 80 characters, more than 5 in a row. Discord advises 34 with an emoji, 38 without | At most 60, because phones cut long ones | [Components][comp] |
 | Menus: more than 25 lines. Text boxes: more than 5 fields, a title or label over 45 characters | Short labels, tested against these limits | [Components][comp], [Interactions][inter] |
 | Answering a press later than 3 seconds, or following up after 15 minutes | Check and save first, everything slow later | [Interactions][inter] |
+| Keeping a file that came with a pop-up. Discord removes it after a while | Copy it at once, and post it again | `ephemeral` of `APIAttachment` in the package `discord-api-types` |
+| Setting a limit for the size of a file in a pop-up, only for how many and which types | The bot looks at the file itself and says what is wrong | `APIFileUploadComponent` in the same package |
 | Opening a text box as the answer to a text box | The refused words wait in the box for the next press | [Interactions][inter] |
 | Showing a channel post to one person who pressed nothing | A private message | [Message flags][msg] |
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
@@ -62,8 +71,13 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 
 **Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
 picture is bigger, and four are cut to a wide strip. One, or two square ones side by
-side, stay whole. Letters such as ▰ and ▱ are not equally wide, so bars are made of
-emoji squares.
+side, stay whole. A picture with a description gets "ALT" printed over it. Letters such as
+▰ and ▱ are not equally wide, so bars are made of emoji squares.
+
+**Seen on Kyle's iPhone, 23 December 2026:** two pictures side by side in one gallery become
+tall tiles, 3 wide and 4 high. **Of square ones an eighth is cut off on the left and on the right.**
+A narrow window in Chrome does not show that. One single picture stays whole. So the bot
+puts all pictures of a vote together into one.
 
 [poll]: https://docs.discord.com/developers/resources/poll
 [faq]: https://support.discord.com/hc/en-us/articles/22163184112407-Polls-FAQ
@@ -83,10 +97,12 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | I want to … | Use |
 |---|---|
 | let members vote on pictures | skill `picture-vote`, `!picvote new` |
+| let members send in the pictures for a vote | skill `picture-vote`, `!picvote collect <question>` |
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
 | share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
+| see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
@@ -97,6 +113,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | add a badge, a rank or a track | skill `achievements` |
 | check a server record | `!records pending`, then `!approve R<#>` or `!reject R<#>` |
 | give a member a role | `!verify`, `!grant` or `!role @user add <role>` |
+| see who waits to be verified, or put somebody on that list | `!waiting`, `!waiting @user`. The list also comes by itself at 9 AM Pacific, with everybody who has waited for more than 12 hours |
 | send the daily reset or the recruitment ad now | `!reset`, `!recruit` |
 | teach the bot something about the game | skill `knowledge-drop` |
 | look at the official Archero 2 server | skill `official-discord` |

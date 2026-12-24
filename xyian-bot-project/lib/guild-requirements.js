@@ -62,13 +62,33 @@ const SHARED = Object.freeze({
      * on every surface, so no surface reads as a hard no — a below-floor
      * player is pointed at PXY, never turned away flatly.
      */
-    powerException: 'ProjectXY makes exceptions below its floor for players who are active daily and in our Discord — XYIAN’s floor is firm',
+    powerException: 'Less power? ProjectXY makes exceptions for players who are active every day, in the game and on our Discord. XYIAN does not.',
     donations: 2,
     monsterInvasion: 2,
     monsterInvasionAlias: 'MI',
     research: true,
     discordActive: true,
 });
+
+/**
+ * What happens to somebody who applies (Kyle's words, 23 December 2026). Only XYIAN OFFICIAL has a
+ * waitlist, ProjectXY has none. It says of no guild that it is open or full, on purpose: the ad and both
+ * welcomes once said "currently full", then "both recruiting", and each went on saying it when it was
+ * wrong. The ad, both welcomes and the prompt of Arch AI render these sentences; knowledge.json has no
+ * copy. Test: guild-requirements.test.js.
+ *
+ * "Right away" is only true for somebody who has ProjectXY's power minimum. The ad and the private message
+ * name the minimums beside it, and `withPower` adds them for Arch AI. The post in #general names none: Kyle
+ * approved its exact words (`brief`, without the last sentence), and the private message comes with it.
+ */
+function applications({ withPower = false, brief = false } = {}) {
+    const { xyian, projectxy } = GUILDS;
+    const [first, second] = withPower ? [` (${xyian.power} power)`, ` (${projectxy.power})`] : ['', ''];
+    return `${xyian.name}${first} and ${projectxy.name}${second} both take applications. ` +
+        'If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. ' +
+        'If the game says you don\'t meet the server conditions, your server is out of our range.' +
+        (brief ? '' : ' Then you can\'t join, but you\'re welcome here.');
+}
 
 /** "**8M+** for XYIAN OFFICIAL · **4M+** for ProjectXY" */
 function powerSummary(separator) {
@@ -87,11 +107,6 @@ function recruitmentBullets() {
     ].join('\n');
 }
 
-/** One-liner for the new-member welcome embed. */
-function welcomeLine() {
-    return `Power: ${powerSummary(', ')} — ${SHARED.powerException}. Both: daily activity. One community, one Discord.`;
-}
-
 /** Field value for the !post-guild-requirements embed. */
 function powerField() {
     return Object.values(GUILDS)
@@ -100,15 +115,23 @@ function powerField() {
 }
 
 /**
- * One line per guild for the welcome embed and DM. Both guilds recruit; the
- * old copy said XYIAN was "currently full" and cast ProjectXY as the place new
- * members go — a claim that went stale the day XY reopened, and a framing Kyle
- * rejects ("we are all competitive and PXY is no different").
+ * One line per guild for the recruitment ad. An older copy cast ProjectXY as the
+ * place new members go, a framing Kyle rejects ("we are all competitive and PXY is
+ * no different").
  */
 function guildLines() {
     return Object.values(GUILDS)
         .map((g) => `${g.badge} **${g.name}** (${g.short} · Guild ID \`${g.id}\`) — ${g.blurb}`)
         .join('\n');
+}
+
+/** The guilds for the welcome DM: what a newcomer needs to apply, and what happens then. */
+function guildsInShort() {
+    return [
+        ...Object.values(GUILDS).map((g) => `${g.badge} **${g.name}** (${g.short}): ${g.power} power, Guild ID \`${g.id}\``),
+        SHARED.powerException,
+        applications(),
+    ].join('\n');
 }
 
 /**
@@ -118,8 +141,7 @@ function guildLines() {
  * reliably resolve there).
  */
 function recruitPointer(ref) {
-    const [xy, pxy] = Object.values(GUILDS).map((g) => g.short);
-    return `🎯 **Looking to join ${xy} or ${pxy}?** Head to ${ref} — drop your power and a leader will get you in.`;
+    return `🏰 **Want to join a guild?** Write your power in ${ref}.`;
 }
 
 /** "**Apply in game → search Guild ID `213797` (XYIAN OFFICIAL, 8M+) or `214890` (ProjectXY, 4M+). Welcome to the family!**" */
@@ -128,4 +150,18 @@ function applyLine() {
     return `**Apply in game → search Guild ID ${ids}. Welcome to the family!**`;
 }
 
-module.exports = { GUILDS, SHARED, powerSummary, recruitmentBullets, welcomeLine, powerField, guildLines, recruitPointer, applyLine };
+/** The recruitment ad, every other day in #guild-recruit-chat. bot.js only sends it. */
+function recruitmentAd() {
+    return {
+        title: '🏰 XYIAN Family — Guild Recruitment',
+        description:
+            `**One community, two guilds.** ${applications()}\n\n` +
+            guildLines() + '\n\n' +
+            '✨ **What we offer:**\n• Active daily community\n• Expert strategies and guides (+ our Arch AI)\n• Guild events and challenges\n• Supportive and friendly environment\n\n' +
+            '🎯 **Requirements:**\n' + recruitmentBullets() + '\n\n' +
+            applyLine(),
+        footer: 'XYIAN OFFICIAL + ProjectXY — Arch 2 Addicts',
+    };
+}
+
+module.exports = { GUILDS, SHARED, applications, powerSummary, recruitmentBullets, powerField, guildLines, guildsInShort, recruitPointer, applyLine, recruitmentAd };

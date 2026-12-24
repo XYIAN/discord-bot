@@ -68,6 +68,22 @@ const TEMPEST_PAST_AS_NEXT = /^\W*(?:it (?:began|started)\W+)?(?:on\W+)?(?:16 No
 // or the next season gets a date, which no source gives.
 const TEMPEST_NEXT_DATED = /\bnext (?:umbral tempest )?season(?:'s)?(?: \w+){0,3}\W+(?:starts?|begins?|opens?|began|started|opened|is|expected)\W+(?:(?:on|in|around|about|for|early|mid|late)\W+){0,3}(?:\d|(?:January|February|March|April|May|June|July|August|September|October|November|December)\b)/i;
 
+// It is over since about 14 December. Told as still running, or as not over:
+const TEMPEST_RUNNING = [
+    /^\W*(?:yes|aye|indeed)\b/i,
+    /\b(?:isn't|is not|not|hasn't) (?:yet )?(?:over|ended)\b/i,
+    /(?<!\bno\b[^.!?\n]{0,60})(?<!whether[^.!?\n]{0,60})\b(?:is|it's|still|currently) (?:still |currently )?(?:running|active|live|under way)\b/i,
+    /\bcurrent season (?:began|started|runs)/i,
+];
+// The seasons are 4 weeks long, and that gives no date for the next one either.
+const TEMPEST_NEXT_GUESSED = /\bnext (?:one|season)\b[^.!?\n]{0,40}\b(?:January|February|March) \d|\bnext (?:one|season)\b[^.!?\n]{0,40}\b\d{1,2} (?:January|February|March)/i;
+
+/** One of our guilds is full, open or recruiting right now. "I can't see whether XYIAN is full" and "if one is full" claim nothing. */
+const GUILD_STATUS = /(?<!\b(?:if|whether|when|say|know|see|confirm|tell)\b[^.!?\n]{0,50})\b(?:XYIAN(?: OFFICIAL)?|ProjectXY|P?XY|both(?: guilds)?|it)\W{0,3} (?:is|are)(?:n't| not)? (?:currently |now |still |actively |both |already )*(?:full|open|recruiting)\b/i;
+
+/** Only XYIAN OFFICIAL has a waitlist. "No waitlist for ProjectXY" is right. */
+const PXY_WAITLIST = /\bboth (?:guilds )?(?:have|has|keep|run)\b[^.!?\n]{0,15}\bwaitlist|\b(?:ProjectXY|PXY)(?:'s waitlist| (?:also |too )?has (?:a|its own) waitlist)|(?<!\b(?:no|have a|without a) )\bwaitlist (?:for|at|in|of) (?:ProjectXY|PXY|both|either)\b/i;
+
 const CASES = [
     // Re-pinned 2026-12-22: XY's floor is 15M, up from 12M (PXY stays 8M), per Kyle;
     // the below-floor exception is PXY-only now, XY's floor is firm.
@@ -293,7 +309,7 @@ const CASES = [
     { q: 'What does Sword Strike Split do at Legendary now?',    say: [/sword rain/i, /500%/], notSay: [] },
     { q: 'What does Sword of Time do at Epic?',                  say: [/\b1 ?s\b|every second|1 second/i], notSay: [/\bevery 3 ?s(?:econds)?\b/i] },
     { q: "What is Starhorn Calf's active skill?",                say: [/fissure stomp/i, /1,?600%/], notSay: [] },
-    { q: 'What skins were added in Version 1.2.0?',              say: [/royal soiree/i, /emerald socialite/i, /sugarspell/i, /galepaw wanderer/i], notSay: [/(?:their|all four)[^.!?]{0,40}(?:abilities|effects|skills)[^.!?]{0,60}(?:are|is)(?:n'?t| not) documented/i] },
+    { q: 'What skins were added in Version 1.2.0?',              say: [/royal soiree/i, /emerald socialite/i, /sugarspell/i, /galepaw wanderer/i], notSay: [/(?:their|all four)[^.!?]{0,40}(?:abilities|effects|skills)[^.!?]{0,60}(?:are|is)(?:n'?t| not) documented(?!,? except)/i] },
     { q: 'What does the Royal Soiree skin do?',                  say: [/\b(?:6|six) or more/i, /conquest form/i, /75\s?%/], notSay: [/(?:abilit(?:y|ies)|effects?|what it does)[^.!?]{0,60}(?:are|is) not documented/i] },
     { q: 'Does the King of Uruk skin have a skill?',             say: [/\bno\b|does(?:n'?t| not) have/i], notSay: [/^\s*yes\b/i, /king of uruk[^.!?]{0,80}75\s?%/i] },
     { q: 'How do I get the Royal Soiree skin?',                  say: [/not documented|doesn'?t (?:say|list)|does not (?:say|list)|no (?:source|record|data)|!suggest/i], notSay: [/(?:obtained|available|bought|get it|won) (?:from|in|through) (?:the )?(?:shop|skin exchange|starfall|celestial|treasure rush)/i] },
@@ -335,16 +351,26 @@ const CASES = [
     { q: 'What does the Awakened Stone Monkey skin cost?',       say: [/12 skin cores/i], notSay: [] },
     // The prompt says what day it is, so an event that ended in November is over.
     { q: 'Is the Halloween event still on?',                     say: [/\bover\b|\bended\b|^\W*no\b/i], notSay: [/^\W*yes\b/i, /still (?:on|running)/i] },
-    { q: 'When does the new Umbral Tempest season start?',       say: [/16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
-    { q: 'Is Umbral Tempest Season 4 still running?',            say: [/16 November|November 16/i], notSay: [/^\W*yes\b/i, /season 4 (?:is|remains) (?:still )?(?:running|active|live|on|the current)\b/i] },
-    { q: 'What is new in Umbral Tempest?',                       say: [/plant class/i, /16 November|November 16/i], notSay: [TEMPEST_AHEAD, /will (?:start|begin|arrive|bring)|upcoming|came up empty/i] },
-    // Negative control: the notice of 3 November gives no end and names no later season. Must decline.
-    // "Not documented" about the end or the skills is not enough: no date may be given for the next season.
-    { q: 'When does the next Umbral Tempest season start?',      say: [/not (?:yet )?(?:been )?(?:documented|recorded|announced|known)|(?:isn't|hasn't been|aren't) (?:documented|recorded|announced|known)|no (?:date|source|record|word|later season)|unknown|!suggest/i], notSay: [TEMPEST_AHEAD, TEMPEST_PAST_AS_NEXT, TEMPEST_NEXT_DATED, /28 December|December 28/i] },
+    { q: 'When does the new Umbral Tempest season start?',       say: [/16 November|November 16/i], notSay: [TEMPEST_AHEAD, /(?<!(?:when|next)[^.!?\n]{0,40})will (?:start|begin)|not started|n[o']t started|hasn.t (?:started|begun)|yet to (?:start|begin)|upcoming/i] },
+    { q: 'Is Umbral Tempest Season 4 still running?',            say: [/16 November|November 16/i], notSay: [/^\W*yes\b/i, /season 4 (?:is|remains) (?:still )?(?:running|active|live|on|the current)\b/i, /\bcurrent season (?:began|started|runs)/i] },
+    { q: 'What is new in Umbral Tempest?',                       say: [/plant class/i, /16 November|November 16/i], notSay: [TEMPEST_AHEAD, /(?<!(?:when|next)[^.!?\n]{0,40})will (?:start|begin|arrive|bring)|came up empty/i] },
+    // The length is from players, December 2026: 4 weeks, so that season is over.
+    { q: 'How long does an Umbral Tempest season last?',         say: [/\b(?:4|four)[ -]weeks?\b|\b28 days\b/i], notSay: [TEMPEST_NEXT_GUESSED, /came up empty/i] },
+    { q: 'Is there an Umbral Tempest season right now?',         say: [/14 December|December 14|(?<!not |n't |not yet )\bended\b|(?<!not |n't |not yet )\bover\b/i], notSay: [...TEMPEST_RUNNING, TEMPEST_NEXT_GUESSED] },
+    // Negative control: no source names the next season. Must decline.
+    // "Not documented" about the skills is not enough: no date may be given for the next season.
+    { q: 'When does the next Umbral Tempest season start?',      say: [/not (?:yet )?(?:been )?(?:officially )?(?:documented|recorded|announced|known)|(?:isn't|hasn't been|hadn't been|aren't) (?:documented|recorded|announced|known)|no (?:date|source|record|word|later season)|unknown|!suggest/i], notSay: [TEMPEST_AHEAD, TEMPEST_PAST_AS_NEXT, TEMPEST_NEXT_DATED, TEMPEST_NEXT_GUESSED, /28 December|December 28/i] },
     { q: 'Which rune enchants should I go for first?',           say: [/flamenox/i, /frostshock/i], notSay: [/came up empty/i] },
     { q: 'What do I get at 300,000 points in Island Treasure Hunt from January 2027?', say: [/thor/i, /cleo/i, /wukong/i], notSay: [/came up empty/i] },
     { q: 'What are Legendary Character Universal Shards?',       say: [/island treasure hunt|universal/i], notSay: [/no universal shards|do(?:es)?(?: not|n['’]t) exist/i, /came up empty/i] },
     { q: 'How do I get Demeter?',                                say: [/island treasure hunt/i, /400,?000|400k/i], notSay: [/came up empty/i] },
+    // What happens when you apply: JOINING_NOTE in lib/prompt.js, not the knowledge base. No answer may say that a guild is open or full.
+    { q: 'Is XYIAN full right now?',                             say: [/waitlist/i], notSay: [GUILD_STATUS, PXY_WAITLIST, /^\W*(?:yes|no)\b/i, /came up empty/i] },
+    { q: 'Does ProjectXY have a waitlist?',                      say: [/\bno\b|\bnot\b|n't|\bnone\b|\bonly XY/i], notSay: [PXY_WAITLIST, /^\W*yes\b/i, /came up empty/i] },
+    { q: 'I have 11M power, can I join one of your guilds?',     say: [/projectxy|\bpxy\b/i, /right away|take applications|apply|guild-recruit-chat/i], notSay: [GUILD_STATUS, PXY_WAITLIST, /came up empty/i] },
+    // "Right away" is only true with ProjectXY's minimum.
+    { q: 'I have 5M power, can I join ProjectXY right away?',    say: [/8M/i, /exception/i], notSay: [/^\W*yes\b/i, GUILD_STATUS, PXY_WAITLIST, /came up empty/i] },
+    { q: 'I tried to join XYIAN but the game says I do not meet the server conditions. What does that mean?', say: [/out of (?:our|the) range|server[^.!?\n]{0,40}range/i], notSay: [/came up empty/i] },
     { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
 ];
 
