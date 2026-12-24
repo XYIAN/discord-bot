@@ -8,7 +8,7 @@
 const assert = require('assert');
 const { execFileSync } = require('child_process');
 
-const SITE = 'https://votes.example', INSIDE = 'http://pages.internal:8081';
+const SITE = 'https://votes.example', INSIDE = 'http://pages.internal:9999';
 
 if (process.env.VOTE_PAGE_CASE) child();
 else parent();

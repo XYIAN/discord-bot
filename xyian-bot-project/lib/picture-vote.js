@@ -487,8 +487,8 @@ const pageOption = (draft) => ({
     label: 'Make a web page to share', value: 'web', default: wantsPage(draft),
     description: draft.untold ? 'Puts the pictures on the public web. They are from somebody else, so ask them first'
         : !draft.fromMembers ? 'Anybody with the link sees the pictures, and later the result. It names no member'
-        : draft.told ? 'Puts the pictures on the public web. The members read that when they sent them in'
-            : 'Puts the pictures on the public web. Not every member was told that, so ask them first',
+            : draft.told ? 'Puts the pictures on the public web. The members read that when they sent them in'
+                : 'Puts the pictures on the public web. Not every member was told that, so ask them first',
 });
 
 /** `web`: the bot makes web pages, so there is a choice. */

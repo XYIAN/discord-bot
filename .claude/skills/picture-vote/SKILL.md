@@ -170,15 +170,17 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 - **A typo, or more time:** `!picvote edit real`. New words show on the post and in the private
   messages at once, and voters read that the wording changed. Added days cannot be taken back,
   and a vote never closes more than 14 days from today. The link to the web page keeps the first words of the
-  old question for good, also after `!picvote page remove`. So if a name or a wrong word is in them, cancel and start again, with Kyle's yes.
+  old question for good, also after `!picvote page remove`. If a name or a wrong word is in them, only
+  cancelling and starting again gives it another link. That needs Kyle's yes.
 - **Better pictures:** skill `vote-picture-swap`. No vote is lost. Then `!picvote page`, because the
   web page keeps the old ones until somebody says so.
 - **A picture has to go from the web page:** `!picvote page remove` deletes the page with all its pictures,
-  and the link goes from the post. Copies that people or apps already have stay with them, and for up to a day the
-  pictures still open for whoever has their address. If that is too long, tell Kyle: the steps to empty that
-  cache are in the private repo with the vote pages. After the swap, `!picvote page` makes it again. A run-off has a
-  page of its own, so remove that one too. A run-off that starts after the removal gets none. The same works for a past vote, with its number from
-  `!picvote history`. Typed ideas are never on the page, so `hide` has nothing to do there.
+  and the link goes from the post. After the swap, `!picvote page` makes it again. Both work for a past vote
+  too, with its number from `!picvote history`. A run-off that is open already has a page of its own, so
+  remove that one too. One that starts later gets none. Copies that people or apps already have stay with
+  them, and for up to a day the pictures still open for whoever has their address. If that is too long, tell
+  Kyle: the steps to empty that cache are in the private repo with the vote pages. Typed ideas are never on
+  the page, so `hide` has nothing to do there.
 - **Last call:** 12 hours before a vote of 2 days or more closes, one line goes to `#general`
   by itself, without a ping. A test vote has none, so look at the first real one.
 - **End it early:** `!picvote close real` posts the result now. `!picvote cancel real` deletes
@@ -195,7 +197,8 @@ The web page shows the result about a minute later, and the link under the resul
 
 - **A tie:** the officials get a message in `#leadership-roundtable` with **Vote again (2 days)**.
   It works once, for 7 days, and opens a real vote with only the tied pictures at once. It gets a web page if the
-  first vote has one. If that one ties too, or **Other ideas got the most votes**, the bot names no winner and Kyle decides.
+  first vote has one. If that one ties too, or **Other ideas got the most votes**, the bot names no winner
+  and Kyle decides.
   The result shows the tied pictures small, each beside its name.
 - **A winner:** show Kyle the exact picture that would go up, border included. A server icon
   is then changed from the private icons repo.

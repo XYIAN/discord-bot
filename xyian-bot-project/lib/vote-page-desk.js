@@ -199,8 +199,8 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
             if (!forGood && (took < WARN_MS || page.warned === n)) return;
             change(id, forGood ? { gave: n } : { warned: n });
             const up = Boolean(page.v), words = page.end === 'removed' ? (forGood ? 'stillUpForGood' : 'stillUp') : forGood ? 'staysForGood' : 'stays';
-            // An official took it down and waits for this. The page of a cancelled vote is nobody's work when its link was never on a post.
-            line(W.text[words]({ up, why: e.message, how: howFor(id, ' remove') }), up || page.end === 'removed');
+            // The page of a cancelled vote is nobody's work while the bot goes on trying and its link was never on a post.
+            line(W.text[words]({ up, why: e.message, how: howFor(id, ' remove') }), up || forGood || page.end === 'removed');
             if (forGood && !openVote(id) && !pastVote(id)) drop(id);
             return;
         }

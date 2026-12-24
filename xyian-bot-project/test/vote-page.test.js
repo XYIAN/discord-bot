@@ -19,7 +19,7 @@ const { story, inShort } = require('./fixtures/before-vote-pages');
 const { world, opened, panelled, editing, tied, handedOver, vote, votes, worst, fits, fitsPlain, pic, pics, said, heard, quietly, buttons, linkOf, chosen, menuOf, START, T0, SIX, EACH, WORST_QUESTION, WORST_CHOICES, OLD } = V;
 const SECOND = 1000, MINUTE = 60e3, HOUR = 3600e3, DAY = 24 * HOUR;
 const ADMIN = '9001', MOD = '9002';
-const SITE = 'https://votes.example', INSIDE = 'http://pages.internal:8081';
+const SITE = 'https://votes.example', INSIDE = 'http://pages.internal:9999';
 /** Long enough for everything a page needs: pictures from the post, a form, an answer. */
 const settle = async () => { for (let k = 0; k < 40; k++) await new Promise((done) => setImmediate(done)); };
 
@@ -55,11 +55,11 @@ function helper() {
     const h = { votes: new Map(), sent: [], asked: 0, mode: () => null, drawing: 'ok', refused: [] };
     h.fetch = async (url, { method = 'GET', body, signal } = {}) => {
         const { pathname, host } = new URL(url);
-        assert.strictEqual(host, 'pages.internal:8081', `the bot asked ${host}`);
+        assert.strictEqual(host, 'pages.internal:9999', `the bot asked ${host}`);
         const facts = body && JSON.parse(body.get('facts')), what = h.mode(method, facts);
         if (method === 'PUT') h.sent.push(facts); else h.asked++;
         if (what === 'hang') return new Promise((_, no) => { signal.addEventListener('abort', () => no(signal.reason)); });
-        if (what === 'away') throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:8081'), { code: 'ECONNREFUSED' }) });
+        if (what === 'away') throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED 10.0.0.7:9999'), { code: 'ECONNREFUSED' }) });
         if (typeof what === 'number') return answer(what, { error: `no, ${what}` });
         if (method === 'GET') { assert.strictEqual(pathname, '/votes'); return answer(200, { votes: Object.fromEntries([...h.votes].map(([id, x]) => [id, x.facts.n])), drawing: h.drawing }); }
         const id = pathname.replace('/votes/', ''), pictures = await Promise.all(body.getAll('picture').map(async (b) => Buffer.from(await b.arrayBuffer()).toString()));
@@ -168,7 +168,7 @@ test('whatever the texts are, the facts are what the helper takes', () => {
 });
 test('without both variables there are no pages, and with a wrong one neither', () => {
     const made = (url, site) => W.createVotePages({ url, site, fetch: () => assert.fail('nothing is asked') });
-    for (const [url, site] of [[undefined, undefined], ['', ''], [INSIDE, undefined], [undefined, SITE], [INSIDE, ''], ['pages.internal:8081', SITE], [INSIDE, 'votes.example'], [INSIDE, 'http://votes.example'], ['ftp://x', SITE], [INSIDE, `${SITE}/) [x](https://evil.example`], [INSIDE, `${SITE}/somewhere`]]) assert.strictEqual(made(url, site), null, `${url} ${site}`);
+    for (const [url, site] of [[undefined, undefined], ['', ''], [INSIDE, undefined], [undefined, SITE], [INSIDE, ''], ['pages.internal:9999', SITE], [INSIDE, 'votes.example'], [INSIDE, 'http://votes.example'], ['ftp://x', SITE], [INSIDE, `${SITE}/) [x](https://evil.example`], [INSIDE, `${SITE}/somewhere`]]) assert.strictEqual(made(url, site), null, `${url} ${site}`);
     for (const site of [SITE, `${SITE}/`, ` ${SITE} `]) assert.strictEqual(made(`${INSIDE}/`, site).site, SITE);
 });
 test('sending: a form with the facts first and then every picture; and only an answer that names this version counts', async () => {
@@ -676,7 +676,7 @@ test('the helper is away for a day: longer and longer pauses, then one line that
     const lines = acts(w).filter((x) => /web page/.test(x));
     assert.strictEqual(lines.length, 1);
     assert.match(lines[0], /^⚠️ 🖼️ \*\*Picture vote\*\* — “Best cake\?”: its web page could not be made\. The vote is not affected\. `!picvote page` tries again\./);
-    assert.doesNotMatch(lines[0], /internal|10\.0|8081/);
+    assert.doesNotMatch(lines[0], /internal|10\.0|9999/);
     const tries = h.sent.length;
     h.mode = () => null;
     await w.run(w.now + 3 * HOUR, 5 * MINUTE); await w.boot(); await quiet(w);
@@ -757,6 +757,7 @@ test('A PAGE THAT NEVER CAME UP: nobody reads that it still shows something. The
         await quietly(async () => { await y.say(typed); await quiet(y); await y.run(y.now + 5 * MINUTE); });
         const said3 = y.reports.filter((l) => /web page/.test(l)).at(-1);
         assert.ok(/not known if its web page is up/.test(said3) && line.test(said3), said3);
+        assert.ok(acts(y).includes(said3), 'nobody tries again, so an official has to look');
     }
 });
 test('the bot was away for more than a day while a page was due: it gets several tries, and not one', async () => {
