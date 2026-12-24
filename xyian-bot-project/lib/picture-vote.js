@@ -12,6 +12,9 @@
 //
 // Typed ideas are public right away, with the member's name (the owner's
 // decision, December 2026). `!picvote hide @user` takes one off.
+//
+// People who vote get private messages, called letters here: one with their vote,
+// which changes along with it, and one with the result.
 
 const LIMITS = {
     question: 200,
@@ -32,6 +35,8 @@ const IDEAS_CHARS = 1800;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Panels of `!picvote new`: a new one pushes the oldest out, unless its vote is being posted. */
 const DRAFTS = { kept: 5, ms: DAY_MS };
+/** The private messages with a result go out for at most this long. After that the news is old. */
+const LETTERS = { ms: DAY_MS };
 const HISTORY_SHOWN = 10;
 const NAMES_SHOWN = 6;
 const WORDS_BOX = 1000;                   // room for more than six long choices, so that too many get an answer instead of a dead key
@@ -39,6 +44,7 @@ const COMPONENTS_V2 = 1 << 15;
 const MAX_COMPONENTS = 40;                // Discord's limit for one message, nested ones included
 const TYPE = { row: 1, button: 2, menu: 3, textInput: 4, section: 9, text: 10, thumbnail: 11, gallery: 12, separator: 14, container: 17, label: 18 };
 const NO_PINGS = { parse: [] };
+const TEST_NOTE = '🧪 This is a test. The votes do not count for anything.';
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
@@ -74,9 +80,10 @@ const COLORS = {
 const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
 
 /** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
-const optionsOf = ({ other, hideNumbers, color }) => ({
+const optionsOf = ({ other, hideNumbers, dms, color }) => ({
     ...(other === false ? { other: false } : {}),
     ...(hideNumbers ? { hideNumbers: true } : {}),
+    ...(dms === false ? { dms: false } : {}),
     ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
 });
 
@@ -169,8 +176,8 @@ const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sor
 function pick(draft, menu, values) {
     if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
     if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
-    const { other, hideNumbers, color, ...rest } = draft;
-    return { ...rest, ...(menu === 'color' ? optionsOf({ other, hideNumbers, color: values[0] }) : optionsOf({ other: values.includes('other'), hideNumbers: values.includes('hide'), color })) };
+    const { other, hideNumbers, dms, color, ...rest } = draft;
+    return { ...rest, ...optionsOf(menu === 'color' ? { other, hideNumbers, dms, color: values[0] } : { other: values.includes('other'), hideNumbers: values.includes('hide'), dms: values.includes('dms'), color }) };
 }
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
@@ -275,6 +282,9 @@ function ideaLines(ideas, { counted = true } = {}) {
     return more ? [...lines, counted ? `> and ${more} more` : '> and more'] : lines;
 }
 
+/** On the post, so that nobody is surprised by a message from a bot. Short: on a phone the small print is three lines already. */
+const LETTERS_NOTE = 'XY Elder sends you your vote and the result as private messages.';
+
 /**
  * The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there
  * `hide` can still take one off). `buttons: false` leaves them out of a preview that has no room for them.
@@ -295,7 +305,7 @@ function render(vote, { state, buttons: withButtons = true }) {
     const choices = choiceRows({ rows, other: vote.other }).map((r, i) => (onePerChoice
         ? { type: TYPE.section, components: [text(line(r))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
         : text(line(r))));
-    const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.'].filter(Boolean).join(' ');
+    const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE].filter(Boolean).join(' ');
     const ends = closed
         ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}`
         : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
@@ -316,7 +326,7 @@ function render(vote, { state, buttons: withButtons = true }) {
             type: TYPE.container,
             accent_color: accent,
             components: [
-                text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? '\n-# 🧪 This is a test. The votes do not count for anything.' : ''}`),
+                text(`## 🖼️ ${vote.question}${state === 'preview' ? '\n-# 👀 Preview. Nothing is posted yet.' : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}`),
                 ...(!own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
                 ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),
@@ -356,7 +366,7 @@ function panel(draft, now) {
     const row = (...components) => ({ type: TYPE.row, components });
     const button = (what, label, style) => ({ type: TYPE.button, style, label, custom_id: id(what) });
     const menu = (what, options, more) => row({ type: TYPE.menu, custom_id: id(what), options, ...more });
-    const { days, other, hideNumbers } = draft;
+    const { days, other, hideNumbers, dms } = draft;
     const controls = [
         row(button('edit', 'Edit the words', 1)),
         menu('days', daysFor(draft).map((n) => ({ label: `Open for ${daysLong(n)}`, value: String(n), default: n === days }))),
@@ -364,7 +374,8 @@ function panel(draft, now) {
         menu('options', [
             { label: 'Let people type their own idea', description: 'Adds the button Other, with a text box', value: 'other', default: other !== false },
             { label: 'Hide the numbers until it closes', description: 'Until then: how many voted, and the typed ideas', value: 'hide', default: Boolean(hideNumbers) },
-        ], { min_values: 0, max_values: 2, placeholder: 'Options: none picked' }),
+            { label: 'Message the voters', description: 'XY Elder sends them their vote, and later the result', value: 'dms', default: dms !== false },
+        ], { min_values: 0, max_values: 3, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
     const withPreview = (buttons) => [...render(previewOf(draft, now), { state: 'preview', buttons }).components, ...controls];
@@ -391,11 +402,11 @@ function wordsModal(draft) {
     };
 }
 
-/** The first lines of the result: who won, in a heading, and what the vote was about. */
-function headline({ question, total, rows, other }) {
+/** Who won, as a title, and what else has to be said about it: { title, more }. */
+function headline({ total, rows, other }) {
     const first = rows.filter((r) => r.leads);
     const choices = choiceRows({ rows, other });
-    const under = (title, more = '') => `## ${title}\n${question}${more}`;
+    const under = (title, more = '') => ({ title, more });
     if (!total) return under('🖼️ Nobody voted');
     if (first.length > 1) return under(`🤝 A tie: ${first.map((r) => r.label).join(' and ')}`);
     if (first[0] !== otherRow({ rows, other })) return under(`🏆 ${first[0].label} wins`);
@@ -403,6 +414,16 @@ function headline({ question, total, rows, other }) {
     const most = Math.max(...choices.map((r) => r.votes));
     const best = choices.filter((r) => r.votes === most).map((r) => `**${r.label}**`);
     return under('✍️ Other ideas got the most votes', most ? `\nOf the choices, ${best.join(' and ')} came first with ${count(most)}${best.length > 1 ? ' each' : ''}.` : '');
+}
+
+/** Many different ideas are not one winner, so they get no trophy either. */
+const ideasLead = ({ rows, other }) => Boolean(otherRow({ rows, other })?.leads) && !choiceRows({ rows, other }).some((r) => r.leads);
+
+/** Every choice with its bar, the best one first and Other last. */
+function standings({ rows, other, color }) {
+    const own = otherRow({ rows, other });
+    const ranked = [...[...choiceRows({ rows, other })].sort((a, b) => b.votes - a.votes), ...(own ? [own] : [])];
+    return ranked.map((r) => rowText(r, r !== own || !ideasLead({ rows, other }), colorOf({ color }).square)).join('\n');
 }
 
 /** The pictures that belong on the result: the winner's, all of them in a tie, or the only one there is. */
@@ -417,13 +438,8 @@ function winnerPictures(vote) {
  */
 function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color }) {
     const text = (content) => ({ type: TYPE.text, content });
-    const { accent, square } = colorOf({ color });
-    const own = otherRow({ rows, other });
-    const choices = choiceRows({ rows, other });
-    const ranked = [...[...choices].sort((a, b) => b.votes - a.votes), ...(own ? [own] : [])];
+    const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
-    // Many different ideas are not one winner, so they get no trophy either.
-    const ideasLead = Boolean(own && own.leads) && !choices.some((r) => r.leads);
     // One picture is shown large and two side by side. Of three or five tied ones the last would come out bigger, so they are all small.
     const shown = pictures.length > 1 && pictures.length % 2
         ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
@@ -432,11 +448,11 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
         flags: COMPONENTS_V2,
         components: [{
             type: TYPE.container,
-            accent_color: accent,
+            accent_color: colorOf({ color }).accent,
             components: [
-                text(`${headline({ question, total, rows, other })}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
+                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
                 ...shown,
-                text(ranked.map((r) => rowText(r, !ideasLead || r !== own, square)).join('\n')),
+                text(standings({ rows, other, color })),
                 ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
                 ...(url ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 5, label: 'See the vote', url }] }] : []),
             ],
@@ -447,13 +463,100 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
 
 const resultPayload = (vote, url, pictures) => result({ ...summary(vote, vote.closesAt), url, pictures, test: vote.test });
 
-/** Whether a message, as Discord's API returns it, is the result of the vote at `url`. */
-const isResultOf = (message, url) => JSON.stringify(message.components || []).includes(`"url":"${url}"`);
+/** Whether a message, as Discord's API returns it, has a button to `url`. It is how the bot knows what it has already sent. */
+const leadsTo = (message, url) => JSON.stringify(message.components || []).includes(`"url":"${url}"`);
+/** The result of the vote at `url`. */
+const isResultOf = leadsTo;
 
 /** Where one of our messages, as Discord's API returns it, shows the picture with this name: { url, … }. */
 function mediaOf(message, name) {
     const shown = (message.components || []).flatMap((c) => c.components || []).flatMap((c) => (c.items || (c.accessory ? [c.accessory] : [])));
     return shown.map((x) => x.media).find((m) => m && String(m.url).split('?')[0].endsWith(`/${name}`));
+}
+
+// ── Private messages ────────────────────────────────────────────────────────
+// `vote.letters` has an entry for everybody who gets one, and goes away with the vote, so it is no record of who voted:
+//   { n: 0, at }                  saved with the click, not sent yet
+//   { n, channelId, messageId }   sent, and it shows their vote number n
+//   { over: true }                nothing more to do, because they deleted it
+//   { over: true, refused: true } they take no messages, so they get no result either
+// Whoever voted before version 3.48.0 has no entry until they change their vote. The result is for them too.
+
+const lettersOf = ({ letters }) => (letters && typeof letters === 'object' ? letters : {});
+const letterOf = (vote, userId) => (Object.hasOwn(lettersOf(vote), userId) && lettersOf(vote)[userId]) || null;
+const setLetter = (vote, userId, letter) => ({ ...vote, letters: { ...lettersOf(vote), [userId]: letter } });
+
+/** The vote with a private message to write. Goes into the same save as the click, so that a restart cannot lose it. */
+const oweLetter = (vote, userId, now) => (vote.dms === false || letterOf(vote, userId) ? vote : setLetter(vote, userId, { n: 0, at: now }));
+
+/** Who has none yet, or one that shows an older vote of theirs. It needs the link to the post, and nobody can change a vote that is over. */
+function lettersDue(vote, now) {
+    if (vote.dms === false || !vote.messageId || now >= vote.closesAt) return [];
+    return Object.keys(lettersOf(vote)).filter((userId) => {
+        const letter = letterOf(vote, userId), ballot = ballotOf(vote, userId);
+        return letter && ballot && !letter.over && letter.n !== ballot.n;
+    });
+}
+
+/**
+ * Who still gets the result, saved together with the closing. Ids only, never what somebody voted for, and gone when everybody has it.
+ * The typed ideas are left out: `hide` cannot take one out of somebody's private messages. The button leads to them.
+ * Null when nobody gets one. `quiet`: who has switched these messages off.
+ */
+function createMailing(vote, { url, channelId, resultId, pictures = [], quiet, now }) {
+    const voters = Object.keys(vote.ballots);
+    if (vote.dms === false || !voters.length) return null;
+    const left = voters.filter((userId) => !quiet.includes(userId) && !(letterOf(vote, userId) || {}).refused);
+    const { ideas: _, ...numbers } = summary(vote, vote.closesAt);
+    return {
+        ...numbers, ...(vote.test ? { test: true } : {}), url, channelId, resultId,
+        // Two of a tie would not come out equally large in there, and one alone would look like the winner.
+        ...(pictures.length === 1 ? { picture: pictures[0].name } : {}),
+        at: now, voters: voters.length, sent: 0, refused: voters.length - left.length, failed: 0, left,
+    };
+}
+const mailingIsOver = (mailing, now) => !mailing.left.length || now - mailing.at >= LETTERS.ms;
+/** One person less. what: 'sent', 'refused' or 'failed'. */
+const checkOff = (mailing, userId, what) => ({ ...mailing, [what]: mailing[what] + 1, left: mailing.left.filter((id) => id !== userId) });
+
+const letterButtons = ({ label, url, off }) => [{
+    type: TYPE.row,
+    components: [
+        { type: TYPE.button, style: 5, label, url },
+        { type: TYPE.button, style: 2, label: off ? 'Turn them back on' : 'No more vote messages', custom_id: `pv:dm:${off ? 'on' : 'off'}` },
+    ],
+}];
+/** The switch of a private message the other way round. Only the buttons: its words and its picture stay as they are. */
+function switched(message, off) {
+    const { label, url } = message.components.flatMap((row) => row.components).find((button) => button.style === 5);
+    return { components: letterButtons({ label, url, off }) };
+}
+
+/**
+ * Embeds, not the containers of the public posts: Discord changes the buttons of these without needing the rest again.
+ * No numbers in here: they would be old a minute later, and some votes hide them.
+ */
+function voteLetter(vote, userId, { url, off }) {
+    const { choice, text: idea, hidden } = ballotOf(vote, userId);
+    const what = choice !== 'other' ? `You voted for **${vote.choices[choice]}**.` : hidden ? text.ideaHidden() : `You voted for your own idea: “${plain(idea)}”`;
+    const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here when the vote closes.';
+    return {
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}. ${then}${vote.test ? `\n${TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
+    };
+}
+
+function resultLetter(mailing, { picture }) {
+    const { question, total, closedAt, url, test } = mailing;
+    const { title, more } = headline(mailing);
+    return {
+        embeds: [{
+            title: short(title, 250), color: colorOf(mailing).accent,
+            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${test ? `\n${TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
+            ...(picture ? { image: { url: `attachment://${picture}` } } : {}),
+        }],
+        components: letterButtons({ label: 'See the result', url, off: false }), allowedMentions: NO_PINGS,
+    };
 }
 
 // ── Past votes ──────────────────────────────────────────────────────────────
@@ -550,6 +653,12 @@ const text = {
     panelGone: () => '❌ The setup was deleted, and the pictures with it. `!picvote new` with the pictures makes a new one.',
     notRedrawn: () => 'That is saved, but the preview could not be redrawn. The next change shows both.',
 
+    /** For the officials' log. Numbers only, no names. */
+    delivered: ({ sent, voters, refused, failed, left }) => {
+        const lost = failed + left.length;
+        return `result sent to ${sent} of ${voters} voter${voters === 1 ? '' : 's'}.${refused ? ` ${refused} take${refused === 1 ? 's' : ''} no messages.` : ''}${lost ? ` ${lost} could not be reached.` : ''}`;
+    },
+
     voted: (label, changed) => `✅ ${changed ? 'Changed. ' : ''}Your vote: **${label}**. Press another button if you change your mind.`,
     same: (label) => `You already voted for **${label}**. Press another button to change it.`,
     ideaIn: () => '✅ Your idea is on the board and counts as your vote. Press **Other…** again to change it.',
@@ -563,5 +672,6 @@ const text = {
 module.exports = {
     LIMITS, NO_PINGS, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
-    render, ideaModal, winnerPictures, result, resultPayload, isResultOf, mediaOf, historyList, colorOf, stamp, count, text,
+    letterOf, setLetter, oweLetter, lettersDue, createMailing, mailingIsOver, checkOff, switched, voteLetter, resultLetter,
+    render, ideaModal, winnerPictures, result, resultPayload, isResultOf, leadsTo, mediaOf, historyList, colorOf, stamp, count, text,
 };
