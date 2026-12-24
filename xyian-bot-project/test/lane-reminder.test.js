@@ -25,7 +25,7 @@ const DUE = at('2026-12-31T18:00Z');                    // the first Thursday, 1
  * after that step took effect. From then on that bot does nothing any more, as after a SIGKILL. boot() starts the next one.
  */
 function world({ now = at('2026-12-23T20:00Z'), disk = null } = {}) {
-    const w = { now, disk, steps: 0, crash: null, gone: new Set(), refuse: null, loseAnswer: 0, diskFull: false, chat: { [XY]: [], [PXY]: [], [LOG]: [] }, history: [], sent: [] };
+    const w = { now, disk, steps: 0, crash: null, gone: new Set(), closed: new Set(), tries: [], refuse: null, loseAnswer: 0, diskFull: false, chat: { [XY]: [], [PXY]: [], [LOG]: [] }, history: [], sent: [] };
     let seq = 0;
     w.put = (channelId, message) => { const m = { id: String((BigInt(w.now - 1420070400000) << 22n) + BigInt(seq++)), at: w.now, content: '', embeds: [], ...message }; w.chat[channelId].push(m); return m; };
     w.boot = (locks) => {
@@ -38,11 +38,13 @@ function world({ now = at('2026-12-23T20:00Z'), disk = null } = {}) {
             if (hit) { life.dead = true; w.crash = null; throw new Error('killed'); }
             return result;
         };
+        const mayUse = (id) => { if (w.closed.has(id)) throw Object.assign(new Error('Missing Access'), { status: 403, code: 50001 }); };
         const reach = (id) => { if (w.gone.has(id)) throw Object.assign(new Error('Unknown Channel'), { status: 404, code: 10003 }); };
         const client = {
             user: { id: 'elder' },
             channels: { fetch: async (id) => { reach(id); return {
                 send: (p) => doing(() => {
+                    w.tries.push({ to: id, at: w.now }); mayUse(id);
                     if (w.refuse && w.refuse(id)) throw new Error('Discord says no');
                     const m = w.put(id, { author: { id: 'elder' }, content: p.content || '', embeds: p.embeds || [] });
                     w.sent.push({ to: id, ...p }); w.history.push({ to: id, at: w.now });
@@ -57,7 +59,7 @@ function world({ now = at('2026-12-23T20:00Z'), disk = null } = {}) {
                 }) },
             }; } },
             rest: { get: (url, { query }) => doing(() => {
-                const id = url.split('/')[2]; reach(id);
+                const id = url.split('/')[2]; reach(id); mayUse(id);
                 return w.chat[id].filter((m) => BigInt(m.id) > BigInt(query.get('after'))).slice(0, Number(query.get('limit'))).reverse();
             }) },
         };
@@ -118,7 +120,7 @@ test('a week goes from Thursday 18:00 UTC to the next: 10 AM Pacific, 7 PM in Be
 test('the post, word for word', () => {
     const { embeds: [post], content } = reminder(FIRST);
     assert.strictEqual(content, undefined);
-    assert.strictEqual(post.title, '⚔️ Guild Expedition: lanes lock on Friday');
+    assert.strictEqual(post.title, '⚔️ Guild Expedition: lanes lock soon');
     assert.strictEqual(post.description, [
         '🔒 **<t:1798804800:F>** (<t:1798804800:R>)',
         '',
@@ -131,6 +133,7 @@ test('the post, word for word', () => {
     assert.strictEqual(new Date(1798804800000).toISOString(), '2027-01-01T12:00:00.000Z');
     assert.strictEqual(post.footer.text, 'The time above is in your own time zone.');
     assert.doesNotMatch(JSON.stringify(post), /tomorrow|@|clan/i);
+    assert.doesNotMatch(JSON.stringify(post), /(mon|tues|wednes|thurs|fri|satur|sun)day/i, 'the same moment is Saturday in New Zealand: only the time stamp names a day');
 });
 
 // ── running it ──────────────────────────────────────────────────────────────
@@ -284,6 +287,27 @@ test('one guild\'s channel is gone: the other one still gets its post, and the l
     assert.strictEqual(w.ours(PXY).length, 1);
     assert.deepStrictEqual(w.lines(), [missedLine(FIRST, [XY])]);
 });
+test('a channel that refuses both sending and reading: the other guild has its post, and there is one line about this one', async () => {
+    const w = await running({ now: DUE });
+    w.closed.add(XY);
+    await w.run(FIRST + 24 * HOUR);
+    assert.deepStrictEqual([w.ours(XY).length, w.ours(PXY).length, w.lines()], [0, 1, [missedLine(FIRST, [XY])]]);
+});
+test('after a failed try it waits 5 minutes, then twice as long each time, up to an hour', async () => {
+    const w = await running({ now: DUE });
+    w.refuse = (id) => id === XY;
+    await w.run(DUE + 4 * HOUR);
+    assert.deepStrictEqual(w.tries.filter((t) => t.to === XY).map((t) => (t.at - DUE) / MIN), [0, 5, 15, 35, 75, 135, 195]);
+    w.refuse = null; await w.run(DUE + 5 * HOUR);
+    assert.strictEqual(w.ours(XY).length, 1);
+    w.now = DUE + 7 * 24 * HOUR; w.refuse = (id) => id === XY; w.tries = []; await w.run(w.now + 10 * MIN);
+    assert.deepStrictEqual(w.tries.filter((t) => t.to === XY).length, 2, 'once it worked, the wait starts at 5 minutes again');
+});
+test('many ticks and a command at the same moment take turns: one post per guild', async () => {
+    const w = await running({ now: DUE });
+    await Promise.all([w.bot.tick(), w.bot.tick(), w.bot.command('on'), w.bot.tick(), w.bot.command(''), w.bot.tick()]);
+    assert.deepStrictEqual([w.history.length, w.ours(XY).length, w.ours(PXY).length], [2, 1, 1]);
+});
 test('nothing is posted while the disk takes no write, and it goes out once it does', async () => {
     const w = await running({ now: DUE });
     w.diskFull = true; await w.bot.tick();
@@ -320,6 +344,30 @@ test('what the commands answer', async () => {
     assert.match(await w.bot.command(''), /nothing to post: the calendar has no guild war round after <t:1805457600:D>/);
     assert.deepStrictEqual(Object.keys(await w.bot.command('preview')), ['content'], 'no made-up date');
     assert.deepStrictEqual(w.sent, []);
+});
+test('while one channel fails, the answer names only that one, says why, and when the next try is', async () => {
+    const w = await running({ now: DUE });
+    const locks = 'Those lanes lock <t:1798804800:F>.';
+    w.refuse = (id) => id === XY;
+    await w.bot.tick();
+    const failed = "✅ The lane reminder is **on**. ⚠️ This week's post is not up yet in <#1001>. The last try failed (<#1001>: Discord says no).";
+    assert.strictEqual(await w.bot.command(''), `${failed} The next try is <t:${(DUE + 5 * MIN) / 1000}:R>. ${locks}`);
+    assert.match((await w.bot.command('preview')).content, /nothing is posted\.\*\* ⚠️ This week's post is not up yet in <#1001>\. /);
+    assert.ok((await w.bot.command('on')).startsWith(`${failed} The next try is in the next few minutes. ${locks}\n`), '`!lanes on` ends the wait');
+
+    w.boot();                                             // a restart does not know of the failed try, only of the post that is up
+    assert.strictEqual(await w.bot.command(''), `✅ The lane reminder is **on**. The next one goes out in the next few minutes in <#1001>. ${locks}`);
+
+    await w.run(FIRST - 4 * HOUR - 2 * MIN);              // now it is one minute before the end, and the next try would come after it
+    assert.strictEqual(await w.bot.command(''), `${failed} It is too late for another try. Tell the guild yourself if it still helps. ${locks}`);
+    await w.run(FIRST);
+    assert.strictEqual(await w.bot.command(''), `✅ The lane reminder is **on**. The next one goes out <t:1799344800:F> in <#1001> and <#1002>. Those lanes lock <t:1799409600:F>.`);
+    assert.deepStrictEqual(w.lines(), [missedLine(FIRST, [XY])]);
+
+    w.now = DUE + 7 * 24 * HOUR; await w.bot.tick();       // it fails once more, and works at the next try
+    w.refuse = null; w.now += 5 * MIN; await w.bot.tick();
+    w.now = DUE + 14 * 24 * HOUR;
+    assert.match(await w.bot.command(''), /goes out in the next few minutes in <#1001> and <#1002>/, 'and the week after that, nothing is said of it any more');
 });
 test('a preview typed in a guild channel is not taken for the post', async () => {
     const w = await running({ now: DUE });

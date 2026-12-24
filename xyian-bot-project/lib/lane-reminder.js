@@ -60,11 +60,14 @@ function fridayOf(now) {
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const list = (channelIds) => channelIds.map((id) => `<#${id}>`).join(' and ');
 
-/** The post. No "tomorrow": one that goes out late is read on Friday. */
+/**
+ * The post. No weekday and no "tomorrow" in its words: Friday 12:00 UTC is Saturday in New Zealand, and one that goes out
+ * late is read on the day itself. The time stamp says it right for everybody.
+ */
 function reminder(lock) {
     return {
         embeds: [{
-            title: '⚔️ Guild Expedition: lanes lock on Friday',
+            title: '⚔️ Guild Expedition: lanes lock soon',
             description: [
                 `🔒 **${stamp(lock, 'F')}** (${stamp(lock, 'R')})`,
                 '',
@@ -198,6 +201,7 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
 
     let failures = 0;
     let retryAt = 0;
+    let problem = '';                                                     // why the last try failed, for `!lanes`; empty when it did not
 
     /** Call often: it costs nothing unless something is due. Never throws. After an error it waits 5 minutes, then longer, up to an hour. */
     const tick = () => inTurn(async () => {
@@ -205,8 +209,10 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
         try {
             await step();
             failures = 0;
+            problem = '';
         } catch (e) {
             retryAt = now() + Math.min(60, 5 * 2 ** failures++) * 60000;
+            problem = e.message;
             console.error(`❌ Lane reminder failed (will retry): ${e.message}`);     // the log forwarder brings it to #debug-logs
         }
     });
@@ -217,7 +223,13 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
         const lock = nextLock();
         if (!lock) return `There is nothing to post: the calendar has no guild war round ${locks.length ? `after ${stamp(locks.at(-1), 'D')}` : 'yet'}. ${ADD_SEASON}`;
         const due = lock - BEFORE_MS;
-        return `The next one goes out ${due > now() ? stamp(due, 'F') : 'in the next few minutes'} in ${list(channelIds)}. Those lanes lock ${stamp(lock, 'F')}.`;
+        const missing = list(channelIds.filter((id) => !isUp(id, lock)));       // one guild can have its post while the other channel fails
+        const lanesLock = `Those lanes lock ${stamp(lock, 'F')}.`;
+        if (due > now()) return `The next one goes out ${stamp(due, 'F')} in ${missing}. ${lanesLock}`;
+        if (!problem) return `The next one goes out in the next few minutes in ${missing}. ${lanesLock}`;
+        const next = retryAt >= lock - LATEST_MS ? 'It is too late for another try. Tell the guild yourself if it still helps.'
+            : `The next try is ${retryAt > now() ? stamp(retryAt, 'R') : 'in the next few minutes'}.`;
+        return `⚠️ This week's post is not up yet in ${missing}. The last try failed (${problem}). ${next} ${lanesLock}`;
     }
 
     /** Not saved means not changed, also in memory. */
