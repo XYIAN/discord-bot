@@ -194,8 +194,11 @@ const buttons = (request, post) => ({
 
 const ago = (ms) => `<t:${Math.floor(ms / 1000)}:R>`;
 const tag = (userId) => `<@${userId}>`;
-/** The username too: a tag of somebody who is not in the server any more shows only a number. */
-const who = (userId, name) => (name ? `${tag(userId)} (\`${String(name).replace(/`/g, "'")}\`)` : tag(userId));
+/**
+ * The names too. The app shows "@unknown-user" for a tag of somebody it has not loaded, which is nearly everybody who
+ * never writes, and a number for somebody who left. `names` is [username, name in the server], or only the first one.
+ */
+const who = (userId, names) => (names ? `${tag(userId)} (${[...names].reverse().map((name) => `\`${String(name).replace(/`/g, "'")}\``).join(' · ')})` : tag(userId));
 const roleOf = (key) => `**${GUILDS[key].roleName}**`;
 /** Since when somebody is on the list. An official who put them there knows more about it. */
 const since = ({ via, by, at }) => (via === 'official' ? `added by ${tag(by)} ${ago(at)}` : `asked ${ago(at)}`);
@@ -210,15 +213,15 @@ function doneLine({ userId, closed }, nameOf) {
     return `✅ ${them} has the role ${roleOf(closed.guild)}`;
 }
 
-/** The post about one request. `nameOf(userId)`: the username, or null. */
+/** The post about one request. `nameOf(userId)`: the names as who() takes them, or null. */
 function askMessage(state, post, nameOf) {
     const request = find(state, post.ids[0]), title = '⚔️ **Guild verification request**';
     if (!request || request.closed) return { content: request ? `${title}\n${doneLine(request, nameOf)}` : title, components: [], allowedMentions: NO_PINGS };
-    const name = nameOf(request.userId);
+    const names = nameOf(request.userId), name = names && names[0];
     const before = !request.again ? '' : request.via === 'official' ? `. ${tag(request.by)} put them on the list ${ago(request.at)}` : ` again. They first asked ${ago(request.at)}`;
     const like = name ? `, like \`!newxy @${name}\` and \`!newpxy @${name}\`` : '';
     return {
-        content: `${title}\n${who(request.userId, name)} pressed ⚔️ to be verified${before}.\n`
+        content: `${title}\n${who(request.userId, names)} pressed ⚔️ to be verified${before}.\n`
             + 'Which guild are they in? If you can\'t tell, ask them for their name in the game.\n'
             + `-# **XYIAN** and **ProjectXY** give the Guild Verified role${like}. It opens Arch AI too. ${HANDLED_NOTE}`,
         components: [buttons(request, post)],
