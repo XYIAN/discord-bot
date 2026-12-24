@@ -238,7 +238,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   say that it is open, that it failed, or that somebody should start it again now. A press on one of
   its buttons proves that the post is there (`arrived()`). Whoever cancels it meanwhile also ends its
   setup or its offer, because `fixes` then has an order to delete the post with that id: **no second
-  post may ever get the id of a cancelled vote.** The bot recognizes a
+  post may ever get the id of a cancelled vote** (`latePosts()`, which `newId()` leaves out). The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
   `await`, like a click, and refused once the time is up. Ballots hold the POSITION of a

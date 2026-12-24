@@ -120,7 +120,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const trials = () => (Array.isArray(state.trials) ? state.trials.filter(Boolean) : []);
 
     const drafts = () => (Array.isArray(state.drafts) ? state.drafts : []);
-    /** One entry for each Start or Try that is under way. */
+    /** One entry for each Start or Try that is under way: { id }, and `dropped` when its setup was thrown away meanwhile. */
     const starting = new Set();
     const isStarting = (id) => [...starting].some((run) => run.id === id);
     /** Such a draft neither runs out nor is pushed out, and neither does one whose post may be up without the bot knowing it yet. */
@@ -299,13 +299,15 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
+        let channel;
         try {
-            const message = await send(vote, { ...P.render(vote, { state: 'open' }), files: withTile(files, vote) }, `pv-${vote.id}`);
+            channel = await client.channels.fetch(vote.channelId);
+            const message = await channel.send({ ...P.render(vote, { state: 'open' }), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
             return posted(vote.id, message.id);
         } catch (e) {
-            const there = await findPost(vote.id).catch(() => null);
+            const there = channel && await findPost(vote.id).catch(() => null);
             if (there) return there;
-            if (isNo(e)) {
+            if (!channel || isNo(e)) {                                          // without the channel nothing was sent
                 commit(without(vote.id));
                 edits.delete(vote.id);
                 throw e;
@@ -662,7 +664,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     function newId() {
-        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers(), ...trials()].map((x) => x.id));
+        const taken = new Set([...[...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers(), ...trials()].map((x) => x.id), ...errands.latePosts()]);
         let t = now();
         while (taken.has(t.toString(36))) t++;
         return t.toString(36);
@@ -913,12 +915,14 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (due()) await inTurn(() => (due() ? upload() : null));
     }
 
-    /** Start and Try. Runs in turn. */
-    async function launch(i, at, id, test) {
+    /** Start and Try. Runs in turn. `run`: its entry in `starting`. */
+    async function launch(i, at, run, test) {
+        const { id } = run;
         const mine = await known(id);                                          // it was pressed before
         if (mine) return finish(at, P.text.panelStarted(mine, urlOf(mine)));
         if (find(id)) return whisper(i, P.text.unsure(find(id)));
-        if (!draftOf(id)) return;                                              // thrown away while this press waited, and the panel says so
+        // Thrown away while this press waited, and then the panel says so. Or its vote was cancelled.
+        if (!draftOf(id)) return run.dropped ? null : finish(at, P.text.panelOver());
         const target = await client.channels.fetch(test ? at.channelId : channelId);
         if (test && isGeneral(target)) return whisper(i, P.text.notTriedInGeneral());
         const already = await inTheWay(test);
@@ -963,7 +967,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             starting.add(run);
             try {
                 await seen(i);
-                return await inTurn(() => launch(i, at, id, what === 'test'));
+                return await inTurn(() => launch(i, at, run, what === 'test'));
             } catch (e) {
                 console.error(`❌ Picture vote: a panel could not start its vote: ${e.message}`);
                 return await whisper(i, P.text.failed(e));
@@ -975,6 +979,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (mine) return whisper(i, !mine.lostAt && isStarting(id) ? P.text.onItsWay() : P.text.unsure(mine));
         if (what === 'drop') {
             if (!commit(withoutDraft(id))) return whisper(i, P.text.notSaved());
+            for (const run of starting) if (run.id === id) run.dropped = true;
             await seen(i);
             return finish(at, P.text.panelDropped());
         }
