@@ -2462,7 +2462,7 @@ client.on('messageCreate', async (message) => {
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off the picture vote, or off past results\n' +
+                        '`!picvote hide @user` — Take a typed idea off the picture vote and off past results\n' +
                         '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
@@ -2475,7 +2475,7 @@ client.on('messageCreate', async (message) => {
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
                         '`!picvote new` + pictures — Set up a picture vote with buttons and menus\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — The same in one line (also `preview`, `test`, `close`, `cancel`)\n\n' +
+                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
                         '`!post-changelog [x.y.z]` — Manually post a CHANGELOG entry to #changelog (omit version for current)\n' +

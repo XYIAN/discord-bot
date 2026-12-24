@@ -106,7 +106,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
 | `!herovote` | Everyone | Best PvP and PvE hero: the open vote or the last result |
 | `!picvote` | Everyone | The open picture vote, or the last result |
-| `!picvote history [n]` | Everyone | The last 10 picture votes with their winners. With a number, that one again: bars, typed ideas and pictures. The last 200 are kept, never who voted for which picture |
+| `!picvote history [n]` | Everyone | The last 10 picture votes with their winners. With a number, that one again: bars, typed ideas and the winning picture. The last 200 are kept, never who voted for which picture |
 | `!record <type> <result>` | Everyone | Send a server record, with a screenshot attached (`!record` lists the types) |
 | `!records [type]` | Everyone | Who holds each server record, or past holders of one |
 | `!cheer @user [why]` | Regular or Arch Tactician | Perk: post a celebration |
@@ -138,7 +138,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!picvote start <question> \| <choice> \| <choice> [\| 3 days]` | Officials / Admin | Picture vote in #community-votes. Attach one picture for the whole vote, or one per choice in the same order (or reply to a message that has them). "Other" is always added. 7 days unless you say so, 14 at most |
 | `!picvote preview …` / `test …` | Officials / Admin | Same text as `start`. `preview` only shows it; `test` runs a working vote in the channel you type it in |
 | `!picvote close real` / `cancel real` | Officials / Admin | End the real vote now with a result, or remove it without one. `test` instead of `real` means the test vote. Use `cancel`, do not delete the post by hand: the bot needs up to an hour to notice |
-| `!picvote hide @user` | Moderator+ | Take that member's typed idea off the open vote. If there is none, off every past result that has one; the answer names those votes. Their vote still counts |
+| `!picvote hide @user` | Moderator+ | Take that member's typed ideas off the open vote and off every past result; the answer names those results. Their votes still count. In the channel of a test vote it takes the idea off that one first and names what is left |
 | `!removerecord R<#> [reason]` | Officials / Admin | Take back a wrong server record |
 | `!setupreaction` | Officials / Admin | Post a reaction-role message |
 | `!recruit` | Officials / Admin | Send recruitment now |

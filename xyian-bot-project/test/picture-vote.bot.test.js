@@ -455,6 +455,7 @@ test('!help names it for members and admins, and still fits in an embed', async 
     for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
         const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
         for (const part of ['!picvote history', '!picvote new', '!picvote hide']) assert.ok(help.includes(part), `${who}: ${part}`);
+        assert.match(help, /`!picvote start [^`]*` \+ pictures — Post one right away/, `${who}: start is no setup`);
         assert.ok(help.length <= 4096, `${who}: ${help.length} characters`);
     }
 });
