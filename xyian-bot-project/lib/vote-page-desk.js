@@ -120,7 +120,7 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
 
     /** Per page: { n, tries, retryAt }, for that version. Only in memory: after a restart everything gets one more try. */
     const pauses = new Map();
-    /** Versions that only go out again because the program had lost them. Nobody has to hear of it. */
+    /** Pages of past votes that only go out again because the program had lost them. Nobody has to hear of it, or it could be 200 lines. */
     const again = new Set();
 
     /** What to do for this page: a function, or null. */
@@ -154,12 +154,13 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
     }
 
     function isUp(id, n, { end }) {
-        const page = find(id), quiet = again.delete(id);
+        const page = find(id);
+        again.delete(id);
         if (!page) return;
         // While it was on its way, an official may have taken the page down, or the vote may be over. Then more is to come, and the line waits for that.
         const next = wanted(page), isLast = page.n === n && !(next && isNew(page, next));
         change(id, { sent: n, v: end ? undefined : Math.max(n, page.v || 0), ...(isLast ? { asked: undefined } : {}), ...(isLast && pastVote(id) ? { over: true } : {}) });
-        if (quiet || !isLast || !page.asked || end === 'called-off') return;
+        if (!isLast || !page.asked || end === 'called-off') return;
         tell(`${nameOf(page)}${end ? W.text.down() : W.text.up({ link: linkOf(id) })}`);
     }
 
@@ -233,32 +234,42 @@ function createPageDesk({ pages: maker, client, state, commit, download, urlOf, 
         const { votes, drawing } = await maker.list();
         compared = true;
         pauses.delete('');
-        for (const { id, n, sent, end } of pages()) {
-            const theirs = Number.isInteger(votes[id]) ? votes[id] : 0;
-            if (sent !== n || theirs >= n || (end && !theirs)) continue;
+        for (const { id, n, sent } of pages()) {
+            if (sent !== n || votes[id] >= n) continue;
             change(id, { sent: 0, at: now() });
-            again.add(id);
+            if (!openVote(id)) again.add(id);
         }
         if (typeof drawing === 'string' && !['ok', 'not tried yet'].includes(drawing)) await tell(W.text.noDrawing({ why: drawing.slice(0, 200) }));
     }
 
     let busy = false, broken = null;
+    /** Once, not every minute. */
+    function complain(e) {
+        const why = String((e && e.message) || e);
+        if (broken !== why) console.warn(`⚠️  Picture vote: a web page has to wait: ${why}`);
+        broken = why;
+    }
+    /** The next thing to do. An entry that makes no sense must not hold up the others. */
+    function next() {
+        for (const page of pages()) {
+            try {
+                const job = jobFor(page);
+                if (job) return job;
+            } catch (e) {
+                complain(e);
+            }
+        }
+        return null;
+    }
     /** Everything that is due, one after the other. Never throws, and nobody waits for it. */
     async function run() {
         if (busy) return;
         busy = true;
         try {
             await compare().catch((e) => console.warn(`⚠️  Picture vote: the web pages could not be compared: ${e && e.message}`));
-            for (;;) {
-                const job = pages().map(jobFor).find(Boolean);
-                if (!job) break;
-                await job();
-            }
-            broken = null;
+            for (let job; (job = next());) await job();
         } catch (e) {
-            const why = String((e && e.message) || e);
-            if (broken !== why) console.warn(`⚠️  Picture vote: the web pages wait: ${why}`);
-            broken = why;                                                       // once, not every minute
+            complain(e);
         } finally {
             busy = false;
         }

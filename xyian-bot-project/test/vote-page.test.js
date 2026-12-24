@@ -13,6 +13,7 @@ const P = require('../lib/picture-vote');
 const W = require('../lib/vote-page');
 const swap = require('../scripts/swap-vote-pictures');
 const collect = require('../lib/picture-collect');
+const { createPageDesk } = require('../lib/vote-page-desk');
 const { story, inShort } = require('./fixtures/before-vote-pages');
 
 const { world, opened, panelled, editing, tied, handedOver, vote, votes, worst, fits, fitsPlain, pic, pics, said, heard, quietly, buttons, linkOf, chosen, menuOf, START, T0, SIX, EACH, WORST_QUESTION, WORST_CHOICES, OLD } = V;
@@ -345,7 +346,7 @@ test('an edit makes a new version at the same address: the link gets the number,
     await w.run(w.vote().closesAt - 11 * HOUR, HOUR); await quiet(w);
     const [call] = w.in('general');
     assert.match(call.body.content, /^⏰ \*\*Last call!\*\*/);
-    assert.strictEqual(shared(call), `${SITE}/${name}/?v=2`);
+    assert.deepStrictEqual([shared(call.payload), shared(call)], [`${SITE}/${name}/?v=2`, `${SITE}/${name}/?v=2`], 'from the start, not with an edit');
     const calls = w.in('general').length;
     await (await editing(w)).days(2); await quiet(w); await w.run(w.now + 5 * MINUTE); await quiet(w);
     assert.deepStrictEqual([w.up().n, w.up().closes, shared(w.posts()[0]), shared(call), w.in('general').length], [3, w.vote().closesAt / 1000, `${SITE}/${name}/?v=3`, `${SITE}/${name}/?v=3`, calls]);
@@ -412,6 +413,13 @@ test('the helper is away at the end: the posts do not wait, and the page follows
     assert.deepStrictEqual([w.up().n, w.up().state, versionIn(shared(w.results()[0])), versionIn(shared(w.posts()[0]))], [2, 'closed', 2, 2]);
     assert.deepStrictEqual(acts(w).filter((x) => /web page/.test(x)), []);
 });
+test('the result needs several tries: the page keeps the number that stands on the closed post', async () => {
+    const w = await shown();
+    let fail = 5;
+    w.onSend = (when, payload) => { if (when === 'before' && linkOf(V.body(payload)) && fail-- > 0) throw V.unavailable(); };
+    await quietly(async () => { await w.say('close real'); await w.run(w.now + 40 * MINUTE); await quiet(w); });
+    assert.deepStrictEqual([fail < 0, w.results().length, w.up().n, versionIn(shared(w.posts()[0])), versionIn(shared(w.results()[0]))], [true, 1, 2, 2, 2]);
+});
 test('no page was there in time: closed post and result have no dead link, and the result gets one once the page is up', async () => {
     const h = helper();
     h.mode = () => 'hang';
@@ -460,6 +468,22 @@ test('cancelled before the page was tried: the helper never hears of it. Cancell
     assert.strictEqual(slow.sent.length, 0);
     go(); await quiet(x);
     assert.deepStrictEqual([slow.sent.map((f) => f.state), slow.votes.get(id).facts.n, pagesOf(x)], [['open', 'called-off'], 2, []]);
+});
+test('cancelled before the bot could even ask what is there: the helper never hears of the vote', async () => {
+    const h = helper(), w = world({ pages: { site: SITE, send: h.pages.send, list: () => new Promise((done) => { h.go = () => done({ votes: {}, drawing: 'ok' }); }) } });
+    await w.say(START, { files: pics(3) }); await settle();
+    await w.say('cancel real'); await settle();
+    h.go(); await quiet(w);
+    assert.deepStrictEqual([h.sent, pagesOf(w)], [[], []]);
+});
+test('taken down while the pictures are on their way to the bot: they are never sent', async () => {
+    const h = helper(), w = world({ pages: h.pages });
+    let go;
+    w.onDownload = (a) => (a.name || go ? null : new Promise((done) => { go = done; }));
+    await w.say(START, { files: pics(3) }); await settle();
+    await w.say('page remove'); await settle();
+    go(); await quiet(w);
+    assert.deepStrictEqual(h.sent.map((f) => f.state), ['removed']);
 });
 test('taken down while it is being made: the officials hear of the end, not of what was on its way', async () => {
     const h = helper(), w = world({ pages: h.pages });
@@ -511,8 +535,25 @@ test('a helper that never answers holds nothing up: votes, the last call, a clos
     };
     const never = { site: SITE, send: () => new Promise(() => {}), list: () => new Promise(() => {}) };
     assert.deepStrictEqual(await when(never), await when(null));
+    const w = await opened({ pages: never }, START, pics(3));
+    w.now = w.vote().closesAt + MINUTE;
+    await w.boot();
+    assert.strictEqual(w.results().length, 1, 'also right after a start');
     const broken = { site: SITE, send: () => { throw new Error('no'); }, list: () => { throw null; } };
     assert.deepStrictEqual(await quietly(() => when(broken)), await when(null));
+});
+test('a page that never gets done does not hold up a single step: closing, starting, voting, editing, cancelling', async () => {
+    const h = helper(), w = world({ pages: { site: SITE, list: h.pages.list, send: (facts, files) => (facts.n > 1 ? new Promise(() => {}) : h.pages.send(facts, files)) } });
+    await w.say(START, { files: pics(3) }); await quiet(w);
+    await w.click('1001', 0);
+    await w.say('close real'); await settle();
+    assert.ok(w.reports.some((x) => /closed with 1 vote/.test(x)), 'the closing was finished');
+    await w.say('start Best pie? | Apple | Berry', { files: pics(2) });
+    assert.match(heard(await w.click('1002', 1)), /Your vote: \*\*Berry/);
+    await (await editing(w)).days(1);
+    await w.run(w.now + 2 * MINUTE);
+    assert.match(await w.say('cancel real'), /cancelled|removed/i);
+    assert.deepStrictEqual([w.vote() || null, w.results().length, w.letters('1001', 'result').length], [null, 1, 1]);
 });
 test('the helper is away for a day: longer and longer pauses, then one line that says what to do, and `!picvote page` tries again', async () => {
     const h = helper(), w = world({ pages: h.pages });
@@ -661,6 +702,16 @@ test('the answer of the helper gets lost, or a send does not reach it, at any po
         await quietly(() => life(w));
     }
 });
+test('it is up, but that cannot be saved: it goes out again with the usual pauses and not every minute', async () => {
+    const w = await shown(), { h } = w, tries = h.sent.length;
+    h.mode = (method) => { if (method === 'PUT') w.saveWorks = false; return null; };
+    await quietly(async () => { await (await editing(w)).days(1); await w.run(w.now + 3 * HOUR); });
+    assert.ok(h.sent.length - tries >= 1 && h.sent.length - tries < 10, `${h.sent.length - tries} sends in 3 hours`);
+    h.mode = () => null;
+    w.saveWorks = true;
+    await w.run(w.now + 61 * MINUTE); await quiet(w);
+    assert.strictEqual(shared(w.posts()[0]), `${SITE}/best-cake-${w.id}/?v=2`);
+});
 test('the disk is full: the vote goes on, and the page is not sent again and again', async () => {
     const w = await shown(), { h } = w;
     w.saveWorks = false;
@@ -684,6 +735,27 @@ test('the helper has lost everything: after its next start the bot sends every p
     assert.strictEqual(h.sent.length, again, 'and what is there is not sent again');
     assert.ok(w.edits.length - edits <= 2, 'the posts only get the edit that every start brings');
 });
+test('they are lost and cannot be made again: the officials hear of the open vote, and not of every past one', async () => {
+    const w = await shown(), { h } = w;
+    await w.say('close real'); await quiet(w);
+    await w.say('start Best pie? | Apple | Berry', { files: pics(2) }); await quiet(w);
+    h.votes.clear();
+    h.mode = (method) => (method === 'PUT' ? 503 : null);
+    await quietly(async () => { await w.boot(); await w.run(w.now + 26 * HOUR, 5 * MINUTE); });
+    assert.deepStrictEqual(acts(w).map((x) => /“(.*?)”: (its web page could not be \w+)/.exec(x).slice(1)), [['Best pie?', 'its web page could not be made']]);
+});
+test('a page that was taken down is taken down again when the helper has lost that, because the closed post still leads to it', async () => {
+    const w = await shown(), { h } = w;
+    await w.say('close real'); await quiet(w); await w.say('page remove 1'); await quiet(w);
+    h.votes.clear();
+    await w.boot(); await quiet(w);
+    assert.deepStrictEqual([w.up().state, w.up().n, h.at(shared(w.posts()[0])).facts.state], ['removed', 3, 'removed']);
+});
+test('the entry of a vote is made once', () => {
+    const state = { open: [], past: [] }, desk = createPageDesk({ pages: helper().pages, state: () => state, now: () => T0 }), v = vote({ images: EACH });
+    Object.assign(state, desk.atStart(v));
+    assert.deepStrictEqual([state.pages.length, desk.atStart(v), desk.atStart(vote({ test: true })), desk.atStart(vote({ web: false }))], [1, {}, {}, {}]);
+});
 test('200 votes later the oldest one leaves the list of past votes. Its page stays as it is', async () => {
     const w = await shown(), { h } = w;
     await w.say('close real'); await quiet(w);
@@ -701,6 +773,14 @@ test('whatever is in the file, the bot starts and votes work', async () => {
         await w.click('1001', 0); await w.say('close real'); await quiet(w);
         assert.deepStrictEqual([w.results().length, Boolean(h.at(shared(w.results()[0])))], [1, true], JSON.stringify(pages));
     }
+});
+
+test('an entry that makes no sense does not hold up the others', async () => {
+    const h = helper(), w = world({ pages: h.pages });
+    w.disk = JSON.stringify({ open: [], past: [{ id: 'zzzzzz', question: 'Odd?', url: 'x' }], pages: [{ id: 'zzzzzz', name: 'a-zzzzzz', question: 'Odd?', images: [], at: T0, n: 1, sent: 0, says: null }] });
+    await w.boot(); await quietly(() => quiet(w));
+    await w.say(START, { files: pics(3) }); await quietly(() => quiet(w));
+    assert.ok(h.at(shared(w.posts()[0])));
 });
 
 // ── Other versions and the switch of the variables ──────────────────────────
@@ -752,6 +832,19 @@ test('`!picvote page remove` takes the page and its pictures down and the link o
     assert.match(await w.say('page 1'), /making the web page/);
     await quiet(w); await w.run(w.now + 2 * MINUTE);
     assert.deepStrictEqual([w.up().n, w.up().state, w.up().result.first, versionIn(shared(w.results()[0]))], [3, 'closed', [1], 3]);
+});
+test('taken down while the helper is away: the link goes at once, and the officials hear of it after an hour if the page is still there', async () => {
+    const w = await shown(), { h } = w, [post] = w.posts();
+    h.mode = () => 'away';
+    await quietly(async () => {
+        await w.say('page remove'); await quiet(w);
+        assert.deepStrictEqual([shared(post), w.up().state], [null, 'open']);
+        await w.run(w.now + 3 * HOUR);
+    });
+    assert.deepStrictEqual(acts(w), ['⚠️ 🖼️ **Picture vote** — “Best cake?”: its web page could not be taken down so far. The bot keeps trying. The program that makes the pages does not answer (ECONNREFUSED).']);
+    h.mode = () => null;
+    await w.run(w.now + 61 * MINUTE); await quiet(w);
+    assert.deepStrictEqual([w.up().state, w.reports.at(-1)], ['removed', '🖼️ **Picture vote** — “Best cake?”: its web page is down.']);
 });
 test('a past vote by its number in the history: made again, taken down, and its result follows', async () => {
     const w = await shown(), { h } = w;
