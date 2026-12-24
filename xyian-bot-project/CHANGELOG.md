@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.61.1] - 2026-12-24
+## [Unreleased]
 ### A game night?
 - 🎲 **XY Elder can now ask you which evening suits you for a game night.** We would play Discord's own free games together in a voice channel, such as mini golf or drawing and guessing.
 - Nothing is planned yet. When there is something to pick, you will find a poll in #community-votes.
