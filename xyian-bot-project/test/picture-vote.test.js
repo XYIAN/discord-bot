@@ -4076,18 +4076,18 @@ test('Discord makes private messages wait without an end: clicks are answered, t
     await w.boot(); await w.advance(MINUTE);
     everyoneOnce(w, [['1001'], ['1002']]);
 });
-test('the wait is over after the vote has closed, or was cancelled: nobody is told that they can still change it', async () => {
-    for (const end of ['close real', 'cancel real']) {
-        const w = await opened();
+test('the wait is over after the vote has closed, was cancelled, or its time is up: nobody is told that they can still change it', async () => {
+    for (const end of ['close real', 'cancel real', null]) {
+        const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 1 day');
         let go;
         w.onPrivate = (what) => (what === 'open' ? new Promise((done) => { go = done; }) : null);
         await w.click('1001', 0);
         await w.advance(3 * SECOND);
-        await w.say(end);
+        if (end) await w.say(end); else w.now = T0 + DAY;                        // the time is up, but the closing is still to come
         w.onPrivate = null;
         go(); await settle();
         await w.run(w.now + 5 * MINUTE);
-        assert.deepStrictEqual([w.letters('1001', 'vote').length, w.letters('1001', 'result').length], [0, end === 'close real' ? 1 : 0], end);
+        assert.deepStrictEqual([w.letters('1001', 'vote').length, w.letters('1001', 'result').length], [0, end === 'cancel real' ? 0 : 1], String(end));
     }
 });
 test('private messages broken from the start, in every way there is: votes, answers, closing and result are untouched', async () => {
@@ -4107,6 +4107,27 @@ test('private messages broken from the start, in every way there is: votes, answ
         assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.posts()[0].body.components.length], [1, 0, 3, 1], String(harm));
         assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), []);
         assert.strictEqual(w.sends, 2);
+        await w.say(START, { files: [pic()] });
+        assert.strictEqual(w.posts().length, 2, `${harm}: the next vote`);
+        if (!w.client.users || w.onPrivate || /createDM/.test(harm)) continue;
+        assert.deepStrictEqual(w.letters(null, 'result').map((m) => m.to), ['1001', '1002', '1003'], 'what is broken in the file is left aside');
+    }
+});
+test('an error in any of the rules for private messages: votes, answers, closing and result are untouched', async () => {
+    const names = ['letterOf', 'setLetter', 'oweLetter', 'lettersDue', 'createMailing', 'mailingIsOver', 'checkOff', 'voteLetter', 'resultLetter', 'leadsTo'];
+    for (const name of names) {
+        const real = P[name];
+        P[name] = () => { throw new Error(`broken: ${name}`); };
+        try {
+            const w = await opened();
+            await quietly(async () => {
+                assert.strictEqual(heard(await w.click('1001', 0)), P.text.voted('Apple', false), name);
+                await w.click('1002', 0); await w.click('1001', 1);
+                await w.run(T0 + 7 * DAY + 5 * MINUTE, 6 * HOUR);
+            });
+            assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.sends], [1, 0, 2, 2], name);
+            assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), [], name);
+        } finally { P[name] = real; }
     }
 });
 test('the disk is full while results go out: at most one message each, few tries, and all of it is put right later', async () => {
@@ -4207,6 +4228,17 @@ test('a second vote closes while the results of the first are still going out: b
     assert.ok(first.every((m) => m.files[0].name === '1.png') && second.every((m) => m.files[0].name === '2.png' && /This is a test/.test(said(m.body))));
     assert.strictEqual(w.reports.filter((r) => /result sent to (12 of 12|5 of 5) voters\.$/.test(r)).length, 2);
 });
+test('the first list waits for one person while the second goes out: nobody gets the picture of the other vote', async () => {
+    const w = await closing([['1001', 0], ['1002', 0]], { files: pics(3) });
+    w.onPrivate = (what, userId) => { if (userId === '1002' && w.privateCalls.filter((c) => c.userId === '1002').length < 4) throw unavailable(); };
+    await w.say('close real');
+    await quietly(() => w.advance(10 * SECOND));
+    await w.say('test Trial? | A | B', { channel: 'lab', files: pics(2) });
+    for (const id of ['1001', '1003']) await w.click(id, 1, { isTest: true });
+    await w.say('close', { channel: 'lab' });
+    await quietly(() => w.run(w.now + 20 * MINUTE));
+    assert.deepStrictEqual(w.letters(null, 'result').map((m) => [m.to, m.files[0].name]), [['1001', '1.png'], ['1001', '2.png'], ['1003', '2.png'], ['1002', '1.png']]);
+});
 test('hidden numbers: the private message has none while the vote is open; the result has them all', async () => {
     const w = await panelled();
     await w.use('options', { values: ['other', 'hide', 'dms'] });
@@ -4223,6 +4255,7 @@ test('messages switched off for a vote in the panel: nobody gets any, the post d
     await w.use('start');
     assert.strictEqual(w.vote().dms, false);
     await w.click('1001', 0); await w.click('1001', 1);
+    assert.ok(!('letters' in w.vote()));
     await w.run(w.now + 5 * MINUTE);
     await w.say('close real'); await w.run(w.now + 5 * MINUTE);
     assert.strictEqual(w.privateCalls.length, 0);
@@ -4336,6 +4369,7 @@ test('the new texts are short, plain, and without em dashes, internal ids or a w
 });
 
 (async () => {
+    process.exitCode = 1;                                // a test that waits forever ends the process without a word, and that must not look like a pass
     let failed = 0;
     for (const [name, fn] of tests) {
         try { await fn(); console.log(`  ✓ ${name}`); }

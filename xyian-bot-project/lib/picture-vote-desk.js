@@ -279,6 +279,16 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const quiet = () => (Array.isArray(state.quiet) ? state.quiet : []);
     const isQuiet = (userId) => quiet().includes(userId);
 
+    /** The vote with a message to write to this person. The click counts without one too. */
+    function withLetter(vote, userId) {
+        try {
+            return isQuiet(userId) ? vote : P.oweLetter(vote, userId, now());
+        } catch (e) {
+            console.warn(`⚠️  Picture vote ${vote.id}: no private message about a vote: ${e.message}`);
+            return vote;
+        }
+    }
+
     /** The list for the result, to be saved with the closing. Without a list if anything is wrong with it: the closing goes first. */
     function withMailing(vote, done) {
         try {
@@ -306,7 +316,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         throw new Error('could not save data/picture-vote.json');
     }
 
-    /** What to do next: { run, giveUp, … }, or null. Whoever failed before comes after everybody else, so that one person cannot hold up the rest. */
+    /** What to do next: { id, userId, run, giveUp }, or null. Whoever failed waits longer each time, and the others go on meanwhile. */
     function nextLetter() {
         if (now() < lettersPausedUntil) return null;
         const over = mailings().find((m) => P.mailingIsOver(m, now()));
@@ -315,11 +325,10 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             .map((userId) => ({ id: vote.id, userId, run: () => writeVote(vote.id, userId), giveUp: (e) => endLetter(vote.id, userId, e) })));
         const results = mailings().flatMap((m) => m.left
             .map((userId) => ({ id: m.id, userId, run: () => writeResult(m.id, userId), giveUp: (e) => keepCheckedOff(m.id, userId, takesNone(e) ? 'refused' : 'failed') })));
-        const ready = [...votes, ...results].filter(({ id, userId }) => {
+        return [...votes, ...results].find(({ id, userId }) => {
             const { retryAt, edits: n, editedAt } = noteOf(id, userId);
             return now() >= retryAt && (!n || now() >= editedAt + Math.min(LETTER_EDIT_MOST_MS, LETTER_EDIT_MS * 2 ** (n - 1)));
-        });
-        return ready.sort((a, b) => noteOf(a.id, a.userId).tries - noteOf(b.id, b.userId).tries)[0] || null;
+        }) || null;
     }
 
     /** Our message with a button to `url` in a private chat, when it is there already. */
@@ -803,7 +812,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!done.ok) {
             return { closed: P.text.voteClosed, same: () => P.text.same(vote.choices[choice]), unknown: P.text.unknown, empty: P.text.empty }[done.reason]();
         }
-        if (!commit(withVote(isQuiet(userId) ? done.vote : P.oweLetter(done.vote, userId, now())))) return P.text.notSaved();
+        if (!commit(withVote(withLetter(done.vote, userId)))) return P.text.notSaved();
         touch(vote.id);
         writeSoon(FIRST_LETTER_MS);
         if (other) return done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
