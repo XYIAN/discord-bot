@@ -96,8 +96,11 @@ commits or a question waiting for Kyle.
 Archiving deletes the worktree and every ignored file in it. Run
 `git -C <worktree> status --short --ignored` first and copy anything under
 `screenshots/` to the main checkout. `node_modules/` and
-`.claude/settings.local.json` can go. Deleting branches is a separate thing and
-still needs Kyle's yes.
+`.claude/settings.local.json` can go.
+
+**A branch that is merged and tested gets deleted without asking,** on GitHub and here
+(Kyle's rule, 23 December 2026), unless Kyle says to keep it. Prove it first: the pull
+request is merged with exactly the branch's last commit. Any other branch still needs a yes.
 
 ## 6. When Kyle is away
 
