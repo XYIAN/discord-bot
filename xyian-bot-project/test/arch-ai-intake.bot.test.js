@@ -36,6 +36,7 @@ OpenAI.Chat.Completions.prototype.create = async ({ messages }) => {
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 
 // ── a small Discord ─────────────────────────────────────────────────────────

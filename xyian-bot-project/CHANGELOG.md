@@ -12,6 +12,27 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 📜 `!picvote history 3` shows the names again, for a vote that had them.
 - 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
 
+## [3.49.3] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
+
+## [3.49.2] - 2026-12-23
+
+XY Elder now works for this server only.
+
+- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It is only in ours, and this makes sure nobody can use it against us from somewhere else.
+
+## [3.49.1] - 2026-12-23
+
+What the bot saves about you, in plain words.
+
+- 🔒 `!help` now links to two short pages: what XY Elder saves about you, why and for how long, and the terms.
+- A 👍 or 👎 under an answer no longer saves who pressed it. The names saved so far are taken out.
+- The bot now asks OpenAI not to store your questions. OpenAI can still keep them for up to 30 days to check for abuse.
+
 ## [3.49.0] - 2026-12-23
 ### A second round when a picture vote ends in a tie
 - 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.

@@ -268,7 +268,7 @@ See **`docs/ARCH-AI-AUDIT.md`** for what it checks and the latest snapshot.
 |---------|---------|
 | #guild-requirements | Power minimums, daily boss battles, donation requirements and costs. The numbers live in `lib/guild-requirements.js`, not here |
 | #community-rules-and-safety | Community guidelines, prohibited behavior, violation consequences |
-| #arch-ai-privacy-policy | AI data disclosure, OpenAI processing, what's not private |
+| #arch-ai-privacy-policy-and-disclosure | What the bot saves and who gets it, in short, with a link to [`legal/`](../legal/README.md) |
 | #community-ai-discussion | Quick-reference guide (commands, tiers) + 🤖 reaction-role |
 | #achievements | Every badge and rank-up as it happens |
 | #community-votes | The hero vote and picture votes, with their results. Only the bot posts there |

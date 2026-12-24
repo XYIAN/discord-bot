@@ -289,6 +289,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
 
 ## Gotchas
 
+- **The bot listens to one server** (`lib/home-server.js`, v3.49.2). Officials are recognized by the
+  NAME of their role, and anybody can make a role called "Admin" in a server of their own. So every
+  `client.on()` for something that comes from a server goes through `home.only()`, and our server is
+  `home.of(client)`, never `guilds.cache.first()`. `test/home-server.bot.test.js` fails on a listener
+  without it. A test that loads all of bot.js sets `require('../lib/home-server').id` first. The bot
+  is also private in the developer portal; keep it so.
 - `OWNER_ID` gates every owner-only command. It was unset in production for a
   long time, which disabled them for everyone with a message that read like a
   permissions error.

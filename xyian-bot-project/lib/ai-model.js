@@ -14,6 +14,8 @@
 //   max_tokens                      rejected, it is max_completion_tokens now
 //   temperature 0.4                 rejected unless reasoning_effort is 'none'
 //   reasoning_effort 'none'         no hidden thinking eating the answer's tokens
+//   store false                     OpenAI keeps no copy for its dashboard. Without it the
+//                                   account's setting decides (tried 2026-12-23)
 //
 // Why not a bigger one: gpt-6.1-terra got the same 12 harder questions right,
 // took about twice as long and costs ten times as much ($0.10 an answer instead
@@ -25,7 +27,7 @@ const CHAT_MODEL = 'gpt-6-luna';
 /** Request settings for one answer. Spread into chat.completions.create(). */
 function chatSettings(maxTokens) {
     if (!Number.isInteger(maxTokens) || maxTokens <= 0) throw new Error(`chatSettings needs a token limit, got ${maxTokens}`);
-    return { model: CHAT_MODEL, max_completion_tokens: maxTokens, temperature: 0.4, reasoning_effort: 'none' };
+    return { model: CHAT_MODEL, max_completion_tokens: maxTokens, temperature: 0.4, reasoning_effort: 'none', store: false };
 }
 
 /**

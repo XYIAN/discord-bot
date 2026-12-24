@@ -6328,7 +6328,6 @@ test('the votes that older versions opened stay secret: no button, no word about
 
 test('the privacy page says that the pick of such a vote stays after it closes, and that everybody can look it up', () => {
     const page = path.join(__dirname, '..', '..', 'legal', 'xy-elder-privacy.md');
-    if (!fs.existsSync(page)) return;                                            // it came to main with 3.49.1, after this was started
     const lines = fs.readFileSync(page, 'utf8').split('\n');
     assert.match(lines.find((l) => l.startsWith('| Your pick in a picture vote |')) || '', /who voted for what.* last 200 votes/);
     assert.match(lines.find((l) => l.startsWith('- **Everyone in the server**')) || '', /who voted for what/);

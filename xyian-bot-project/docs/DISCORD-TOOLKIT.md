@@ -57,6 +57,7 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
 | Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
 | Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
+| An install link on a private bot, and verification without one | The bot stays private, so that nobody else can add it. Its verification page keeps one yellow mark. Verification is for bots in more than 100 servers | Developer portal, 23 December 2026 |
 
 **Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
 picture is bigger, and four are cut to a wide strip. One, or two square ones side by
