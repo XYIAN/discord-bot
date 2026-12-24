@@ -4170,6 +4170,51 @@ test('the deploy comes between the public result of 3.46.2 and its last save: no
     assert.deepStrictEqual([w.results().length, w.sends], [1, 0]);
     everyoneOnce(w, ['1001', '1002', '1003', '1004', '1005'].map((id) => [id]));
 });
+test('the vote that 3.46.2 opened, with private messages failing or hanging in every way: one result, at its time, and no error', async () => {
+    const harms = [
+        () => { throw unavailable(); }, () => { throw refused(); }, () => { throw no(50007); }, () => { throw no(40003, 400); }, () => new Promise(() => {}),
+        (what, _, when) => { if (what === 'send' && when === 'after') throw unavailable(); },
+    ];
+    for (const harm of harms) {
+        const w = handedOver();
+        w.onPrivate = harm;
+        await quietly(async () => {
+            await w.desk.tick();
+            assert.strictEqual(heard(await w.click('1003', 1)), P.text.voted('Berry', true), String(harm));
+            await w.click('1006', 0);
+            await w.run(OLD.vote.closesAt, HOUR);
+            assert.deepStrictEqual(w.results().map((m) => m.at), [OLD.vote.closesAt], String(harm));
+            await w.run(w.now + 26 * HOUR, 10 * MINUTE);
+        });
+        assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past.length, w.state().past[0].total], [1, 0, 1, 6], String(harm));
+        assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), [], String(harm));
+        for (const id of ['1001', '1002', '1003', '1004', '1005', '1006']) assert.ok(w.letters(id, 'result').length <= 1, `${harm}: ${id}`);
+    }
+});
+test('the vote that 3.46.2 opened, stopped or failing at every single save and call from its closing on: one public result, and one for each of its voters', async () => {
+    const VOTED = Object.keys(OLD.vote.ballots).sort();
+    const way = async (harm, what) => {
+        const w = handedOver();
+        await w.desk.tick(); await settle();
+        w.now = OLD.vote.closesAt - SECOND;
+        harm(w);
+        await quietly(async () => { for (let k = 0; k < 30; k++) { await w.run(w.now + MINUTE); if (w.dead) { w.killAt = null; w.now += 5 * MINUTE; await w.boot(); } } });
+        assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past.length, w.state().mailings], [1, 0, 1, []], what);
+        assert.deepStrictEqual(w.letters(null, 'result').map((m) => m.to).sort(), VOTED, what);
+        assert.strictEqual(w.letters(null, 'vote').length, 0, what);
+        return !w.breakAt && !(w.killAt && w.saves < w.killAt.save);
+    };
+    for (const when of ['before', 'after']) {
+        let save = 1;
+        while (await way((w) => { w.killAt = { save: w.saves + save, when }; }, `stopped ${when} save ${save}`)) save++;
+        assert.ok(save > 8, `${save - 1} saves`);
+        for (const stop of [false, true]) {
+            let broke = 0;
+            for (let call = 1; call < 40; call++) if (await way((w) => { w.breakAt = { call: w.calls + call, when, stop }; }, `call ${call}, ${when}, ${stop ? 'stopped' : 'an error'}`)) broke++;
+            assert.ok(broke >= 15, `${broke} calls, ${when}`);
+        }
+    }
+});
 test('a cancelled vote, or one whose post was deleted: no message, and who got which one is forgotten', async () => {
     for (const end of ['cancel', 'delete']) {
         const w = await closing(VOTERS);
