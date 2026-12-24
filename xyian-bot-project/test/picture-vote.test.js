@@ -728,7 +728,7 @@ function world({ at = T0 } = {}) {
         now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
         dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         private: [], privateEdits: [], privateCalls: [], onPrivate: null, closedTo: new Map(),
-        saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
+        generalId: 'general', saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general', 'office']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
     };
     let seq = 0, timerSeq = 0, interactionSeq = 0;
     const alive = () => { if (w.dead) throw killed(); };
@@ -862,7 +862,12 @@ function world({ at = T0 } = {}) {
         w.timers = [];
         w.dead = false;
         w.desk = createPictureVote({
-            client, channelId: 'votes', generalId: 'general', state: JSON.parse(w.disk),
+            client, channelId: 'votes', generalId: () => w.generalId, state: JSON.parse(w.disk),
+            // As sendToOfficials() in bot.js: the other channel when the first one fails, and null when both do.
+            officials: {
+                channelIds: () => ['office', 'admin'],
+                send: async (payload) => { for (const id of ['office', 'admin']) { const m = await channel(id).send(payload).catch(() => null); if (m) return m; } return null; },
+            },
             save: (s) => {
                 if (w.dead) return false;
                 w.saves++;
@@ -938,13 +943,14 @@ function world({ at = T0 } = {}) {
         const i = {
             id: String(++interactionSeq), customId, values, user: { id: userId, username: `user${userId}` }, member: { id: userId, user: { id: userId } }, guildId: 'g', channelId: on ? on.channelId : 'votes', channel: channel(on ? on.channelId : 'votes'), message: { id: on ? on.id : '1' },
             component: (on && kind !== 'modal' && all(on.body).find((c) => c.custom_id === customId)) || null,       // as that person sees it, which can be older than what the bot would draw now
-            replies: [], modals: [], replied: false, deferred: false,
+            replies: [], modals: [], updates: [], replied: false, deferred: false,
             isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isStringSelectMenu: () => kind === 'select', isAnySelectMenu: () => kind === 'select', isChatInputCommand: () => false, isAutocomplete: () => false, isMessageComponent: () => kind !== 'modal', isRepliable: () => true, isFromMessage: () => true, inGuild: () => true,
             fields: { getTextInputValue: (key) => { if (key === 'idea') return text; assert.ok(text && Object.hasOwn(text, key), `there is no field ${key}`); return text[key]; } },
             async reply(payload) { answer(true); i.replied = true; i.replies.push(payload); return {}; },
             async showModal(modal) { answer(true); assert.notStrictEqual(kind, 'modal', 'Discord does not open a box in answer to a box'); i.replied = true; i.modals.push(typeof modal.toJSON === 'function' ? modal.toJSON() : modal); },
             async deferUpdate() { answer(true); i.deferred = true; },
             async followUp(payload) { answer(false); i.replies.push(payload); return {}; },
+            async update(payload) { answer(true); i.replied = true; assert.ok(on, 'there is no message to change'); on.body = { ...on.body, ...body(payload) }; i.updates.push(payload); },
         };
         i.done = w.desk.interaction(i);
         assert.ok(i.done && typeof i.done.then === 'function', 'interaction() returns a promise');
@@ -1493,7 +1499,7 @@ test('due: one result, the post in its closed form, the vote moved to past witho
     assert.strictEqual(w.desk.openVote(), null);
     await w.run(w.now + 3 * DAY, HOUR);
     assert.strictEqual(w.results().length, 1);
-    assert.strictEqual(w.sends, 2);
+    assert.deepStrictEqual([w.sends, w.in('general').length], [3, 1], 'the vote, the last call and the result');
 });
 test('the result shows the picture that won, taken from the post, whose link has not expired', async () => {
     const w = await opened({}, START, pics(3));
@@ -2067,7 +2073,7 @@ test('fourteen days with a restart every hour: one post, one result, every vote 
     }
     assert.strictEqual(w.posts().length, 1);
     assert.strictEqual(w.results().length, 1);
-    assert.strictEqual(w.sends, 2);
+    assert.deepStrictEqual([w.sends, w.in('general').length, w.in('office').length], [4, 1, 1], 'and one last call, and one question about the tie');
     assert.strictEqual(w.state().past[0].total, 39);
     assert.deepStrictEqual(w.state().past[0].rows.map((r) => r.votes), [13, 13, 13, 0]);
     assert.strictEqual(w.state().open.length, 0);
@@ -2494,12 +2500,12 @@ const EACH = ['1.png', '2.png', '3.png'];
 
 test('options are stored only when they differ from a plain vote, on the vote and in the summary', () => {
     const plainKeys = Object.keys(vote()), plainKept = Object.keys(P.summary(vote(), T0));
-    for (const nothing of [{}, { other: true }, { hideNumbers: false }, { dms: true }, { color: 'purple' }, { other: true, hideNumbers: false, dms: true, color: 'purple' }, { color: 'plaid' }, { other: undefined, hideNumbers: undefined, dms: undefined, color: undefined }]) {
+    for (const nothing of [{}, { other: true }, { hideNumbers: false }, { dms: true }, { lastCall: true }, { color: 'purple' }, { other: true, hideNumbers: false, dms: true, lastCall: true, color: 'purple' }, { color: 'plaid' }, { other: undefined, hideNumbers: undefined, dms: undefined, lastCall: undefined, color: undefined }]) {
         assert.deepStrictEqual(Object.keys(vote(nothing)), plainKeys, JSON.stringify(nothing));
         assert.deepStrictEqual(Object.keys(P.summary(vote(nothing), T0)), plainKept, JSON.stringify(nothing));
     }
-    const all4 = { other: false, hideNumbers: true, dms: false, color: 'gold' };
-    for (const x of [vote(all4), P.summary(vote(all4), T0)]) assert.deepStrictEqual({ other: x.other, hideNumbers: x.hideNumbers, dms: x.dms, color: x.color }, all4);
+    const all5 = { other: false, hideNumbers: true, dms: false, lastCall: false, color: 'gold' };
+    for (const x of [vote(all5), P.summary(vote(all5), T0)]) assert.deepStrictEqual({ other: x.other, hideNumbers: x.hideNumbers, dms: x.dms, lastCall: x.lastCall, color: x.color }, all5);
 });
 test('color: the line at the side and the filled squares, on the post and on the result; an unknown one is purple', () => {
     for (const color of [...Object.keys(SQUARES), 'plaid', 'constructor']) {
@@ -2709,8 +2715,8 @@ test('new answers with a panel: the vote as members will see it, then the contro
     assert.deepStrictEqual(labels(b).slice(-3), ['Start the vote', 'Try it here', 'Throw away']);
     assert.deepStrictEqual(menuOf(b, 'days').options.map((o) => o.value), ['1', '2', '3', '5', '7', '10', '14']);
     assert.deepStrictEqual(menuOf(b, 'color').options.map((o) => [o.value, o.emoji.name]), Object.entries(SQUARES));
-    assert.deepStrictEqual(menuOf(b, 'options').options.map((o) => o.label), ['Let people type their own idea', 'Hide the numbers until it closes', 'Message the voters']);
-    assert.deepStrictEqual([chosen(b, 'days'), chosen(b, 'color'), chosen(b, 'options')], [['3'], ['purple'], ['other', 'dms']]);
+    assert.deepStrictEqual(menuOf(b, 'options').options.map((o) => o.label), ['Let people type their own idea', 'Hide the numbers until it closes', 'Message the voters', 'Last call in #general']);
+    assert.deepStrictEqual([chosen(b, 'days'), chosen(b, 'color'), chosen(b, 'options')], [['3'], ['purple'], ['other', 'dms', 'call']]);
     assert.deepStrictEqual(w.panel.files.map((f) => String(f.bytes)), [...files.map((f) => `bytes of ${f.name}`), TILE]);
     assert.deepStrictEqual([w.sends, w.state().open.length, w.state().drafts.length], [0, 0, 1]);
     assert.deepStrictEqual(w.draft(), { id: w.draftId, question: 'Best cake?', choices: CHOICES, days: 3, images: EACH, by: ADMIN, at: T0 });
@@ -2769,10 +2775,11 @@ test('every menu is saved before the handler first waits, and redraws the panel 
     for (const [what, values, saved, drawn] of [
         ['days', ['14'], { days: 14 }, (b) => said(b).includes('closes 14 days after it starts')],
         ['color', ['green'], { color: 'green' }, (b) => b.components[0].accent_color === ACCENTS.green],
-        ['options', ['other', 'hide', 'dms'], { hideNumbers: true }, (b) => /numbers appear when/.test(said(b)) && said(b).includes(NOTE)],
-        ['options', ['hide', 'dms'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).length === 0],
-        ['options', ['other'], { dms: false }, (b) => /\*\*Other\*\*/.test(said(b)) && shownIn(b).flat().includes('other.png') && !said(b).includes(NOTE)],
-        ['options', ['other', 'dms'], {}, (b) => said(b).includes(NOTE)],
+        ['options', ['other', 'hide', 'dms', 'call'], { hideNumbers: true }, (b) => /numbers appear when/.test(said(b)) && said(b).includes(NOTE)],
+        ['options', ['hide', 'dms', 'call'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).length === 0],
+        ['options', ['other', 'call'], { dms: false }, (b) => /\*\*Other\*\*/.test(said(b)) && shownIn(b).flat().includes('other.png') && !said(b).includes(NOTE)],
+        ['options', ['other', 'dms'], { lastCall: false }, (b) => said(b).includes(NOTE)],
+        ['options', ['other', 'dms', 'call'], {}, (b) => said(b).includes(NOTE)],
         ['color', ['purple'], {}, (b) => b.components[0].accent_color === ACCENTS.purple],
     ]) {
         const i = w.reach(what, { values });
@@ -2800,14 +2807,14 @@ test('a panel that 3.47.0 drew has no "Message the voters" to tick: using its op
     const asBefore = async () => {
         const w = await panelled('new Best cake? | Apple | Berry', pics(2));
         const menu = menuOf(w.panel.body, 'options');
-        menu.options = menu.options.filter((o) => o.value !== 'dms');
+        menu.options = menu.options.filter((o) => !['dms', 'call'].includes(o.value));
         menu.max_values = 2;
         return w.restart();
     };
     const w = await asBefore();
     await w.use('options', { values: ['other', 'hide'] });
     assert.deepStrictEqual([w.draft().hideNumbers, 'dms' in w.draft()], [true, false]);
-    assert.deepStrictEqual(chosen(w.panel.body, 'options'), ['other', 'hide', 'dms'], 'the panel is drawn again, and now it shows that they are on');
+    assert.deepStrictEqual(chosen(w.panel.body, 'options'), ['other', 'hide', 'dms', 'call'], 'the panel is drawn again, and now it shows that they are on');
     await w.use('start');
     await w.click('1001', 0); await w.advance(10 * SECOND);
     assert.deepStrictEqual([said(w.posts()[0].body).includes(NOTE), w.letters('1001', 'vote').length], [true, 1]);
@@ -4194,7 +4201,7 @@ test('private messages broken from the start, in every way there is: votes, answ
         });
         assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.posts()[0].body.components.length], [1, 0, 3, 1], String(harm));
         assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), []);
-        assert.strictEqual(w.sends, 2);
+        assert.deepStrictEqual([w.in('votes').length, w.in('general').length], [2, 1]);
         assert.ok(w.privateCalls.length < 1000, `${harm}: ${w.privateCalls.length} tries in a week`);
         await w.say(START, { files: [pic()] });
         assert.strictEqual(w.posts().length, 2, `${harm}: the next vote`);
@@ -4214,7 +4221,7 @@ test('an error in any of the rules for private messages: votes, answers, closing
                 await w.click('1002', 0); await w.click('1001', 1);
                 await w.run(T0 + 7 * DAY + 5 * MINUTE, 6 * HOUR);
             });
-            assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.sends], [1, 0, 2, 2], name);
+            assert.deepStrictEqual([w.results().length, w.state().open.length, w.state().past[0].total, w.in('votes').length], [1, 0, 2, 2], name);
             assert.deepStrictEqual(w.reports.filter((r) => /❌|⚠️/.test(r)), [], name);
         } finally { P[name] = real; }
     }

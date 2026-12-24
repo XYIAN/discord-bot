@@ -483,11 +483,11 @@ test('a panel that 3.47.0 drew: what its menu did not offer is not switched off 
     const on = (await say('ben', '!picvote new', { ...ADMIN, files: pictures(2) })).reply.id, id = `pv:${state().drafts[0].id}:options`;
     const menu = [...nodes(answered.find((m) => m.id === on).payload.components)].find((c) => c.custom_id === id);
     menu.max_values = 2;
-    assert.strictEqual(menu.options.pop().value, 'dms');
+    assert.deepStrictEqual(menu.options.splice(2).map((o) => o.value), ['dms', 'call']);
     await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
-    assert.deepStrictEqual([state().drafts[0].hideNumbers, 'dms' in state().drafts[0]], [true, false]);
+    assert.deepStrictEqual([state().drafts[0].hideNumbers, 'dms' in state().drafts[0], 'lastCall' in state().drafts[0]], [true, false, false]);
     await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
-    assert.strictEqual(state().drafts[0].dms, false, 'the panel has been drawn again, with all three');
+    assert.deepStrictEqual([state().drafts[0].dms, state().drafts[0].lastCall], [false, false], 'the panel has been drawn again, with all four');
     await press('ben', id.replace('options', 'drop'), { on, ...ADMIN });
 });
 
@@ -550,7 +550,7 @@ test('private messages, through the real discord.js: the vote, a change, the swi
 test('!help names it for members and admins, and still fits in an embed', async () => {
     for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
         const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
-        for (const part of ['!picvote history', '!picvote new', '!picvote hide']) assert.ok(help.includes(part), `${who}: ${part}`);
+        for (const part of ['!picvote history', '!picvote new', '!picvote edit', '!picvote hide']) assert.ok(help.includes(part), `${who}: ${part}`);
         assert.match(help, /`!picvote start [^`]*` \+ pictures — Post one right away/, `${who}: start is no setup`);
         assert.ok(help.length <= 4096, `${who}: ${help.length} characters`);
     }
