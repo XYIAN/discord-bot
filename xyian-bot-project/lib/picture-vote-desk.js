@@ -453,7 +453,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (!commit({ ...state, open, quiet: off ? [...others, userId] : others })) return whisper(i, P.text.notSaved());
             writeSoon(0);
         }
-        // A message about a vote that is over, or with a result, only changes its buttons.
+        // About an open vote it is written anew. A message about a vote that is over keeps what they voted for, which nobody knows any more.
         const vote = state.open.find((v) => letterIn(v) === i.message.id);
         await i.update(vote ? P.voteLetter(vote, userId, { url: urlOf(vote), off }) : P.switched(i.message, off));
     }

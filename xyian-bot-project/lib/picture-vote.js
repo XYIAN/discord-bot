@@ -531,10 +531,17 @@ const letterButtons = ({ label, url, off }) => [{
         { type: TYPE.button, style: 2, label: off ? 'Turn them back on' : 'No more vote messages', custom_id: `pv:dm:${off ? 'on' : 'off'}` },
     ],
 }];
-/** The switch of a private message the other way round. Only the buttons: its words and its picture stay as they are. */
+/** What the message about a vote says before its last sentence, which is about the result. */
+const UNTIL = /(\nYou can change it until <t:\d+:f>, unless the vote ends early\. ).*/;
+/**
+ * The switch of a private message the other way round, when that vote is over. Its last sentence would say the opposite of what was just
+ * pressed. A message with a result has no such sentence: only its buttons change, so its picture stays as it is.
+ */
 function switched(message, off) {
     const { label, url } = message.components.flatMap((row) => row.components).find((button) => button.style === 5);
-    return { components: letterButtons({ label, url, off }) };
+    const { title, description = '', color } = message.embeds[0] || {};
+    const words = description.replace(UNTIL, `$1Vote messages are ${off ? 'switched off' : 'on again'}.`);
+    return { ...(words === description ? {} : { embeds: [{ title, description: words, color }] }), components: letterButtons({ label, url, off }) };
 }
 
 /**

@@ -537,6 +537,14 @@ test('private messages, through the real discord.js: the vote, a change, the swi
     assert.deepStrictEqual([data.embeds, data.content, data.attachments], [undefined, undefined, undefined]);
     assert.deepStrictEqual(data.components[0].components.map((c) => c.label), ['See the result', 'Turn them back on']);
     assert.deepStrictEqual(state().quiet, [eve, sam]);
+
+    // And under the message about the vote, which is over by now. Its words can change, because it has no picture.
+    client.actions.InteractionCreate.handle({ id: '992', application_id: '1', type: 3, token: 'tok', version: 1, channel: { id: raw.channel_id, type: 1 }, channel_id: raw.channel_id, message: raw, app_permissions: '0', attachment_size_limit: 1, entitlements: [], authorizing_integration_owners: {}, user: { id: eve, username: 'eve', discriminator: '0', avatar: null }, data: { component_type: 2, custom_id: 'pv:dm:on' } });
+    await until('the press is answered', () => /\/992\//.test(wire.at(-1).route));
+    const [words] = wire.at(-1).body.data.embeds;
+    assert.deepStrictEqual([words.title, words.color], [raw.embeds[0].title, raw.embeds[0].color]);
+    assert.match(words.description, /^You voted for \*\*Blue\*\*\.\n.*\. Vote messages are on again\.$/);
+    assert.deepStrictEqual(state().quiet, [sam]);
 });
 
 test('!help names it for members and admins, and still fits in an embed', async () => {

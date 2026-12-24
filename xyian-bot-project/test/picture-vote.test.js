@@ -11,7 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { ActionRow, MessagePayload, Collection, Options } = require('discord.js');
+const { ActionRow, Embed, MessagePayload, Collection, Options } = require('discord.js');
 const P = require('../lib/picture-vote');
 const { createPictureVote } = require('../lib/picture-vote-desk');
 const { buildDailyReset } = require('../lib/daily-reset');
@@ -956,7 +956,7 @@ function world({ at = T0 } = {}) {
     w.flip = (m, { failing = false } = {}) => {
         const rows = m.body.components.map((r) => new ActionRow(JSON.parse(JSON.stringify(r)))), custom = rows[0].components[1].customId;
         const i = {
-            id: String(++interactionSeq), customId: custom, user: { id: m.to }, member: null, guild: null, guildId: null, channel: null, channelId: m.channelId, message: { id: m.id, components: rows }, replies: [], updates: [], replied: false, deferred: false,
+            id: String(++interactionSeq), customId: custom, user: { id: m.to }, member: null, guild: null, guildId: null, channel: null, channelId: m.channelId, message: { id: m.id, components: rows, embeds: (m.body.embeds || []).map((e) => new Embed(JSON.parse(JSON.stringify(e)))) }, replies: [], updates: [], replied: false, deferred: false,
             isButton: () => true, isModalSubmit: () => false, isStringSelectMenu: () => false, inGuild: () => false,
             async reply(payload) { assert.ok(!i.replied); i.replied = true; i.replies.push(payload); },
             async update(payload) {
@@ -4395,6 +4395,34 @@ test('the switch under a result, long after that vote: only the buttons change, 
     await w.say(START, { files: [pic()] });
     await w.click('1003', 0); await w.advance(10 * SECOND);
     assert.strictEqual(w.letters('1003', 'vote').length, 1);
+});
+test('the switch under the message about a vote that is over: its last sentence says what was pressed, and the rest stays', async () => {
+    const ending = (m) => said(m.body).split('unless the vote ends early. ')[1];
+    for (const isTest of [false, true]) {
+        const w = isTest ? world() : await opened(), where = isTest ? { channel: 'lab' } : {}, more = isTest ? '\n🧪 This is a test.' : '';
+        if (isTest) await w.say('test Trial? | A | B', { ...where, files: [pic()] });
+        // An idea that sounds like the sentence is not the sentence.
+        await w.idea('1001', 'You can change it until <t:1:f>, unless the vote ends early. Ha', { isTest }); await w.click('1002', 0, { isTest });
+        await w.advance(10 * SECOND);
+        const [m] = w.letters('1001', 'vote'), [other] = w.letters('1002', 'vote'), title = m.body.embeds[0].title, color = m.body.embeds[0].color, first = m.body.embeds[0].description.split('\n').slice(0, 1);
+        await w.flip(m).done;
+        await w.say(isTest ? 'close' : 'close real', where);
+
+        await w.flip(other).done;                                                // after the closing, but their result is not out yet
+        assert.ok(ending(other).startsWith(`Vote messages are switched off.${more}`), ending(other));
+        await w.run(w.now + 5 * MINUTE);
+        assert.strictEqual(w.letters(null, 'result').length, 0);
+
+        for (const [off, says] of [[false, 'Vote messages are on again.'], [true, 'Vote messages are switched off.'], [false, 'Vote messages are on again.']]) {
+            const i = w.flip(m); await i.done;
+            assert.deepStrictEqual([i.updates.length, i.replies.length, w.state().quiet.includes('1001')], [1, 0, off]);
+            const { description } = m.body.embeds[0];
+            assert.ok(description.split('early. ').at(-1).startsWith(says + more) && !/comes? here/.test(description), description);
+            assert.deepStrictEqual([m.body.embeds[0].title, m.body.embeds[0].color, description.split('\n').slice(0, 1)], [title, color, first]);
+            assert.strictEqual(description.split('\n').length, isTest ? 3 : 2);
+            assert.deepStrictEqual([switchOf(m).label, linkOf(m.body)], [off ? 'Turn them back on' : 'No more vote messages', linkOf(other.body)]);
+        }
+    }
 });
 test('the switch pressed on two messages, or twice: it stays off, and the disk is not written for nothing', async () => {
     const w = await opened();
