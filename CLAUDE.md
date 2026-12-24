@@ -186,7 +186,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
   A draft whose vote is being posted neither runs out nor is pushed out. Options
-  (`other: false`, `hideNumbers`, `color`) are stored only when they differ from a plain
+  (`other: false`, `hideNumbers`, `dms: false`, `color`) are stored only when they differ from a plain
   vote; `test/fixtures/picture-vote-3.46.2.json` pins what an older vote looks like.
   Ideas typed under "Other" are public at once (Kyle's decision); `!picvote hide @user`
   takes them off the open vote and every past result, but on a test vote only off that
@@ -200,6 +200,17 @@ a message box unless Kyle asked for that post; add new traps to the list.
   by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result.
+- **Private messages to voters** (v3.48.0, same two files, called letters there) are
+  the least important thing the bot does: they have a queue of their own, and no click,
+  closing or result may ever wait for one or fail with one. `vote.letters` says which
+  message belongs to whom and goes away with the vote. The save that closes a vote also
+  saves `mailings`, the ids of who still gets the result; it is empty again once they
+  have it, or after 24 hours. `quiet` is who switched them off, for good. Before a first
+  message the bot looks into the private chat for one with the same link, so a lost
+  answer is found again instead of sent twice: the message about the vote links to the
+  vote, the one with the result links to the result, and that has to stay so. Typed ideas
+  are never in the message with the result, because `hide` could not take them out of it.
+  The switch (`pv:dm:off`, `pv:dm:on`) is pressed where there is no server and no member.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
