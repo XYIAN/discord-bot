@@ -4,6 +4,15 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.50.1] - 2026-12-23
+
+The ⚔️ in the welcome message works now.
+
+- ⚔️ **Are you in one of our guilds, but without its Guild Verified role?** React with ⚔️ on the private message XY Elder sent you when you joined. The officials then get your request. Before, that reaction never reached the bot.
+- 📬 XY Elder now writes back whether your request was sent. If you have the role already, you don't need to do anything.
+- **Did you press it before and nothing happened?** Press the ⚔️ twice: once to take yours off, once to add it again. The one from XY Elder stays there.
+- **No private message from XY Elder, or no answer?** Ask an official.
+
 ## [3.50.0] - 2026-12-23
 ### A picture vote can show who voted for what
 - 👥 **Who voted?** A picture vote can now have this button. Vote first, then press it, and you see who picked which picture. Once that vote closes, the button is under the result, and everybody can use it.
