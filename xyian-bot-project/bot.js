@@ -61,6 +61,7 @@ const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
+const home = require('./lib/home-server');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
 const dailyReset = require('./lib/daily-reset');
@@ -933,7 +934,7 @@ async function runMonthlyAward(guild, month) {
 
 async function maybeRunMonthlyAward() {
     const month = monthlyAward.dueMonth(monthlyAwardState, Date.now());
-    const guild = client.guilds.cache.first();
+    const guild = home.of(client);
     if (!month || !guild || monthlyAwardRunning) return;
     monthlyAwardRunning = true;
     try { await runMonthlyAward(guild, month); }
@@ -2141,7 +2142,7 @@ const pictureVote = createPictureVote({
 });
 
 // The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
-client.on('interactionCreate', pictureVote.interaction);
+client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
@@ -2197,7 +2198,7 @@ function saveWelcomeDmMessages() {
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-client.on('messageReactionAdd', async (reaction, user) => {
+client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (reaction, user) => {
     if (user.bot) return;
 
     try { await recordReactionActivity(reaction, user); }
@@ -2272,14 +2273,14 @@ client.on('messageReactionAdd', async (reaction, user) => {
     } catch (e) {
         console.error('❌ Reaction-role error:', e.message);
     }
-});
+}));
 
 // ── Welcome message ─────────────────────────────────────────────────────────
 // Flow: (1) ArchAddict role, (2) public welcome in #general (required), (3) personal DM.
 // Each step is isolated — a failure on one must not block the others.
 
 const processedMembers = new Set();
-client.on('guildMemberAdd', async (member) => {
+client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
     if (processedMembers.has(member.id)) return;
     processedMembers.add(member.id);
     if (processedMembers.size > 500) {
@@ -2372,7 +2373,7 @@ client.on('guildMemberAdd', async (member) => {
         }
         saveWelcomeDmMessages();
     } catch { /* DMs disabled */ }
-});
+}));
 
 // ── Server records ──────────────────────────────────────────────────────────
 // Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
@@ -2417,7 +2418,7 @@ const spamTracker = new Map();
 const ACCESS_NOTICE_STORE = 'access-notices';
 const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
 
-client.on('messageCreate', async (message) => {
+client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -3698,7 +3699,7 @@ client.on('messageCreate', async (message) => {
         await sendToAdmin({ content: `🚨 Q&A error: ${e.message}\nQuestion: ${message.content.substring(0, 100)}` });
         try { await message.reply('Something went wrong. Please try again later.'); } catch { /* best effort */ }
     }
-});
+}));
 
 // ── Error handling ──────────────────────────────────────────────────────────
 
@@ -3748,7 +3749,8 @@ client.once('clientReady', async () => {
 
     // Resolve general channel ID for stale-message cleanup
     try {
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
+        if (!guild) console.error(`❌ The bot is not in its own server (${home.id}, lib/home-server.js), so it answers nobody.`);
         if (guild) {
             const channels = await guild.channels.fetch();
             const general = channels.find(ch =>
@@ -3837,11 +3839,11 @@ client.once('clientReady', async () => {
         if (ledgerSize === 0 && !unreadable && !damaged) {
             console.error('❌ Contribution ledger is EMPTY — contributor ranks cannot be computed. Check the data volume.');
         }
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
         if (guild) {
             await reconcileContributorRoles(guild, { reason: 'startup' });
             setInterval(() => {
-                const g = client.guilds.cache.first();
+                const g = home.of(client);
                 if (g) reconcileContributorRoles(g, { reason: 'daily' }).catch(e => console.error(`❌ Daily reconcile failed: ${e.message}`));
             }, 24 * 60 * 60 * 1000);
         }
