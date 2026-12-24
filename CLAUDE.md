@@ -217,7 +217,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   voted for must never move to another position, not in several steps either:
   `vote.reworded` has the earlier names. The menu and the box carry the number of changes
   in their id, so an old panel cannot add days twice or overwrite newer words.
-- **The board of a picture vote** (v3.55.0, `lib/vote-board.js`): with a picture for every
+- **The board of a picture vote** (v3.52.0, `lib/vote-board.js`): with a picture for every
   choice, all of them go up as ONE picture, two in a row. **Two pictures side by side in a post are
   whole on a computer, also in a narrow window, but the phone app cuts an eighth off the left and the
   right of each** (seen on Kyle's iPhone, 23 December 2026). One picture is whole on both. The single

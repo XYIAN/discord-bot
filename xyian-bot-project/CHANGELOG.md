@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.55.0] - 2026-12-23
+## [3.52.0] - 2026-12-23
 ### Picture votes look right on your phone
 - 📱 **Nothing is cut off any more.** On a phone, the pictures of a vote lost a piece on the left and on the right. New votes show all of them together in one large picture, and you see every one whole, on a phone and on a computer.
 - 🔍 Tap the picture to see it larger. Each choice still has its own small picture next to its name.

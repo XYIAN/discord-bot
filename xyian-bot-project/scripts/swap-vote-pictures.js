@@ -10,7 +10,7 @@
 // The votes are in the bot's own records, not in the post, so only the post changes. The pictures keep their
 // names (1.png, 2.png, …): the running bot points at those names with every edit, and takes the winner's picture for
 // the result from the post. The large picture of a vote is one picture made of all of them (board.webp, or board-other.webp
-// with the tile for Other on it). It is made new here, without asking for it. A vote from before version 3.55.0 has none, and
+// with the tile for Other on it). It is made new here, without asking for it. A vote from before version 3.52.0 has none, and
 // there the tile (other.png) is added.
 //
 // Refuses anything but an open vote, any other set of names, a post whose numbers changed while it was working, and

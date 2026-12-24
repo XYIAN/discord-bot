@@ -220,7 +220,7 @@ function createVote({ id, question, choices, days, images, board, guildId, chann
 // ── The panel of `!picvote new` ─────────────────────────────────────────────
 // A draft becomes a vote with the SAME id, so one panel can never open two.
 
-/** `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.55.0 has neither. */
+/** `board`: the name of the one on the panel. False when it cannot be made, so that nobody tries again. A panel from before version 3.52.0 has neither. */
 const createDraft = ({ id, question, choices, days, images, board, by, now, fromMembers }) => ({ id, question, choices, days, images, ...(board === undefined ? {} : { board }), by, at: now, ...(fromMembers ? { fromMembers } : {}) });
 /** The panel shows no board yet, or one that does not fit any more. */
 const needsBoard = (draft) => draft.board !== false && Boolean(boardName(draft)) && draft.board !== boardName(draft);

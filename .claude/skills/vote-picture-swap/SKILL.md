@@ -20,7 +20,7 @@ messages that voters already have do not change. They link to the post.
 
 - `1.png` is the first choice, `2.png` the second, and so on. **Name all of them,**
   also the ones that stay as they are. The script makes the large picture of all of them new
-  (`board.webp` or `board-other.webp`). A vote from before version 3.55.0 has none: there the
+  (`board.webp` or `board-other.webp`). A vote from before version 3.52.0 has none: there the
   script adds the tile for Other.
 - The same size as before, square, with the same border on every one.
 - The file has to be what the name says. The post shows `1.png` and you have a JPEG?
