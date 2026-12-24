@@ -5550,6 +5550,23 @@ test('Discord never answers in #general: the vote closes on time, its result and
     await w.say(START, { files: [pic()] });
     assert.strictEqual(w.state().open.length, 1);
 });
+test('the last call is missed, the vote gets one more day, and it is missed again: a line in the log for each', async () => {
+    const w = await nearlyThere(), missed = () => w.reports.filter((r) => /last call .*did not get through, so there is none/.test(r)).length;
+    w.onSend = (phase, p, id) => { if (id === 'general') throw unavailable(); };
+    await quietly(() => w.run(CLOSES - 30 * MINUTE, 5 * MINUTE));
+    assert.strictEqual(missed(), 1);
+    await (await editing(w)).days(1);
+    await quietly(() => w.run(CLOSES + DAY + 5 * MINUTE, 5 * MINUTE));
+    assert.deepStrictEqual([missed(), w.results().map((m) => m.at), inGeneral(w).length], [2, [CLOSES + DAY], 0]);
+
+    const v = await nearlyThere();
+    v.onSend = w.onSend;
+    await quietly(() => v.run(CLOSES - 30 * MINUTE, 5 * MINUTE));
+    v.onSend = null;
+    await (await editing(v)).days(1);
+    await v.run(CLOSES + DAY + 5 * MINUTE, 5 * MINUTE);
+    assert.deepStrictEqual([v.reports.filter((r) => /did not get through/.test(r)).length, inGeneral(v).length, /^🏆/.test(inGeneral(v)[0].body.content)], [1, 1, true], 'and when it works the second time, there is one');
+});
 test('the line cannot be changed into the result: retried for a day, then left alone with one line in the log', async () => {
     const w = await nearlyThere();
     await w.run(CLOSES - HOUR, 10 * MINUTE);

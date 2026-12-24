@@ -128,7 +128,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         if (await callIsThere(id)) return;
         const vote = openVote(id), channelId = generalId();                     // only now: it can have ended, or have more days
         if (!vote || !P.callDue(vote, now())) return;
-        setCall(id, { for: vote.closesAt, channelId, triedAt: now() });
+        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined });   // with more days it can be missed a second time
         const payload = P.callMessage(openVote(id), urlOf(vote));
         const sent = await (await client.channels.fetch(channelId)).send({ ...payload, nonce: `pv-${id}-c`, enforceNonce: true });
         if (openVote(id)) return setCall(id, { messageId: sent.id, text: payload.content });
