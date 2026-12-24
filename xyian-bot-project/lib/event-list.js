@@ -8,7 +8,8 @@
  *
  * WHAT DISCORD DEMANDS of an event that is in no voice channel ("external"):
  *   - An end. Most entries of the calendar have none, because the game prints none. Such an event is shown for its first
- *     24 hours, and its text says that the game does not say when it ends. No text here may ever name an end for one.
+ *     24 hours, and its text says that the game does not say when it ends, or how long it lasts when a source prints that
+ *     (`lasts` in the calendar). No text here may ever name an end for one.
  *   - A start in the future. What has begun already cannot be put in the list any more, so it is left out: a later
  *     start would be a wrong date. Once an event has begun, its start cannot be changed, and once it is over nothing can.
  *   - Discord starts and ends it by itself, at the two times.
@@ -25,6 +26,7 @@
  * announced already: in the daily reset, in the last call, and by the post itself.
  */
 
+const { createHash } = require('crypto');
 const { EVENTS, parseDay, dayLabel, longDayLabel, sentence } = require('./event-calendar');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,9 +60,15 @@ const short = (text, max) => (text.length <= max ? text : `${text.slice(0, max -
 
 // ── One entry of the calendar as an event ───────────────────────────────────
 
-/** "Guild Expedition sign-up" → "guild-expedition-sign-up". Every round of a weekly entry has the same one. */
+/**
+ * "Guild Expedition sign-up" → "guild-expedition-sign-up". Every round of a weekly entry has the same one.
+ * A name with letters that do not fit in there, such as 龍, also gets a short hash: without it all of them had the same code.
+ */
 function codeOf(entry) {
-    return short(entry.name, LIMITS.name).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const name = short(entry.name, LIMITS.name).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+    const code = name.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (code && !/[\p{L}\p{N}]/u.test(name.replace(/[a-z0-9]/g, ''))) return code;
+    return `${code && `${code}-`}${createHash('sha256').update(name).digest('hex').slice(0, 8)}`;
 }
 
 /** The code in the last line of an event's text, or null when we did not write it. */
@@ -85,7 +93,8 @@ function timesOf(entry) {
 function endLine(entry) {
     if (entry.end !== null) return `The last day is ${longDayLabel(parseDay(entry.end))} (UTC, the game's clock). Do not wait for the last hour.`;
     const firstDayOnly = 'Here you see only its first day.';
-    return entry.told === 'always' ? `This change stays. ${firstDayOnly}` : `The game does not say when it ends. ${firstDayOnly} It can go on after that.`;
+    if (entry.told === 'always') return `This change stays. ${firstDayOnly}`;
+    return entry.lasts ? `${entry.lasts} ${firstDayOnly}` : `The game does not say when it ends. ${firstDayOnly} It can go on after that.`;
 }
 
 function describe(entry) {
@@ -100,19 +109,21 @@ function describe(entry) {
 }
 
 /**
- * The events the list should have, each as { code, name, description, place, start, end, endKnown }, the next one first.
- * Of entries with the same name only the first that is not over: a weekly one is in the list once, not twelve times.
+ * The events the list should have, each as { code, name, description, place, start, end, endKnown, weekly, later }, the
+ * next one first. Of entries with the same name only the first that is not over: a weekly one is in the list once, not
+ * twelve times. The rounds after it are in `later`, for when that one cannot be put in the list any more.
  */
 function wanted(now, events = EVENTS, cfg = CONFIG) {
-    const cards = new Map();
+    const rounds = new Map();
     for (const entry of events) {
         const times = timesOf(entry);
         if (!times || times.end <= now) continue;
         const code = codeOf(entry);
-        if (cards.has(code) && cards.get(code).start <= times.start) continue;
-        cards.set(code, { code, name: short(entry.name, LIMITS.name), description: describe(entry), place: cfg.place, ...times, endKnown: entry.end !== null });
+        const card = { code, name: short(entry.name, LIMITS.name), description: describe(entry), place: cfg.place, ...times, endKnown: entry.end !== null, weekly: Boolean(entry.round) };
+        rounds.set(code, [...(rounds.get(code) || []), card]);
     }
-    return [...cards.values()].sort((a, b) => a.start - b.start || a.name.localeCompare(b.name));
+    const nextFirst = (a, b) => a.start - b.start || a.name.localeCompare(b.name);
+    return [...rounds.values()].map((cards) => { const [card, ...later] = cards.sort(nextFirst); return { ...card, later }; }).sort(nextFirst);
 }
 
 // ── As Discord writes it ────────────────────────────────────────────────────
@@ -147,9 +158,10 @@ function ownEvents({ list, made, botId, now }) {
  *
  *   make       [card]                         missing, and it starts within the next `daysAhead` days
  *   change     [{ card, event, fields }]
- *   remove     [{ event, why }]               ours, and the calendar does not have it like that any more
+ *   remove     [{ event, why, copy }]         ours, and the calendar does not have it like that any more, or a second copy
  *   keep       [{ card, event }]              as it should be
- *   late       [card]                         has begun and is not in the list: Discord takes no start in the past
+ *   late       [card]                         has begun and is not in the list: Discord takes no start in the past. Of a weekly
+ *                                             one the next round takes its place at once
  *   takenDown  [card]                         we made it and somebody removed it. It stays away
  *   noRoom     [card]                         the list of the server is full
  */
@@ -162,29 +174,27 @@ function plan({ now, list, made, botId, events = EVENTS, cfg = CONFIG }) {
         ours.set(code, [...(ours.get(code) || []), event]);
     }
 
-    for (const card of wanted(now, events, cfg)) {
-        const { code } = card, known = made[code], found = ours.get(code) || [];
+    for (const { later, ...first } of wanted(now, events, cfg)) {
+        const { code } = first, known = made[code], found = ours.get(code) || [];
         ours.delete(code);
-        const event = found.find((e) => known && e.id === known.id) || found[0];
-        for (const e of found) if (e !== event) result.remove.push({ event: e, why: 'it was in the list twice' });
+        // Discord changes only the start of an event that has not begun, and only to a time in the future. Of two copies the
+        // older one stays, whichever of them we remember: two bots that clean up at the same moment then keep the same one.
+        const eventFor = (c) => found.find((e) => FIELDS.start.read(e) === c.start || (e.status === STATUS.active) === (c.start <= now));
+        const rounds = [first, ...later];
+        while (rounds.length && !eventFor(rounds[0]) && rounds[0].start <= now + TOO_LATE_MS) result.late.push(rounds.shift());
+        const [card] = rounds, event = card && eventFor(card);
+        for (const e of found) if (e !== event) result.remove.push({ event: e, why: event ? 'it was in the list twice' : 'the calendar has another day now', copy: Boolean(event) });
 
         if (event) {
-            const moved = FIELDS.start.read(event) !== card.start, active = event.status === STATUS.active, begun = card.start <= now;
-            // Discord changes only the start of an event that has not begun, and only to a time in the future.
-            if (!moved || active === begun) {
-                const fields = Object.keys(FIELDS).filter((f) => !(f === 'start' && active) && FIELDS[f].read(event) !== card[f]);
-                if (cfg.cover !== null && (!known || known.cover !== cfg.cover)) fields.push('cover');
-                result[fields.length ? 'change' : 'keep'].push({ card, event, ...(fields.length ? { fields } : {}) });
-                continue;
-            }
-            result.remove.push({ event, why: 'the calendar has another day now' });
+            const active = event.status === STATUS.active;
+            const fields = Object.keys(FIELDS).filter((f) => !(f === 'start' && active) && FIELDS[f].read(event) !== card[f]);
+            if (cfg.cover !== null && (!known || known.cover !== cfg.cover)) fields.push('cover');
+            result[fields.length ? 'change' : 'keep'].push({ card, event, ...(fields.length ? { fields } : {}) });
+        } else if (card && card.start <= now + cfg.daysAhead * DAY_MS) {
+            result[!found.length && known && known.start === card.start ? 'takenDown' : 'make'].push(card);
         }
-        if (card.start <= now + TOO_LATE_MS) result.late.push(card);
-        else if (card.start > now + cfg.daysAhead * DAY_MS) continue;
-        else if (!event && known && known.start === card.start) result.takenDown.push(card);
-        else result.make.push(card);
     }
-    for (const event of [...ours.values()].flat()) result.remove.push({ event, why: 'the calendar does not have it any more' });
+    for (const event of [...ours.values()].flat()) result.remove.push({ event, why: 'the calendar does not have it any more', copy: false });
 
     const room = Math.max(0, LIMITS.events - list.filter((e) => Object.values(STATUS).includes(e.status)).length + result.remove.length);
     result.noRoom = result.make.splice(room);
@@ -201,6 +211,8 @@ const lastDay = (card) => (card.endKnown ? `last day ${dayLabel(card.end / DAY_M
 const linkTo = (event) => `https://discord.com/events/${event.guild_id}/${event.id}`;
 const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const names = (cards) => cards.map((c) => c.name).join(', ');
+/** The same, with `words` behind a weekly one: only that round is meant. */
+const namesOfRounds = (cards, words) => cards.map((c) => (c.weekly ? `${c.name} (${words})` : c.name)).join(', ');
 const WORD_OF = { name: 'the name', description: 'the text', place: 'the place', cover: 'the picture', end: 'the end' };
 
 const changed = ({ card, event, fields }) => fields.map((f) => (f === 'start' ? `the start, from ${when(FIELDS.start.read(event))} to ${when(card.start)}` : WORD_OF[f])).join(', ');
@@ -236,13 +248,19 @@ const text = {
         return `✅ The event list is **on**. ${work ? `I am going to ${work}. #debug-logs says when that is done.` : 'Nothing has to be done right now.'}\nI compare it with the game calendar once a day and after every start. \`!events\` shows the list, \`!events off\` stops it, \`!events off clear\` also takes my events away.`;
     },
     off: () => '⏸️ The event list is **off**. The events that are in it stay, and nobody looks after them now. `!events off clear` takes mine away.',
+    /** The answer to an `!events on` that was still waiting for Discord when `!events off` was typed. */
+    overtaken: () => '⏸️ You typed `!events off` after this `!events on`, so this one changed nothing.',
     clearing: () => '🗑️ The event list is **off**, and I now take my own events away. Events made by people stay. #debug-logs says when it is done.',
 
     /** The line for #debug-logs, or null when nothing was done. */
-    done: ({ made, changed: edited, removed }) => {
-        const parts = [made.length && `made ${made.join(', ')}`, edited.length && `changed ${edited.join(', ')}`, removed.length && `removed ${removed.join(', ')}`].filter(Boolean);
+    done: ({ made, found, changed: edited, removed }) => {
+        const parts = [made.length && `made ${made.join(', ')}`, found.length && `found again ${found.join(', ')}`, edited.length && `changed ${edited.join(', ')}`, removed.length && `removed ${removed.join(', ')}`].filter(Boolean);
         return parts.length ? `📅 **Event list**: ${parts.join(' · ')}` : null;
     },
+    failed: (why) => `❌ **Event list** did not go through and is retried until it does: ${why}`,
+    /** What goes wrong with one event does not stop the others, so the line says which ones. */
+    refused: (some) => `Discord refused ${some.map(({ name, why }) => `${name} (${short(why, 200)})`).join(', ')}`,
+    fine: () => '✅ **Event list**: it went through now.',
     cleared: (n) => `📅 **Event list**: it is off, and ${n ? `${many(n, 'event')} of mine ${n === 1 ? 'is' : 'are'} removed` : 'there was nothing of mine to remove'}.`,
     noRoom: (cards) => `⚠️ **Event list**: Discord allows ${LIMITS.events} events in one server and the list is full. Not made: ${names(cards)}. Somebody has to remove old ones.`,
 
@@ -285,8 +303,8 @@ const text = {
                 ...part(`✏️ I would change ${p.change.length}`, p.change.map((c) => line(c.card, changed(c)))),
                 ...part(`🗑️ I would remove ${p.remove.length}`, p.remove.map((r) => `• ${r.event.name}, because ${r.why}`)),
                 ...part(`✅ Stays as it is: ${p.keep.length}`, p.keep.map((k) => line(k.card, `starts ${when(k.card.start)} · ${lastDay(k.card)}`))),
-                ...part('🙈 Somebody removed these, so they stay away', p.takenDown.length ? [`${names(p.takenDown)}. \`!events on\` brings them back.`] : []),
-                ...part('⏭️ Already started, and Discord takes no start in the past', p.late.length ? [names(p.late)] : []),
+                ...part('🙈 Somebody removed these, so they stay away', p.takenDown.length ? [`${namesOfRounds(p.takenDown, 'only this round')}. \`!events on\` brings them back.`] : []),
+                ...part('⏭️ Already started, and Discord takes no start in the past', p.late.length ? [namesOfRounds(p.late, 'this round')] : []),
                 ...part('⚠️ No room: Discord allows 100 events', p.noRoom.length ? [names(p.noRoom)] : []),
                 ...(numberOf.size + p.remove.length + p.takenDown.length + p.late.length + p.noRoom.length ? [] : ['', 'The calendar has nothing for the list right now.']),
             ]),

@@ -93,26 +93,34 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
     // ── Doing it ──
 
     let first = true;       // after a start, and after `!events on`
+    let trouble = null;     // the error #debug-logs was told about, until it went through
     let lookAgainAt = Infinity;
 
     const today = () => Math.floor((now() - SETTLE_MS) / DAY_MS);
 
     async function bringInLine() {
         const plan = compare(await read());
-        const done = { made: [], changed: [], removed: [] }, refused = [];
+        const done = { made: [], found: [], changed: [], removed: [] }, refused = [];
 
-        // What we know about each event now. This also takes over the ones that were only found by their code.
+        // What we know about each event now. The ones that were only found by their code are taken over: we made them, and
+        // the answer got lost.
+        for (const { card, event } of [...plan.keep, ...plan.change]) {
+            const known = state.made[card.code];
+            if (known && known.id === event.id) continue;
+            state.made[card.code] = { id: event.id, start: Date.parse(event.scheduled_start_time) };
+            done.found.push(card.name);
+        }
         for (const { card, event } of plan.keep) remember({ ...card, start: Date.parse(event.scheduled_start_time) }, event);
         const wanted = new Set([...plan.keep, ...plan.change].map((x) => x.card.code).concat(plan.takenDown.map((c) => c.code)));
         for (const code of Object.keys(state.made)) if (!wanted.has(code)) delete state.made[code];
 
         const work = [
-            ...plan.remove.map(({ event }) => async () => {
+            ...plan.remove.map(({ event, copy }) => [event.name, async () => {
                 await client.rest.delete(route(event), { reason }).catch((e) => { if (!isGone(e)) throw e; });
                 forget(event.id);
-                done.removed.push(event.name);
-            }),
-            ...plan.change.map(({ card, event, fields }) => async () => {
+                done.removed.push(copy ? `a second ${event.name}` : event.name);
+            }]),
+            ...plan.change.map(({ card, event, fields }) => [card.name, async () => {
                 try {
                     await client.rest.patch(route(event), { body: { ...R.bodyWith(card, fields), ...(fields.includes('cover') ? picturePart() : {}) }, reason });
                 } catch (e) {
@@ -121,27 +129,27 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
                 }
                 remember(card, event);
                 done.changed.push(card.name);
-            }),
-            ...plan.make.map((card) => async () => {
+            }]),
+            ...plan.make.map((card) => [card.name, async () => {
                 const event = await post(Routes.guildScheduledEvents(ourServer().id), { body: { ...R.newBody(card), ...picturePart() }, reason });
                 lookAgainAt = now() + LOOK_AGAIN_MS;
                 remember(card, event);
                 done.made.push(card.name);
-            }),
+            }]),
         ];
         if (work.length && !await allowed()) throw new Error('my role needs the right "Create Events" (Server Settings, Roles)');
         try {
-            for (const step of work) {
+            for (const [name, step] of work) {
                 if (!state.enabledAt) break;                     // `!events off` came in between
-                try { await step(); } catch (e) { if (!isAboutThisOne(e)) throw e; refused.push(e.message.replace(/\s+/g, ' ')); }
+                try { await step(); } catch (e) { if (!isAboutThisOne(e)) throw e; refused.push({ name, why: e.message.replace(/\s+/g, ' ') }); }
                 mustSave();
             }
         } finally {
             const line = R.text.done(done);
             if (line) await tell(line);
         }
-        if (refused.length) throw new Error(`Discord refused ${refused.length} of them: ${refused[0]}`);
         if (!state.enabledAt) return;
+        if (refused.length) throw Object.assign(new Error(R.text.refused(refused)), { refused: true });
         if (plan.noRoom.length) await tell(R.text.noRoom(plan.noRoom));
         state.comparedDay = today();
         mustSave();
@@ -154,6 +162,7 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
         }
         state.made = {};
         state.clearing = false;
+        trouble = null;
         mustSave();
         await tell(R.text.cleared(own.length));
     }
@@ -164,6 +173,8 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
         lookAgainAt = Infinity;
         await bringInLine();
         first = false;
+        if (trouble && state.enabledAt) await tell(R.text.fine());
+        trouble = null;
         return undefined;
     }
 
@@ -184,13 +195,20 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
             first = true;
             retryAt = now() + Math.min(60, 5 * 2 ** failures++) * MINUTE_MS;
             console.error(`❌ Event list failed (will retry): ${e.message}`);
-            if (failures === 1) await tell(`❌ **Event list** did not go through and is retried until it does: ${e.message}`);
+            if (!state.enabledAt && !state.clearing) return;     // turned off in the meantime: nothing is retried
+            // Once, and again when Discord refuses another event than the one we told about.
+            if (failures > 1 && !(e.refused && e.message !== trouble)) return;
+            trouble = e.message;
+            await tell(R.text.failed(e.message));
         }
     });
     /** Start at once, without making the answer to a command wait for it. */
     const startNow = () => { first = true; retryAt = 0; failures = 0; tick(); };
 
     // ── Commands ──
+
+    /** How often `off` or `off clear` was typed. An `on` that was typed before one of them changes nothing any more. */
+    let stops = 0;
 
     const actions = {
         '': () => inTurn(async () => {
@@ -203,23 +221,31 @@ function createEventList({ client, state, save, report, now = Date.now, events, 
             const cards = R.numbered(plan), card = cards[number - 1];
             return card ? R.text.card(card) : R.text.noSuchNumber(cards.length);
         }),
-        on: () => inTurn(async () => {
-            if (!await allowed()) return R.text.noRight();
-            const list = await read();
-            // Typed again it also brings back what somebody removed by hand: forget what is not in the list.
-            const made = Object.fromEntries(Object.entries(state.made).filter(([, m]) => list.some((e) => e.id === m.id)));
-            commit({ made, enabledAt: state.enabledAt || now(), clearing: false });
-            const answer = R.text.on(compare(list));
-            startNow();
-            return answer;
-        }),
-        // Not in turn: these two stop a comparison that is still sending.
+        on: () => {
+            const before = stops;
+            return inTurn(async () => {
+                if (!await allowed()) return R.text.noRight();
+                const list = await read();
+                // All of that can take long, and the last word counts. From here to the save nothing waits any more.
+                if (stops !== before) return R.text.overtaken();
+                // Typed again it also brings back what somebody removed by hand: forget what is not in the list.
+                const made = Object.fromEntries(Object.entries(state.made).filter(([, m]) => list.some((e) => e.id === m.id)));
+                commit({ made, enabledAt: state.enabledAt || now(), clearing: false });
+                const answer = R.text.on(compare(list));
+                startNow();
+                return answer;
+            });
+        },
+        // Not in turn: these two stop a comparison that is still sending, and an `on` that is still waiting.
         off: () => {
+            stops++;
+            trouble = null;
             state.enabledAt = null;
             mustSave();
             return state.clearing ? R.text.clearing() : R.text.off();
         },
         clear: () => {
+            stops++;
             commit({ enabledAt: null, clearing: true });
             startNow();
             return R.text.clearing();

@@ -2626,9 +2626,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote\n' +
-                        '`!events` — Game events in the event list'
+                        '`!herovote on` / `off` — The automatic hero vote'
                     )
+                    .addFields({ name: '📅 Game events (owner only)', value: '`!events` — What is in the server\'s event list (also `preview`, `on`, `off`, `off clear`)' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });

@@ -99,6 +99,8 @@ function world({ at = TYPED_ON, events = [entry()], cfg = R.CONFIG } = {}) {
             save: (s) => { if (w.saveWorks) w.disk = JSON.stringify(s); return w.saveWorks; }, report: async (t) => { w.reports.push(t); } });
         return w;
     };
+    /** A second bot that runs at the same time, with its own copy of the state. */
+    w.twin = () => createEventList({ client: w.client, cfg: w.cfg, events: w.events, now: () => w.now, state: JSON.parse(w.disk), save: () => true, report: async (t) => { w.reports.push(t); } });
     w.say = async (text) => { const reply = await w.desk.command(text); await w.desk.idle(); return typeof reply === 'string' ? reply : reply.embeds[0].description; };
     w.tick = async () => { await w.desk.tick(); return w; };
     /** Let time pass with the timer running. */
@@ -160,12 +162,18 @@ test('every entry of the calendar fits Discord on every day, and says the truth 
             if (source.end) assert.match(card.description, /The last day is \w+day, \d+ \w+ \(UTC/);
             else {
                 assert.strictEqual(card.end - card.start, DAY);
-                assert.match(card.description, source.told === 'always' ? /This change stays\. Here you see only its first day\./ : /The game does not say when it ends\./);
+                assert.ok(card.description.includes(`\n\n${source.told === 'always' ? 'This change stays.' : source.lasts || 'The game does not say when it ends.'} Here you see only its first day.`), card.description);
                 assert.doesNotMatch(card.description.replace('The game does not say when it ends.', ''), /\bends?\b|last day|until|\bover\b/i, card.name);
             }
         }
     }
     assert.strictEqual(seen.size, EVENTS.length, 'each one was looked at');
+});
+test('an entry whose length is known says it, and not that nobody knows: Season 6 is 12 weeks long, as the bot answers too', () => {
+    const [card] = R.wanted(EVE, [entry({ start: '2026-12-28', told: '2027-03-21', lasts: 'A season lasts 12 weeks.' })]);
+    assert.match(card.description, /^It matters\.\n\nA season lasts 12 weeks\. Here you see only its first day\.\n\nWant to know more/);
+    const season = EVENTS.find((e) => e.name === 'Guild Expedition Season 6');
+    if (season) assert.ok(R.describe(season).includes('\n\nA season lasts 12 weeks. Here you see only its first day.\n\n'));   // the entry is deleted one day
 });
 test('names and reasons that are too long are cut, the end and our code never', () => {
     const [card] = R.wanted(TYPED_ON, [entry({ name: 'N'.repeat(300), why: `${'w'.repeat(3000)}.` })]);
@@ -177,6 +185,17 @@ test('names and reasons that are too long are cut, the end and our code never', 
 test('no two entries share a code by accident: same code, same name', () => {
     const names = new Map();
     for (const e of EVENTS) { const code = R.codeOf(e); assert.match(code, /^[a-z0-9]+(-[a-z0-9]+)*$/); assert.strictEqual(names.get(code) || e.name, e.name); names.set(code, e.name); }
+});
+test('names without Latin letters are told apart, and found again after the ids are lost', async () => {
+    const events = [entry({ name: '龍' }), entry({ name: '王' }), entry({ name: '龍 2' }), entry({ name: '王 2' }), entry({ name: '🎉' })];
+    const codes = events.map(R.codeOf);
+    assert.strictEqual(new Set(codes).size, 5, codes.join());
+    for (const code of codes) assert.match(code, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+    assert.strictEqual(R.codeOf({ name: 'Fête d’Été, part 2' }), 'fete-d-ete-part-2', 'an accent is no reason for a hash');
+    const w = await on({ events });
+    w.disk = JSON.stringify({ enabledAt: 1 });
+    await w.restart().tick();
+    assert.deepStrictEqual([w.list.length, w.sent('POST').length], [5, 5]);
 });
 test('the question we tell members to ask reaches the AI', () => {
     for (const card of R.wanted(0)) {
@@ -272,6 +291,17 @@ test('of a weekly entry only the next round is in the list, for the whole season
     assert.deepStrictEqual([seen[0], seen[1], seen[11]], [['2026-12-28', '2026-12-24'], ['2027-01-04', '2026-12-30'], ['2027-03-15', '2027-03-10']], 'made on the day after the last round');
     assert.deepStrictEqual(w.names(), [], 'the season is over');
     assert.deepStrictEqual([w.sent('DELETE').length, w.sent('PATCH').length, w.reports.filter((r) => /❌|⚠️/.test(r)).length], [0, 0, 0]);
+});
+test('turned on while a round is running: the next round is in the list at once, and stays', async () => {
+    const w = await on({ at: T('2026-12-28T10:00:00Z'), events: DECEMBER });
+    const signUps = () => w.list.filter((e) => e.status < 3 && e.name === 'Guild Expedition sign-up').map((e) => e.scheduled_start_time.slice(0, 10));
+    assert.deepStrictEqual(signUps(), ['2027-01-04']);
+    assert.match(await w.say('preview'), /Already started, and Discord takes no start in the past\*\*\n[^\n]*Guild Expedition sign-up \(this round\)/);
+    await w.run(T('2027-01-03T23:00:00Z'));
+    assert.deepStrictEqual(signUps(), ['2027-01-04']);
+    assert.deepStrictEqual([w.sent('PATCH').length, w.sent('DELETE').length, w.sent('POST').filter((r) => /sign-up/.test(r.body.name)).length], [0, 0, 1], 'the comparisons of these days leave it alone');
+    await w.run(T('2027-01-06T01:00:00Z'));
+    assert.deepStrictEqual(signUps(), ['2027-01-11'], 'and then it goes on as always');
 });
 test('a round that Discord has not closed yet at midnight is not mistaken for the next one', async () => {
     const weekly = [1, 8].map((d, i) => entry({ name: 'Sign-up', start: day(T('2027-03-01T00:00:00Z') + d * DAY), end: day(T('2027-03-02T00:00:00Z') + d * DAY), round: i + 1 }));
@@ -373,8 +403,10 @@ test('one of ours that somebody removed stays away, until the owner types on aga
 test('a removed round does not keep the next round away', async () => {
     const w = await on({ events: [entry({ name: 'Sign-up', start: '2027-03-02', end: '2027-03-03', round: 1 }), entry({ name: 'Sign-up', start: '2027-03-09', end: '2027-03-10', round: 2 })] });
     w.list.length = 0;
-    await w.run(T('2027-03-03T23:00:00Z'));
-    assert.deepStrictEqual(w.names(), []);
+    await w.run(T('2027-03-01T23:00:00Z'));
+    await w.restart().tick();
+    assert.deepStrictEqual(w.names(), [], 'this round stays away');
+    assert.match(await w.say('preview'), /so they stay away\*\*\nSign-up \(only this round\)\. `!events on` brings them back\./);
     await w.run(T('2027-03-04T01:00:00Z'));
     assert.deepStrictEqual(w.list.map((e) => e.scheduled_start_time.slice(0, 10)), ['2027-03-09']);
 });
@@ -391,7 +423,41 @@ test('an answer that got lost: the event is found again, not made twice', async 
     assert.deepStrictEqual(JSON.parse(w.disk).made, {}, 'and we do not know that');
     await quietly(() => w.run(w.now + 10 * MINUTE, MINUTE));
     assert.deepStrictEqual([w.names(), w.sent('POST').length], [['Other', 'Test Event'], 2]);
-    assert.strictEqual(w.reports.filter((r) => /did not go through/.test(r)).length, 1);
+    assert.match(w.reports[0], /^❌ \*\*Event list\*\* did not go through/);
+    assert.deepStrictEqual(w.reports.slice(1), ['📅 **Event list**: made Test Event · found again Other', '✅ **Event list**: it went through now.'], 'and the log says how it ended, once');
+    await w.run(w.now + 2 * DAY);
+    assert.strictEqual(w.reports.length, 3);
+});
+test('an answer that got lost, and the event needs a change that Discord refuses: found again is said once', async () => {
+    const w = world();
+    w.onRequest = (when, r) => { if (when === 'after' && r.method === 'POST') throw noAnswer(); if (when === 'before' && r.method === 'PATCH') r.body.description = 'x'.repeat(1001); };
+    await quietly(() => w.say('on'));
+    await quietly(() => w.release([entry({ why: 'other words.' })]));
+    await quietly(() => w.run(w.now + 6 * HOUR));
+    assert.deepStrictEqual([w.sent('POST').length, w.reports.filter((r) => /found again Test Event/.test(r)).length], [1, 1]);
+    assert.ok(w.sent('PATCH').length > 3);
+});
+test('turned off while a request gets lost: the log does not promise another try', async () => {
+    const w = world();
+    w.onRequest = (when, r) => { if (when === 'after' && r.method === 'POST') { w.desk.command('off'); throw noAnswer(); } };
+    await quietly(() => w.say('on'));
+    await w.run(w.now + 2 * DAY);
+    assert.deepStrictEqual([w.reports, w.requests.length], [[], 3], 'the read of on, the read of the comparison, the one POST');
+    w.onRequest = null;
+    await w.say('off clear');
+    assert.deepStrictEqual(w.names(), [], 'and off clear still finds it');
+});
+test('the log says that all is well only after it was, not because it was turned off', async () => {
+    const w = world();
+    let down = true;
+    w.onRequest = (when, r) => { if (down && r.method === 'POST') throw noAnswer(); };
+    await quietly(() => w.say('on'));
+    await w.say('off');
+    down = false;
+    await w.run(w.now + DAY);
+    assert.deepStrictEqual(w.reports.length, 1, w.reports.join('\n'));
+    await w.say('on');
+    assert.deepStrictEqual(w.reports.slice(1), ['📅 **Event list**: made Test Event']);
 });
 test('that test can fail: sent the usual way, the same lost answers make the event again and again', async () => {
     const w = world();
@@ -446,16 +512,40 @@ test('two bots at the same moment, as during a deploy: two minutes later each ev
     w.list.push({ ...w.list[0], id: String(BigInt(w.list[0].id) + 5n) });
     await w.run(w.now + LOOK_AGAIN_MS + MINUTE, MINUTE);
     assert.strictEqual(w.list.length, 1);
-    assert.strictEqual(w.list[0].id, JSON.parse(w.disk).made['test-event'].id, 'the one we know stays');
+    assert.strictEqual(w.list[0].id, JSON.parse(w.disk).made['test-event'].id);
+});
+test('and when both of them clean up at the same moment, they keep the same one', async () => {
+    const w = world();
+    w.disk = JSON.stringify({ enabledAt: 1 });
+    w.restart();
+    const other = w.twin(), both = () => Promise.all([w.desk.tick(), other.tick()]);
+    w.onRequest = (when, r) => (when === 'after' && r.method === 'GET' ? new Promise((done) => { setTimeout(done, 20); }) : undefined);
+    await both();
+    assert.deepStrictEqual(w.names(), ['Test Event', 'Test Event'], 'each made one');
+    const [{ id }] = w.list;
+    w.now += LOOK_AGAIN_MS;
+    await both();
+    assert.deepStrictEqual(w.list.map((e) => e.id), [id], 'the older one stays');
+    assert.ok(w.reports.some((r) => /removed a second Test Event/.test(r)) && !w.reports.some((r) => /removed Test Event/.test(r)), 'the log does not say that the event is gone');
+    for (let i = 0; i < 3; i++) { w.now += DAY; await both(); }
+    assert.deepStrictEqual(w.list.map((e) => e.id), [id]);
+    assert.match(await w.say('preview'), /Stays as it is: 1/, 'and nobody thinks that somebody removed it');
 });
 test('one event that Discord refuses does not keep the others away', async () => {
-    const w = world({ events: [entry({ name: 'A' }), entry({ name: 'B', why: 'x.' }), entry({ name: 'C' })], cfg: R.CONFIG });
-    const refuse = w.client.options.rest.makeRequest;
-    w.client.options.rest.makeRequest = async (url, init) => (init.method === 'POST' && JSON.parse(init.body).name === 'B'
-        ? new Response(JSON.stringify({ code: 50035, message: 'Invalid Form Body' }), { status: 400, headers: { 'content-type': 'application/json' } }) : refuse(url, init));
+    const w = world({ events: [entry({ name: 'A' }), entry({ name: 'Bad' }), entry({ name: 'C' }), entry({ name: 'Bad later', start: '2027-03-17' })] });
+    w.onRequest = (when, r) => { if (when === 'before' && r.method === 'POST' && /^Bad/.test(r.body.name)) r.body.description = 'x'.repeat(1001); };
     await quietly(() => w.say('on'));
     assert.deepStrictEqual(w.names(), ['A', 'C']);
-    assert.match(w.reports.at(-1), /Discord refused 1 of them: Invalid Form Body/);
+    assert.match(w.reports.at(-1), /Discord refused Bad \(Invalid Form Body: description: up to 1000\)/, 'the line says which one');
+    const lines = w.reports.length;
+    await quietly(() => w.run(T('2027-03-02T23:00:00Z')));
+    assert.strictEqual(w.reports.length, lines, 'said once');
+    await quietly(() => w.run(T('2027-03-04T03:00:00Z')));
+    assert.deepStrictEqual(w.reports.slice(lines).map((r) => /refused (Bad \(.*\), Bad later \(.*\))/.test(r)), [true], 'and once more when there is another one');
+    w.onRequest = null;
+    await w.run(w.now + 2 * HOUR);
+    assert.deepStrictEqual(w.names(), ['A', 'Bad', 'Bad later', 'C']);
+    assert.match(w.reports.at(-1), /it went through now/);
 });
 test('without the right it stays off and says which one is missing', async () => {
     const w = world();
@@ -513,6 +603,41 @@ test('off leaves what is there and stops, also in the middle', async () => {
     assert.strictEqual(half.list.length, 3);
     assert.strictEqual(Object.keys(JSON.parse(half.disk).made).length, 3);
     assert.strictEqual(JSON.parse(half.disk).enabledAt, null);
+});
+for (const last of ['off', 'off clear']) test(`"${last}" typed while "on" still waits for Discord is the last word`, async () => {
+    const slowly = (w) => { w.onRequest = (when, r) => (when === 'before' && r.method === 'GET' ? new Promise((done) => { setTimeout(done, 60); }) : undefined); };
+    const soon = () => new Promise((done) => { setTimeout(done, 20); });
+    const w = world({ at: EVE, events: DECEMBER });
+    slowly(w);
+    const first = w.desk.command('on');
+    await soon();
+    assert.match(await w.desk.command(last), /is \*\*off\*\*/);
+    assert.match(await first, /^⏸️ You typed `!events off` after this/);
+    await w.desk.idle();
+    await w.run(w.now + 2 * DAY);
+    assert.deepStrictEqual([w.desk.isOn(), w.sent('POST').length, JSON.parse(w.disk).enabledAt, JSON.parse(w.disk).clearing], [false, 0, null, false]);
+
+    // The same while "on" waits for a comparison that is running, with events that are there already.
+    const busy = await on({ at: EVE, events: DECEMBER });
+    slowly(busy);
+    busy.restart();
+    const running = busy.desk.tick(), again = busy.desk.command('on');
+    await soon();
+    await busy.desk.command(last);
+    assert.match(await again, /You typed `!events off` after this/);
+    await Promise.all([running, busy.desk.idle()]);
+    assert.deepStrictEqual([busy.desk.isOn(), busy.names().length], [false, last === 'off' ? 10 : 0]);
+
+    // And "on" typed after it counts again.
+    const back = world({ at: EVE, events: DECEMBER });
+    slowly(back);
+    const answers = [back.desk.command('on')];
+    await soon();
+    answers.push(back.desk.command(last), back.desk.command('on'), back.desk.command('on'));
+    const said = await Promise.all(answers);
+    await back.desk.idle();
+    assert.deepStrictEqual(said.map((t) => /is \*\*on\*\*/.test(t)), [false, false, true, true]);
+    assert.deepStrictEqual([back.desk.isOn(), back.names().length], [true, 10]);
 });
 test('off clear removes ours and only ours, also after the ids are lost, and a restart in between does not stop it', async () => {
     const w = await on({ at: EVE, events: DECEMBER });

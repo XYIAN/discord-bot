@@ -301,8 +301,10 @@ a message box unless Kyle asked for that post; add new traps to the list.
   or when the bot made it and the last line of its text is `Made by XY Elder · code <code>`: keep reading that
   line in its old form when you change it, or events that are up are made twice. discord.js repeats a request
   by itself when the answer is lost, and Discord has no nonce for events, so making one goes through `post()`
-  with `retries: 0`, never `guild.scheduledEvents.create()`. What somebody removed by hand stays away until
-  `!events on` is typed again.
+  with `retries: 0`, never `guild.scheduledEvents.create()`. Of two copies the older one stays, never "the one
+  in our state": two bots that clean up at the same moment would each remove the other's. What somebody removed
+  by hand stays away until `!events on` is typed again. `off` and `off clear` do not wait for Discord and `on`
+  does, so `on` looks right before it saves whether one of them was typed after it.
 - **State that matters must be persisted** via `lib/state-store.js` (atomic
   tmp+rename under `data/`). Railway redeploys often — 32 times in one
   fortnight. Module-level variables holding message ids or clocks WILL be lost,

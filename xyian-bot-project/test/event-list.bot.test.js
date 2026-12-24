@@ -114,11 +114,15 @@ test('on: saved in its own file, brought in line at once, one line in #debug-log
     assert.deepStrictEqual(list.map((e) => e.name), ['Movie night']);
     assert.strictEqual(saved['event-list'].enabledAt, null);
 });
-test('!help names it and still fits in an embed', async () => {
-    const help = (await say('ana', '!help')).reply.embeds[0].data.description;
-    assert.match(help, /`!events` — /);
-    assert.ok(help.length <= 4096, `${help.length} characters`);
-    quiet.log(`    (${help.length} of 4096 characters)`);
+test('!help names it in a field of its own, because the text above is nearly full', async () => {
+    const { description, fields, title, footer } = (await say('ana', '!help')).reply.embeds[0].data;
+    const [ours] = fields.filter((f) => f.value.includes('`!events`'));
+    assert.ok(ours && /owner/i.test(ours.name) && ours.value.length <= 1024);
+    assert.ok(!description.includes('!events'), 'nothing of ours in it');
+    assert.ok(description.length <= 4096, `${description.length} characters`);
+    const all = [title, description, footer.text, ...fields.flatMap((f) => [f.name, f.value])].join('').length;
+    assert.ok(all <= 6000, `${all} characters`);         // Discord's limit for all of an embed together
+    quiet.log(`    (${description.length} of 4096 characters, ${all} of 6000 with the fields)`);
 });
 test('its file is never committed', () => {
     const file = 'xyian-bot-project/data/event-list.json';
