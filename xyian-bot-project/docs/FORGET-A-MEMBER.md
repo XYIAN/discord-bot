@@ -47,7 +47,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
-| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
+| `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already, on its post and on its web page. Neither says who sent it. For the web page there is `!picvote page remove`, see [What it cannot reach](#what-it-cannot-reach). **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
 | `trap-channel` | What happened after they wrote in the trap channel, once it is over: decided, left, or the 7 days are up. Their name as the official who decided. The posts in `#leadership-roundtable` are written again: one about them without who it was and what they wrote, one that they decided with "an official" | A case that is still open, with its mute, its post and its buttons. What was done and how it ended, on the post. A ban, and a mute that still runs for somebody who left |
@@ -161,6 +161,10 @@ they are playing names them if it closes before that.
   and who started it, and the results of closed quizzes who played. The welcome in `#general` and the line in
   `#cross-server` stay too, and so do the posts about quiz badges, and the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
+- **The web page of a vote.** It never says who voted or who sent a picture in, but a picture of theirs can be on
+  it, with the name they gave it. `!picvote page remove` deletes the page of the open vote with all its pictures, and
+  with a number from `!picvote history` that of one of the last 200. A run-off after a tie has a page of its own,
+  so look for that one too. An older page has to be deleted in the program that makes the pages, see its private repo.
 - **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
   votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
   a vote out of it. Members can do that themselves while the poll is open.

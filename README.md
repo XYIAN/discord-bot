@@ -92,7 +92,9 @@ and feature flags are described in
 [docs/ENV-AND-CHANNELS.md](xyian-bot-project/docs/ENV-AND-CHANNELS.md).
 
 Without `OPENAI_API_KEY` the bot starts with Q&A switched off; everything else
-works. Without `CONTRIBUTORS` it does not credit the contributions in
+works. Without `VOTE_PAGES_URL` and `VOTE_PAGES_SITE` picture votes have no web
+page to share; the program that makes those pages is not part of this repo.
+Without `CONTRIBUTORS` it does not credit the contributions in
 `seeds/suggestions.json` to anybody: this repo names contributors by key only.
 
 ## Tests and CI

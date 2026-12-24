@@ -254,7 +254,14 @@ for a test and not as Kyle, except with an account made for testing.
   or cancelling a real vote needs the word `real`, because neither can be undone. Try changes
   out with `!picvote test` in #beta-testing. The pictures go up as one, see the next bullet.
   A post whose answer got lost is found again
-  by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
+  by its first button (`pv:<id>:0`), so keep that id on the post. After an error that is not a
+  4xx **nobody knows whether the post is up, and it can appear minutes later** (v3.56.0): the vote
+  stays in `open` without a `messageId` and with `lostAt`, the bot looks again for 10 minutes, also
+  after a restart, and only then drops it. Until then no vote of that kind can start, and no text may
+  say that it is open, that it failed, or that somebody should start it again now. A press on one of
+  its buttons proves that the post is there (`arrived()`). Whoever cancels it meanwhile also ends its
+  setup or its offer, because `fixes` then has an order to delete the post with that id: **no second
+  post may ever get the id of a cancelled vote** (`latePosts()`, which `newId()` leaves out). The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
   `await`, like a click, and refused once the time is up. Ballots hold the POSITION of a
@@ -416,7 +423,33 @@ for a test and not as Kyle, except with an account made for testing.
   `redo` on a case means that its post still shows somebody who was forgotten: `tidy()` writes it
   again, also while the trap is off. Once the case is gone, the bot does not know that it was dealt with,
   so `wasForgotten()` has to stop an old message in the trap and an old button from starting it anew.
-
+- **The web page of a picture vote** (v3.57.0, `lib/vote-page.js` what a page is told, the sending and
+  the texts, `lib/vote-page-desk.js` when), for people outside Discord. A program of its own makes and
+  shows the pages. Its code is private, and only `VOTE_PAGES_URL` and `VOTE_PAGES_SITE` name its
+  address, so never write that into this repo. **Without both of them everything is as it was in
+  3.56.0:** `test/fixtures/before-vote-pages.json` pins every message, answer and save. With them, every
+  real vote gets a page, unless the switch in the panel was off. A test never does, and a vote that was
+  open before never gets one later. **A run-off only gets one when the vote before it has one at that
+  moment** (`atStart()`), or a page that an official took down would be back at another address. So the
+  run-off of a vote from before v3.57.0 has none. Pictures from a message of somebody else (`untold` in
+  the draft): off until an official ticks it, and `!picvote start` makes no page. It is the least
+  important thing the bot does: it has a queue of its own, and nothing may wait for it or fail with it.
+  The vote is posted first, and gets its link when the page is up. A page has what stands on the post,
+  and after the end who won and the numbers. **Never a member, never a typed idea,** so `hide` sends
+  nothing. What there is to do is read from the state, not remembered. `pages` is a list of its own
+  there, because older versions keep a list they do not know, but drop such a field when a vote closes.
+  Every version has a number, saved before it is sent, and one number never stands for two different
+  things. The link ends with it, or chat apps go on showing the old preview. The closed post can never
+  be drawn again, so it gets the number of the last version BEFORE that one is sent (`closing()`). The
+  order to draw a result again is in the same save as its new link (`redrawing()`). After some time on
+  an older version a link can be missing on a result: `!picvote page <n>` puts it back. Without `v` in
+  an entry nobody knows if the page was ever up, and then no text may say that it shows something. The
+  link is only ever in a text, never a button and never the first words: that is how the bot knows its
+  own posts. On the post it has to stay in the last text, where `swap-vote-pictures.js` reads the
+  closing time. Pictures from members: a page is on by itself only when the pop-up said so to every one
+  of them (`pc:<id>:told`, `web` in the entry, `told` in the draft). **A picture that has to go:** a new
+  version is not enough, because the old files stay up for older previews. Only `!picvote page remove`
+  deletes them, and `!picvote page` then makes the page of what is on the post now.
 - **Giveaways** (`lib/giveaway.js` rules and texts, `lib/giveaway-desk.js` the Discord half):
   `!giveaway`, a preview with Start and Cancel, a post with "Enter" (`gw:<id>:enter`), and the
   draw. **The draw is the shuffle,** `crypto.randomInt` in `shuffle()`, and it is saved before

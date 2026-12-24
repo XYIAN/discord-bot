@@ -14,6 +14,7 @@ are linked below. Read the page again before you build on a limit.
 | **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
 | **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:`. Officials: the post about somebody who wrote in the trap channel, `tc:`. The quiz and giveaways have buttons only, `qz:` and `gw:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` and `lib/giveaway-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts (`DESKS`) |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
+| **A web page with a preview,** for people outside Discord. The bot sends the facts and the pictures to a program of its own, which is not in this repo | The link "Web page to share" of a picture vote | `lib/vote-page.js`, `lib/vote-page-desk.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel. The whole quiz is one such answer that changes with every press. "You are in" under a giveaway, or why not | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` and `lib/giveaway-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` |
@@ -120,7 +121,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
-| share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
+| share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of a real vote, unless the setup says no, the pictures of `!picvote start` are from somebody else's message, or it is the run-off of a vote without a page. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
@@ -132,7 +133,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | show the game's events in the server's event list | `!events preview` first, then `!events on` (**members notice it at once**). The dates are changed in `lib/event-calendar.js`, never in Discord: the next comparison puts them back |
 | give something away, to everyone or to one guild | `!giveaway <prize> \| <winners> \| <time> \| <who>` in the channel where it should be, then **Start** under the preview. `!giveaway test` in `#beta-testing` first |
 | end a giveaway early, stop it, or draw another winner because one does not answer | `!giveaway list` for its number, then `!giveaway end`, `cancel` or `reroll` |
-| find an evening for a game night | `!executeorder66`, only Kyle, and a secret: type it only in `#beta-testing` or `#debug-logs`. `!executeorder66 preview` first, in `#beta-testing`, then once `!executeorder66 on`. The officials get one line when the poll has ended |
+| find an evening for a game night | `!executeorder66`, only Kyle, and a secret: type it only in `#debug-logs`, because everybody can read `#beta-testing`. `!executeorder66 preview` first, then once `!executeorder66 on`. The officials get one line when the poll has ended |
 | answer a member as XY Elder | `node xyian-bot-project/scripts/post-message.js <channel> --file reply.txt --reply-to <message id> --dry`, then without `--dry` |
 | correct something XY Elder posted with a script | the same script with `--edit <message id>` |
 | read a channel | `node xyian-bot-project/scripts/read-channel.js <channel> 40` |

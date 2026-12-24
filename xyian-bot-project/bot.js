@@ -46,8 +46,9 @@ const gameNight = require('./lib/game-night');
 const { createGameNight } = require('./lib/game-night-desk');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
-const { createTrapChannel } = require('./lib/trap-channel-desk');
+const { createVotePages } = require('./lib/vote-page');
 const { createEventList } = require('./lib/event-list-desk');
+const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { createGiveaways } = require('./lib/giveaway-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
@@ -201,7 +202,7 @@ const CONFIG = {
         // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
         lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
         lanesProjectxy: '1539266485648760844', // #official-projectxy-guild
-        trap: null,                            // whoever writes there is muted, see lib/trap-channel.js. null: off. scripts/create-trap-channel.js prints the id
+        trap: '1585748042173259980',           // do-not-post-here. Whoever writes there is muted, see lib/trap-channel.js. null: off
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
@@ -2224,6 +2225,12 @@ function setupLaneReminder() {
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
 // the last call in #general and the question after a tie in lib/picture-vote-errands.js.
 // Pictures that members send in for one: lib/picture-collect.js and lib/picture-collect-desk.js. Their buttons have ids with `pc:`.
+// The web page of one: lib/vote-page.js and lib/vote-page-desk.js.
+
+/** What makes the web pages, see docs/ENV-AND-CHANNELS.md. Null without both variables: then there are none, and nothing speaks of them. */
+const votePages = createVotePages({ url: process.env.VOTE_PAGES_URL, site: process.env.VOTE_PAGES_SITE });
+if (votePages) console.log(`✅ Picture votes get a web page: ${votePages.site}`);
+else if (process.env.VOTE_PAGES_URL || process.env.VOTE_PAGES_SITE) console.warn('⚠️  Picture votes get no web page: VOTE_PAGES_URL and VOTE_PAGES_SITE have to be there together, and the second one has to start with https://');
 
 const downloadPicture = async (attachment) => {
     const response = await fetch(attachment.url, { signal: AbortSignal.timeout(20000) });
@@ -2247,6 +2254,7 @@ const pictureCollect = createPictureCollect({
     download: downloadPicture,
     mayPick: mayStartVotes,
     voteFrom: (panelId) => pictureVote.voteFrom(panelId),
+    web: Boolean(votePages),
 });
 
 const loadedVotes = stateStore.loadState('picture-vote', null);
@@ -2269,6 +2277,7 @@ const pictureVote = createPictureVote({
     officialIds,
     download: downloadPicture,
     collect: pictureCollect,
+    pages: votePages,
 });
 
 function setupPictureVote() {
@@ -2938,8 +2947,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
                         '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
-                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
+                        (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
                         '`!picvote collect <question>` — Let members send in the pictures\n' +
                         '`!quiz test` / `start` / `close real` — Run the quiz\n' +
                         '`!giveaway` — Run a giveaway (type just this to see how)'
