@@ -3,7 +3,7 @@
 // The ⚔️ under the welcome DM, from Discord's packet to the answer. Run:
 //   node xyian-bot-project/test/welcome-verification.bot.test.js
 //
-// Until v3.49.3 no request had ever arrived: discord.js dropped the reaction before any
+// Until v3.50.1 no request had ever arrived: discord.js dropped the reaction before any
 // code of ours saw it, and the tests called our handler directly, so they were green. This
 // one uses the real client that bot.js builds. Only its two ends are made up: discord()
 // hands it a packet the way Discord does, and client.rest.request answers what it asks.

@@ -456,16 +456,9 @@ function getRandomFact() {
 // Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
 const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
 
-/** Which answer got 👍 or 👎. Without the name of who pressed it. */
-function logFeedback(question, answer, emoji) {
-    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji }));
-}
-
-// Entries from before v3.49.1 still name who rated. Written back once, without the names.
-{
-    const saved = stateStore.loadState('feedback', []);
-    const clean = feedbackLog.withoutNames(saved);
-    if (Array.isArray(saved) && clean !== saved && stateStore.saveState('feedback', clean)) console.log(`🧹 Took the usernames out of ${clean.length} saved ratings`);
+/** Which answer got 👍 or 👎, and from whom. */
+function logFeedback(question, answer, emoji, user) {
+    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji, user }));
 }
 
 // ── Suggestions system ──────────────────────────────────────────────────────
@@ -2196,7 +2189,7 @@ function trackReactionRoleMessage(messageId) {
  * deploy (32 in one fortnight) wiped the tracked ids, so a member reacting
  * ⚔️ more than a few hours after joining hit a dead map and got silence.
  * The welcome DM promised a flow that structurally could not hear them.
- * That was half of it: until v3.49.3 no reaction in a private chat reached
+ * That was half of it: until v3.50.1 no reaction in a private chat reached
  * the bot at all (lib/private-chats.js).
  *
  * A welcome DM that is not in here still works: one from before the ids were saved
@@ -2531,7 +2524,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
-                        '`!picvote` — The open picture vote, or the last result (`!picvote history` for older ones)\n' +
+                        '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2559,7 +2552,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off the picture vote and off past results\n' +
+                        '`!picvote hide @user` — Take a typed idea off picture votes, open and past\n' +
                         '`!usage [days]` — What the AI has cost (real token counts, default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
@@ -2571,8 +2564,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!picvote new` + pictures — Set up a picture vote\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n\n' +
                         '**Owner only:**\n' +
                         '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
@@ -3748,8 +3741,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
         const filter = (reaction, user) => ['👍', '👎'].includes(reaction.emoji.name) && !user.bot;
         const collector = reply.createReactionCollector({ filter, time: 5 * 60 * 1000 });
-        collector.on('collect', (reaction) => {
-            logFeedback(message.content, answer, reaction.emoji.name);
+        collector.on('collect', (reaction, user) => {
+            logFeedback(message.content, answer, reaction.emoji.name, user);
             console.log(`${reaction.emoji.name} on: "${message.content.substring(0, 50)}"`);
         });
 

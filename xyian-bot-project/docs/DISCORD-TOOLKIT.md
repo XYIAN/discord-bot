@@ -12,7 +12,7 @@ are linked below. Read the page again before you build on a limit.
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel | `render`, `result` and `panel` in `lib/picture-vote.js` |
 | **Buttons, menus and text boxes** | Picture votes only. Every id starts with `pv:` | `interaction` in `lib/picture-vote-desk.js`, the only listener for them |
-| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote | `whisper` in `lib/picture-vote-desk.js` |
+| **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?" | `whisper` in `lib/picture-vote-desk.js` |
 | **Private messages** | Welcome, a badge or role earned, what became of a suggestion, a refused record, a vote and its result | `bot.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js` |
 | **Polls,** Discord's own, without pictures | The monthly hero vote | `lib/hero-vote.js` |
 | **Roles** | Badges and ranks, AI access with 🤖, guild members with `!verify` | `lib/achievement-tracks.js`, `bot.js` |
@@ -44,7 +44,7 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 |---|---|---|
 | Pictures in Discord's own polls. A question is text, an answer is text of at most 55 characters and one emoji, and there are at most 10 answers | Picture votes | [Poll][poll] |
 | Changing a poll after it is posted, or a bot voting in one | `!herovote preview` first | [Poll][poll] |
-| An anonymous poll | Picture votes do not show who picked which picture | [Polls FAQ][faq] |
+| An anonymous poll | Picture votes do not show who picked which picture, unless a vote was started with that option. Then its post says so | [Polls FAQ][faq] |
 | Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
 | More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
 | More than 2,000 characters of plain text, or 6,000 in the embeds of one post (title 256, text 4,096) | `post-message.js` refuses longer text | [Message][msg] |
@@ -84,6 +84,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | let members vote on pictures | skill `picture-vote`, `!picvote new` |
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
 | correct a word in an open vote, or give it more days | `!picvote edit real` |
+| let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
 | share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |

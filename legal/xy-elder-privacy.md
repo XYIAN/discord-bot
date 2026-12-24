@@ -8,9 +8,9 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 |---|---|---|
 | Id, username, badges, first and last activity, counts (messages, active days, replies, pictures, reactions, thanks, AI questions and more), some per channel group. Not the texts | Badges, ranks, Member of the Month | No end date |
 | Your last 3 messages to the AI, with answers | For follow-up questions | Used for 10 minutes. In memory only, gone after a restart |
-| Rated answers (👍 or 👎): the question and the start of the answer. Not who asked or rated | To improve answers | The newest 500 |
+| Rated answers (👍 or 👎): id and username of who rated, the question and the start of the answer. Not who asked | To improve answers, and to see who helps with that | The newest 500 |
 | Suggestions, facts and opinions from you or your screenshot, with username, often id and a screenshot link | Facts for the bot's answers, credit for you | No end date, also if turned down |
-| Your pick in a picture vote | To count it | Until the vote closes. The bot's private message still names it |
+| Your pick in a picture vote | To count it, and to show it if the post of the vote says so | Until the vote closes. If the post says that it shows who voted for what: the last 200 votes, and the last 5 test votes. The bot's private message still names it |
 | Ideas typed in a vote, with your id | Shown to everyone | The last 200 votes |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
@@ -18,7 +18,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 
 ## Who else gets data
 
-- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones.
+- **Everyone in the server** can look up your badges, counts and records, and the bot posts new ones. If the post of a picture vote says so, they can also see who voted for what.
 - **OpenAI** ([privacy](https://openai.com/policies/privacy-policy/), [data use](https://developers.openai.com/api/docs/guides/your-data)) writes the answers. If you have the AI role, it gets what you write in the AI channel, question or not, and screenshots you may send. It gets no commands, and no replies to other members unless you tag the bot. The bot does not add your name or id, but names and tags you type go along, and some facts name who shared them. The bot asks OpenAI not to store the conversation. OpenAI can still keep it for up to 30 days to check for abuse. The bot does not train an AI with your messages.
 - **Railway** ([privacy](https://railway.com/legal/privacy)) runs the bot and holds its files and logs, which can contain usernames, ids and the start of a question.
 - **GitHub:** accepted facts can go into the bot's public code, with your username. So can messages to the AI, as tests, sometimes with a username.

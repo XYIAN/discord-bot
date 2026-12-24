@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [3.49.3] - 2026-12-23
+## [3.50.1] - 2026-12-23
 
 The ⚔️ in the welcome message works now.
 
@@ -12,6 +12,29 @@ The ⚔️ in the welcome message works now.
 - 📬 XY Elder now writes back whether your request was sent. If you have the role already, you don't need to do anything.
 - **Did you press it before and nothing happened?** Press the ⚔️ twice: once to take yours off, once to add it again. The one from XY Elder stays there.
 - **No private message from XY Elder, or no answer?** Ask an official.
+
+## [3.50.0] - 2026-12-23
+### A picture vote can show who voted for what
+- 👥 **Who voted?** A picture vote can now have this button. Vote first, then press it, and you see who picked which picture. Once that vote closes, the button is under the result, and everybody can use it.
+- 👀 **You know it before you vote.** Such a vote says so on its post from the start. If the numbers stay hidden until it closes, the names do too.
+- 🙈 **Every other picture vote stays as it was, also the one that is open right now:** nobody can look up which picture you picked, and the bot deletes it from its records when the vote closes.
+- 📜 `!picvote history 3` shows the names again, for a vote that had them.
+- 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
+
+## [3.49.4] - 2026-12-23
+
+Arch AI no longer says that something is coming when it is already here.
+
+- 🌱 **Umbral Tempest:** the season with the Plant class began on 16 November, and Season 4 is no longer the current one. Before, the bot could tell you that the new season was still ahead.
+- It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
+- **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
+
+## [3.49.3] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
 
 ## [3.49.2] - 2026-12-23
 
