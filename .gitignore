@@ -124,6 +124,7 @@ xyian-bot-project/data/picture-collect.json
 xyian-bot-project/data/activity.json
 xyian-bot-project/data/access-notices.json
 xyian-bot-project/data/sync-report-state.json
+xyian-bot-project/data/feedback.json
 
 # The live suggestions ledger, and a damaged one the bot set aside: they hold member ids.
 xyian-bot-project/data/suggestions*.json

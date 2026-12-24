@@ -39,6 +39,7 @@ desk.createPictureVote = (deps) => createPictureVote(wiring = deps);
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 for (const k of ['log', 'warn']) console[k] = quiet[k];
 
@@ -489,11 +490,11 @@ test('a panel that 3.47.0 drew: what its menu did not offer is not switched off 
     const on = (await say('ben', '!picvote new', { ...ADMIN, files: pictures(2) })).reply.id, id = `pv:${state().drafts[0].id}:options`;
     const menu = [...nodes(answered.find((m) => m.id === on).payload.components)].find((c) => c.custom_id === id);
     menu.max_values = 2;
-    assert.deepStrictEqual(menu.options.splice(2).map((o) => o.value), ['dms', 'call']);
+    assert.deepStrictEqual(menu.options.splice(2).map((o) => o.value), ['dms', 'call', 'names']);
     await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
-    assert.deepStrictEqual([state().drafts[0].hideNumbers, 'dms' in state().drafts[0], 'lastCall' in state().drafts[0]], [true, false, false]);
+    assert.deepStrictEqual([state().drafts[0].hideNumbers, 'dms' in state().drafts[0], 'lastCall' in state().drafts[0], 'names' in state().drafts[0]], [true, false, false, false]);
     await press('ben', id, { on, ...ADMIN, kind: 'menu', values: ['other', 'hide'] });
-    assert.deepStrictEqual([state().drafts[0].dms, state().drafts[0].lastCall], [false, false], 'the panel has been drawn again, with all four');
+    assert.deepStrictEqual([state().drafts[0].dms, state().drafts[0].lastCall], [false, false], 'the panel has been drawn again, with all of them');
     await press('ben', id.replace('options', 'drop'), { on, ...ADMIN });
 });
 
@@ -598,6 +599,26 @@ test('a tie: the officials are asked in their channel, a member cannot press the
     await until('and the result does', () => said(posted.find((m) => m.id === state().past.at(-1).resultId).payload).includes(open().messageId));
     await say('ben', '!picvote cancel real', ADMIN);
     await until('and no longer once it is cancelled', () => !/second vote/.test(said(posted.find((m) => m.id === state().past.at(-1).resultId).payload)));
+});
+
+test('a vote that shows who voted for what: the option in the panel, the button before and after voting, and under the result, through the real listener', async () => {
+    const on = (await say('ben', '!picvote new Which frame? | Oak | Steel', { ...ADMIN, files: pictures(2) })).reply.id, { id } = state().drafts[0];
+    await press('ben', `pv:${id}:options`, { on, ...ADMIN, kind: 'menu', values: ['other', 'names'] });
+    await press('ben', `pv:${id}:start`, { on, ...ADMIN });
+    assert.deepStrictEqual([open().id, open().names], [id, true]);
+    const post = posted.find((m) => m.id === open().messageId).payload;
+    assert.ok(buttons(post).some((b) => b.custom_id === `pv:${id}:who`) && said(post).includes('Everybody who votes here can see who voted for what.'));
+    const ask = async (userId, held = MEMBER) => { const i = await press(userId, `pv:${id}:who`, held); assert.deepStrictEqual([i.replies.length, i.replies[0].flags], [1, ONLY_YOU]); pingsOnly(i.replies[0], '', 'the answer'); return said(i.replies[0]); };
+    await press('eve', `pv:${id}:0`); await press('sam', `pv:${id}:1`); await press('sam', `pv:${id}:0`);
+    assert.deepStrictEqual([await ask('zoe'), await ask('ben', ADMIN)], Array(2).fill('Vote first, then you can see it.'), 'officials have to vote as well');
+    assert.match(await ask('eve'), /Oak · 2 votes\n<@eve>, <@sam>\nSteel · 0 votes\nNobody yet/);
+    await say('ben', '!picvote close real', ADMIN);
+    assert.ok(buttons(posted.find((m) => m.id === state().past.at(-1).resultId).payload).some((b) => b.custom_id === `pv:${id}:who`));
+    assert.match(await ask('zoe'), /Oak · 2 votes\n<@eve>, <@sam>\nSteel · 0 votes\nNobody\n/);
+    const { reply } = await say('zoe', '!picvote history 1', { channel: GENERAL });
+    assert.ok(said(reply).includes('**Oak:** <@eve>, <@sam>'));
+    pingsOnly(reply, 'zoe', 'history');
+    assert.deepStrictEqual(state().past.map((p) => 'who' in p).filter(Boolean).length, 1, 'of the other votes nothing of it is kept');
 });
 
 test('the last call goes where the daily reset goes, and the officials are asked where sendToOfficials() writes', () => {

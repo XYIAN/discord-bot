@@ -19,6 +19,8 @@
 // call in #general and the question to the officials after a tie have another one, in
 // lib/picture-vote-errands.js. An open vote is changed the way a click is taken: checked
 // and saved before the first `await`, and never once its time is up.
+//
+// "WHO VOTED?" only reads, so it waits for nothing: no save, no closing, no private message.
 
 const crypto = require('crypto');
 const path = require('path');
@@ -33,6 +35,8 @@ const PANEL = { edit: 'button', start: 'button', test: 'button', drop: 'button',
 const EDIT = { reword: 'button', rewords: 'box', more: 'menu' };
 const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 const PAST_KEPT = 200;
+/** Closed test votes that show who voted for what. */
+const TRIALS_KEPT = 5;
 const OTHER_TILE = path.join(__dirname, '..', 'assets', 'picture-vote-other.png');
 
 /** Numbers on the post: soon after the first click, then at most one edit every 5 seconds. Discord allows about one a second. */
@@ -69,7 +73,7 @@ const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) =
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {string} deps.channelId      where real votes go
- * @param {object} deps.state          as loaded: { open, past, drafts, mailings, quiet, offers, fixes }; all but the first two are only there once they were needed
+ * @param {object} deps.state          as loaded: { open, past, drafts, mailings, quiet, offers, fixes, trials }; all but the first two are only there once they were needed
  * @param {(state: object) => boolean} deps.save       false when the write failed
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(attachment: object) => Promise<Buffer>} deps.download
@@ -97,6 +101,9 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     const without = (id) => ({ ...state, open: state.open.filter((v) => v.id !== id) });
     /** Always from the newest state: a click may have come in while we were waiting for Discord. */
     const patch = (id, change) => { mustCommit(withVote({ ...find(id), ...change })); return find(id); };
+
+    /** For the button under the result of a test vote, which is in no history. */
+    const trials = () => (Array.isArray(state.trials) ? state.trials.filter(Boolean) : []);
 
     const drafts = () => (Array.isArray(state.drafts) ? state.drafts : []);
     /** One entry for each Start or Try that is under way. */
@@ -274,7 +281,8 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         }
         const done = { ...P.summary(vote, vote.closesAt), url: urlOf(vote), channelId: vote.channelId, resultId: vote.result.messageId, pictures: vote.result.pictures };
         const rest = without(id);
-        mustCommit({ ...rest, ...(vote.test ? {} : { past: [...state.past, done].slice(-PAST_KEPT) }), ...withMailing(find(id), done), ...errands.atClose(find(id), done, newId) });
+        const kept = !vote.test ? { past: [...state.past, done].slice(-PAST_KEPT) } : done.names ? { trials: [...trials(), P.trialOf(done)].slice(-TRIALS_KEPT) } : {};
+        mustCommit({ ...rest, ...kept, ...withMailing(find(id), done), ...errands.atClose(find(id), done, newId) });
         edits.delete(id);
         notes.delete(id);                                                       // the result does not wait because of the messages about the votes
         writeSoon(0);
@@ -548,7 +556,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
 
     function newId() {
-        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers()].map((x) => x.id));
+        const taken = new Set([...state.open, ...state.past, ...drafts(), ...mailings(), ...errands.offers(), ...trials()].map((x) => x.id));
         let t = now();
         while (taken.has(t.toString(36))) t++;
         return t.toString(36);
@@ -701,7 +709,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!past) return P.text.noSuchPast(state.past.length);
         const pictures = past.pictures || [];
         // The newest one again: an idea can have been taken off while the pictures came in.
-        const answer = (more) => P.result({ ...(state.past.find((p) => p.id === past.id) || past), ...more });
+        const answer = (more) => P.result({ ...(state.past.find((p) => p.id === past.id) || past), spelled: true, ...more });
         if (pictures.length && !showing) {
             showing = true;
             try {
@@ -753,7 +761,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     // ── The panel of `!picvote new` ─────────────────────────────────────────
 
     /** An answer only that person sees. */
-    const whisper = (i, content) => i[i.deferred || i.replied ? 'followUp' : 'reply']({ content, flags: 64, allowedMentions: P.NO_PINGS });
+    const whisper = (i, answer) => i[i.deferred || i.replied ? 'followUp' : 'reply']({ ...(typeof answer === 'string' ? { content: answer } : answer), flags: 64, allowedMentions: P.NO_PINGS });
     /** Discord wants an answer within 3 seconds. What was pressed counts without it too. */
     const seen = (i) => i.deferUpdate().catch((e) => console.warn(`⚠️  Picture vote: could not answer a panel: ${e.message}`));
 
@@ -935,9 +943,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (!commit(withVote(withLetter(done.vote, userId)))) return P.text.notSaved();
         touch(vote.id);
         writeSoon(FIRST_LETTER_MS);
-        if (other) return done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
-        return P.text.voted(P.choiceText(vote, vote.choices[choice]), done.before !== null);
+        const said = !other ? P.text.voted(P.choiceText(vote, vote.choices[choice]), done.before !== null) : done.vote.ballots[userId].hidden ? P.text.ideaHidden() : P.text.ideaIn();
+        return said + P.text.who.yours(vote);
     }
+
+    /** From the newest state at every press. Until the closing is saved, the vote is still among the open ones. */
+    const showVoters = (i, id) => whisper(i, P.whoVoted(find(id) || [...state.past, ...trials()].find((p) => p && p.id === id), { userId: i.user.id, now: now() }));
 
     /** For every `interactionCreate`. Ignores what is not ours. Never throws. */
     async function interaction(i) {
@@ -949,6 +960,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
             if (Object.hasOwn(PANEL, part) && PANEL[part] === kind) return await usePanel(i, named, part);
             if (Object.hasOwn(EDIT, part) && EDIT[part] === kind) return await change(i, named, part, Number(seenChanges));
             if (part === 'again' && kind === 'button') return await voteAgain(i, named);
+            if (part === 'who' && kind === 'button') return await showVoters(i, named);
             if (kind === 'menu') return;                                        // a vote has none
             if (i.customId === 'pv:dm:off' || i.customId === 'pv:dm:on') return await flip(i, i.customId === 'pv:dm:off');
             const [, id, what] = /^pv:([a-z0-9]+):(\d+|other|idea)$/.exec(i.customId) || [];

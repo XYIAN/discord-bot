@@ -25,8 +25,7 @@ const SERVER = '1600000000000000009', OFFICIAL_ROLE = '1600000000000000008', MOD
 const id = (n) => String(1600000000000001000n + BigInt(n));
 const ANA = id(1), EVE = id(2), BEN = id(3), MIA = id(4);
 
-// Since 3.49.2 bot.js is deaf to every other server. That file came to main after this was started.
-try { require('../lib/home-server').id = SERVER; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+require('../lib/home-server').id = SERVER;              // the server these tests play in
 
 const saved = {};
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
@@ -82,11 +81,11 @@ client.rest.post = answer('post'); client.rest.patch = answer('patch');
 
 const rest = async () => { for (let k = 0; k < 40; k++) await new Promise((done) => setImmediate(done)); };
 /** A message typed by somebody. Runs every messageCreate listener of the real bot. */
-async function say(from, text, { held = [], files = [], channel = LAB } = {}) {
+async function say(from, text, { held = [], files = [], channel = LAB, server = SERVER } = {}) {
     const before = replies.length, user = { id: from, username: 'typed_name', bot: false, displayAvatarURL: () => 'https://example.com/a.png' };
     const member = { id: from, displayName: from, user, permissions: { has: () => false }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])), add: async () => {} } };
     const message = {
-        id: snowflake(), author: user, member, guild: { id: SERVER, channels: { cache: new Collection() }, members: { fetch: async () => member }, roles: { cache: new Collection() } }, guildId: SERVER, channel: channels[channel], channelId: channel, content: text,
+        id: snowflake(), author: user, member, guild: { id: server, channels: { cache: new Collection() }, members: { fetch: async () => member }, roles: { cache: new Collection() } }, guildId: server, channel: channels[channel], channelId: channel, content: text,
         createdTimestamp: Date.now(), webhookId: null, system: false, partial: false, reference: null, attachments: new Collection(files.map((f) => [f.id, f])), embeds: [], reactions: { cache: new Collection() },
         mentions: { repliedUser: null, users: new Collection(), members: new Collection(), roles: new Collection() }, fetchReference: async () => { throw gone(); },
         reply: async (p) => { const m = { id: snowflake(), to: channel, body: body(p), files: asPayload(p).files || [] }; replies.push(m); posted.push(m); return { id: m.id }; },
@@ -96,10 +95,10 @@ async function say(from, text, { held = [], files = [], channel = LAB } = {}) {
     return replies.slice(before);
 }
 /** What Discord sends for a click or a pop-up. Returns what the bot asked Discord to do in answer to it. */
-async function arrives(from, roles, type, data, { on, channel = VOTES } = {}) {
+async function arrives(from, roles, type, data, { on, channel = VOTES, server = SERVER } = {}) {
     const start = wire.length, token = `token-${++seq}`;
     client.actions.InteractionCreate.handle({
-        id: snowflake(), application_id: APP, type, token, version: 1, guild_id: SERVER, channel: { id: channel, type: 0, guild_id: SERVER, name: 'x' }, locale: 'en-US', guild_locale: 'en-US', app_permissions: '0', entitlements: [], authorizing_integration_owners: {}, context: 0,
+        id: snowflake(), application_id: APP, type, token, version: 1, guild_id: server, channel: { id: channel, type: 0, guild_id: server, name: 'x' }, locale: 'en-US', guild_locale: 'en-US', app_permissions: '0', entitlements: [], authorizing_integration_owners: {}, context: 0,
         member: { user: { id: from, username: 'a_member', discriminator: '0', avatar: null }, roles, permissions: '0', joined_at: '2026-01-01T00:00:00Z', deaf: false, mute: false, flags: 0 }, data,
         ...(on ? { message: { id: on, channel_id: channel, author: { id: APP, username: 'elder', discriminator: '0', avatar: null }, content: '', embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], type: 0, timestamp: '2026-01-01T00:00:00Z', edited_timestamp: null, flags: 32768 } } : {}),
     });
@@ -172,6 +171,7 @@ test('from the command to the vote, with everything that Discord sends read by d
     const [panel] = await say(BEN, '!picvote new', ADMIN);
     const [draft] = saved['picture-vote'].drafts;
     assert.deepStrictEqual([draft.question, draft.choices, panel.files.length], ['New server icon?', ['[Free gems](https://evil.example)', 'Wukong'], 2]);
+    await arrives(BEN, [OFFICIAL_ROLE], 3, { component_type: 3, custom_id: `pv:${draft.id}:options`, values: ['other', 'dms', 'call', 'names'] }, { on: panel.id, channel: LAB });
     await click(BEN, [OFFICIAL_ROLE], `pv:${draft.id}:start`);
     assert.strictEqual(saved['picture-vote'].open.length, 1);
     await wiring['createPictureCollect made'].tick(); await rest();
@@ -180,6 +180,21 @@ test('from the command to the vote, with everything that Discord sends read by d
     const vote = posted.find((x) => x.id === saved['picture-vote'].open[0].messageId);
     assert.ok(said(vote.body).includes('\\[Free gems\\]\\(') && !/(?<!\\)\[Free gems/.test(said(vote.body)));
     assert.match((await click(EVE, [], `pv:${draft.id}:0`)).heard, /Your vote:/, 'and the vote takes votes');
+    // It was started as one that shows who voted for what.
+    assert.ok(/Everybody who votes here can see who voted for what/.test(said(vote.body)));
+    assert.match((await click(ANA, [], `pv:${draft.id}:who`)).heard, /^Vote first/);
+    const { body: { data: list } } = (await click(EVE, [], `pv:${draft.id}:who`)).mine[0];
+    assert.deepStrictEqual([list.flags & 64, list.allowed_mentions.parse, list.embeds[0].fields.slice(0, 2)], [64, [], [
+        { name: '\\[Free gems\\]\\(https\\://evil.example\\) · 1 vote', value: `<@${EVE}>` }, { name: 'Wukong · 0 votes', value: 'Nobody yet' }]]);
+});
+test('from another server nothing works, not even for somebody with the role of that name there: no command, no button, no pop-up', async () => {
+    const server = '1600000000000000099', before = JSON.stringify(saved), count = posted.length;
+    assert.deepStrictEqual(await say(BEN, '!picvote collect Their icon?', { ...ADMIN, server }), []);
+    const [vote] = saved['picture-vote'].open;
+    for (const customId of [`pv:${vote.id}:1`, `pv:${vote.id}:who`, 'pc:x:send', 'pc:x:pick']) assert.deepStrictEqual((await click(BEN, [OFFICIAL_ROLE], customId, { server })).mine, [], customId);
+    assert.deepStrictEqual((await arrives(BEN, [OFFICIAL_ROLE], 5, { custom_id: 'pc:x:sent', components: [] }, { server })).mine, []);
+    assert.deepStrictEqual([JSON.stringify(saved), posted.length], [before, count]);
+    assert.match((await click(BEN, [OFFICIAL_ROLE], 'pc:x:send')).heard, /This is closed/, 'the same press from our own server is answered');
 });
 test('the wiring: one listener for clicks, one setting for the channel, a state file of its own, the officials where sendToOfficials() writes', () => {
     assert.strictEqual(client.listenerCount('interactionCreate'), 1);

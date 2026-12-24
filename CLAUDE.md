@@ -198,15 +198,16 @@ a message box unless Kyle asked for that post; add new traps to the list.
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
   A draft whose vote is being posted neither runs out nor is pushed out. Options
-  (`other: false`, `hideNumbers`, `dms: false`, `lastCall: false`, `color`) are stored only when
-  they differ from a plain vote; `test/fixtures/picture-vote-*.json` pin what older versions left.
+  (`other: false`, `hideNumbers`, `dms: false`, `lastCall: false`, `names`, `color`) are stored
+  only when they differ from a plain vote; `test/fixtures/picture-vote-*.json` pin what older
+  versions left.
   Ideas typed under "Other" are public at once (Kyle's decision); `!picvote hide @user`
   takes them off the open vote and every past result, but on a test vote only off that
   one, so that trying it out changes nothing real. After closing, the totals and the
   typed ideas with their member ids are kept, 200 votes back, for `!picvote history`;
-  who pressed which picture is not. Closing or cancelling a real vote needs the word
-  `real`, because neither can be undone. Try changes out with `!picvote test` in
-  #beta-testing. The pictures go up in pairs because Discord crops or shrinks any other
+  who pressed which picture is not, except for a vote with `names` (next paragraph). Closing
+  or cancelling a real vote needs the word `real`, because neither can be undone. Try changes
+  out with `!picvote test` in #beta-testing. The pictures go up in pairs because Discord crops or shrinks any other
   number, with `assets/picture-vote-other.png` beside an odd one; without Other, an odd
   number is shown small beside the choices. A post whose answer got lost is found again
   by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
@@ -217,6 +218,19 @@ a message box unless Kyle asked for that post; add new traps to the list.
   voted for must never move to another position, not in several steps either:
   `vote.reworded` has the earlier names. The menu and the box carry the number of changes
   in their id, so an old panel cannot add days twice or overwrite newer words.
+- **A vote that shows who voted for what** (v3.50.0, `names: true`): off unless ticked in the
+  setup panel, and never switched on or off for an open vote, because people have voted by
+  then on another promise. The post says it in a line above the small print, the answer to a
+  click and the private message say it too. **No text may tell a voter of such a vote that it is
+  a secret,** and Discord's own "Only you can see this" is why the answer says otherwise. The
+  button "Who voted?" (`pv:<id>:who`) is on the open post for whoever has voted, and on the
+  result for everybody; with `hideNumbers` only on the result. It only reads and is never in a
+  queue. The list goes into the past entry as `who`, ids by row, in the save that closes the
+  vote, and ONLY for such a vote. Never into `mailings` or `offers`. A test vote is in no past, so
+  the newest 5 of them are in `trials`. A ballot has `told: true` when its post said it: after a
+  time on an older version, whose post does not, the others are only counted. The list is an
+  embed, because nothing else holds 25 names for each of 7 rows. A typed idea is never in it:
+  `hide` takes the idea away and the name stays under Other.
 - **Around a picture vote** (v3.49.0, `lib/picture-vote-errands.js`): the last call in
   #general, the "Vote again" question to the officials after a tie, and the messages that
   have to say something else later. The same rule as for the private messages: a queue of
@@ -244,7 +258,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   them back on" before you close the test, or you get neither its result nor the next real
   one. The message about a vote is not corrected when that vote is cancelled or closed
   early, so its words have to be true then as well. It stays in the private chat and goes
-  on naming the picture; only the bot's own records forget who picked what.
+  on naming the picture; only the bot's own records forget who picked what (not for `names`).
   Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, roles, welcome) lack it so far.
@@ -265,7 +279,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   out without anybody adding them to a list, so never turn that into a list of what goes. A
   name that a member typed is not a choice an official typed: such a vote has `fromMembers`,
   and every text with a choice in it goes through `choiceText()`, or a name like `[Free
-  gems](…)` becomes a link in the bot's own post. `chores` are messages still to be changed
+  gems](…)` becomes a link in the bot's own post. `tally()` has done that for its rows, and
+  so for everything made from them (`past`, `trials`, `mailings`, the list behind "Who
+  voted?"): never do it twice. `chores` are messages still to be changed
   or deleted. The post with the button may link to the vote only in its text: a BUTTON with
   that link in the vote channel is how the bot recognizes the result. That text is never
   changed again, so it has to be true after the vote too. Versions before 3.51.0 do not know
@@ -301,6 +317,12 @@ a message box unless Kyle asked for that post; add new traps to the list.
 
 ## Gotchas
 
+- **The bot listens to one server** (`lib/home-server.js`, v3.49.2). Officials are recognized by the
+  NAME of their role, and anybody can make a role called "Admin" in a server of their own. So every
+  `client.on()` for something that comes from a server goes through `home.only()`, and our server is
+  `home.of(client)`, never `guilds.cache.first()`. `test/home-server.bot.test.js` fails on a listener
+  without it. A test that loads all of bot.js sets `require('../lib/home-server').id` first. The bot
+  is also private in the developer portal; keep it so.
 - `OWNER_ID` gates every owner-only command. It was unset in production for a
   long time, which disabled them for everyone with a message that read like a
   permissions error.

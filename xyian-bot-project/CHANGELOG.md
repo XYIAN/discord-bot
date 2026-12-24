@@ -14,6 +14,43 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🛡️ **Officials:** `!picvote collect New server icon?` asks for pictures, for 7 days or as long as you say (`| 3 days`). Each one comes to #leadership-roundtable, blurred, with the buttons **Put it in the vote** and **No**.
 - 🛡️ Then type `!picvote new` without a picture. The panel opens with the picked pictures, their names and the question. Once the vote starts, the messages with the pictures go away and the bot forgets who sent what. Only the line in #debug-logs about a refused one stays.
 
+## [3.50.0] - 2026-12-23
+### A picture vote can show who voted for what
+- 👥 **Who voted?** A picture vote can now have this button. Vote first, then press it, and you see who picked which picture. Once that vote closes, the button is under the result, and everybody can use it.
+- 👀 **You know it before you vote.** Such a vote says so on its post from the start. If the numbers stay hidden until it closes, the names do too.
+- 🙈 **Every other picture vote stays as it was, also the one that is open right now:** nobody can look up which picture you picked, and the bot deletes it from its records when the vote closes.
+- 📜 `!picvote history 3` shows the names again, for a vote that had them.
+- 🛡️ **Officials:** the options in `!picvote new` have **Show who voted for what**. It is off unless you tick it, and it cannot be switched on or off once the vote is open. A run-off after a tie takes it over.
+
+## [3.49.4] - 2026-12-23
+
+Arch AI no longer says that something is coming when it is already here.
+
+- 🌱 **Umbral Tempest:** the season with the Plant class began on 16 November, and Season 4 is no longer the current one. Before, the bot could tell you that the new season was still ahead.
+- It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
+- **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
+
+## [3.49.3] - 2026-12-23
+
+Your 👍 and 👎 count as yours again.
+
+- When you rate an answer, the bot saves who rated it, as it always did before v3.49.1. That shows us who helps to make the bot better.
+- Only the bot has this list. It is not in the public code, and the [privacy page](https://github.com/XYIAN/discord-bot/blob/main/legal/xy-elder-privacy.md) says what is saved.
+
+## [3.49.2] - 2026-12-23
+
+XY Elder now works for this server only.
+
+- 🔒 The bot ignores commands, buttons, reactions and new members from any other server. It is only in ours, and this makes sure nobody can use it against us from somewhere else.
+
+## [3.49.1] - 2026-12-23
+
+What the bot saves about you, in plain words.
+
+- 🔒 `!help` now links to two short pages: what XY Elder saves about you, why and for how long, and the terms.
+- A 👍 or 👎 under an answer no longer saves who pressed it. The names saved so far are taken out.
+- The bot now asks OpenAI not to store your questions. OpenAI can still keep them for up to 30 days to check for abuse.
+
 ## [3.49.0] - 2026-12-23
 ### A second round when a picture vote ends in a tie
 - 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.

@@ -46,6 +46,7 @@ let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; const said = [];
 for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = () => {}; }
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 for (const k of ['log', 'warn', 'error']) console[k] = (...a) => said.push(a.join(' '));
 

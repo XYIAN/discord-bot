@@ -57,6 +57,7 @@ global.setInterval = () => ({ unref() {} });                         // a boot a
 const quiet = {}; const said = [];
 for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = (...a) => said.push(a.join(' ')); }
 // Loaded twice, because some of it happens before any message or event: on an empty volume, then on a damaged ledger.
+require('../lib/home-server').id = 'g';                 // the server these tests play in
 require('../bot.js');
 const onEmptyVolume = files[LEDGER];
 files[LEDGER] = CUT;

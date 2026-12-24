@@ -58,9 +58,11 @@ const priceGuard = require('./lib/price-guard');
 const { dropFalseEmptyOpener } = require('./lib/empty-opener');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
+const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
+const home = require('./lib/home-server');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
 const dailyReset = require('./lib/daily-reset');
@@ -454,14 +456,12 @@ function getRandomFact() {
 
 // ── Feedback log ────────────────────────────────────────────────────────────
 
-const FEEDBACK_PATH = path.join(__dirname, 'data', 'feedback.json');
+// Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
+const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
 
-function logFeedback(question, answer, emoji, username) {
-    let log = [];
-    try { log = JSON.parse(fs.readFileSync(FEEDBACK_PATH, 'utf8')); } catch { /* new file */ }
-    log.push({ question, answer: answer.substring(0, 200), emoji, username, timestamp: new Date().toISOString() });
-    if (log.length > 500) log = log.slice(-500);
-    try { fs.writeFileSync(FEEDBACK_PATH, JSON.stringify(log, null, 2)); } catch { /* best effort */ }
+/** Which answer got 👍 or 👎, and from whom. */
+function logFeedback(question, answer, emoji, user) {
+    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji, user }));
 }
 
 // ── Suggestions system ──────────────────────────────────────────────────────
@@ -931,7 +931,7 @@ async function runMonthlyAward(guild, month) {
 
 async function maybeRunMonthlyAward() {
     const month = monthlyAward.dueMonth(monthlyAwardState, Date.now());
-    const guild = client.guilds.cache.first();
+    const guild = home.of(client);
     if (!month || !guild || monthlyAwardRunning) return;
     monthlyAwardRunning = true;
     try { await runMonthlyAward(guild, month); }
@@ -2160,7 +2160,7 @@ const pictureVote = createPictureVote({
 });
 
 // The bot's only buttons and menus. A new feature with buttons adds its own listener; each ignores ids that are not its own.
-client.on('interactionCreate', pictureVote.interaction);
+client.on('interactionCreate', home.only((i) => i.guildId, pictureVote.interaction));
 
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
@@ -2218,7 +2218,7 @@ function saveWelcomeDmMessages() {
     stateStore.saveState(WELCOME_DM_STORE, [...welcomeDmMessages.entries()]);
 }
 
-client.on('messageReactionAdd', async (reaction, user) => {
+client.on('messageReactionAdd', home.only((r) => r.message.guildId, async (reaction, user) => {
     if (user.bot) return;
 
     try { await recordReactionActivity(reaction, user); }
@@ -2293,14 +2293,14 @@ client.on('messageReactionAdd', async (reaction, user) => {
     } catch (e) {
         console.error('❌ Reaction-role error:', e.message);
     }
-});
+}));
 
 // ── Welcome message ─────────────────────────────────────────────────────────
 // Flow: (1) ArchAddict role, (2) public welcome in #general (required), (3) personal DM.
 // Each step is isolated — a failure on one must not block the others.
 
 const processedMembers = new Set();
-client.on('guildMemberAdd', async (member) => {
+client.on('guildMemberAdd', home.only((m) => m.guild.id, async (member) => {
     if (processedMembers.has(member.id)) return;
     processedMembers.add(member.id);
     if (processedMembers.size > 500) {
@@ -2393,7 +2393,7 @@ client.on('guildMemberAdd', async (member) => {
         }
         saveWelcomeDmMessages();
     } catch { /* DMs disabled */ }
-});
+}));
 
 // ── Server records ──────────────────────────────────────────────────────────
 // Rules and texts: lib/server-records.js. What each command does: lib/server-records-desk.js.
@@ -2438,7 +2438,7 @@ const spamTracker = new Map();
 const ACCESS_NOTICE_STORE = 'access-notices';
 const accessNotices = stateStore.loadState(ACCESS_NOTICE_STORE, {});
 
-client.on('messageCreate', async (message) => {
+client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (message.author.bot) return;
 
     // Achievements: every eligible message feeds the engine before any gate below can drop it.
@@ -2492,7 +2492,7 @@ client.on('messageCreate', async (message) => {
                         '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
                         '`!motm` — Member of the Month: past winners and how it works\n' +
                         '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
-                        '`!picvote` — The open picture vote, or the last result (`!picvote history` for older ones)\n' +
+                        '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
                         '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
                         '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → Recruiter → Roundtable Steward → Marshal)\n\n' +
                         '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
@@ -2520,7 +2520,7 @@ client.on('messageCreate', async (message) => {
                         '`!role @user add|remove <role>` — Add or remove a role\n' +
                         '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
                         '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off the picture vote and off past results\n' +
+                        '`!picvote hide @user` — Take a typed idea off picture votes, open and past\n' +
                         '`!usage [days]` — What the AI has cost (default 7 days)\n\n' +
                         '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
                         '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
@@ -2532,8 +2532,8 @@ client.on('messageCreate', async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!picvote new` + pictures — Set up a picture vote\n' +
-                        '`!picvote start <question> | <choice> | <choice>` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
+                        '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
+                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
                         '`!picvote collect <question>` — Let members send in the pictures\n\n' +
                         '**Owner only:**\n' +
@@ -2544,6 +2544,7 @@ client.on('messageCreate', async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote'
                     )
+                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
             }
@@ -3710,8 +3711,8 @@ client.on('messageCreate', async (message) => {
         const filter = (reaction, user) => ['👍', '👎'].includes(reaction.emoji.name) && !user.bot;
         const collector = reply.createReactionCollector({ filter, time: 5 * 60 * 1000 });
         collector.on('collect', (reaction, user) => {
-            logFeedback(message.content, answer, reaction.emoji.name, user.username);
-            console.log(`${reaction.emoji.name} from ${user.username} on: "${message.content.substring(0, 50)}"`);
+            logFeedback(message.content, answer, reaction.emoji.name, user);
+            console.log(`${reaction.emoji.name} on: "${message.content.substring(0, 50)}"`);
         });
 
     } catch (e) {
@@ -3719,7 +3720,7 @@ client.on('messageCreate', async (message) => {
         await sendToAdmin({ content: `🚨 Q&A error: ${e.message}\nQuestion: ${message.content.substring(0, 100)}` });
         try { await message.reply('Something went wrong. Please try again later.'); } catch { /* best effort */ }
     }
-});
+}));
 
 // ── Error handling ──────────────────────────────────────────────────────────
 
@@ -3769,7 +3770,8 @@ client.once('clientReady', async () => {
 
     // Resolve general channel ID for stale-message cleanup
     try {
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
+        if (!guild) console.error(`❌ The bot is not in its own server (${home.id}, lib/home-server.js), so it answers nobody.`);
         if (guild) {
             const channels = await guild.channels.fetch();
             const general = channels.find(ch =>
@@ -3858,11 +3860,11 @@ client.once('clientReady', async () => {
         if (ledgerSize === 0 && !unreadable && !damaged) {
             console.error('❌ Contribution ledger is EMPTY — contributor ranks cannot be computed. Check the data volume.');
         }
-        const guild = client.guilds.cache.first();
+        const guild = home.of(client);
         if (guild) {
             await reconcileContributorRoles(guild, { reason: 'startup' });
             setInterval(() => {
-                const g = client.guilds.cache.first();
+                const g = home.of(client);
                 if (g) reconcileContributorRoles(g, { reason: 'daily' }).catch(e => console.error(`❌ Daily reconcile failed: ${e.message}`));
             }, 24 * 60 * 60 * 1000);
         }

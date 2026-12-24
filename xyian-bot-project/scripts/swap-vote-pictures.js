@@ -64,7 +64,7 @@ function readVote(message, now) {
     const buttons = pressed.map((c) => c.custom_id);
     if (!buttons.some((id) => /^pv:[a-z0-9]+:0$/.test(id))) throw new Error('this post is not an open picture vote. A closed vote and a result have no vote buttons');
     // A setup has menus and buttons of its own, and a preview has the buttons of a vote, switched off.
-    if (pressed.some((c) => c.disabled || !/^pv:[a-z0-9]+:(\d+|other)$/.test(c.custom_id))) throw new Error('this is a setup or a preview, not a vote');
+    if (pressed.some((c) => c.disabled || !/^pv:[a-z0-9]+:(\d+|other|who)$/.test(c.custom_id))) throw new Error('this is a setup or a preview, not a vote');
     const texts = all.filter((c) => typeof c.content === 'string').map((c) => c.content);
     const closes = Number((/closes <t:(\d+):R>/.exec(texts.at(-1)) || [])[1]) * 1000;
     if (!(closes > now)) throw new Error('this vote is over, or its closing time cannot be read');
