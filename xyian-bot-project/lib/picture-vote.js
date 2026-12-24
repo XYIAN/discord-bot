@@ -67,7 +67,7 @@ const TEST_NOTE = '🧪 This is a test. The votes do not count for anything.';
 /** In a private message. There is one switch for all votes, so whoever tries it out here has really switched the messages off. */
 const LETTER_TEST_NOTE = `${TEST_NOTE} The switch below does, for real votes too.`;
 /** In a private message too, about a vote that shows who voted for what. It has to stay true when that vote closes or is cancelled. */
-const LETTER_NAMES_NOTE = '👥 This vote is not secret: it shows who voted for what.';
+const letterNamesNote = ({ names, hideNumbers }) => (names ? `\n👥 This vote is not secret: ${hideNumbers ? 'the result' : 'it'} shows who voted for what.` : '');
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
@@ -431,7 +431,7 @@ function panel(draft, now) {
             { label: 'Hide the numbers until it closes', description: 'Until then: how many voted, and the typed ideas', value: 'hide', default: Boolean(hideNumbers) },
             { label: 'Message the voters', description: 'XY Elder sends them their vote, and later the result', value: 'dms', default: dms !== false },
             { label: 'Last call in #general', description: `One line there, 12 hours before it closes, if it is open for ${CALL.minOpen / DAY_MS} days or longer`, value: 'call', default: lastCall !== false },
-            { label: 'Show who voted for what', description: 'To those who have voted, and once it closes to everybody. The post says so', value: 'names', default: Boolean(names) },
+            { label: 'Show who voted for what', description: `${hideNumbers ? 'To everybody once it closes, and to nobody before' : 'To those who have voted, and once it closes to everybody'}. The post says so`, value: 'names', default: Boolean(names) },
         ], { min_values: 0, max_values: 5, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
@@ -546,14 +546,15 @@ function mediaOf(message, name) {
 /** They ping nobody: every message with these goes out with mentions off. */
 function voterNames(ids, votes) {
     const names = ids.slice(0, VOTERS_SHOWN).map((userId) => `<@${userId}>`), more = votes - names.length;
+    if (votes && !names.length) return `${count(votes)} without a name`;     // see votersOf()
     return [names.join(', '), more > 0 && `${more} more`].filter(Boolean).join(' and ');
 }
 
 /** An embed, because it holds more than any other form of message: every choice has room for 25 names. */
-const voterList = ({ question, total, rows, who, color }, { open }) => ({
+const voterList = ({ question, total, rows, who, color, reworded }, { open }) => ({
     embeds: [{
         title: '👥 Who voted for what', color: colorOf({ color }).accent,
-        description: `${question}\n${count(total)}${open ? ' so far. Press the button again later, because votes can change.' : ''}`,
+        description: `${question}\n${count(total)}${open ? ' so far. Press the button again later, because votes can change.' : ''}${reworded ? `\n${REWORDED_NOTE}` : ''}`,
         fields: rows.map((r, i) => ({ name: `${r.label} · ${count(r.votes)}`, value: voterNames(who[i], r.votes) || (open ? 'Nobody yet' : 'Nobody') })),
     }],
 });
@@ -570,7 +571,7 @@ function whoVoted(vote, { userId, now }) {
 }
 
 /** What is kept of a test vote, which never gets into the past: enough for the button under its result. */
-const trialOf = ({ id, question, total, rows, who, names, color }) => ({ id, question, total, rows, who, names, ...(color ? { color } : {}) });
+const trialOf = ({ id, question, total, rows, who, names, reworded, color }) => ({ id, question, total, rows, who, names, ...(reworded ? { reworded } : {}), ...(color ? { color } : {}) });
 
 // ── Private messages ────────────────────────────────────────────────────────
 // `vote.letters` has an entry for everybody who gets one, and goes away with the vote, so it is no record of who voted:
@@ -659,7 +660,7 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.names ? `\n${LETTER_NAMES_NOTE}` : ''}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${letterNamesNote(vote)}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }

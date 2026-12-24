@@ -5888,6 +5888,9 @@ test('the last call and the daily reset: other words, at least 12 hours apart, a
 const TOLD = '👥 Everybody who votes here can see who voted for what. Once it closes, everybody can.';
 const TOLD_LATER = '👥 When it closes, everybody can see who voted for what, but not before.';
 const NOT_SECRET = '👥 This vote is not secret: it shows who voted for what.';
+const NOT_SECRET_LATER = '👥 This vote is not secret: the result shows who voted for what.';
+const YOURS = '\n👥 Press **Who voted?** to see the other votes. The others can see yours too.';
+const YOURS_LATER = '\n👥 When the vote closes, everybody can see who voted for what.';
 /** Whatever the bot says about who voted for what, in any text. */
 const ABOUT_NAMES = /who voted|not secret|other votes|see yours/i;
 const whoButtons = (b) => buttons(b).filter((x) => x.label === 'Who voted?');
@@ -5899,15 +5902,17 @@ function listed(i) {
     return list ? Object.fromEntries(list.fields.map((f) => [f.name, f.value])) : i.replies[0].content;
 }
 const at = (...userIds) => userIds.map((id) => `<@${id}>`).join(', ');
-/** A vote with this option, set up in the panel. w.who() presses "Who voted?" on its post, or on its result once that is there. */
-async function naming({ picked = ['other', 'dms', 'call', 'names'], isTest = false, days = '7' } = {}, w = world()) {
+/** A vote with this option, set up in the panel. w.who() presses "Who voted?" on its post, or on its result once that is there. w.list() is the whole list. */
+async function naming({ picked = ['other', 'dms', 'call', 'names'], isTest = false, days = '7', color = 'purple' } = {}, w = world()) {
     await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3), {}, w);
     await w.use('options', { values: picked });
+    await w.use('color', { values: [color] });
     await w.use('days', { values: [days] });
     await w.use(isTest ? 'test' : 'start');
     const { id } = w.vote(isTest);
     w.namesId = id;
     w.who = async (userId, more = {}) => { const i = w.press(userId, `pv:${id}:who`, more); await i.done; return listed(i); };
+    w.list = async (userId, more = {}) => { const i = w.press(userId, `pv:${id}:who`, more); await i.done; listed(i); return i.replies[0].embeds[0]; };
     return w;
 }
 
@@ -5951,7 +5956,7 @@ function crowd(perChoice, over = {}) {
 }
 test('the list: at most 25 names for each choice, then a number; with 6 long choices and a crowd it still fits Discord', () => {
     for (const [many, more] of [[0, ''], [1, ''], [25, ''], [26, ' and 1 more'], [37, ' and 12 more'], [999, ' and 974 more']]) {
-        const v = crowd(many);
+        const v = { ...crowd(many), reworded: [WORST_CHOICES] };
         for (const now of [T0 + HOUR, v.closesAt]) {
             const answer = P.whoVoted(v, { userId: String(10n ** 19n + 1n), now });
             if (!many && now < v.closesAt) { assert.strictEqual(answer, P.text.who.first()); continue; }
@@ -6116,23 +6121,24 @@ test('"Who voted?" only reads: it saves nothing, sends nothing, and is answered 
 });
 test('no text tells a voter of such a vote that it is a secret: the post, every answer, the private messages, the result, history', async () => {
     const promise = /secret|anonym|between you|nobody (else )?(can |will )?(see|know)|only you|not shown|not public|hidden|never see/i;
-    const allowed = [NOT_SECRET, 'so what you type is not shown.'];              // the second one is about the typed idea, and true
+    const allowed = [NOT_SECRET, NOT_SECRET_LATER, 'so what you type is not shown.'];              // the last one is about the typed idea, and true
     for (const hide of [[], ['hide']]) {
+        const [yours, note] = hide.length ? [YOURS_LATER, NOT_SECRET_LATER] : [YOURS, NOT_SECRET];     // with hidden numbers there is no button to press yet
         const w = await naming({ picked: ['other', 'dms', 'call', 'names', ...hide] });
         const [post] = w.posts(), seen = [said(post.body)];
         assert.ok(seen[0].includes(hide.length ? TOLD_LATER : TOLD));
         const first = await w.click('1001', 0), changed = await w.click('1001', 1), typed = await w.idea('1002', 'Rude');
         await w.say('hide 1002', { from: MOD });
         const taken = await w.idea('1002', 'Rude too');
-        for (const i of [first, changed, typed, taken]) assert.ok(heard(i).endsWith(P.text.who.yours(w.vote())) && ABOUT_NAMES.test(heard(i)), heard(i));
+        for (const i of [first, changed, typed, taken]) assert.ok(heard(i).endsWith(yours) && heard(i).split('👥').length === 2, heard(i));
         await w.advance(MINUTE);
-        for (const userId of ['1001', '1002']) assert.ok(said(w.letters(userId, 'vote')[0].body).includes(`\n${NOT_SECRET}\n`), said(w.letters(userId, 'vote')[0].body));
+        for (const userId of ['1001', '1002']) assert.ok(said(w.letters(userId, 'vote')[0].body).includes(`\n${note}\n`), said(w.letters(userId, 'vote')[0].body));
         seen.push(...[first, changed, typed, taken, await w.click('1001', 1)].map(heard), ...w.private.map((m) => said(m.body)), said(post.body));
         await w.flip(w.letters('1001', 'vote')[0]).done;
         seen.push(said(w.letters('1001', 'vote')[0].body));
         await w.say('close real'); await w.run(w.now + 5 * MINUTE);
         await w.flip(w.letters('1002', 'vote')[0]).done;
-        for (const userId of ['1001', '1002']) assert.ok(said(w.letters(userId, 'vote')[0].body).includes(`\n${NOT_SECRET}\n`), 'also after the switch, and once the vote is closed');
+        for (const userId of ['1001', '1002']) assert.ok(said(w.letters(userId, 'vote')[0].body).includes(`\n${note}\n`), 'also after the switch, and once the vote is closed');
         seen.push(...w.messages.map((m) => said(m.body)), ...w.private.map((m) => said(m.body)), await w.say('history 1'), await w.say('history'), await w.say(''));
         assert.ok(seen.length >= 14 && seen.every((t) => t));
         for (const t of seen) assert.doesNotMatch(allowed.reduce((rest, x) => rest.replaceAll(x, ''), t), promise, t);
@@ -6199,6 +6205,30 @@ test('it is chosen before the start and never later: not in !picvote edit, and n
         assert.strictEqual('who' in w.state().past[0], names);
     }
 });
+test('the list says that the wording was changed, like everything that says what somebody picked: open, under the result, and for a closed test vote', async () => {
+    const CHANGED = '\nAn official changed the wording after the first votes were in.';
+    for (const isTest of [false, true]) {
+        const w = await naming({ isTest });
+        await (await editing(w)).words('Best tart?');
+        await w.click('1001', 0, { isTest });
+        assert.ok(!(await w.list('1001')).description.includes(CHANGED), 'nobody had voted yet');
+        await (await editing(w)).words('Worst tart?', ['Mud', 'Berry', 'Cocoa']);
+        const open = await w.list('1001');
+        assert.deepStrictEqual([open.fields[0], open.description], [{ name: 'Mud · 1 vote', value: at('1001') }, `Worst tart?\n1 vote so far. Press the button again later, because votes can change.${CHANGED}`]);
+        await w.say(isTest ? 'close test' : 'close real');
+        await w.boot();
+        const over = await w.list('4242', { on: w.results(isTest ? 'admin' : undefined)[0] });
+        assert.deepStrictEqual([over.fields[0], over.description], [open.fields[0], `Worst tart?\n1 vote${CHANGED}`], isTest ? 'a test vote' : 'a real one');
+    }
+});
+test('the panel says who will see the names, and with hidden numbers that nobody does before the vote closes', () => {
+    const draft = P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 });
+    const said5 = (more) => menuOf(fits(P.panel({ ...draft, ...more }, T0)), 'options').options.find((o) => o.value === 'names').description;
+    for (const names of [{}, { names: true }]) {
+        assert.strictEqual(said5(names), 'To those who have voted, and once it closes to everybody. The post says so');
+        assert.strictEqual(said5({ ...names, hideNumbers: true }), 'To everybody once it closes, and to nobody before. The post says so');
+    }
+});
 test('a panel that 3.49.0 drew does not offer it: using its options leaves it off, and a draft that has it keeps it', () => {
     const draft = P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), offered = ['other', 'hide', 'dms', 'call'];
     assert.strictEqual('names' in P.pick(frozen(draft), 'options', ['other', 'dms'], offered), false);
@@ -6207,7 +6237,7 @@ test('a panel that 3.49.0 drew does not offer it: using its options leaves it of
     assert.strictEqual('names' in P.pick(frozen({ ...draft, names: true }), 'options', ['other', 'dms']), false, 'unticked');
 });
 test('a test vote works the same way, also after closing; it is in no history, and only the newest 5 are kept', async () => {
-    const w = await naming({ isTest: true });
+    const w = await naming({ isTest: true, color: 'gold' });
     const [post] = w.posts('admin'), first = w.namesId;
     assert.ok(said(post.body).includes(TOLD) && /🧪/.test(said(post.body)));
     assert.strictEqual(await w.who('1001', { on: post }), P.text.who.first());
@@ -6217,6 +6247,7 @@ test('a test vote works the same way, also after closing; it is in no history, a
     const [result] = w.results('admin'), final = { 'Apple · 1 vote': at('1001'), 'Berry · 0 votes': 'Nobody', 'Cocoa · 0 votes': 'Nobody', 'Other · 1 vote': at('1002') };
     await w.boot();
     assert.deepStrictEqual(await w.who('4242', { on: result }), final);
+    assert.strictEqual((await w.list('4242', { on: result })).color, ACCENTS.gold, 'in the color of that vote');
     assert.deepStrictEqual([w.state().past, w.state().trials.length, /Trial idea/.test(w.disk), await w.say('history')], [[], 1, false, P.text.noneYet()]);
     for (let n = 1; n <= 5; n++) {
         await w.use('test'); await w.click('1001', 1, { isTest: true }); await w.say('close test');
@@ -6273,13 +6304,13 @@ test('back on 3.49.0 for a while, whose post does not say it: whoever voted ther
     open.counter = 6;
     w.disk = JSON.stringify(state);
     await w.boot();
-    const counted = { 'Apple · 3 votes': `${at('1001', '1005')} and 1 more`, 'Berry · 1 vote': at('1002'), 'Cocoa · 1 vote': '1 more', 'Other · 0 votes': 'Nobody yet' };
+    const counted = { 'Apple · 3 votes': `${at('1001', '1005')} and 1 more`, 'Berry · 1 vote': at('1002'), 'Cocoa · 1 vote': '1 vote without a name', 'Other · 0 votes': 'Nobody yet' };
     assert.deepStrictEqual([await w.who('1001'), await w.who('1003')], [counted, counted]);
     await w.click('1003', 1); await w.say('close real');
     assert.deepStrictEqual(w.state().past[0].who, [['1001', '1005'], ['1002', '1003'], [], []]);
-    assert.deepStrictEqual((await w.who('4242'))['Cocoa · 1 vote'], '1 more');
+    assert.deepStrictEqual((await w.who('4242'))['Cocoa · 1 vote'], '1 vote without a name');
     assert.ok(!JSON.stringify(w.state().past).includes('1004'), 'and not kept');
-    assert.ok((await w.say('history 1')).endsWith(`**Apple:** ${at('1001', '1005')}\n**Berry:** ${at('1002', '1003')}\n**Cocoa:** 1 more`));
+    assert.ok((await w.say('history 1')).endsWith(`**Apple:** ${at('1001', '1005')}\n**Berry:** ${at('1002', '1003')}\n**Cocoa:** 1 vote without a name`));
 });
 test('the votes that older versions opened stay secret: no button, no word about it, and nothing of it is kept', async () => {
     const w = handedOver(), id = OLD.vote.id;
@@ -6293,6 +6324,14 @@ test('the votes that older versions opened stay secret: no button, no word about
     await quietly(() => w.run(OLD.vote.closesAt + 10 * MINUTE, HOUR));
     assert.deepStrictEqual([w.results().length, 'who' in w.state().past[0], w.state().mailings], [1, false, []]);
     for (const voter of ['1001', '1002', '1003', '1009']) assert.ok(!w.disk.includes(`"${voter}"`), voter);
+});
+
+test('the privacy page says that the pick of such a vote stays after it closes, and that everybody can look it up', () => {
+    const page = path.join(__dirname, '..', '..', 'legal', 'xy-elder-privacy.md');
+    if (!fs.existsSync(page)) return;                                            // it came to main with 3.49.1, after this was started
+    const lines = fs.readFileSync(page, 'utf8').split('\n');
+    assert.match(lines.find((l) => l.startsWith('| Your pick in a picture vote |')) || '', /who voted for what.* last 200 votes/);
+    assert.match(lines.find((l) => l.startsWith('- **Everyone in the server**')) || '', /who voted for what/);
 });
 
 // ── Whatever goes wrong with these, and state files of other versions ───────
@@ -6489,7 +6528,7 @@ test('the new texts are short, plain, and without em dashes, internal ids or a w
         P.text.runoff.by('1', LINK), P.text.runoff.removed(), P.text.runoff.already(LINK), P.text.runoff.waits(v, LINK, offer), P.text.runoff.waits({ ...v, closesAt: offer.at }, LINK, offer), P.text.runoff.ranOut(), P.text.runoff.over(), P.text.runoff.noPictures(), P.text.onlyOfficials(),
         said(P.offerMessage(offer)), said(P.offerMessage({ ...offer, last: true })), said(P.offerMessage(offer, P.text.runoff.removed())), said(P.editPanel(v, { url: LINK, done: P.text.edit.saved() })), said(P.voteLetter({ ...votes(v, [['1', 0]]), reworded: [CHOICES], test: true }, '1', { url: LINK, off: false })), said(P.resultPayload({ ...tied, reworded: [CHOICES] }, LINK, [])));
     const shows = [{ ...v, names: true }, { ...v, names: true, hideNumbers: true }];
-    texts.push(...['first', 'later', 'secret', 'gone'].map((what) => P.text.who[what]()), ...shows.map((x) => P.text.who.yours(x)), ...shows.map((x) => said(P.render(x, { state: 'open' }))), said(P.voteLetter(votes(shows[0], [['1', 0]]), '1', { url: LINK, off: false })),
+    texts.push(...['first', 'later', 'secret', 'gone'].map((what) => P.text.who[what]()), ...shows.map((x) => P.text.who.yours(x)), ...shows.map((x) => said(P.render(x, { state: 'open' }))), ...shows.map((x) => said(P.voteLetter(votes(x, [['1', 0]]), '1', { url: LINK, off: false }))),
         said(P.whoVoted(votes(shows[0], [['1', 0]]), { userId: '1', now: T0 })), said(P.result({ ...P.summary(votes(shows[0], [['1', 0]]), T0), url: LINK, spelled: true })));
     for (const t of texts) { assert.doesNotMatch(t, /—|mjsecret|draft|undefined|null|NaN|@everyone|colour/i, t); assert.ok(t.length <= 600, t); }
 });
