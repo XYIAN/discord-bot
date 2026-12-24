@@ -69,6 +69,9 @@ const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 /** Characters that show nothing: blanks that do not count as spaces, and marks that turn the text around them backwards. */
 const UNSEEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\uffa0]/g;
 
+/** What a reader sees of a name. Two that look the same are the same one, whatever unseen characters are between the letters. */
+const asRead = (s) => oneLine(s.replace(UNSEEN, '').replace(/\p{Default_Ignorable_Code_Point}/gu, '')).toLowerCase();
+
 /** One line without unseen characters, at most 200 long. Empty when nothing in it can be seen, such as only joiners. */
 function cleanIdea(s) {
     const idea = oneLine(String(s ?? '').replace(UNSEEN, '')).slice(0, LIMITS.idea).replace(/[\ud800-\udbff]$/, '').trim();
@@ -119,7 +122,7 @@ function checkWords(question, parts) {
     if (!question || choices.length < LIMITS.minChoices) return no('few');
     if (choices.length > LIMITS.maxChoices) return no('many');
     if (choices.some((c) => c.length > LIMITS.choice)) return no('choice-long');
-    if (new Set(choices.map((c) => c.toLowerCase())).size < choices.length) return no('twice');
+    if (new Set(choices.map(asRead)).size < choices.length) return no('twice');
     return { ok: true, question, choices };
 }
 
@@ -264,7 +267,7 @@ function tally(vote) {
 /** What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture is not. */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
-    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...optionsOf(vote) };
+    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.reworded ? { reworded: true } : {}), ...optionsOf(vote) };
 }
 
 /** The open vote for the daily reset to mention, or null. A test vote is not mentioned. Never throws: a broken file must not stop the reset. */
@@ -305,7 +308,7 @@ function ideaLines(ideas, { counted = true } = {}) {
 
 /** On the post, so that nobody is surprised by a message from a bot. Short: on a phone the small print is three lines already. */
 const LETTERS_NOTE = 'XY Elder sends you your vote and the result as private messages.';
-/** Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
+/** On everything that says who won or what somebody picked. Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
 const REWORDED_NOTE = 'An official changed the wording after the first votes were in.';
 
 /**
@@ -461,7 +464,7 @@ function winnerPictures(vote) {
  * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf(). `runoff` is only a link in
  * the text: a second button would make this look like the result of the run-off.
  */
-function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff }) {
+function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded }) {
     const text = (content) => ({ type: TYPE.text, content });
     const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
@@ -475,7 +478,7 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
             type: TYPE.container,
             accent_color: colorOf({ color }).accent,
             components: [
-                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
+                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
                 ...shown,
                 text(standings({ rows, other, color })),
                 ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
@@ -574,18 +577,18 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }
 
 function resultLetter(mailing, { picture }) {
-    const { question, total, closedAt, url, test } = mailing;
+    const { question, total, closedAt, url, test, reworded } = mailing;
     const { title, more } = headline(mailing);
     return {
         embeds: [{
             title: short(title, 250), color: colorOf(mailing).accent,
-            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
+            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${reworded ? `\n${REWORDED_NOTE}` : ''}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
             ...(picture ? { image: { url: `attachment://${picture}` } } : {}),
         }],
         components: letterButtons({ label: 'See the result', url, off: false }), allowedMentions: NO_PINGS,
@@ -594,6 +597,8 @@ function resultLetter(mailing, { picture }) {
 
 // ── Changing an open vote ───────────────────────────────────────────────────
 // Only the words and more time. A ballot says which choice by its position, so the choices keep their number and their order.
+// `vote.reworded`: the names of the choices before each change that came after the first vote. A name that somebody may have voted
+// for never moves to another choice: two changes in a row could otherwise swap two names, and the votes under them.
 
 /** The vote after a change. Whatever is out and names the vote says something old now, so the private messages are due again. */
 function changed(vote, what, now) {
@@ -605,16 +610,19 @@ function changed(vote, what, now) {
 function reword(vote, { question, choices, seen, now }) {
     const lines = String(choices ?? '').split(/[\n|]/).map(oneLine);
     const n = lines.filter((c) => c && !isOther(c)).length, words = checkWords(oneLine(question), lines);
-    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
     const no = (why) => ({ why });
     if (seen !== (vote.changes || 0)) return no(text.edit.stale());
     if (vote.other === false && lines.some(isOther)) return no(text.edit.reserved());
     if (n !== vote.choices.length) return no(text.edit.number(vote, n));
     if (!words.ok) return no((text.box[words.reason] || text.parse[words.reason])(vote));
-    if (words.choices.some((c, i) => vote.choices.some((old, j) => i !== j && same(c, old)))) return no(text.edit.order());
+    /** The first new name that one of the others has in this list. */
+    const moved = (names) => words.choices.find((c, i) => c !== vote.choices[i] && names.some((name, j) => i !== j && asRead(name) === asRead(c)));
+    if (moved(vote.choices)) return no(text.edit.order());
+    const before = vote.reworded || [], taken = before.map(moved).find(Boolean);
+    if (taken) return no(text.edit.taken(taken));
     if (words.question === vote.question && words.choices.every((c, i) => c === vote.choices[i])) return no(text.edit.nothing());
     const voted = Object.keys(vote.ballots).length > 0;
-    return { vote: changed(vote, { question: words.question, choices: words.choices, ...(voted ? { reworded: true } : {}) }, now) };
+    return { vote: changed(vote, { question: words.question, choices: words.choices, ...(voted ? { reworded: [...before, vote.choices] } : {}) }, now) };
 }
 
 /** `days` more: { why } or { vote }. Counted from now it may not be open for longer than a new vote. */
@@ -831,6 +839,7 @@ const text = {
         nothing: () => 'Those are the words it has already.',
         number: ({ choices }, n) => `❌ This vote has ${choices.length} choices, and there are ${n} in your list. The number has to stay the same, because every vote stays with its choice.`,
         order: () => '❌ The choices have to stay in their order, because every vote stays with its choice. Give each line only a better name for the same choice.',
+        taken: (name) => `❌ Another choice was called “${name}” when people voted. Every vote stays with its choice, so give this one another name.`,
         reserved: () => '❌ Other is the button for typing your own idea, and this vote has none. Give that choice another name.',
         tooLong: ({ closesAt }) => `❌ That is too long. From now on a vote can be open for at most ${LIMITS.maxDays} more days, and this one is open until ${stamp(closesAt, 'F')} already.`,
     },

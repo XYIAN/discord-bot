@@ -3781,6 +3781,7 @@ test('the switch pressed on a test vote is the real one: it goes for the real vo
 });
 test('the longest words fit into both private messages, also a tie of everything', () => {
     let v = vote({ question: 'Q'.repeat(200), choices: WORST_CHOICES, images: SIX, test: true });
+    v.reworded = [WORST_CHOICES];
     v = votes(v, [...WORST_CHOICES.map((_, i) => [`${100000000000000000 + i}`, i]), ['200000000000000000', 'other', '*'.repeat(200)]]);
     for (const payload of [...Object.keys(v.ballots).map((id) => P.voteLetter(v, id, { url: VOTE_URL, off: true })), P.resultLetter(mailing(v), { picture: '1.png' })]) {
         const [e] = body(payload).embeds;
@@ -5060,7 +5061,7 @@ test('other words: the votes stay where they are, and the post says so only if t
     const v = frozen({ ...votes(vote(), [['1', 0], ['2', 2], ['3', 'other', 'Plum']]), messageId: '7', letters: { 1: { n: 1, channelId: 'dm-1', messageId: '9' }, 2: { n: 2 } } });
     const { vote: after, why } = newWords(v, ' Best  pie? ', ['Apple pie', 'Berry', 'Cocoa pie']);
     assert.strictEqual(why, undefined);
-    assert.deepStrictEqual([after.question, after.choices, after.reworded, after.changes, after.changedAt], ['Best pie?', ['Apple pie', 'Berry', 'Cocoa pie'], true, 1, T0 + HOUR]);
+    assert.deepStrictEqual([after.question, after.choices, after.reworded, after.changes, after.changedAt], ['Best pie?', ['Apple pie', 'Berry', 'Cocoa pie'], [CHOICES], 1, T0 + HOUR]);
     assert.deepStrictEqual([after.ballots, after.id, after.messageId, after.closesAt], [v.ballots, v.id, v.messageId, v.closesAt]);
     assert.deepStrictEqual(after.letters, { 1: { n: 0, channelId: 'dm-1', messageId: '9' }, 2: { n: 2 } }, 'a message that is out needs the new words, one that is not is written with them anyway');
     assert.deepStrictEqual(P.tally(after).rows.map((r) => [r.label, r.votes]), [['Apple pie', 1], ['Berry', 0], ['Cocoa pie', 1], ['Other', 1]]);
@@ -5072,6 +5073,40 @@ test('other words: the votes stay where they are, and the post says so only if t
     assert.doesNotMatch(said(P.render(early, { state: 'open' })), note, 'nobody had voted');
     const back = newWords(after, 'Best cake?', CHOICES).vote;
     assert.match(said(P.render(back, { state: 'open' })), note, 'it was changed, also when it is changed back');
+
+    // Whoever reads the result or their own message has to know it as well, not only who looks at the old post.
+    const summary = P.summary(after, after.closesAt), letter = P.voteLetter(after, '1', { url: VOTE_URL, off: false });
+    assert.strictEqual(summary.reworded, true, 'only that it was changed, without the old names');
+    for (const [what, payload] of [['result', P.result({ ...summary, url: VOTE_URL })], ['own message', letter], ['private result', P.resultLetter(mailing(after), {})]]) assert.match(said(payload), note, what);
+    assert.match(said(letter), /You voted for \*\*Apple pie\*\*\.\nYou can change it until/);
+    for (const x of [v, early]) for (const payload of [P.result({ ...P.summary(x, x.closesAt), url: VOTE_URL }), P.resultPayload(x, VOTE_URL, []), ...(x === v ? [P.voteLetter(x, '1', { url: VOTE_URL, off: false }), P.resultLetter(mailing(x), {})] : [])]) assert.doesNotMatch(said(payload), note);
+    assert.ok(!('reworded' in P.summary(early, early.closesAt)));
+});
+test('two names cannot change places under the votes: not in one step, not in several, not with unseen characters', () => {
+    const v = { ...votes(vote(), [['1', 0], ['2', 0], ['3', 1]]), messageId: '7' };
+    const step = (from, ...choices) => { const { vote: made, why } = newWords(from, 'Best cake?', choices); assert.ok(made, why); return made; };
+    const refused = (from, choices, pattern) => { const { vote: made, why } = newWords(from, 'Best cake?', choices); assert.strictEqual(made, undefined, choices.join()); assert.match(why, pattern); };
+    const once = step(v, 'Apple (A)', 'Berry (B)', 'Cocoa');
+    refused(once, ['Berry', 'Apple', 'Cocoa'], /Another choice was called “Berry” when people voted/);
+    refused(once, ['Apple (A)', 'apple', 'Cocoa'], /was called “apple”/);
+    const twice = step(once, 'X', 'Y', 'Z');
+    refused(twice, ['berry', 'Y', 'Z'], /was called “berry”/);
+    refused(twice, ['X', 'Apple (A)', 'Z'], /was called “Apple \(A\)”/, 'a name from in between: people could vote under that one too');
+    assert.deepStrictEqual(step(twice, ...CHOICES).choices, CHOICES, 'back to their own names is fine');
+    assert.ok(step(step(twice, 'X', 'Y', 'Cherry'), 'X', 'Y', 'Cocoa'));
+    // Zero width space, soft hyphen, word joiner, a blank that is a letter, and a mark that shows nothing by itself.
+    for (const unseen of ['\u200b', '\u00ad', '\u2060', '\u3164', '\ufe0f', '\u200d']) {
+        refused(v, [`Berry${unseen}`, `Apple${unseen}`, 'Cocoa'], /stay in their order/);
+        refused(v, ['Apple', `Be${unseen}rry`, `Ber${unseen}ry`], /are the same/);
+        refused(once, [`${unseen}Berry`, 'Berry (B)', 'Cocoa'], /when people voted/);
+    }
+    const early = step(vote(), 'Apple (A)', 'Berry (B)', 'Cocoa');
+    assert.deepStrictEqual(step(early, 'Berry', 'Apple', 'Cocoa').choices, ['Berry', 'Apple', 'Cocoa'], 'nobody had voted, so nothing can be under the wrong name');
+    assert.ok(newWords({ ...v, choices: ['❤', '❤\ufe0f'] }, 'Q', ['❤', 'Heart']).vote, 'a name that stays as it is stands in nobody\'s way');
+});
+test('parseStart: two choices that look the same are the same, whatever unseen characters are in them', () => {
+    assert.strictEqual(P.parseStart('Q | Thor | Th\u200bor').reason, 'twice');
+    assert.deepStrictEqual(P.parseStart('Q | 👨‍👩‍👧 | 👨‍👩‍👦').choices, ['👨‍👩‍👧', '👨‍👩‍👦']);
 });
 test('what is not possible when changing the words, and why', () => {
     const v = { ...votes(vote(), [['1', 0]]), messageId: '7' };
@@ -5119,8 +5154,9 @@ test('the box and the panel fit Discord with 6 long choices, and hold the words 
     for (const c of WORST_CHOICES) assert.ok(big.content.includes(c));
     const many = { ...v, ballots: {} };
     assert.ok(P.changesOf(many, { ...many, question: '👑'.repeat(100), choices: many.choices.map(() => '🍓'.repeat(30)), closesAt: many.closesAt + DAY }).length <= 1500, 'bot.js cuts a line for the log at 1,900 characters');
-    fits(P.render({ ...v, reworded: true }, { state: 'open' }), 'the longest vote with that sentence');
-    fits(P.render({ ...v, reworded: true, test: true, hideNumbers: true }, { state: 'closed' }), 'closed');
+    fits(P.render({ ...v, reworded: [WORST_CHOICES] }, { state: 'open' }), 'the longest vote with that sentence');
+    fits(P.result({ ...P.summary({ ...v, reworded: [WORST_CHOICES] }, T0), test: true, url: VOTE_URL, runoff: VOTE_URL, pictures: SIX.map((name, i) => ({ name, label: WORST_CHOICES[i] })) }), 'the longest result with it');
+    fits(P.render({ ...v, reworded: [WORST_CHOICES], test: true, hideNumbers: true }, { state: 'closed' }), 'closed');
 });
 
 /** `!picvote edit`, answered with a panel. w.fix.words(), w.fix.days() use it. */
@@ -5161,7 +5197,30 @@ test('edit: new words on the post, in !picvote and in the daily reset, the votes
     assert.ok([`<@${ADMIN}>`, '“Best cake?” → “Best pie?”', '“Apple” → “Apple pie”'].every((x) => lines[0].includes(x)) && !/Berry|Open until/.test(lines[0]), lines[0]);
     await w.say('close real');
     assert.ok(/A tie: Apple pie and Cocoa/.test(said(w.results()[0].body)));
-    assert.match(said(w.posts()[0].body), /An official changed the wording/);
+    await w.run(w.now + 5 * MINUTE);
+    const everywhere = [w.posts()[0].body, w.results()[0].body, w.letters('1001', 'vote')[0].body, w.letters('1001', 'result')[0].body].map(said);
+    for (const t of [...everywhere, await w.say('history 1'), await w.say('')]) assert.strictEqual(t.split('An official changed the wording after the first votes were in.').length, 2, t);
+    // Pressing the switch, or changing the result later on, keeps it.
+    await w.flip(w.letters('1001', 'vote')[0]).done;
+    await w.press(ADMIN, buttons(inOffice(w)[0].body)[0].custom_id, { on: inOffice(w)[0] }).done; await settle();
+    for (const m of [w.letters('1001', 'vote')[0], w.results()[0]]) assert.match(said(m.body), /An official changed the wording/);
+    assert.ok(said(w.results()[0].body).includes(w.link(runoffs(w)[0])));
+    assert.doesNotMatch(said(runoffs(w)[0].body), /An official changed the wording/, 'the second vote starts with these words');
+});
+test('edit: after two changes in a row every member still reads the choice they pressed', async () => {
+    const w = await opened({}, 'start Best hero? | Thor | Wukong | Loki', pics(3));
+    await w.click('1001', 0); await w.click('1002', 0); await w.click('1003', 1); await w.advance(20 * SECOND);
+    const panel = await editing(w);
+    await panel.words('', ['Thor (A)', 'Wukong (B)', 'Loki']);
+    const i = await panel.words('', ['Wukong', 'Thor', 'Loki']);
+    assert.match(heard(i), /Another choice was called “Wukong” when people voted/);
+    await w.boot();
+    assert.match(heard(await panel.words('', ['Wukong', 'Thor', 'Loki'])), /when people voted/, 'also after a restart');
+    await w.run(w.now + 5 * MINUTE);
+    assert.match(said(w.letters('1001', 'vote')[0].body), /You voted for \*\*Thor \(A\)\*\*/);
+    await w.say('close real');
+    assert.match(said(w.results()[0].body), /🏆 Thor \(A\) wins/);
+    assert.doesNotMatch(JSON.stringify(w.state().past), /"Thor"/, 'the old names are not kept');
 });
 test('edit: more days move the closing time everywhere, and the vote closes then, once', async () => {
     const w = await opened();
