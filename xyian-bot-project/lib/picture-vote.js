@@ -544,9 +544,10 @@ function switched(message, off) {
 function voteLetter(vote, userId, { url, off }) {
     const { choice, text: idea, hidden } = ballotOf(vote, userId);
     const what = choice !== 'other' ? `You voted for **${vote.choices[choice]}**.` : hidden ? text.ideaHidden() : `You voted for your own idea: “${plain(idea)}”`;
-    const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here when the vote closes.';
+    // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
+    const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}. ${then}${vote.test ? `\n${TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.test ? `\n${TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }

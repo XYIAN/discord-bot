@@ -3688,7 +3688,7 @@ test('the message about a vote: what they picked, until when, that the result co
     const shown = { ...v, ballots: { ...v.ballots, 3: { ...v.ballots[3], hidden: true } } };
     const picture = P.voteLetter(shown, '1', { url: VOTE_URL, off: false }), b = body(picture);
     assert.deepStrictEqual([b.embeds.length, b.embeds[0].title, b.embeds[0].color], [1, '🖼️ Best cake?', ACCENTS.gold]);
-    assert.strictEqual(b.embeds[0].description, `You voted for **Berry**.\nYou can change it until <t:${(T0 + 7 * DAY) / 1000}:f>. The result comes here when the vote closes.`);
+    assert.strictEqual(b.embeds[0].description, `You voted for **Berry**.\nYou can change it until <t:${(T0 + 7 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.`);
     assert.deepStrictEqual(buttons(b).map((x) => [x.style, x.label, x.url || x.custom_id]), [[5, 'See the vote', VOTE_URL], [2, 'No more vote messages', 'pv:dm:off']]);
     pingsNobody(picture);
     assert.doesNotMatch(letterText(picture), /votes?\b.*\d%|\d+ votes|🟨|test/i);
@@ -3700,7 +3700,7 @@ test('the message about a vote: what they picked, until when, that the result co
 test('the message about a vote, switched off: it says that the result does not come, and the switch turns it back on', () => {
     const b = body(P.voteLetter(votes(vote(), [['1', 0]]), '1', { url: VOTE_URL, off: true }));
     assert.match(said(b), /You voted for \*\*Apple\*\*[^]*switched off, so the result does not come here/);
-    assert.doesNotMatch(said(b), /comes here when/);
+    assert.doesNotMatch(said(b), /comes here once/);
     assert.deepStrictEqual(buttons(b).slice(1).map((x) => [x.label, x.custom_id]), [['Turn them back on', 'pv:dm:on']]);
 });
 test('the message with the result: who won, the numbers as on the public result, a link, the switch; a tie and other ideas are said like there', () => {
@@ -4264,6 +4264,18 @@ test('a cancelled vote, or one whose post was deleted: no message, and who got w
         assert.doesNotMatch(w.disk, /letters|dm-|100[1-4]/, end);
     }
 });
+test('what stays in the message about a vote is true however that vote ends: cancelled, post deleted, closed early, or in time', async () => {
+    for (const end of ['cancel real', 'delete', 'close real', 'in time']) {
+        const w = await opened({}, 'start Best cake? | Apple | Berry | Cocoa | 2 days');
+        await w.click('1001', 0); await w.advance(10 * SECOND);
+        if (end === 'delete') w.messages.length = 0; else if (end !== 'in time') await w.say(end);
+        await w.run(T0 + 3 * DAY, HOUR);
+        const [m] = w.letters('1001', 'vote'), text = said(m.body), results = w.letters('1001', 'result').length;
+        assert.deepStrictEqual([w.state().open.length, results], [0, end === 'close real' || end === 'in time' ? 1 : 0], end);
+        // Nothing changes this message any more. So it may promise neither a result nor that there is time until that day.
+        assert.ok(text.endsWith(`You can change it until <t:${(T0 + 2 * DAY) / 1000}:f>, unless the vote ends early. The result comes here once there is one.`), `${end}: ${text}`);
+    }
+});
 test('hide while results are still going out: the hidden idea is in no message, sent or not', async () => {
     const w = await closing([...VOTERS, ['1005', 'Rude words'], ['1006', 'Rude too']]);
     await w.say('close real');
@@ -4481,7 +4493,7 @@ test('the switch pressed under an older message: the one about the vote that is 
     assert.strictEqual(switchOf(open).label, 'Turn them back on');
     await w.flip(old).done;
     await w.run(w.now + 3 * MINUTE);
-    assert.match(said(open.body), /The result comes here when the vote closes/);
+    assert.match(said(open.body), /The result comes here once there is one/);
     assert.strictEqual(switchOf(open).label, 'No more vote messages');
     assert.strictEqual(w.letters('1001').length, 2);
     assert.deepStrictEqual(w.state().quiet, []);
