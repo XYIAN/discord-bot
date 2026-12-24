@@ -57,6 +57,7 @@ const priceGuard = require('./lib/price-guard');
 const { dropFalseEmptyOpener } = require('./lib/empty-opener');
 const visionResponse = require('./lib/vision-response');
 const stateStore = require('./lib/state-store');
+const feedbackLog = require('./lib/feedback-log');
 const guildVerify = require('./lib/guild-verify');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
@@ -450,14 +451,19 @@ function getRandomFact() {
 
 // ── Feedback log ────────────────────────────────────────────────────────────
 
-const FEEDBACK_PATH = path.join(__dirname, 'data', 'feedback.json');
+// Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
+const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
 
-function logFeedback(question, answer, emoji, username) {
-    let log = [];
-    try { log = JSON.parse(fs.readFileSync(FEEDBACK_PATH, 'utf8')); } catch { /* new file */ }
-    log.push({ question, answer: answer.substring(0, 200), emoji, username, timestamp: new Date().toISOString() });
-    if (log.length > 500) log = log.slice(-500);
-    try { fs.writeFileSync(FEEDBACK_PATH, JSON.stringify(log, null, 2)); } catch { /* best effort */ }
+/** Which answer got 👍 or 👎. Without the name of who pressed it. */
+function logFeedback(question, answer, emoji) {
+    stateStore.saveState('feedback', feedbackLog.addRating(stateStore.loadState('feedback', []), { question, answer, emoji }));
+}
+
+// Entries from before v3.49.1 still name who rated. Written back once, without the names.
+{
+    const saved = stateStore.loadState('feedback', []);
+    const clean = feedbackLog.withoutNames(saved);
+    if (Array.isArray(saved) && clean !== saved && stateStore.saveState('feedback', clean)) console.log(`🧹 Took the usernames out of ${clean.length} saved ratings`);
 }
 
 // ── Suggestions system ──────────────────────────────────────────────────────
@@ -2516,6 +2522,7 @@ client.on('messageCreate', async (message) => {
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote'
                     )
+                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
             }
@@ -3681,9 +3688,9 @@ client.on('messageCreate', async (message) => {
 
         const filter = (reaction, user) => ['👍', '👎'].includes(reaction.emoji.name) && !user.bot;
         const collector = reply.createReactionCollector({ filter, time: 5 * 60 * 1000 });
-        collector.on('collect', (reaction, user) => {
-            logFeedback(message.content, answer, reaction.emoji.name, user.username);
-            console.log(`${reaction.emoji.name} from ${user.username} on: "${message.content.substring(0, 50)}"`);
+        collector.on('collect', (reaction) => {
+            logFeedback(message.content, answer, reaction.emoji.name);
+            console.log(`${reaction.emoji.name} on: "${message.content.substring(0, 50)}"`);
         });
 
     } catch (e) {

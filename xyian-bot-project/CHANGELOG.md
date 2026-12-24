@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.1] - 2026-12-23
+
+What the bot saves about you, in plain words.
+
+- 🔒 `!help` now links to two short pages: what XY Elder saves about you, why and for how long, and the terms.
+- A 👍 or 👎 under an answer no longer saves who pressed it. The names saved so far are taken out.
+- The bot now asks OpenAI not to store your questions. OpenAI can still keep them for up to 30 days to check for abuse.
+
 ## [3.49.0] - 2026-12-23
 ### A second round when a picture vote ends in a tie
 - 🤝 **Two pictures share first place?** The officials can start a run-off with one button. Only the tied pictures are in it, it is open for 2 days, and the old result links to it.
