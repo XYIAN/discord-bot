@@ -4,6 +4,14 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.49.2] - 2026-12-23
+
+Arch AI no longer says that something is coming when it is already here.
+
+- 🌱 **Umbral Tempest:** the season with the Plant class began on 16 November, and Season 4 is no longer the current one. Before, the bot could tell you that the new season was still ahead.
+- It does not know when that season ends or when the next one starts, and now it says so. Do you know? Use `!suggest`.
+- **Airship Trade** has been open since 19 October. The bot only said that it "should be live".
+
 ## [3.49.1] - 2026-12-23
 
 What the bot saves about you, in plain words.
