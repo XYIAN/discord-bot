@@ -30,9 +30,10 @@ const IDEAS_SHOWN = 8;
 const IDEAS_CHARS = 1800;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Panels of `!picvote new`: a new one pushes the oldest out. */
+/** Panels of `!picvote new`: a new one pushes the oldest out, unless its vote is being posted. */
 const DRAFTS = { kept: 5, ms: DAY_MS };
 const HISTORY_SHOWN = 10;
+const NAMES_SHOWN = 6;
 const WORDS_BOX = 1000;                   // room for more than six long choices, so that too many get an answer instead of a dead key
 const COMPONENTS_V2 = 1 << 15;
 const MAX_COMPONENTS = 40;                // Discord's limit for one message, nested ones included
@@ -41,6 +42,7 @@ const NO_PINGS = { parse: [] };
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
+const daysLong = (n) => `${n} day${n === 1 ? '' : 's'}`;
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Characters that show nothing: blanks that do not count as spaces, and marks that turn the text around them backwards. */
@@ -84,10 +86,12 @@ const otherRow = ({ rows, other }) => (other === false ? null : rows.at(-1));
 
 // ── Starting one ────────────────────────────────────────────────────────────
 
+const isOther = (choice) => oneLine(choice).toLowerCase() === 'other';
+
 /** The question and the choices, whichever way they were typed: { ok, question, choices } or { ok: false, reason }. */
 function checkWords(question, parts) {
     const no = (reason) => ({ ok: false, reason });
-    const choices = parts.map(oneLine).filter((c) => c && c.toLowerCase() !== 'other');      // Other is an option, with its own text box
+    const choices = parts.map(oneLine).filter((c) => c && !isOther(c));                      // Other is an option, with its own text box
     if (question.length > LIMITS.question) return no('question-long');
     if (!question || choices.length < LIMITS.minChoices) return no('few');
     if (choices.length > LIMITS.maxChoices) return no('many');
@@ -152,7 +156,11 @@ function createVote({ id, question, choices, days, images, guildId, channelId, t
 
 const createDraft = ({ id, question, choices, days, images, by, now }) => ({ id, question, choices, days, images, by, at: now });
 const draftIsOver = (draft, now) => now - draft.at >= DRAFTS.ms;
-const addDraft = (drafts, draft) => [...drafts, draft].slice(-DRAFTS.kept);
+/** Without the oldest ones that are too many. `inUse(id)`: that one has to stay. */
+function newestDrafts(drafts, inUse) {
+    let extra = drafts.length - DRAFTS.kept;
+    return drafts.filter((d) => inUse(d.id) || extra-- <= 0);
+}
 
 /** The days in the menu, with the number that was typed after the command if it is another one. */
 const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sort((a, b) => a - b);
@@ -167,8 +175,11 @@ function pick(draft, menu, values) {
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
 function setWords({ typed: _, ...draft }, { question, choices }) {
-    const words = checkWords(oneLine(question), String(choices ?? '').split(/[\n|]/));
-    const why = !words.ok ? text.parse[words.reason]() : picturesFit(draft.images.length, words.choices.length) ? null : text.pictureCount(draft.images.length, words.choices.length);
+    const lines = String(choices ?? '').split(/[\n|]/);
+    const words = checkWords(oneLine(question), lines);
+    // With Other switched off, dropping that line without a word would leave out a choice.
+    const reason = draft.other === false && lines.some(isOther) ? 'reserved' : !words.ok ? words.reason : picturesFit(draft.images.length, words.choices.length) ? null : 'count';
+    const why = reason && (text.box[reason] || text.parse[reason])(draft);
     if (why) return { why, draft: { ...draft, typed: { question: String(question ?? '').slice(0, LIMITS.question), choices: String(choices ?? '').slice(0, WORDS_BOX) } } };
     return { why, draft: { ...draft, question: words.question, choices: words.choices } };
 }
@@ -287,7 +298,7 @@ function render(vote, { state, buttons: withButtons = true }) {
     const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.'].filter(Boolean).join(' ');
     const ends = closed
         ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}`
-        : `${count(total)} · closes ${stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
+        : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
 
     const buttons = [...vote.choices, ...(own ? ['Other…'] : [])].map((label, i) => ({
         type: TYPE.button,
@@ -348,11 +359,11 @@ function panel(draft, now) {
     const { days, other, hideNumbers } = draft;
     const controls = [
         row(button('edit', 'Edit the words', 1)),
-        menu('days', daysFor(draft).map((n) => ({ label: `Open for ${n} day${n === 1 ? '' : 's'}`, value: String(n), default: n === days }))),
+        menu('days', daysFor(draft).map((n) => ({ label: `Open for ${daysLong(n)}`, value: String(n), default: n === days }))),
         menu('color', Object.entries(COLORS).map(([value, c]) => ({ label: c.name, value, emoji: { name: c.square }, default: c === colorOf(draft) }))),
         menu('options', [
             { label: 'Let people type their own idea', description: 'Adds the button Other, with a text box', value: 'other', default: other !== false },
-            { label: 'Hide the numbers until it closes', description: 'Until then only the number of voters shows', value: 'hide', default: Boolean(hideNumbers) },
+            { label: 'Hide the numbers until it closes', description: 'Until then: how many voted, and the typed ideas', value: 'hide', default: Boolean(hideNumbers) },
         ], { min_values: 0, max_values: 2, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
@@ -462,16 +473,26 @@ function historyList(past) {
     return { embeds: [{ title: '🖼️ Past picture votes', description: `${lines.join('\n')}\n\n${more}\`!picvote history ${Math.min(3, past.length)}\` shows number ${Math.min(3, past.length)} again, with all its numbers.`, color: COLORS.purple.accent }] };
 }
 
+/** Votes by their question, and past ones by their date too: with `!picvote new` alone they all have the same question. Many long ones would not fit into one message. */
+function namesOf(votes) {
+    const all = votes.slice(0, NAMES_SHOWN).map((v) => `“${votes.length > 1 ? short(v.question, 60) : v.question}”${v.closedAt ? ` (${stamp(v.closedAt, 'd')})` : ''}`);
+    if (votes.length > NAMES_SHOWN) all.push(`${votes.length - NAMES_SHOWN} more`);
+    return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
+}
+
 /** The word that makes `close` and `cancel` mean this vote. */
 const word = (vote) => (vote.test ? 'test' : 'real');
 
+/** The example to copy, with the word that was typed: `start` posts at once, so nobody who typed `new` may be shown that one. */
+const how = (mode) => `\`!picvote ${mode} New server icon? | Thor | Wukong | 7 days\`${mode === 'new' ? '\nThe words can also wait: `!picvote new` with only the pictures is enough.' : ''}`;
+const besidesOther = ({ other }) => (other === false ? '' : ' besides Other');
+
 /** The answers to a command or a click. */
-const HOW = '`!picvote start New server icon? | Thor | Wukong | 7 days`';
 const text = {
-    usage: () => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${HOW}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in. \`!picvote new\` with the pictures sets it up with buttons and menus.`,
+    usage: (mode) => `Attach the pictures and type the question and the choices, with \`|\` between them:\n${how(mode)}\nOne picture for all, or one per choice in the same order. "Other" is always added. Pictures can also come from a message you reply to.\n\`!picvote preview …\` only shows it, \`!picvote test …\` tries it out in the channel you type it in. \`!picvote new\` with the pictures sets it up with buttons and menus.`,
     parse: {
-        usage: () => text.usage(),
-        few: () => `❌ That needs a question and at least ${LIMITS.minChoices} choices besides Other, with \`|\` between them:\n${HOW}`,
+        usage: (mode) => (mode === 'new' ? text.parse.few(mode) : text.usage(mode)),
+        few: (mode) => `❌ That needs a question and at least ${LIMITS.minChoices} choices besides Other, with \`|\` between them:\n${how(mode)}`,
         many: () => `❌ That is too many choices. The most is ${LIMITS.maxChoices}, and Other is added to them.`,
         twice: () => '❌ Two of the choices are the same.',
         time: () => '❌ Is the last part the time? Then write it in days, for example `| 3 days`. If it is a choice, add the time after it, for example `| 7 days`.',
@@ -479,7 +500,14 @@ const text = {
         'question-long': () => `❌ The question is too long. The most is ${LIMITS.question} characters.`,
         'choice-long': () => `❌ One of the choices is too long for a button. The most is ${LIMITS.choice} characters.`,
     },
-    noPictures: () => `❌ There is no picture. Attach them to the command, or reply to a message that has them.\n${HOW}`,
+    /** For the text box of a panel, where there is no `|` to type and nothing to attach. The rest is as in `parse`. */
+    box: {
+        few: (draft) => `❌ That needs a question and at least ${LIMITS.minChoices} choices${besidesOther(draft)}.`,
+        many: (draft) => (draft.other === false ? `❌ That is too many choices. The most is ${LIMITS.maxChoices}.` : text.parse.many()),
+        count: (draft) => `❌ There are ${draft.images.length} pictures, so there have to be ${draft.images.length} choices${besidesOther(draft)}.`,
+        reserved: () => '❌ Other is the button for typing your own idea, and it is switched off here. Pick “Let people type their own idea” in the menu to have it, or give that choice another name.',
+    },
+    noPictures: (mode) => `❌ There is no picture. Attach them to the command, or reply to a message that has them.\n${how(mode)}`,
     pictureCount: (pictures, choices) => `❌ ${pictures} pictures do not match ${choices} choices. Attach one picture for the whole vote, or one per choice in the same order.`,
     pictureType: () => '❌ Only PNG, JPEG, GIF and WebP pictures work.',
     pictureSize: () => `❌ One of the pictures is too big. The most is ${LIMITS.imageBytes / 1024 / 1024} MB each.`,
@@ -488,6 +516,7 @@ const text = {
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
     started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it.`,
     noneYet: () => 'There has been no picture vote yet.',
+    noPastYet: () => 'There is no past picture vote yet. `!picvote` shows the open one.',
     noSuchPast: (n) => (n === 1 ? 'There is only one past vote: `!picvote history 1`.' : `There are ${n} past votes. Type a number from 1 to ${n}, for example \`!picvote history 2\`.`),
     noneOpen: () => 'There is no open picture vote.',
     noTestOpen: () => 'There is no open test vote.',
@@ -496,22 +525,18 @@ const text = {
     closed: (vote) => `✅ The ${vote.test ? 'test ' : ''}vote is closed and the result is posted in <#${vote.channelId}>.`,
     endedByHand: () => 'The post was already deleted, so the vote ended without a result.',
     cancelled: (vote) => `🗑️ The ${vote.test ? 'test ' : ''}vote “${vote.question}” is removed, without a result.`,
-    hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote.',
-    hidden: (userId) => `✅ <@${userId}>'s idea is off the vote. It still counts as a vote for Other.`,
+    hideUsage: () => 'Usage: `!picvote hide @user` takes their typed idea off the vote, and off past results.',
+    hidden: (userId, vote) => `✅ <@${userId}>'s idea is off the ${vote.test ? 'test ' : ''}vote. It still counts as a vote for Other.`,
     hiddenAway: (userId, vote) => `✅ <@${userId}> votes for a picture now, so the idea was not showing. It stays off “${vote.question}” if they go back to Other.`,
-    /** `done` and `failed` are past votes. Many long questions would not fit into one message. */
-    hiddenLater: (userId, done, failed) => {
-        const names = (votes) => {
-            const all = votes.slice(0, 10).map((v) => `“${votes.length > 1 ? short(v.question, 60) : v.question}”`);
-            if (votes.length > 10) all.push(`${votes.length - 10} more`);
-            return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
-        };
-        return [
-            ...(done.length ? [`✅ <@${userId}>'s ${done.length > 1 ? 'ideas are off the results' : 'idea is off the result'} of ${names(done)}.`] : []),
-            ...(failed.length ? [`❌ That did not work for ${names(failed)}. Type the same command again in a minute.`] : []),
-        ].join('\n');
-    },
-    hidesMore: () => 'An older result still shows something they typed. Type the same command again to take that off too.',
+    /** `done` and `failed` are past votes. `closedOff`: channels the bot cannot look into any more, so their posts are as they were. */
+    hiddenLater: (userId, done, failed, closedOff = []) => [
+        ...(done.length ? [`✅ <@${userId}>'s ${done.length > 1 ? 'ideas are off the results' : 'idea is off the result'} of ${namesOf(done)}.`] : []),
+        ...(closedOff.length ? [`⚠️ The bot cannot open ${closedOff.map((id) => `<#${id}>`).join(' and ')} anymore, so a result there may still show it. Delete that one by hand.`] : []),
+        ...(done.length ? ['Copies that `!picvote` or `!picvote history` showed in a channel stay. Delete those by hand.'] : []),
+        ...(failed.length ? [`❌ That did not work for ${namesOf(failed)}. Type the same command again in a minute.`] : []),
+    ].join('\n'),
+    /** After a hide on a test vote, which leaves real votes alone. */
+    hidesMore: (votes) => `They also typed something on ${namesOf(votes)}. Type the same command again to take that off too.`,
     nothingToHide: (userId) => `<@${userId}> has no idea on the open vote or on a past result.`,
     failed: (e) => `❌ That did not work: ${e.message}. \`!picvote\` shows where the vote stands.`,
 
@@ -537,6 +562,6 @@ const text = {
 
 module.exports = {
     LIMITS, NO_PINGS, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
-    createDraft, draftIsOver, addDraft, pick, setWords, previewOf, panel, panelLine, wordsModal,
+    createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
     render, ideaModal, winnerPictures, result, resultPayload, isResultOf, mediaOf, historyList, colorOf, stamp, count, text,
 };

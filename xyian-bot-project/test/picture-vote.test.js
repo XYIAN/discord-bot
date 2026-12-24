@@ -718,12 +718,13 @@ const unknownChannel = () => Object.assign(new Error('Unknown Channel'), { code:
 const unknownMessage = () => Object.assign(new Error('Unknown Message'), { code: 10008, status: 404 });
 const unavailable = () => Object.assign(new Error('503 Service Unavailable'), { status: 503 });
 const refused = () => Object.assign(new Error('Invalid Form Body'), { code: 50035, status: 400 });
+const noAccess = () => Object.assign(new Error('Missing Access'), { code: 50001, status: 403 });
 const killed = () => new Error('SIGKILL');
 
 function world({ at = T0 } = {}) {
     const w = {
         now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
-        dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null,
+        dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
     };
     let seq = 0, timerSeq = 0, interactionSeq = 0;
@@ -864,6 +865,7 @@ function world({ at = T0 } = {}) {
                 for (const name of namesIn(b)) assert.ok(files.some((f) => f.name === name), `Discord refuses an answer that shows ${name} without that file`);
                 const m = { id: snowflake(w.now, ++seq), channelId: where, at: w.now, authorId: 'elder', payload, body: b, files };
                 w.replies.push(payload); w.answers.push(m);
+                if (w.onReplied) w.onReplied(payload);
                 return { id: m.id };
             },
         };
@@ -1662,7 +1664,7 @@ test('hide takes an idea off the post, by mention or by id, and it stays off thr
     assert.doesNotMatch(said(w.posts()[0].body) + said(w.results()[0].body) + JSON.stringify(w.state().past), /Rude/);
     assert.strictEqual(w.state().past[0].total, 3);
 });
-test('pressing a picture just before the hide does not save the idea, and does not send the hide to the last result', async () => {
+test('pressing a picture just before the hide does not save the idea: it is off the open vote too, not only off the last result', async () => {
     const w = await opened();
     await w.idea('1001', 'Old and harmless');
     await w.say('close real');
@@ -1670,8 +1672,8 @@ test('pressing a picture just before the hide does not save the idea, and does n
     await w.idea('1001', 'Something rude');
     await w.click('1001', 0);
     const answer = await w.say('hide 1001', { from: MOD });
-    assert.match(answer, /not showing/);
-    assert.strictEqual(w.state().past[0].ideas.length, 1, 'the last result was not meant');
+    assert.match(answer, /not showing[^]*off the result of “Best cake\?”/);
+    assert.deepStrictEqual(w.state().past[0].ideas, []);
     await w.idea('1001', 'Something rude');
     assert.deepStrictEqual([w.tally().ideas, w.counts()], [[], [0, 0, 0, 1]], 'back on Other: counted, not shown');
 });
@@ -1852,8 +1854,7 @@ test('real, typed while only a test vote is open, says where that one is and tou
 });
 test('a test vote that was never posted because access was lost does not block the next one', async () => {
     const w = world();
-    const noAccess = () => { throw Object.assign(new Error('Missing Access'), { code: 50001, status: 403 }); };
-    w.onSend = (phase) => { if (phase === 'before') { w.onGet = noAccess; noAccess(); } };
+    w.onSend = (phase) => { if (phase === 'before') { w.onGet = () => { throw noAccess(); }; throw noAccess(); } };
     await quietly(() => w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] }));
     w.onSend = null;
     assert.deepStrictEqual(w.state().open, []);
@@ -1877,7 +1878,7 @@ test('a vote that keeps failing writes one error, the repeats are not copied to 
 });
 test('cancel test still works when the bot lost access to the test channel', async () => {
     const w = await both();
-    w.onFetch = (id) => { if (id === 'lab') throw Object.assign(new Error('Missing Access'), { code: 50001, status: 403 }); };
+    w.onFetch = (id) => { if (id === 'lab') throw noAccess(); };
     await quietly(() => w.say('cancel test', { channel: 'admin' }));
     assert.ok(!w.vote(true), 'the test vote can never be removed');
     realUntouched(w, 'cancel test');
@@ -1978,17 +1979,6 @@ test('hide after closing: when the state cannot be saved, a restart still knows 
     assert.deepStrictEqual(w.state().past[0].ideas, [{ userId: '1002', text: 'Lemon' }]);
     assert.doesNotMatch(said(w.results()[0].body), /Rude/);
 });
-test('hide means the open vote first: an idea in the last closed vote is only reached when the open one has none by that person', async () => {
-    const w = await closedWithIdeas();
-    await w.say('start Next one? | A | B', { files: [pic()] });
-    await w.idea('1001', 'Rude again');
-    await w.say('hide 1001', { from: MOD });
-    assert.deepStrictEqual(w.tally().ideas, []);
-    assert.strictEqual(w.state().past[0].ideas.length, 2, 'the closed vote is untouched by the first hide');
-    await w.say('hide 1001', { from: MOD });
-    assert.deepStrictEqual(w.state().past[0].ideas, [{ userId: '1002', text: 'Lemon' }], 'the second hide reaches it');
-});
-
 // ── Restarts ────────────────────────────────────────────────────────────────
 
 test('fourteen days with a restart every hour: one post, one result, every vote kept', async () => {
@@ -2656,15 +2646,16 @@ test('new without a text: a question, and a choice for every picture; one pictur
     assert.deepStrictEqual(replied.answers[0].files.map((f) => String(f.bytes)), theirs.map((f) => `bytes of ${f.name}`), 'the pictures of the message it replies to');
 });
 test('new refuses what start refuses, in the same words, and saves nothing', async () => {
-    const cases = [['Q? | A', pics(1)], ['Q? | A | a', pics(1)], ['Q? | A | B | 15 days', pics(1)], ['Q? | A | B | 3d', pics(1)], ['Q? | A | B', []], ['Q? | A | B', pics(3)], ['Q? | A | B', [pic('image/bmp')]], ['Q? | A | B', [pic('image/png', 9e6)]], ['| A | B', pics(1)]];
+    const cases = [['Q? | A', pics(1)], ['Q? | A | a', pics(1)], ['Q? | A | B | 15 days', pics(1)], ['Q? | A | B | 3d', pics(1)], ['Q? | A | B', []], ['Q? | A | B', pics(3)], ['Q? | A | B', [pic('image/bmp')]], ['Q? | A | B', [pic('image/png', 9e6)]]];
+    const reason = (answer) => answer.split('\n`!picvote')[0];                  // the example under it has the word that was typed
     for (const [typed, files] of cases) {
         const start = world(), fresh = world();
         const expected = await start.say(`start ${typed}`, { files });
-        assert.strictEqual(await fresh.say(`new ${typed}`, { files }), expected, typed);
+        assert.strictEqual(reason(await fresh.say(`new ${typed}`, { files })), reason(expected), typed);
         assert.deepStrictEqual([fresh.disk, fresh.saves], [JSON.stringify(P.emptyState()), 0], typed);
     }
     const w = world();
-    assert.strictEqual(await w.say('new'), P.text.noPictures());
+    assert.strictEqual(await w.say('new'), P.text.noPictures('new'));
     assert.strictEqual(await w.say('new', { files: pics(7) }), P.text.parse.many());
     assert.strictEqual(w.saves, 0);
 });
@@ -2695,7 +2686,7 @@ test('every menu is saved before the handler first waits, and redraws the panel 
     const w = await panelled();
     const now = w.now;
     for (const [what, values, saved, drawn] of [
-        ['days', ['14'], { days: 14 }, (b) => said(b).includes(`<t:${(now + 14 * DAY) / 1000}:R>`)],
+        ['days', ['14'], { days: 14 }, (b) => said(b).includes('closes 14 days after it starts')],
         ['color', ['green'], { color: 'green' }, (b) => b.components[0].accent_color === ACCENTS.green],
         ['options', ['other', 'hide'], { hideNumbers: true }, (b) => /numbers appear when/.test(said(b))],
         ['options', ['hide'], { other: false, hideNumbers: true }, (b) => !/Other/.test(said(b)) && shownIn(b).length === 0],
@@ -2759,15 +2750,15 @@ test('the box fits Discord with the longest words, also filled with words that w
     const long = P.setWords(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), { question: 'q'.repeat(900), choices: 'c'.repeat(9000) });
     assert.ok(long.why && [...nodes(P.wordsModal(long.draft).components)].filter((c) => c.type === 4).every((x) => x.value.length <= x.max_length));
 });
-test('wrong words: told to that person alone in the words of the command, the panel stays, and the box keeps what was typed', async () => {
+test('wrong words: told to that person alone, the panel stays, and the box keeps what was typed', async () => {
     for (const [question, choices, expected] of [
         ['Q?', ['Apple', 'Berry', 'apple'], P.text.parse.twice()],
         ['Q?', ['A', 'B', 'C', 'D', 'E', 'F', 'G'], P.text.parse.many()],
         ['Q?', ['A', 'c'.repeat(61), 'B'], P.text.parse['choice-long']()],
-        ['Q?', ['A', 'Other'], P.text.parse.few()],
-        ['   ', ['A', 'B', 'C'], P.text.parse.few()],
-        ['Q?', ['A', 'B'], P.text.pictureCount(3, 2)],
-        ['Q?', ['A', 'B', 'C', 'D'], P.text.pictureCount(3, 4)],
+        ['Q?', ['A', 'Other'], P.text.box.few({})],
+        ['   ', ['A', 'B', 'C'], P.text.box.few({})],
+        ['Q?', ['A', 'B'], P.text.box.count({ images: EACH })],
+        ['Q?', ['A', 'B', 'C', 'D'], P.text.box.count({ images: EACH })],
     ]) {
         const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
         const drawn = JSON.stringify(w.panel.body), before = w.draft();
@@ -3171,6 +3162,155 @@ test('the parts of a panel do nothing on a vote, and the buttons of a vote nothi
     assert.strictEqual(w.vote().id, id);
 });
 
+test('a panel does not run out while its post is unconfirmed: it never says that a vote is open which was not posted', async () => {
+    const w = await panelled();
+    w.now = T0 + DAY - MINUTE;
+    w.onSend = () => { w.onGet = () => { throw unavailable(); }; throw unavailable(); };
+    assert.match(heard(await quietly(() => w.use('start'))), FAILED);
+    assert.strictEqual(w.vote().messageId, null, 'nobody knows yet');
+    for (const wait of [2 * MINUTE, HOUR]) {
+        w.now += wait;
+        await quietly(() => w.desk.tick());
+        assert.match(heard(await quietly(() => w.use('start'))), FAILED);
+        assert.ok(isPanel(w.panel) && w.draft(), said(w.panel.body));
+        if (wait === HOUR) break;
+        await quietly(() => w.boot());
+    }
+    w.onSend = w.onGet = null;
+    await w.use('start');
+    assert.deepStrictEqual([w.posts().length, w.sends, w.state().drafts], [1, 2, []]);
+    assert.ok(said(w.panel.body).includes(w.link(w.posts()[0])), 'the link of a post that is there');
+});
+test('nor is it pushed out by newer panels in that time; the oldest of the others goes', async () => {
+    const w = await panelled('new Mine? | A | B', pics(2));
+    w.onSend = () => { w.onGet = () => { throw unavailable(); }; throw unavailable(); };
+    await quietly(() => w.use('start'));
+    for (let n = 1; n <= 6; n++) await w.say(`new Round ${n}? | A | B`, { files: pics(2) });
+    assert.deepStrictEqual(w.state().drafts.map((d) => d.question), ['Mine?', 'Round 3?', 'Round 4?', 'Round 5?', 'Round 6?']);
+    w.onSend = w.onGet = null;
+    await w.use('start');
+    assert.deepStrictEqual([w.posts().length, w.vote().question], [1, 'Mine?']);
+    overWith(w, /open until/);
+});
+test('Start pressed just before the 24 hours are up counts, however long the pictures or the queue take', async () => {
+    const slow = await panelled();
+    slow.now = T0 + DAY - 2 * SECOND;
+    slow.onDownload = () => { slow.now += 5 * SECOND; };
+    await slow.use('start');
+    assert.strictEqual(slow.posts().length, 1);
+    overWith(slow, /open until/);
+
+    const queued = await panelled('new', pics(3), {}, await opened());
+    queued.now = T0 + DAY - 2 * SECOND;
+    queued.onSend = () => { queued.now = Math.max(queued.now, T0 + DAY + MINUTE); };
+    await Promise.all([queued.say('close real'), queued.desk.tick(), queued.reach('start').done]);
+    assert.deepStrictEqual([queued.results().length, queued.posts().length], [1, 2]);
+    overWith(queued, /open until/);
+
+    const refusal = await panelled();
+    refusal.now = T0 + DAY - 2 * SECOND;
+    refusal.onDownload = () => { refusal.now += 5 * SECOND; throw new Error('ETIMEDOUT'); };
+    assert.match(heard(await quietly(() => refusal.use('start'))), FAILED);
+    await refusal.use('start');
+    overWith(refusal, /24 hours/);
+    assert.strictEqual(refusal.sends, 0, 'a new press after that is too late');
+});
+test('Start waiting in the queue behind a sixth panel is not lost', async () => {
+    const w = await panelled('new Round 0? | A | B', pics(2)), first = w.panel;
+    for (let n = 1; n < 5; n++) await w.say(`new Round ${n}? | A | B`, { files: pics(2) });
+    await Promise.all([w.say('new Round 5? | A | B', { files: pics(2) }), w.reach('start', { on: first }).done]);
+    assert.deepStrictEqual([w.posts().length, w.vote().question], [1, 'Round 0?']);
+    overWith(w, /open until/, first);
+});
+test('a panel that Discord refuses to show leaves no draft, and five of them do not end somebody\'s working panel', async () => {
+    const w = await panelled('new Mine? | A | B', pics(2));
+    for (let n = 1; n < 5; n++) await w.say(`new Round ${n}? | A | B`, { files: pics(2) });
+    const before = w.state().drafts;
+    w.onReply = (p) => { if ((p.files || []).length) throw refused(); };
+    for (let n = 0; n < 5; n++) assert.match(await quietly(() => w.say('new', { from: '9003', files: pics(2) })), FAILED);
+    assert.deepStrictEqual(w.state().drafts, before);
+    w.onReply = null;
+    await w.use('start');
+    assert.strictEqual(w.vote().question, 'Mine?');
+});
+test('the answer with the panel gets lost on the way back: the panel is there, so it has to work', async () => {
+    const w = world();
+    w.onReplied = (p) => { if ((p.files || []).length) throw unavailable(); };
+    await quietly(() => w.say('new Best cake? | Apple | Berry', { files: pics(2) }));
+    const panel = w.answers.find(isPanel);
+    await w.press(ADMIN, `pv:${idOf(panel)}:start`, { on: panel }).done;
+    assert.strictEqual(w.posts().length, 1);
+});
+test('an old draft on a disk that cannot be written is tried once an hour, not every minute: each failure goes to the admin channel', async () => {
+    const w = await panelled();
+    w.now = T0 + DAY;
+    w.saveWorks = false;
+    const saves = w.saves;
+    await quietly(() => w.run(w.now + 3 * HOUR - MINUTE));
+    assert.strictEqual(w.saves - saves, 3);
+    w.saveWorks = true;
+    await w.run(w.now + HOUR);
+    assert.deepStrictEqual(w.state().drafts, []);
+});
+test('new shows itself as the example, not start, which would post at once; it also says that the words can wait', async () => {
+    for (const [typed, files] of [['', []], ['Which icon is best?', pics(3)], ['Q? | A', pics(1)], ['| A | B', pics(2)]]) {
+        const answer = await world().say(`new ${typed}`, { files });
+        assert.ok(answer.includes('`!picvote new New server icon? | ') && /`!picvote new` with only the pictures/.test(answer), answer);
+        assert.doesNotMatch(answer, /!picvote start/, typed);
+    }
+    for (const mode of ['start', 'test', 'preview']) for (const [typed, files] of [['', []], ['Q? | A | B', []], ['Q? | A', pics(1)]]) {
+        const answer = await world().say(`${mode} ${typed}`, { files });
+        assert.ok(answer.includes(`\`!picvote ${mode} New server icon? | `), answer);
+    }
+    const copied = world(), files = pics(2);
+    const example = /`!picvote (new [^`]+)`/.exec(await copied.say('new Which icon is best?', { files }))[1];
+    await copied.say(example, { files });
+    assert.deepStrictEqual([copied.sends, isPanel(copied.answers.at(-1))], [0, true], 'the example, copied, opens a panel');
+});
+test('the box, with Other switched off: a choice called Other is refused, not dropped, and no text says that Other is added', async () => {
+    for (const files of [pics(1), pics(3)]) {
+        const w = await panelled('new Best cake? | Apple | Berry | Cocoa', files);
+        await w.use('options', { values: [] });
+        const before = w.draft();
+        for (const list of [['Yes', 'No', 'Other'], ['Yes', ' oTHER ', 'No', 'Maybe']]) {
+            const i = await w.use('words', words('Q?', ...list));
+            assert.match(heard(i), /Other[^]*Let people type their own idea[^]*Edit the words/);
+            const { typed, ...rest } = w.draft();
+            assert.deepStrictEqual([rest, typed.choices], [before, list.join('\n')]);
+        }
+        const many = heard(await w.use('words', words('Q?', 'A', 'B', 'C', 'D', 'E', 'F', 'G')));
+        assert.match(many, /The most is 6/);
+        assert.doesNotMatch(many, /Other/);
+        await w.use('words', words('Q?', 'Others', 'Another', 'No other'));
+        assert.deepStrictEqual(w.draft().choices, ['Others', 'Another', 'No other'], 'only the exact word');
+    }
+});
+test('the box: its refusals fit a box with one choice per line, where nothing can be attached', async () => {
+    for (const other of [true, false]) {
+        const w = await panelled('new Best cake? | Apple | Berry | Cocoa');
+        await w.use('options', { values: other ? ['other'] : [] });
+        for (const [question, list, pattern] of [['Q?', ['A'], /question and at least 2 choices/], ['  ', ['A', 'B', 'C'], /question and at least 2 choices/], ['Q?', ['A', 'B'], /3 pictures, so there have to be 3 choices/]]) {
+            const text = heard(await w.use('words', words(question, ...list)));
+            assert.match(text, pattern);
+            assert.doesNotMatch(text, /\||!picvote|attach/i);
+            assert.strictEqual(/besides Other/.test(text), other, text);
+        }
+    }
+});
+test('the options menu says that typed ideas show while the numbers are hidden', async () => {
+    const w = await panelled();
+    assert.match(menuOf(w.panel.body, 'options').options[1].description, /ideas/);
+});
+test('a preview has no countdown, which would run from the last time it was drawn: it says how long the vote will be open', async () => {
+    const w = await panelled('new Best cake? | Apple | Berry | 1 day', pics(2));
+    assert.match(said(w.panel.body), /closes 1 day after it starts/);
+    await w.use('days', { values: ['5'] });
+    assert.match(said(w.panel.body), /closes 5 days after it starts/);
+    await w.say('preview Best cake? | Apple | Berry | 3 days', { files: pics(2) });
+    assert.match(said(w.lastReply), /closes 3 days after it starts/);
+    for (const text of [said(w.panel.body), said(w.lastReply)]) assert.doesNotMatch(text, /<t:/);
+});
+
 // ── Past votes ──────────────────────────────────────────────────────────────
 
 /** Closed votes, one per entry: [question, votes, start command options]. */
@@ -3288,35 +3428,54 @@ test('hide with nothing on an open vote takes the ideas off every past result th
     for (const n of [1, 2, 3]) assert.doesNotMatch(await w.say(`history ${n}`), /Rude/);
     assert.strictEqual(await w.say('hide 1001', { from: MOD }), P.text.nothingToHide('1001'));
 });
-test('hide on the open vote leaves the past alone, but says that there is more; typed again it takes that too', async () => {
-    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]], ['Second?', [['1002', 0]]]]);
+test('hide on the open vote takes the ideas off older results in the same go, and names those votes', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one'], ['1002', 'other', 'Lemon']]], ['Second?', [['1002', 0]]]]);
     await w.say(START, { files: [pic()] });
     await w.idea('1001', 'Rude now');
     const answer = await w.say('hide 1001', { from: MOD });
-    assert.ok(answer.startsWith(P.text.hidden('1001')) && answer.endsWith(P.text.hidesMore()), answer);
-    assert.strictEqual(w.state().past[0].ideas.length, 1);
-    assert.match(await w.say('hide 1001', { from: MOD }), /First\?/);
-    assert.deepStrictEqual(w.state().past[0].ideas, []);
-    await w.idea('1002', 'Fine');
-    assert.strictEqual(await w.say('hide 1002', { from: MOD }), P.text.hidden('1002'), 'nothing older: no extra line');
+    assert.ok(answer.includes(P.text.hidden('1001', w.vote())) && answer.includes('First?') && !answer.includes('Second?'), answer);
+    await w.advance(MINUTE);
+    assert.deepStrictEqual([w.tally().ideas, w.state().past[0].ideas], [[], [{ userId: '1002', text: 'Lemon' }]]);
+    assert.doesNotMatch(said(w.posts().at(-1).body) + said(w.results()[0].body) + await w.say('history 2'), /Rude/);
+    assert.strictEqual(await w.say('hide 1001', { from: MOD }), P.text.nothingToHide('1001'), 'one command was enough');
+    await w.idea('1004', 'Fine');
+    assert.strictEqual(await w.say('hide 1004', { from: MOD }), P.text.hidden('1004', w.vote()), 'nothing older: no extra line');
+});
+test('hide on the open vote when an older result cannot be changed: the open one is done, the other is named', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]]]);
+    await w.say(START, { files: [pic()] });
+    await w.idea('1001', 'Rude now');
+    const result = w.results()[0].id;
+    w.onEdit = (phase, mid) => { if (phase === 'before' && mid === result) throw unavailable(); };
+    const answer = await quietly(() => w.say('hide 1001', { from: MOD }));
+    assert.ok(answer.startsWith(P.text.hidden('1001', w.vote())) && /❌[^]*First\?/.test(answer), answer);
+    assert.deepStrictEqual([w.tally().ideas.length, w.state().past[0].ideas.length], [0, 1]);
+    w.onEdit = null;
+    await w.say('hide 1001', { from: MOD });
+    assert.strictEqual(w.state().past[0].ideas.length, 0);
 });
 test('hide when one of the results cannot be changed: the others are done, that one is named, and the same command finishes it', async () => {
     const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]], ['Second?', [['1001', 'other', 'Rude two']]], ['Third?', [['1001', 'other', 'Rude three']]]]);
     const second = w.results()[1].id;
     w.onEdit = (phase, mid) => { if (phase === 'before' && mid === second) throw unavailable(); };
     const answer = await quietly(() => w.say('hide 1001', { from: MOD }));
-    const [good, bad] = answer.split('\n');
-    assert.ok(good.includes('Third?') && good.includes('First?') && !good.includes('Second?') && bad.includes('Second?'), answer);
-    assert.match(bad, FAILED);
+    const good = answer.split('\n').find((l) => l.startsWith('✅')), bad = answer.split('\n').find((l) => l.startsWith('❌'));
+    assert.ok(good.includes('Third?') && good.includes('First?') && !good.includes('Second?') && bad.includes('Second?') && AGAIN.test(bad), answer);
     assert.deepStrictEqual(w.state().past.map((p) => p.ideas.length), [0, 1, 0]);
     w.onEdit = null;
     assert.match(await w.say('hide 1001', { from: MOD }), /Second\?/);
     assert.deepStrictEqual(w.state().past.map((p) => p.ideas.length), [0, 0, 0]);
 });
-test('hide with 200 long questions still fits into one answer', () => {
-    const all200 = Array.from({ length: 200 }, (_, n) => ({ question: `${n} ${WORST_QUESTION}`.slice(0, 200) }));
-    for (const [done, failed] of [[all200, []], [[], all200], [all200.slice(0, 100), all200.slice(100)]]) assert.ok(P.text.hiddenLater('900000000000000000', done, failed).length <= 2000);
-    assert.match(P.text.hiddenLater('1', all200, []), /and 190 more/);
+test('hide with 200 long questions still fits into one answer, also after the line about the open vote', () => {
+    const who = '900000000000000000', channels = ['1000000000000000001', '1000000000000000002'];
+    const all200 = Array.from({ length: 200 }, (_, n) => ({ question: `${n} ${WORST_QUESTION}`.slice(0, 200), closedAt: T0 + n * DAY }));
+    const firstLine = P.text.hiddenAway(who, vote({ question: WORST_QUESTION }));
+    for (const [done, failed] of [[all200, []], [[], all200], [all200.slice(0, 100), all200.slice(100)], [all200.slice(0, 1), all200.slice(1, 2)]]) {
+        const { length } = `${firstLine}\n${P.text.hiddenLater(who, done, failed, channels)}`;
+        assert.ok(length <= 2000, `${length} characters`);
+    }
+    assert.ok(`${firstLine}\n${P.text.hidesMore(all200)}`.length <= 2000);
+    assert.match(P.text.hiddenLater('1', all200, []), /and 194 more/);
 });
 test('a result from 3.46.0 is an embed without pictures on record: history shows its words, and hide can still change it', async () => {
     const w = world();
@@ -3342,11 +3501,81 @@ test('nothing that is kept, shown in the list or shown again says who voted for 
     assert.ok(shown.includes('777003'));
 });
 
+test('history while a vote is open and none has closed yet points at the open one', async () => {
+    const w = await opened();
+    const answer = await w.say('history', { from: '1001' });
+    assert.match(answer, /no past picture vote yet[^]*`!picvote` shows the open one/i);
+    assert.strictEqual(await w.say('history 1', { from: '1001' }), answer);
+    const trial = world();
+    await trial.say('test Trial? | A | B', { channel: 'lab', files: [pic()] });
+    assert.strictEqual(await trial.say('history'), P.text.noneYet(), 'a test vote is nothing to point at');
+});
+test('history <number> asked for many times at once downloads the pictures of one answer at a time; the others get the words', async () => {
+    const w = await pastVotes([['Tie?', [['1001', 0], ['1002', 1], ['1003', 2]]]]);
+    let running = 0, most = 0;
+    w.downloads.length = 0;
+    w.onDownload = async () => { most = Math.max(most, ++running); await settle(); running--; };
+    const before = w.replies.length;
+    await Promise.all(Array.from({ length: 20 }, () => w.say('history 1', { from: '1001' })));
+    const answers = w.replies.slice(before);
+    assert.deepStrictEqual([answers.length, most, w.downloads.length], [20, 3, 3]);
+    assert.ok(answers.every((a) => /A tie: Apple and Berry and Cocoa/.test(said(a))));
+    assert.strictEqual(answers.filter((a) => (a.files || []).length).length, 1);
+    await w.say('history 1');
+    assert.strictEqual(w.lastReply.files.length, 3, 'and the next one has its pictures again');
+    w.onDownload = () => { throw new Error('404'); };
+    await w.say('history 1');
+    w.onDownload = null;
+    w.onReply = (p) => { if ((p.files || []).length) throw unavailable(); };
+    assert.match(await quietly(() => w.say('history 1')), FAILED, 'the pictures may have arrived, so the result is not sent a second time');
+    w.onReply = null;
+    await w.say('history 1');
+    assert.strictEqual(w.lastReply.files.length, 3, 'also after ones that failed');
+});
+test('hide when the bot may no longer look into the channel: the idea leaves everything the bot shows, and the answer says what is left to do', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one'], ['1002', 0]]], ['Second?', [['1001', 'other', 'Rude two']]]]);
+    w.onFetch = (id) => { if (id === 'votes') throw noAccess(); };
+    const answer = await quietly(() => w.say('hide 1001', { from: MOD }));
+    assert.ok(answer.includes('First?') && answer.includes('Second?'), answer);
+    assert.match(answer, /<#votes>[^]*by hand/, 'the posts themselves still show it');
+    assert.doesNotMatch(w.disk, /Rude/);
+    for (const look of ['history 1', 'history 2', 'history', '']) assert.doesNotMatch(await w.say(look, { from: '1001' }), /Rude/, look);
+});
+test('hide says that copies which somebody called up stay, because the bot does not know where they are', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]]]);
+    await w.say('history 1', { from: '1002', channel: 'general' });
+    const copy = w.answers.at(-1);
+    assert.match(await w.say('hide 1001', { from: MOD }), /`!picvote history`[^]*by hand/);
+    assert.match(said(copy.body), /Rude one/);
+    assert.doesNotMatch(P.text.hiddenLater('1', [], [w.state().past[0]]), /by hand/, 'not when nothing was taken off');
+});
+test('hide tells two votes with the same question apart by their dates', async () => {
+    const w = await pastVotes([['Same?', [['1001', 'other', 'Rude one']]], ['Same?', [['1001', 'other', 'Rude two']]]]);
+    const answer = await w.say('hide 1001', { from: MOD });
+    for (const p of w.state().past) assert.ok(answer.includes(`“Same?” (<t:${Math.floor(p.closedAt / 1000)}:d>)`), answer);
+});
+test('hide on a test vote leaves the real vote and the past alone, and names what is left; the same command again takes all of that', async () => {
+    const w = await pastVotes([['First?', [['1001', 'other', 'Rude one']]], ['Second?', [['1002', 'other', 'Fine']]]]);
+    await w.say(START, { files: [pic()] });
+    await w.idea('1001', 'Rude now');
+    await w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] });
+    await w.idea('1001', 'Rude trial', { isTest: true });
+    const answer = await w.say('hide 1001', { from: MOD, channel: 'lab' });
+    assert.match(answer, /off the test vote/);
+    assert.ok(answer.includes('Best cake?') && answer.includes('First?') && !answer.includes('Second?') && AGAIN.test(answer), answer);
+    assert.deepStrictEqual([w.tally(true).ideas.length, w.tally().ideas.length, w.state().past[0].ideas.length], [0, 1, 1]);
+    const second = await w.say('hide 1001', { from: MOD, channel: 'lab' });
+    assert.ok(second.startsWith(P.text.hidden('1001', w.vote())) && second.includes('First?'), second);
+    assert.doesNotMatch(w.disk, /"text":"Rude (one|now)","userId"|"userId":"1001"/);
+    assert.deepStrictEqual([w.tally().ideas, w.state().past[0].ideas], [[], []]);
+    assert.strictEqual(await w.say('hide 1001', { from: MOD, channel: 'lab' }), P.text.nothingToHide('1001'));
+});
+
 // ── Every text ──────────────────────────────────────────────────────────────
 
 test('the new texts are short, plain, and without em dashes, internal ids or a word that asks for a ping', () => {
     const v = { ...vote({ id: 'mjsecret' }), messageId: '1' };
-    const texts = [P.text.noneYet(), P.text.noSuchPast(1), P.text.noSuchPast(9), P.text.hidesMore(), P.text.notYours(), P.text.noLongerAllowed(), P.text.wrongWords('x'), P.text.onItsWay(), P.text.panelStarted(v, LINK), P.text.panelDropped(), P.text.panelOver(), P.text.panelGone(), P.text.notRedrawn(), P.text.hiddenLater('1', [v], [v]), P.text.nothingToHide('1'), P.text.usage(),
+    const texts = [P.text.noneYet(), P.text.noSuchPast(1), P.text.noSuchPast(9), P.text.noPastYet(), P.text.hidesMore([v, { ...v, closedAt: T0 }]), P.text.noPictures('new'), P.text.parse.usage('new'), ...Object.values(P.text.box).flatMap((f) => [f({ images: EACH }), f({ images: EACH, other: false })]), P.text.notYours(), P.text.noLongerAllowed(), P.text.wrongWords('x'), P.text.onItsWay(), P.text.panelStarted(v, LINK), P.text.panelDropped(), P.text.panelOver(), P.text.panelGone(), P.text.notRedrawn(), P.text.hiddenLater('1', [v], [v], ['2']), P.text.nothingToHide('1'), P.text.usage('start'),
         said(P.panel(P.createDraft({ id: 'mjsecret', question: 'Q', choices: ['A', 'B'], days: 7, images: ['1.png'], by: ADMIN, now: T0 }), T0)), said(P.historyList([{ ...P.summary(v, T0), url: LINK }])), ...['question', 'choices'].map((_, n) => { const f = P.wordsModal(P.createDraft({ id: 'a', question: 'Q', choices: ['A', 'B'], days: 7, images: EACH, by: ADMIN, now: T0 })).components[n]; return `${f.label} ${f.description || ''}`; })];
     for (const t of texts) { assert.doesNotMatch(t, /—|mjsecret|draft|undefined|null|NaN|@everyone|colour/i, t); assert.ok(t.length <= 600, t); }
 });
