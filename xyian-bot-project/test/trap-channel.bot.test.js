@@ -22,9 +22,9 @@ const stateStore = require('../lib/state-store');
 for (const k of ['writeFileSync', 'copyFileSync', 'renameSync', 'unlinkSync', 'mkdirSync', 'appendFileSync']) fs[k] = () => {};
 
 const SERVER = '10', ELDER = '900', TRAP = '1001', CHAT = '1002', VOICE = '1003', THREAD = '1004', TRAP_THREAD = '1005';
-const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', GENERAL = '1419944149410648115';
-const MODERATOR = '300', OFFICIAL = '301', OFFICIAL_2 = '302', ABOVE = '303', GUILD_OWNER = '38', OWNER = '39';
-const ROLE = { moderator: '20', official: '21', elder: '22', above: '23', badge: '24' };
+const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', GENERAL = '1419944149410648115', CROSS = '1425322796820725760';
+const MODERATOR = '300', OFFICIAL = '301', OFFICIAL_2 = '302', ABOVE = '303', ADMIN = '304', GUILD_OWNER = '38', OWNER = '39';
+const ROLE = { moderator: '20', official: '21', elder: '22', above: '23', badge: '24', friend: '25' };
 const HOUR = 60 * 60 * 1000;
 
 let seq = 0;
@@ -35,7 +35,7 @@ const hourAgo = Date.now() - HOUR;
 const unfinished = { ...T.newCase('70', hourAgo), muted: hourAgo, said: { text: 'spam from before the restart', notes: [] } };
 const waiting = { ...T.newCase('71', hourAgo), muted: hourAgo, swept: true, told: true, deleted: 4, places: [CHAT], done: true, post: { channelId: ROUNDTABLE, messageId: idOf(hourAgo + 1000) } };
 // 40012 is on the list of who was forgotten, repaired by hand, so without a time.
-const saved = { 'trap-channel': { cases: [unfinished, waiting] }, forgotten: { 40012: {} } };
+const saved = { 'trap-channel': { cases: [unfinished, waiting], armed: { channelId: TRAP, at: hourAgo } }, forgotten: { 40012: {} } };
 stateStore.loadState = (name, defaults) => (name in saved ? JSON.parse(JSON.stringify(saved[name])) : defaults);
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
 const casesOf = (userId) => saved['trap-channel'].cases.filter((k) => k.userId === userId);
@@ -70,7 +70,7 @@ const asSent = (body) => { const { nonce, enforce_nonce, allowed_mentions, flags
 
 for (const id of ['400', '401', '402', '403', '404', '405', '408', '409', '40010', '40011', '70']) join(id, ROLE.badge);
 members.get('70').until = new Date(unfinished.until).toISOString();
-join(MODERATOR, ROLE.moderator); join(OFFICIAL, ROLE.official); join(OFFICIAL_2, ROLE.official); join(ABOVE, ROLE.above); join(GUILD_OWNER); join(OWNER); join(ELDER, ROLE.elder);
+join(MODERATOR, ROLE.moderator); join(OFFICIAL, ROLE.official); join(OFFICIAL_2, ROLE.official); join(ABOVE, ROLE.above); join(ADMIN, ROLE.friend); join(GUILD_OWNER); join(OWNER); join(ELDER, ROLE.elder);
 inChannel(ROUNDTABLE).push({ id: waiting.post.messageId, channel_id: ROUNDTABLE, type: 0, author: elder, ...asSent(T.post(waiting, { username: 'm71' })) });
 
 client.rest.request = async ({ method, fullRoute, body, query, reason }) => {
@@ -219,8 +219,8 @@ test('a forwarded message, a sticker and a picture without words count too', asy
     assert.match(field(postAbout('403'), 'What they wrote'), /free gems[\s\S]*A forwarded message[\s\S]*1 picture or file[\s\S]*1 sticker/);
     assert.doesNotMatch(JSON.stringify(postAbout('403')), /cdn\.example/);
 });
-test('officials, moderators, both owners, whoever stands above the bot, bots and webhooks: the message goes, one line in #debug-logs', async () => {
-    for (const [userId, more] of [[MODERATOR], [OFFICIAL], [ABOVE], [GUILD_OWNER], [OWNER], ['777', { bot: true }], ['778', { webhook: true }]]) {
+test('officials, moderators, both owners, whoever stands above the bot or is an administrator, bots and webhooks: the message goes, one line in #debug-logs', async () => {
+    for (const [userId, more] of [[MODERATOR], [OFFICIAL], [ABOVE], [ADMIN], [GUILD_OWNER], [OWNER], ['777', { bot: true }], ['778', { webhook: true }]]) {
         asked.length = 0;
         write(userId, TRAP, '!help', more);
         await until(`the line about ${userId}`, () => debugLines().some((l) => l.includes(`(${userId})`)));
@@ -322,6 +322,16 @@ test('"Let them write again": a moderator may, the member hears it and keeps the
     await until('the post is closed', () => !postAbout('402').components.length);
     assert.match(field(postAbout('402'), 'Decided'), /thanks to <@300>/);
 });
+test('somebody joins and writes in the trap at once: nobody is asked to say hi to them, and the private message is the one about the trap', async () => {
+    const HER = '40015', hellos = () => calls(`POST /channels/${CROSS}/messages`).filter((a) => a.body.content.includes(HER)).length;
+    join(HER);
+    before = (call) => { if (call === `POST /channels/${GENERAL}/messages` && !casesOf(HER).length) write(HER, TRAP); };
+    discord('GUILD_MEMBER_ADD', { ...memberData(HER), joined_at: new Date().toISOString(), guild_id: SERVER });
+    await finished(HER);
+    await sleep(100);
+    assert.deepStrictEqual([hellos(), toldTo(HER).length], [0, 1]);
+    assert.match(toldTo(HER)[0], /You wrote in <#1001>/);
+});
 test('two officials at the same moment: one ban, and the second hears who was faster', async () => {
     const post = postAbout('403'), yes = button(post, 'Ban').custom_id.replace(':ban:', ':yes:');
     const [first, second] = await Promise.all([press(OFFICIAL, yes, post), press(OFFICIAL_2, yes, post)]);
@@ -395,8 +405,8 @@ test('the list of who was forgotten was repaired by hand, without a time: whoeve
     const thread = (id, parent) => ({ id, name: 'a thread', type: 11, parent_id: parent, guild_id: SERVER, last_message_id: null, thread_metadata: { archived: false, auto_archive_duration: 60, locked: false } });
     discord('READY', { user: elder, guilds: [], application: { id: ELDER } });
     discord('GUILD_CREATE', { id: SERVER, name: 'ours', owner_id: GUILD_OWNER, member_count: 5, members: [memberData(ELDER)],
-        roles: [role(SERVER, '@everyone', 0), role(ROLE.badge, 'a badge', 1), role(ROLE.moderator, 'Moderator', 2), role(ROLE.official, 'XYIAN OFFICIAL', 3), role(ROLE.elder, 'elder', 4, MINE | P.BanMembers), role(ROLE.above, 'above the bot', 5)],
-        channels: [channel(ROUNDTABLE, 'leadership-roundtable'), channel(DEBUG, 'debug-logs'), channel(GENERAL, 'general'), channel(TRAP, 'do-not-post-here'), channel(CHAT, 'some-chat'), channel(VOICE, 'voice', 2)],
+        roles: [role(SERVER, '@everyone', 0), role(ROLE.badge, 'a badge', 1), role(ROLE.friend, 'a friend with every right', 1, P.Administrator), role(ROLE.moderator, 'Moderator', 2), role(ROLE.official, 'XYIAN OFFICIAL', 3), role(ROLE.elder, 'elder', 4, MINE | P.BanMembers), role(ROLE.above, 'above the bot', 5)],
+        channels: [channel(ROUNDTABLE, 'leadership-roundtable'), channel(DEBUG, 'debug-logs'), channel(GENERAL, 'general'), channel(CROSS, 'cross-server'), channel(TRAP, 'do-not-post-here'), channel(CHAT, 'some-chat'), channel(VOICE, 'voice', 2)],
         threads: [thread(THREAD, CHAT), thread(TRAP_THREAD, TRAP)] });
     client.ws.status = Status.Ready;
     client.emit('shardReady', 0);

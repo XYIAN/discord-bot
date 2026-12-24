@@ -11,6 +11,7 @@ process.env.PORT = '0';
 
 const assert = require('assert');
 const fs = require('fs');
+const path = require('path');
 const { Client, Status } = require('discord.js');
 const T = require('../lib/trap-channel');
 const desk = require('../lib/trap-channel-desk');
@@ -20,12 +21,21 @@ for (const k of ['writeFileSync', 'copyFileSync', 'renameSync', 'unlinkSync', 'm
 const saved = {};
 stateStore.loadState = (name, defaults) => defaults;
 stateStore.saveState = (name, value) => { saved[name] = value; return true; };
+const print = console.log;
+// The notes of a release go to #changelog at the first start. These ones are about a channel.
+const notes = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8').split(/^(?=## \[)/m).filter((part) => /^## \[\d/.test(part) && part.includes('#do-not-post-here'));
+const hasId = /^\s*trap: '\d{17,20}'/m.test(fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8'));
+if (notes.length && !hasId) {
+    print('  ✗ CHANGELOG.md tells every member about #do-not-post-here, but CONFIG.channels.trap in bot.js has no id. First the channel, with scripts/create-trap-channel.js, then the release\n\n1 failed');
+    process.exit(1);
+}
+print('  ✓ the notes for members do not name a trap channel that is not there');
+
 const { createTrapChannel } = desk;
 desk.createTrapChannel = (deps) => createTrapChannel({ ...deps, channelId: null });
 
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
-const print = console.log;
 const logged = [];
 for (const k of ['log', 'warn', 'error']) console[k] = (...args) => { logged.push(args.join(' ')); };
 require('../lib/home-server').id = '10';
@@ -51,6 +61,6 @@ const user = { id: '400', username: 'm400' };
     assert.ok(asked.includes('POST /channels/1001/messages'), `a command is answered as always: ${asked}`);
     assert.ok(!asked.some((a) => /^PATCH|^DELETE|bulk-delete/.test(a)), asked.join('\n'));
     assert.ok(!('trap-channel' in saved));
-    print('  ✓ no channel id: one line at the start, and every message is treated as before\n\nAll 1 passed');
+    print('  ✓ no channel id: one line at the start, and every message is treated as before\n\nAll 2 passed');
     process.exit(0);                                       // the health server and the timers keep running otherwise
 })().catch((e) => { print(`  ✗ no channel id\n    ${e.message}\n\n1 failed`); process.exit(1); });

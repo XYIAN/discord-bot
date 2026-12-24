@@ -10,7 +10,8 @@
 // Pure: no Discord, no clock, no disk, and nothing changes its arguments.
 // lib/trap-channel-desk.js does the rest.
 //
-// WHAT IS SAVED (data/trap-channel.json), as `cases`, one for each time an account is caught:
+// WHAT IS SAVED (data/trap-channel.json): `armed`, since when the trap is on, and in which channel. What was written there
+// before is deleted, but nobody is muted for it. And `cases`, one for each time an account is caught:
 //   id, userId, at    who and when. The id is on the buttons, so they work even if the file is lost
 //   until             when the mute ends
 //   muted             when Discord confirmed the mute. false: it refused. Missing: it has not answered yet

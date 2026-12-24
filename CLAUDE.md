@@ -406,9 +406,11 @@ for a test and not as Kyle, except with an account made for testing.
   mute, `false` after a no from Discord (never tried again by itself), and missing while there
   is no answer (tried until there is one). What gets deleted goes by when a message was
   WRITTEN (its id), never by when it arrived: until the mute, and nothing after somebody was let
-  go. The bot reads the trap at every start and after every new connection. What Discord writes
+  go. The bot reads the trap at every start and after every new connection, but nobody is muted for what
+  they wrote while it was off: `armed` in the file says since when it is on, and in which channel. What Discord writes
   in a member's name ("… joined") is never theirs. `scripts/create-trap-channel.js`
-  makes the channel and prints what to do with its id. **`!forget` takes a case only when it is
+  makes the channel and prints what to do with its id. The id is the switch, so its notes may only be released
+  with it: `test/trap-channel-off.bot.test.js` fails otherwise. **`!forget` takes a case only when it is
   over and its post says so** (`isOver()`); an open one stays with its mute, its post and its buttons.
   `redo` on a case means that its post still shows somebody who was forgotten: `tidy()` writes it
   again, also while the trap is off. Once the case is gone, the bot does not know that it was dealt with,
