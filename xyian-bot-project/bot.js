@@ -2215,10 +2215,6 @@ const pictureVote = createPictureVote({
     collect: pictureCollect,
 });
 
-// The bot's only listener for buttons, menus and text boxes. How an id starts says whose it is: `gv:` is an open request, `gw:` a giveaway, the rest goes to the picture vote.
-const deskOf = (customId) => (customId.startsWith('gv:') ? requestDesk : customId.startsWith('gw:') ? giveaways : pictureVote);
-client.on('interactionCreate', home.only((i) => i.guildId, (i) => deskOf(String(i.customId)).interaction(i)));
-
 function setupPictureVote() {
     setInterval(pictureVote.tick, 60 * 1000);
     pictureVote.tick();
@@ -2378,6 +2374,18 @@ function setupOpenRequests() {
     setInterval(requestDesk.tick, 60 * 1000);
     requestDesk.tick();
 }
+
+// ── Buttons, menus and text boxes ───────────────────────────────────────────
+// The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
+// (`pc:`) are heard by the picture vote, which passes them on.
+
+const DESKS = {
+    'pv:': pictureVote,
+    'pc:': pictureVote,
+    'gv:': requestDesk,
+    'gw:': giveaways,
+};
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
 
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.

@@ -762,7 +762,7 @@ test('…also one she presses while the posts about her are being written again'
     assert.deepStrictEqual([holding(ANA), requestsOf(ANA)], [['forgotten.json'], []]);
 });
 /** She presses the button with this id. Returns what she reads. */
-const press = async (from, customId) => {
+const pressGiveaway = async (from, customId) => {
     const heard = [], i = { id: `i${++seq}`, customId, guildId: 'g', guild, user: members[from].user, member: members[from], message: { id: '91' }, isButton: () => true, isRepliable: () => true, reply: async (p) => { heard.push(payload(p).content); }, deferUpdate: async () => {}, deferReply: async () => {} };
     for (const fn of client.listeners('interactionCreate')) await fn(i);
     return heard.join('\n');
@@ -774,8 +774,8 @@ test('…and a giveaway that she enters meanwhile: she is not in it, and the oth
     try {
         const forgetting = forgetAlone(`<@${ANA}> real`);
         await inTime(slow.isWaiting);
-        assert.match(await press(ANA, 'gw:g1:enter'), /You are in/);
-        assert.match(await press(CAL, 'gw:g1:enter'), /You are in|You started/);
+        assert.match(await pressGiveaway(ANA, 'gw:g1:enter'), /You are in/);
+        assert.match(await pressGiveaway(CAL, 'gw:g1:enter'), /You are in|You started/);
         assert.ok(holding(ANA).includes('giveaway.json'), 'it is saved');
         slow.open();
         assert.match(await forgetting, /^🧹 \*\*Forgotten/);
