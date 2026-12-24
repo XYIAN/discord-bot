@@ -19,7 +19,9 @@ messages that voters already have do not change. They link to the post.
 ## 1. The new pictures
 
 - `1.png` is the first choice, `2.png` the second, and so on. **Name all of them,**
-  also the ones that stay as they are. The tile for Other is added for you.
+  also the ones that stay as they are. The script makes the large picture of all of them new
+  (`board.webp` or `board-other.webp`). A vote from before version 3.55.0 has none: there the
+  script adds the tile for Other.
 - The same size as before, square, with the same border on every one.
 - The file has to be what the name says. The post shows `1.png` and you have a JPEG?
   `sips -s format png photo.jpg --out photo.png`.
@@ -35,6 +37,9 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 node "$MAIN/xyian-bot-project/scripts/swap-vote-pictures.js" '<link to the vote>' \
   1.png=/full/path/first.png 2.png=/full/path/second.png 3.png=/full/path/third.png
 ```
+
+The large picture needs the package `sharp`. `the package sharp is missing`? Run `npm ci` in the
+main checkout.
 
 It names the vote (`🖼️ The REAL vote` or `🧪 A test vote`), lists which file goes
 where, and marks a PNG of another size with `⚠️`. It cannot read the size of a JPEG, GIF
@@ -70,7 +75,8 @@ script leaves the real vote alone. It keeps the old post and its pictures in a f
 
 1. The script ends with `✅ … new pictures. The texts, the numbers and the buttons are
    the same.`
-2. Open the post in Chrome. Every picture stands by its own name, large and small.
+2. Open the post in Chrome. The large picture shows the new ones in the order of the choices,
+   and every small one stands by its own name.
 3. `!picvote` counts as many votes as the post.
 4. After the next vote, look again: the new pictures are still there.
 
@@ -84,6 +90,7 @@ hold the names of members who typed an idea.
 |---|---|
 | `this is the real vote` | Rehearsing? Then the link is wrong. Swapping? Kyle's yes first, then `--real` |
 | `the post shows 1.png, 2.png, …` | Other names, or one too few or too many. Use exactly the names it lists |
+| `could not be put together into one` | It says which picture and why, for example a GIF that moves. Use another file |
 | `somebody voted just now` | The numbers changed while it worked, so it stopped. Run the same command again |
 | `not an open picture vote`, `a setup or a preview`, `this vote is over` | The wrong link, or too late. A result is never changed |
 | `Discord answered 403` | Not the token of XY Elder. Only the bot that posted a message can change it |

@@ -207,9 +207,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   typed ideas with their member ids are kept, 200 votes back, for `!picvote history`;
   who pressed which picture is not, except for a vote with `names` (next paragraph). Closing
   or cancelling a real vote needs the word `real`, because neither can be undone. Try changes
-  out with `!picvote test` in #beta-testing. The pictures go up in pairs because Discord crops or shrinks any other
-  number, with `assets/picture-vote-other.png` beside an odd one; without Other, an odd
-  number is shown small beside the choices. A post whose answer got lost is found again
+  out with `!picvote test` in #beta-testing. The pictures go up as one, see the next bullet.
+  A post whose answer got lost is found again
   by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
   the result. `!picvote edit` changes the words or adds days. It is saved before the first
@@ -218,6 +217,24 @@ a message box unless Kyle asked for that post; add new traps to the list.
   voted for must never move to another position, not in several steps either:
   `vote.reworded` has the earlier names. The menu and the box carry the number of changes
   in their id, so an old panel cannot add days twice or overwrite newer words.
+- **The board of a picture vote** (v3.55.0, `lib/vote-board.js`): with a picture for every
+  choice, all of them go up as ONE picture, two in a row. **Two pictures side by side in a post are
+  whole on a computer, also in a narrow window, but the phone app cuts an eighth off the left and the
+  right of each** (seen on Kyle's iPhone, 23 December 2026). One picture is whole on both. The single
+  ones stay on the post, small beside the choices, and the result takes the winner from there. `board`
+  in the vote is the name of the file: `board-other.webp` has the tile for Other
+  (`assets/picture-vote-other.png`) on it, `board.webp` does not. It has no description, because
+  Discord prints "ALT" over a picture that has one. It is drawn with the package `sharp` in a process
+  of its own (`lib/vote-board-draw.js`), one at a time, 10 seconds at most: a picture made to do harm
+  ends that process and not the bot, and its memory is free again afterwards. **Never load `sharp` in the
+  bot.** It is drawn once, before a vote or a setup is posted. A click, `!picvote edit` and the closing
+  never need it. Start takes the one from the panel. `board: false` on a draft: it could not be made, and
+  nobody tries again. **When it cannot be made, nothing stops:** the vote looks as votes did before, with
+  one ⚠️ line in #debug-logs. A vote without `board` keeps that older look for good (pairs, `other.png`
+  beside an odd one, an odd number without Other only small), and
+  `test/fixtures/picture-vote-before-board.json` pins it. Going back to an older version hurts no vote:
+  it shows the single pictures in pairs, an odd one alone. After a release that touches this, type
+  `!picvote preview` with three pictures in #beta-testing: only that shows that `sharp` works on Railway.
 - **A vote that shows who voted for what** (v3.50.0, `names: true`): off unless ticked in the
   setup panel, and never switched on or off for an open vote, because people have voted by
   then on another promise. The post says it in a line above the small print, the answer to a

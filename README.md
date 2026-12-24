@@ -47,8 +47,9 @@ xyian-bot-project/
 └── docs/           release guide, knowledge playbook, persona, env reference
 ```
 
-CommonJS on Node, [discord.js](https://discord.js.org) 14, the OpenAI SDK and a
-small Express server for the health check. No build step.
+CommonJS on Node, [discord.js](https://discord.js.org) 14, the OpenAI SDK, [sharp](https://sharp.pixelplumbing.com)
+to put the pictures of a vote together, and a small Express server for the health
+check. No build step.
 
 A few decisions that shaped the code:
 
