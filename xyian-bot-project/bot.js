@@ -41,6 +41,7 @@ const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
 const { createHeroVote } = require('./lib/hero-vote');
+const { createLaneReminder } = require('./lib/lane-reminder');
 const { createPictureVote } = require('./lib/picture-vote-desk');
 const { createPictureCollect } = require('./lib/picture-collect-desk');
 const { createVotePages } = require('./lib/vote-page');
@@ -191,6 +192,9 @@ const CONFIG = {
         // a channel can send a file from a pop-up there. If that does not work, use #general instead: '1419944149410648115'.
         pictureCollect: '1585131714437451866',
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
+        // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
+        lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
+        lanesProjectxy: '1539266485648760844', // #official-projectxy-guild
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
     generalChatNames: ['general', 'general-chat', 'main-chat', 'arch-2-addicts'],
@@ -251,7 +255,8 @@ const CONFIG = {
 
 /**
  * The channels the bot posts to on its own: the daily reset, the recruitment
- * ad, every #debug-logs line, what officials have to check, and the hello to a new member.
+ * ad, every #debug-logs line, what officials have to check, the hello to a new member,
+ * and the lane reminder.
  *
  * These were three webhook URLs in the environment until v3.39.0. They are
  * channel ids now and the bot posts as itself — see lib/channel-post.js for
@@ -265,6 +270,8 @@ function postTargets() {
         admin: CONFIG.channels.debugLogs,
         officials: CONFIG.channels.leadership,
         crossServer: CONFIG.channels.crossServer,
+        'lanes-xyian': CONFIG.channels.lanesXyian,
+        'lanes-projectxy': CONFIG.channels.lanesProjectxy,
     };
 }
 
@@ -294,6 +301,9 @@ async function checkPostTargets() {
             crossServer: ['ReadMessageHistory'],
             // The weekly knowledge backup is posted to #debug-logs as a file.
             admin: ['AttachFiles'],
+            // After a restart the lane reminder looks for its own post first. Without history it finds none and posts again.
+            'lanes-xyian': ['ReadMessageHistory'],
+            'lanes-projectxy': ['ReadMessageHistory'],
         },
     });
 
@@ -2163,6 +2173,24 @@ function setupHeroVote() {
     console.log(heroVote.isOn() ? '✅ Hero vote is on' : 'ℹ️  Hero vote is off until the owner types !herovote on');
 }
 
+// ── Lane reminder ───────────────────────────────────────────────────────────
+// Thursdays in a guild war season, one post per guild: lanes lock on Friday. All of it is in lib/lane-reminder.js.
+// Off until the owner types `!lanes on`.
+
+const laneReminder = createLaneReminder({
+    client,
+    channelIds: [CONFIG.channels.lanesXyian, CONFIG.channels.lanesProjectxy],
+    logId: CONFIG.channels.debugLogs,
+    state: stateStore.loadState('lane-reminder', {}),
+    save: (state) => stateStore.saveState('lane-reminder', state),
+});
+
+function setupLaneReminder() {
+    setInterval(laneReminder.tick, 60 * 1000);
+    laneReminder.tick();
+    console.log(laneReminder.isOn() ? '✅ Lane reminder is on' : 'ℹ️  Lane reminder is off until the owner types !lanes on');
+}
+
 // ── Picture vote ────────────────────────────────────────────────────────────
 // Pictures with vote buttons and a text box for other ideas, and a panel to set one
 // up. The rules are in lib/picture-vote.js, the Discord half in lib/picture-vote-desk.js,
@@ -2655,7 +2683,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
     // General chat: only !help and !menu
     if (isGeneralChat(message.channel)) {
-        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'record', 'records'];
+        const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'record', 'records'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
         if (!isCommand || !GENERAL_OK.includes(word)) return;
     }
@@ -2737,6 +2765,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!post-guild-requirements` — Post guild requirements embed\n' +
                         '`!reset` — Send daily reset now\n' +
                         '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
+                        '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
@@ -2750,7 +2779,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote' })
+                        '`!herovote on` / `off` — The automatic hero vote\n' +
+                        '`!lanes on` / `off` — The lane reminder on Thursdays' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });
@@ -2929,6 +2959,12 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
                 return message.reply(await heroVote.command(argText));
+            }
+            case 'lanes': {
+                const needs = laneReminder.needs(argText);
+                if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!lanes ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
+                if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, 'lanes', '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return message.reply(await laneReminder.command(argText));
             }
             case 'picvote':
             case 'picturevote': {
@@ -4062,6 +4098,7 @@ client.once('clientReady', async () => {
     setupDailyMessaging();
     setupMonthlyAward();
     setupHeroVote();
+    setupLaneReminder();
     setupPictureVote();
     setupNewcomers();
     setupOpenRequests();

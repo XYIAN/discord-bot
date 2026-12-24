@@ -394,6 +394,7 @@ const NO_MEMBER_DATA = {
     'schedule-state': 'when the bot last posted what',
     'sync-report-state': 'when the last weekly backup went out, and which week of new members it had',
     'hero-vote': 'the polls and how many votes each hero got; who voted is only known to Discord',
+    'lane-reminder': 'since when it is on, and the ids of the bot\'s own posts; not who turned it on',
     'reaction-role-messages': 'ids of the bot\'s own posts',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',
 };

@@ -381,6 +381,12 @@ follows the chains.
 to `lib/event-calendar.js` too. The daily reset in #general reads its events from
 there; the rules for an entry are at the top of the file.
 
+**A new Guild Expedition season** needs two entries there: the season itself, and
+`...weekly(12, { name: 'Guild Expedition sign-up', … })` from its first Monday. The lane
+reminder (`lib/lane-reminder.js`) works out from the sign-ups when lanes lock. Keep that
+name. Check in the in-game rules that they still lock on Friday at 12:00 UTC, and change
+the dates in `test/lane-reminder.test.js`.
+
 ## Step 6 — tests
 
 ```bash
