@@ -197,8 +197,8 @@ a message box unless Kyle asked for that post; add new traps to the list.
   pictures are read from the panel message. The vote gets the id of its draft, and the
   save that records the post removes the draft: that is why Start can never post twice.
   A draft whose vote is being posted neither runs out nor is pushed out. Options
-  (`other: false`, `hideNumbers`, `dms: false`, `color`) are stored only when they differ from a plain
-  vote; `test/fixtures/picture-vote-3.46.2.json` pins what an older vote looks like.
+  (`other: false`, `hideNumbers`, `dms: false`, `lastCall: false`, `color`) are stored only when
+  they differ from a plain vote; `test/fixtures/picture-vote-*.json` pin what older versions left.
   Ideas typed under "Other" are public at once (Kyle's decision); `!picvote hide @user`
   takes them off the open vote and every past result, but on a test vote only off that
   one, so that trying it out changes nothing real. After closing, the totals and the
@@ -210,7 +210,24 @@ a message box unless Kyle asked for that post; add new traps to the list.
   number is shown small beside the choices. A post whose answer got lost is found again
   by its first button (`pv:<id>:0`), so keep that id on the post. The bot recognizes a
   result it already posted by the link in its button, so keep that link when changing
-  the result.
+  the result. `!picvote edit` changes the words or adds days. It is saved before the first
+  `await`, like a click, and refused once the time is up. Ballots hold the POSITION of a
+  choice, so the number and the order of the choices must never change, and a name people
+  voted for must never move to another position, not in several steps either:
+  `vote.reworded` has the earlier names. The menu and the box carry the number of changes
+  in their id, so an old panel cannot add days twice or overwrite newer words.
+- **Around a picture vote** (v3.49.0, `lib/picture-vote-errands.js`): the last call in
+  #general, the "Vote again" question to the officials after a tie, and the messages that
+  have to say something else later. The same rule as for the private messages: a queue of
+  their own, nothing waits for them, and whatever keeps failing stops within a day with one
+  line in #debug-logs. `offers` are ties that can still become a run-off. The run-off gets
+  the id of its offer, and the save that records its post removes the offer, as with a
+  draft. It keeps the place of the officials' message in `tie`, so that this message can
+  say so when the run-off is removed. `fixes` are the messages still to be changed. The
+  last call and the question are sent by the errands themselves, not with `sendToGeneral` /
+  `sendToOfficials`: those turn an error into `null`, and after a lost answer the bot has to
+  look for its message, not send a second one. It finds the last call by `⏰` and the link
+  to the vote, and the question by `🤝` and the link to the result, so keep those.
 - **Private messages to voters** (v3.48.0, same two files, called letters there) are
   the least important thing the bot does: they have a queue of their own, and no click,
   closing or result may ever wait for one or fail with one. `vote.letters` says which
@@ -227,6 +244,9 @@ a message box unless Kyle asked for that post; add new traps to the list.
   one. The message about a vote is not corrected when that vote is cancelled or closed
   early, so its words have to be true then as well. It stays in the private chat and goes
   on naming the picture; only the bot's own records forget who picked what.
+  Every private message the bot sends to members ends with a short thank-you (Kyle's rule,
+  2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
+  older private messages outside picture votes (achievements, roles, welcome) lack it so far.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can

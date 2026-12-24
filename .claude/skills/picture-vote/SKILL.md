@@ -76,7 +76,10 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 1. Press **Start the vote.** The panel becomes `✅ The vote is open until …` with the link, and
    `node "$MAIN/xyian-bot-project/scripts/read-channel.js" debug-logs 5` shows `is open in`.
 2. Look at the post in Chrome again. `read-channel.js` shows nothing for it.
-3. **The intro** goes right under it, as XY Elder: what it is about, the link, and
+3. **The link to share.** Every real vote gets a page that shows its pictures in Discord, iMessage
+   and WhatsApp: skill `vote-share-page` in the private repo with the vote pages. When the vote is
+   edited or ends early, the page has to follow.
+4. **The intro** goes right under it, as XY Elder: what it is about, the link, and
    `<t:SECONDS:D>` for the last day (seconds: see that log line). Mention Other only if the
    vote has it. First with `--dry`, then without:
    ```bash
@@ -106,7 +109,12 @@ MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
 - One real and one test vote can be open at a time. A release does not hurt them.
 - **A rude idea:** `!picvote hide @user` takes it off this vote and every past result. The
   vote still counts.
+- **A typo, or more time:** `!picvote edit real`. New words show on the post and in the private
+  messages at once, and voters read that the wording changed. Added days cannot be taken back,
+  and a vote never closes more than 14 days from today.
 - **Better pictures:** skill `vote-picture-swap`. No vote is lost.
+- **Last call:** 12 hours before a vote of 2 days or more closes, one line goes to `#general`
+  by itself, without a ping. A test vote has none, so look at the first real one.
 - **End it early:** `!picvote close real` posts the result now. `!picvote cancel real` deletes
   the post and every vote, and no voter is told. Neither can be undone, so both need Kyle's yes.
 - Never delete the post by hand. The bot needs up to an hour to notice.
@@ -118,7 +126,9 @@ in `#community-votes`, and in `#debug-logs` `closed with … votes`. If the vote
 messages, `result sent to … of … voters` follows, after about a second for each.
 `!picvote history` lists past votes.
 
-- **A tie,** or **Other ideas got the most votes:** the bot names no winner. Kyle decides.
+- **A tie:** the officials get a message in `#leadership-roundtable` with **Vote again (2 days)**.
+  It works once, for 7 days, and opens a real vote with only the tied pictures at once. If that
+  one ties too, or **Other ideas got the most votes**, the bot names no winner and Kyle decides.
 - **A winner:** show Kyle the exact picture that would go up, border included. A server icon
   is then changed from the private icons repo.
 

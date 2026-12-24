@@ -70,7 +70,7 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | AI discussion + reaction-role (vision redirect target) | community-ai-discussion | `1424785709914521701` |
 | cross-server (main/day-to-day chat; was Lobby) | cross-server | `1425322796820725760` |
 | Guild recruit (never reply; only cron sends) | guild-recruit-chat | `1419944464608268410` |
-| Daily reset (re-resolved by name at start; this ID is the fallback) | general | `1419944149410648115` |
+| Daily reset, and the last call of a picture vote (re-resolved by name at start; this ID is the fallback) | general | `1419944149410648115` |
 | Debug, errors and deploy notices | debug-logs | `1424329611969433703` |
 | Guild requirements (embed posted via !post-guild-requirements or script) | guild-requirements | `1425139641199235133` |
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
@@ -78,7 +78,7 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 | Hero vote and picture votes, with their results; read-only for members | community-votes | `1585131714437451866` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
-| What officials have to check: new suggestions, new server records (both fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
+| What officials have to check: new suggestions, new server records, a picture vote that ended in a tie (these three fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |
 | Excluded from community points | ai-data, beta-testing | `1424530610059350086`, `1429497007814479903` |
 
 ## Feature flags (`CONFIG.features` in `bot.js`)

@@ -82,6 +82,8 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 |---|---|
 | let members vote on pictures | skill `picture-vote`, `!picvote new` |
 | change the pictures of a vote that is already open | skill `vote-picture-swap` |
+| correct a word in an open vote, or give it more days | `!picvote edit real` |
+| share a vote with a link that shows its pictures | A web page outside the bot, skill `vote-share-page` in its own private repo |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |

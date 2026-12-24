@@ -15,6 +15,9 @@
 //
 // People who vote get private messages, called letters here: one with their vote,
 // which changes along with it, and one with the result.
+//
+// Around a vote: a last call in #general, `!picvote edit` for its words and for more
+// days, and an offer to the officials to vote again after a tie, called a run-off.
 
 const LIMITS = {
     question: 200,
@@ -37,6 +40,14 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DRAFTS = { kept: 5, ms: DAY_MS };
 /** The private messages with a result go out for at most this long. After that the news is old. */
 const LETTERS = { ms: DAY_MS };
+/** The button that starts a run-off works this long, and the run-off is open this long. */
+const RUNOFF = { ms: 7 * DAY_MS, days: 2 };
+/** The line in #general: this long before the closing, never in the last hour, and only for a vote that is open long enough to be forgotten. */
+const CALL = { before: DAY_MS / 2, notAfter: DAY_MS / 24, minOpen: 2 * DAY_MS };
+/** Whatever else goes wrong around a vote is tried for this long, and then left as it is. */
+const ERRANDS = { ms: DAY_MS };
+/** What "Add days" offers for a vote that is open. */
+const MORE_DAYS = [1, 2, 3, 7];
 const HISTORY_SHOWN = 10;
 const NAMES_SHOWN = 6;
 const WORDS_BOX = 1000;                   // room for more than six long choices, so that too many get an answer instead of a dead key
@@ -44,6 +55,7 @@ const COMPONENTS_V2 = 1 << 15;
 const MAX_COMPONENTS = 40;                // Discord's limit for one message, nested ones included
 const TYPE = { row: 1, button: 2, menu: 3, textInput: 4, section: 9, text: 10, thumbnail: 11, gallery: 12, separator: 14, container: 17, label: 18 };
 const NO_PINGS = { parse: [] };
+const NO_EMBEDS = 1 << 2;                 // Discord shows no preview of a link in that message
 const TEST_NOTE = '🧪 This is a test. The votes do not count for anything.';
 /** In a private message. There is one switch for all votes, so whoever tries it out here has really switched the messages off. */
 const LETTER_TEST_NOTE = `${TEST_NOTE} The switch below does, for real votes too.`;
@@ -51,10 +63,14 @@ const LETTER_TEST_NOTE = `${TEST_NOTE} The switch below does, for real votes too
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
 const daysLong = (n) => `${n} day${n === 1 ? '' : 's'}`;
+const listed = (all) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]);
 const oneLine = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
 /** Characters that show nothing: blanks that do not count as spaces, and marks that turn the text around them backwards. */
 const UNSEEN = /[\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\uffa0]/g;
+
+/** What a reader sees of a name. Two that look the same are the same one, whatever unseen characters are between the letters. */
+const asRead = (s) => oneLine(s.replace(UNSEEN, '').replace(/\p{Default_Ignorable_Code_Point}/gu, '')).toLowerCase();
 
 /** One line without unseen characters, at most 200 long. Empty when nothing in it can be seen, such as only joiners. */
 function cleanIdea(s) {
@@ -82,10 +98,11 @@ const COLORS = {
 const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
 
 /** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
-const optionsOf = ({ other, hideNumbers, dms, color }) => ({
+const optionsOf = ({ other, hideNumbers, dms, lastCall, color }) => ({
     ...(other === false ? { other: false } : {}),
     ...(hideNumbers ? { hideNumbers: true } : {}),
     ...(dms === false ? { dms: false } : {}),
+    ...(lastCall === false ? { lastCall: false } : {}),
     ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
 });
 
@@ -105,7 +122,7 @@ function checkWords(question, parts) {
     if (!question || choices.length < LIMITS.minChoices) return no('few');
     if (choices.length > LIMITS.maxChoices) return no('many');
     if (choices.some((c) => c.length > LIMITS.choice)) return no('choice-long');
-    if (new Set(choices.map((c) => c.toLowerCase())).size < choices.length) return no('twice');
+    if (new Set(choices.map(asRead)).size < choices.length) return no('twice');
     return { ok: true, question, choices };
 }
 
@@ -152,10 +169,10 @@ const isOdd = (images, choices) => images.length === choices.length && images.le
 const picture = (name, label) => ({ media: { url: `attachment://${name}` }, description: label });
 const inPairs = (pictures) => pictures.flatMap((_, i) => (i % 2 ? [] : [{ type: TYPE.gallery, items: pictures.slice(i, i + 2) }]));
 
-function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now, ...more }) {
+function createVote({ id, question, choices, days, images, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
     const options = optionsOf(more);
     return {
-        id, question, choices, days, images, ...(isOdd(images, choices) && options.other !== false ? { tile: OTHER_TILE } : {}), ...options, guildId, channelId, test: Boolean(test), by,
+        id, question, choices, days, images, ...(isOdd(images, choices) && options.other !== false ? { tile: OTHER_TILE } : {}), ...options, guildId, channelId, test: Boolean(test), by, ...(runoffOf ? { runoffOf } : {}),
         startedAt: now, closesAt: now + days * DAY_MS, messageId: null, ballots: {},
     };
 }
@@ -181,10 +198,10 @@ const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sor
 function pick(draft, menu, values, offered) {
     if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
     if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
-    const { other, hideNumbers, dms, color, ...rest } = draft;
-    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, color: values[0] }) };
+    const { other, hideNumbers, dms, lastCall, color, ...rest } = draft;
+    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, lastCall, color: values[0] }) };
     const ticked = (value, before) => (offered && !offered.includes(value) ? before : values.includes(value));
-    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), color }) };
+    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), lastCall: ticked('call', lastCall), color }) };
 }
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
@@ -250,7 +267,7 @@ function tally(vote) {
 /** What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture is not. */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
-    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...optionsOf(vote) };
+    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.reworded ? { reworded: true } : {}), ...optionsOf(vote) };
 }
 
 /** The open vote for the daily reset to mention, or null. A test vote is not mentioned. Never throws: a broken file must not stop the reset. */
@@ -291,6 +308,8 @@ function ideaLines(ideas, { counted = true } = {}) {
 
 /** On the post, so that nobody is surprised by a message from a bot. Short: on a phone the small print is three lines already. */
 const LETTERS_NOTE = 'XY Elder sends you your vote and the result as private messages.';
+/** On everything that says who won or what somebody picked. Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
+const REWORDED_NOTE = 'An official changed the wording after the first votes were in.';
 
 /**
  * The post. state: 'open', 'preview' (buttons that do nothing) or 'closed' (no buttons, and no ideas: the result lists them, and there
@@ -312,9 +331,9 @@ function render(vote, { state, buttons: withButtons = true }) {
     const choices = choiceRows({ rows, other: vote.other }).map((r, i) => (onePerChoice
         ? { type: TYPE.section, components: [text(line(r))], accessory: { type: TYPE.thumbnail, ...picture(vote.images[i], r.label) } }
         : text(line(r))));
-    const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE].filter(Boolean).join(' ');
+    const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE, vote.reworded && REWORDED_NOTE].filter(Boolean).join(' ');
     const ends = closed
-        ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}`
+        ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}${vote.reworded ? `\n-# ${REWORDED_NOTE}` : ''}`
         : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
 
     const buttons = [...vote.choices, ...(own ? ['Other…'] : [])].map((label, i) => ({
@@ -373,7 +392,7 @@ function panel(draft, now) {
     const row = (...components) => ({ type: TYPE.row, components });
     const button = (what, label, style) => ({ type: TYPE.button, style, label, custom_id: id(what) });
     const menu = (what, options, more) => row({ type: TYPE.menu, custom_id: id(what), options, ...more });
-    const { days, other, hideNumbers, dms } = draft;
+    const { days, other, hideNumbers, dms, lastCall } = draft;
     const controls = [
         row(button('edit', 'Edit the words', 1)),
         menu('days', daysFor(draft).map((n) => ({ label: `Open for ${daysLong(n)}`, value: String(n), default: n === days }))),
@@ -382,7 +401,8 @@ function panel(draft, now) {
             { label: 'Let people type their own idea', description: 'Adds the button Other, with a text box', value: 'other', default: other !== false },
             { label: 'Hide the numbers until it closes', description: 'Until then: how many voted, and the typed ideas', value: 'hide', default: Boolean(hideNumbers) },
             { label: 'Message the voters', description: 'XY Elder sends them their vote, and later the result', value: 'dms', default: dms !== false },
-        ], { min_values: 0, max_values: 3, placeholder: 'Options: none picked' }),
+            { label: 'Last call in #general', description: `One line there, 12 hours before it closes, if it is open for ${CALL.minOpen / DAY_MS} days or longer`, value: 'call', default: lastCall !== false },
+        ], { min_values: 0, max_values: 4, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
     const withPreview = (buttons) => [...render(previewOf(draft, now), { state: 'preview', buttons }).components, ...controls];
@@ -393,17 +413,17 @@ function panel(draft, now) {
 /** What stays of a panel: one line. Its pictures go. */
 const panelLine = (content) => ({ flags: COMPONENTS_V2, components: [{ type: TYPE.text, content }], attachments: [], allowedMentions: NO_PINGS });
 
-/** Filled in with the words of the draft, or with the ones that were refused last time. */
-function wordsModal(draft) {
+/** Filled in with the words of the draft, or with the ones that were refused last time. For an open vote, see rewordModal(). */
+function wordsModal(draft, { customId = `pv:${draft.id}:words`, title = 'Edit the words', which } = {}) {
     const { question, choices } = draft.typed || { question: draft.question, choices: draft.choices.join('\n') };
     const field = (label, description, input) => ({ type: TYPE.label, label, ...(description ? { description } : {}), component: { type: TYPE.textInput, required: true, ...input } });
     const n = draft.images.length;
     return {
-        custom_id: `pv:${draft.id}:words`,
-        title: 'Edit the words',
+        custom_id: customId,
+        title,
         components: [
             field('Question', null, { custom_id: 'question', style: 1, max_length: LIMITS.question, ...(question ? { value: question } : {}) }),
-            field('Choices, one per line', `${n > 1 ? `One for each of the ${n} pictures, in the same order` : `${LIMITS.minChoices} to ${LIMITS.maxChoices} choices`}, at most ${LIMITS.choice} characters each`,
+            field('Choices, one per line', `${which || (n > 1 ? `One for each of the ${n} pictures, in the same order` : `${LIMITS.minChoices} to ${LIMITS.maxChoices} choices`)}, at most ${LIMITS.choice} characters each`,
                 { custom_id: 'choices', style: 2, max_length: WORDS_BOX, ...(choices ? { value: choices } : {}) }),
         ],
     };
@@ -441,9 +461,10 @@ function winnerPictures(vote) {
 
 /**
  * The result, from a summary with its `url` and `pictures` ([{ name, label }], attached to this message).
- * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf().
+ * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf(). `runoff` is only a link in
+ * the text: a second button would make this look like the result of the run-off.
  */
-function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color }) {
+function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded }) {
     const text = (content) => ({ type: TYPE.text, content });
     const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
@@ -457,7 +478,7 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
             type: TYPE.container,
             accent_color: colorOf({ color }).accent,
             components: [
-                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}`),
+                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
                 ...shown,
                 text(standings({ rows, other, color })),
                 ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
@@ -526,6 +547,17 @@ const mailingIsOver = (mailing, now) => !mailing.left.length || now - mailing.at
 /** One person less. what: 'sent', 'refused' or 'failed'. */
 const checkOff = (mailing, userId, what) => ({ ...mailing, [what]: mailing[what] + 1, left: mailing.left.filter((id) => id !== userId) });
 
+/** Every private message ends with a short thank-you: the owner's rule. */
+const THANKS = '💜 Thanks for voting!';
+/** Under the result, where it stays for good. The id of the vote says which one, so everybody reads the same, and mostly another one the next time. */
+const RESULT_THANKS = [
+    '💜 Thank you for voting! People who join in, like you, are what makes this server so much fun.',
+    '💜 Thanks for being part of this community! Every vote helps make it a better place.',
+    '💜 Thank you for taking part! This server is only as good as the people in it, and we\'re glad you\'re one of them.',
+    '💜 Thanks for having your say! Deciding things together is what makes this community fun.',
+];
+const thanksFor = ({ id }) => RESULT_THANKS[[...String(id)].reduce((n, c) => n + c.codePointAt(0), 0) % RESULT_THANKS.length];
+
 const letterButtons = ({ label, url, off }) => [{
     type: TYPE.row,
     components: [
@@ -533,10 +565,10 @@ const letterButtons = ({ label, url, off }) => [{
         { type: TYPE.button, style: 2, label: off ? 'Turn them back on' : 'No more vote messages', custom_id: `pv:dm:${off ? 'on' : 'off'}` },
     ],
 }];
-/** What the message about a vote says before its last sentence, which is about the result. */
+/** What the message about a vote says before the sentence about the result, which ends its line. What comes below that line stays. */
 const UNTIL = /(\nYou can change it until <t:\d+:f>, unless the vote ends early\. ).*/;
 /**
- * The switch of a private message the other way round, when that vote is over. Its last sentence would say the opposite of what was just
+ * The switch of a private message the other way round, when that vote is over. The sentence about the result would say the opposite of what was just
  * pressed. A message with a result has no such sentence: only its buttons change, so its picture stays as it is.
  */
 function switched(message, off) {
@@ -556,23 +588,167 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }
 
 function resultLetter(mailing, { picture }) {
-    const { question, total, closedAt, url, test } = mailing;
+    const { question, total, closedAt, url, test, reworded } = mailing;
     const { title, more } = headline(mailing);
     return {
         embeds: [{
             title: short(title, 250), color: colorOf(mailing).accent,
-            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}`,
+            description: `**${question}**${more}\n${count(total)} · closed ${stamp(closedAt, 'D')}${reworded ? `\n${REWORDED_NOTE}` : ''}${test ? `\n${LETTER_TEST_NOTE}` : ''}\n\n${standings(mailing)}\n\n${thanksFor(mailing)}`,
             ...(picture ? { image: { url: `attachment://${picture}` } } : {}),
         }],
         components: letterButtons({ label: 'See the result', url, off: false }), allowedMentions: NO_PINGS,
     };
 }
+
+// ── Changing an open vote ───────────────────────────────────────────────────
+// Only the words and more time. A ballot says which choice by its position, so the choices keep their number and their order.
+// `vote.reworded`: the names of the choices before each change that came after the first vote. A name that somebody may have voted
+// for never moves to another choice: two changes in a row could otherwise swap two names, and the votes under them.
+
+/** The vote after a change. Whatever is out and names the vote says something old now, so the private messages are due again. */
+function changed(vote, what, now) {
+    const letters = Object.entries(lettersOf(vote)).map(([userId, letter]) => [userId, letter && letter.messageId ? { ...letter, n: 0 } : letter]);
+    return { ...vote, ...what, changes: (vote.changes || 0) + 1, changedAt: now, ...(letters.length ? { letters: Object.fromEntries(letters) } : {}) };
+}
+
+/**
+ * The box with the words of an open vote was sent: { vote } or { why }, the answer for whoever typed it. `seen`: how many changes there
+ * were when the box was opened. `stale`: there were more since then, so the panel it came from shows something old.
+ */
+function reword(vote, { question, choices, seen, now }) {
+    const lines = String(choices ?? '').split(/[\n|]/).map(oneLine);
+    const n = lines.filter((c) => c && !isOther(c)).length, words = checkWords(oneLine(question), lines);
+    const no = (why, more) => ({ why: text.edit.refused(why, { question, choices }), ...more });
+    if (seen !== (vote.changes || 0)) return no(text.edit.stale(), { stale: true });
+    if (vote.other === false && lines.some(isOther)) return no(text.edit.reserved());
+    if (n !== vote.choices.length) return no(text.edit.number(vote, n));
+    if (!words.ok) return no((text.box[words.reason] || text.parse[words.reason])(vote));
+    /** The first new name that one of the others has in this list. */
+    const moved = (names) => words.choices.find((c, i) => c !== vote.choices[i] && names.some((name, j) => i !== j && asRead(name) === asRead(c)));
+    if (moved(vote.choices)) return no(text.edit.order());
+    const before = vote.reworded || [], taken = before.map(moved).find(Boolean);
+    if (taken) return no(text.edit.taken(taken));
+    if (words.question === vote.question && words.choices.every((c, i) => c === vote.choices[i])) return { why: text.edit.nothing() };
+    const voted = Object.keys(vote.ballots).length > 0;
+    return { vote: changed(vote, { question: words.question, choices: words.choices, ...(voted ? { reworded: [...before, vote.choices] } : {}) }, now) };
+}
+
+/** `days` more, answered like reword(). Counted from now it may not be open for longer than a new vote. The same pick twice, or by two people at once, adds days once. */
+function addDays(vote, days, { seen, now }) {
+    if (!MORE_DAYS.includes(days)) return { why: text.unknown() };
+    if (seen !== (vote.changes || 0)) return { why: text.edit.staleDays(vote), stale: true };
+    const closesAt = vote.closesAt + days * DAY_MS;
+    return closesAt > now + LIMITS.maxDays * DAY_MS ? { why: text.edit.tooLong(vote) } : { vote: changed(vote, { closesAt }, now) };
+}
+
+const rewordModal = (vote) => wordsModal({ ...vote, typed: null }, {
+    // With the number of changes: a box that was opened before somebody else's change must not undo it.
+    customId: `pv:${vote.id}:rewords:${vote.changes || 0}`,
+    title: 'Change the words',
+    which: `The same ${vote.choices.length} choices in the same order`,
+});
+
+/** The answer to `!picvote edit`. Nothing about it is saved: the ids say which vote it is for. `done`: what was just changed. */
+function editPanel(vote, { url, done }) {
+    const { total } = tally(vote);
+    return {
+        content: `${done ? `${done}\n\n` : ''}✏️ **Change the ${vote.test ? 'test ' : ''}vote:** “${vote.question}”\n${vote.choices.map((c, i) => `${i + 1}. ${c}`).join('\n')}\nOpen until ${stamp(vote.closesAt, 'F')}, ${count(total)} so far. Every vote stays with its choice. [Go to the vote](${url})`,
+        flags: NO_EMBEDS,
+        components: [
+            { type: TYPE.row, components: [{ type: TYPE.button, style: 1, label: 'Change the words', custom_id: `pv:${vote.id}:reword` }] },
+            { type: TYPE.row, components: [{ type: TYPE.menu, custom_id: `pv:${vote.id}:more:${vote.changes || 0}`, placeholder: 'Add days (cannot be taken back)', options: MORE_DAYS.map((n) => ({ label: `${n} more day${n === 1 ? '' : 's'}`, value: String(n) })) }] },
+        ],
+        allowedMentions: NO_PINGS,
+    };
+}
+
+/** What changed, for the officials' log: before and after. */
+function changesOf(before, after) {
+    const line = (what, a, b) => (a === b ? [] : [`${what}: ${a} → ${b}`]);
+    return [
+        ...line('Question', `“${before.question}”`, `“${after.question}”`),
+        ...before.choices.flatMap((c, i) => line(`Choice ${i + 1}`, `“${c}”`, `“${after.choices[i]}”`)),
+        ...line('Open until', stamp(before.closesAt, 'f'), stamp(after.closesAt, 'f')),
+    ].join('\n');
+}
+
+// ── The last call in #general ───────────────────────────────────────────────
+// `vote.call`, once it is about to go out:
+//   { for, channelId, triedAt }   for: the closing time it was meant for. Whether it arrived is not known yet
+//   { …, messageId, text }        it is there, and that is what it says
+//   { …, over: true }             somebody deleted it, so it is not touched any more
+//   { …, missed: true }           it never got through in time
+
+const getsCall = (vote) => !vote.test && vote.lastCall !== false && Boolean(vote.messageId) && vote.closesAt - vote.startedAt >= CALL.minOpen;
+const hasCall = ({ call }) => Boolean(call && call.messageId);
+/** Whether it has to go out now. After a time the bot was down it is late, but not in the last hour. */
+const callDue = (vote, now) => getsCall(vote) && !hasCall(vote) && now >= vote.closesAt - CALL.before && now <= vote.closesAt - CALL.notAfter;
+/** It was tried, and now it is too late. */
+const callMissed = (vote, now) => Boolean(getsCall(vote) && !hasCall(vote) && vote.call && vote.call.triedAt && !vote.call.missed && now > vote.closesAt - CALL.notAfter && now < vote.closesAt);
+
+/** Other words than the daily reset has, which can stand right above it. */
+const callText = (vote, url) => (vote.call.for < vote.closesAt
+    ? `⏰ **More time:** “${vote.question}” stays open until ${stamp(vote.closesAt, 'F')}. [Go to the vote](${url})`
+    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`);
+const callMessage = (vote, url) => ({ content: callText(vote, url), flags: NO_EMBEDS, allowedMentions: NO_PINGS });
+/** Whether a message, as Discord's API returns it, is that line. The bot's answers to commands can have the same link in them. */
+const isCallOf = ({ content }, url) => /^⏰ \*\*/.test(content) && content.includes(`](${url})`);
+
+/** The same line when the vote is over. */
+function callResult({ question, total, rows, other }, url) {
+    const first = rows.filter((r) => r.leads);
+    const how = !total ? `🖼️ “${question}” is over. Nobody voted.`
+        : first.length > 1 ? `🤝 “${question}” ended in a tie: ${listed(first.map((r) => `**${r.label}**`))}.`
+            : first[0] === otherRow({ rows, other }) ? `✍️ “${question}” is over. Other ideas got the most votes.`
+                : `🏆 “${question}” is decided: **${first[0].label}** won with ${count(first[0].votes)}.`;
+    return `${how} [See the result](${url})`;
+}
+
+// ── A run-off after a tie ───────────────────────────────────────────────────
+// An offer becomes a vote with the SAME id, like a draft, so one button can never open two.
+//   { id, of, question, choices, votes, images, …options, guildId, channelId, messageId, url, at }
+//   of, question, channelId, messageId: the vote that tied, whose post has the pictures. url: its result
+//   last: it was a run-off itself. triedAt, asked: when the message to the officials was sent, and where it is
+// The run-off keeps in `tie` what that message says and where it is, because the offer is gone once it is open.
+
+/** For the officials, or null when no two pictures share the first place. Other never goes into a run-off. */
+function createOffer(vote, { id, url, now }) {
+    const rows = choiceRows({ ...tally(vote), other: vote.other });
+    const tied = rows.flatMap((r, i) => (r.leads ? [i] : []));
+    if (tied.length < 2) return null;
+    const { question, choices, images, guildId, channelId, messageId, test, runoffOf } = vote;
+    return {
+        id, of: vote.id, question, choices: tied.map((i) => choices[i]), votes: rows[tied[0]].votes,
+        images: images.length === choices.length ? tied.map((i) => images[i]) : images,      // or the one picture for the whole vote
+        ...optionsOf({ ...vote, other: false }), guildId, channelId, messageId, url, ...(test ? { test: true } : {}), ...(runoffOf ? { last: true } : {}), at: now,
+    };
+}
+const offerIsOver = (offer, now) => now - offer.at >= RUNOFF.ms;
+function createRunoff(offer, { by, now }) {
+    const { id, question, choices, votes, url, asked, test } = offer;
+    const vote = createVote({ ...offer, question: short(`Run-off: ${question}`, LIMITS.question), days: RUNOFF.days, runoffOf: offer.of, by, now });
+    return { ...vote, tie: { id, question, choices, votes, url, asked, ...(test ? { test } : {}) } };
+}
+
+const tieLine = ({ question, choices, votes, url, last }) => `🤝 **${last ? 'The run-off is a tie too' : 'A tie'}:** “${question}”\n${listed(choices)} have ${count(votes)} each. [See the result](${url})`;
+/** The message to the officials. `then` takes the place of the button, once that is of no use any more. */
+function offerMessage(offer, then) {
+    const asks = !offer.last && !then;
+    const more = then || (offer.last ? 'There is no third vote. Now it is up to you to decide.' : `Want to settle it? The button starts a second vote with only these ${offer.choices.length}, open for ${daysLong(RUNOFF.days)}. It works until ${stamp(offer.at + RUNOFF.ms, 'F')}.`);
+    return {
+        content: `${tieLine(offer)}\n${more}${offer.test ? `\n-# ${TEST_NOTE}` : ''}`, flags: NO_EMBEDS,
+        components: asks ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 1, label: `Vote again (${daysLong(RUNOFF.days)})`, custom_id: `pv:${offer.id}:again` }] }] : [],
+        allowedMentions: NO_PINGS,
+    };
+}
+/** Whether a message, as Discord's API returns it, is the one about this tie. */
+const isOfferOf = ({ content }, { url }) => /^🤝 \*\*/.test(content) && content.includes(`](${url})`);
 
 // ── Past votes ──────────────────────────────────────────────────────────────
 
@@ -595,7 +771,7 @@ function historyList(past) {
 function namesOf(votes) {
     const all = votes.slice(0, NAMES_SHOWN).map((v) => `“${votes.length > 1 ? short(v.question, 60) : v.question}”${v.closedAt ? ` (${stamp(v.closedAt, 'd')})` : ''}`);
     if (votes.length > NAMES_SHOWN) all.push(`${votes.length - NAMES_SHOWN} more`);
-    return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
+    return listed(all);
 }
 
 /** The word that makes `close` and `cancel` mean this vote. */
@@ -603,6 +779,8 @@ const word = (vote) => (vote.test ? 'test' : 'real');
 
 /** The example to copy, with the word that was typed: `start` posts at once, so nobody who typed `new` may be shown that one. */
 const how = (mode) => `\`!picvote ${mode} New server icon? | Thor | Wukong | 7 days\`${mode === 'new' ? '\nThe words can also wait: `!picvote new` with only the pictures is enough.' : ''}`;
+/** In a block of its own, which Discord shows as it is and lets people copy. */
+const copyBlock = (s, most) => (oneLine(s) ? `\n\`\`\`\n${String(s).slice(0, most).replaceAll('```', "'''")}\n\`\`\`` : '');
 const besidesOther = ({ other }) => (other === false ? '' : ' besides Other');
 
 /** The answers to a command or a click. */
@@ -636,7 +814,7 @@ const text = {
     notInGeneral: () => '❌ Not in #general. Type it in #beta-testing or #debug-logs, and the test vote appears there.',
     /** For a panel in #general: the command is already typed there, so "type it elsewhere" would not say what to do. */
     notTriedInGeneral: () => '❌ A test vote does not go in #general. Type `!picvote new` with the pictures in #beta-testing and try it there. **Start the vote** works from here.',
-    started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it.`,
+    started: (vote, url) => `✅ The ${vote.test ? 'test ' : ''}vote is open until ${stamp(vote.closesAt, 'F')}: ${url}\n\`!picvote close ${word(vote)}\` ends it early with a result, \`!picvote cancel ${word(vote)}\` removes it, \`!picvote edit ${word(vote)}\` changes the words or adds days.`,
     noneYet: () => 'There has been no picture vote yet.',
     noPastYet: () => 'There is no past picture vote yet. `!picvote` shows the open one.',
     noSuchPast: (n) => (n === 1 ? 'There is only one past vote: `!picvote history 1`.' : `There are ${n} past votes. Type a number from 1 to ${n}, for example \`!picvote history 2\`.`),
@@ -672,6 +850,42 @@ const text = {
     panelGone: () => '❌ The setup was deleted, and the pictures with it. `!picvote new` with the pictures makes a new one.',
     notRedrawn: () => 'That is saved, but the preview could not be redrawn. The next change shows both.',
 
+    onlyOfficials: () => '❌ Only officials and admins can use this button.',
+    /** About `!picvote edit`. */
+    edit: {
+        which: () => 'There is a real vote and a test vote open. Type `!picvote edit real` or `!picvote edit test`.',
+        over: () => '⌛ That vote is closed, so it cannot be changed anymore.',
+        saved: () => '✅ Saved. The post shows it in a few seconds.',
+        /** Nothing in the panel makes the time shorter again. */
+        savedDays: (vote) => `${text.edit.saved()} \`!picvote close ${word(vote)}\` ends the vote earlier.`,
+        /** With what was typed, because the box opens with the words of the vote again. */
+        refused: (why, { question, choices }) => `${why}\nYour words are not saved. Here they are, to copy them into the box again:${copyBlock(question, LIMITS.question)}${copyBlock(choices, WORDS_BOX)}`,
+        stale: () => '❌ This vote was changed while you were typing. Press **Change the words** again to see how it is now.',
+        staleDays: ({ closesAt }) => `❌ This vote was changed in the meantime, so no days were added. It is open until ${stamp(closesAt, 'F')}. If that is not enough, pick the days again.`,
+        nothing: () => 'Those are the words it has already, so nothing changed.',
+        number: ({ choices }, n) => `❌ This vote has ${choices.length} choices, and there are ${n} in your list. The number has to stay the same, because every vote stays with its choice.`,
+        order: () => '❌ The choices have to stay in their order, because every vote stays with its choice. Give each line only a better name for the same choice.',
+        taken: (name) => `❌ Another choice was called “${name}” when people voted. Every vote stays with its choice, so give this one another name.`,
+        reserved: () => '❌ Other is the button for typing your own idea, and this vote has none. Give that choice another name.',
+        tooLong: ({ closesAt }) => `❌ That is too long, so no days were added. A vote can close at most ${LIMITS.maxDays} days from today, and this one is open until ${stamp(closesAt, 'F')} already.`,
+    },
+    /** About the button "Vote again" and what comes of it. */
+    runoff: {
+        by: (userId, url) => `✅ <@${userId}> started the run-off: [go to the vote](${url})`,
+        removed: () => '🗑️ The run-off was removed without a result. `!picvote new` with the pictures sets up another one.',
+        already: (url) => `The run-off was started already: ${url}`,
+        waits: (vote, url, offer) => {
+            const until = offer.at + RUNOFF.ms;
+            const then = vote.closesAt < until ? `This button keeps working until ${stamp(until, 'F')}.`
+                : `This button only works until ${stamp(until, 'F')}, and that vote is open for longer. End that one early with \`!picvote close ${word(vote)}\`, or set up a second vote later with \`!picvote new\` and the pictures.`;
+            return `🖼️ Another ${vote.test ? 'test ' : ''}vote is open right now, and that one has to close first: ${url}\n${then}`;
+        },
+        /** Somebody may have pressed it while another vote was open. */
+        ranOut: () => `⌛ The ${daysLong(RUNOFF.ms / DAY_MS)} are over, so there is no run-off.`,
+        over: () => `⌛ This button does not work anymore. It starts one run-off, within ${daysLong(RUNOFF.ms / DAY_MS)} after the tie.`,
+        noPictures: () => '❌ The post of that vote is gone, and the pictures with it. `!picvote new` with the pictures sets up a second vote.',
+    },
+
     /** For the officials' log. Numbers only, no names. */
     delivered: ({ sent, voters, refused, failed, left }) => {
         const lost = failed + left.length;
@@ -689,8 +903,10 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, NO_PINGS, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
+    LIMITS, NO_PINGS, ERRANDS, CALL, RUNOFF, parseStart, defaultWords, picturesFit, emptyState, createVote, cast, hideIdea, tally, summary, openForReset,
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
+    reword, addDays, rewordModal, editPanel, changesOf, callDue, callMissed, hasCall, callText, callMessage, isCallOf, callResult,
+    createOffer, offerIsOver, createRunoff, offerMessage, isOfferOf,
     letterOf, setLetter, oweLetter, lettersDue, createMailing, mailingIsOver, checkOff, switched, voteLetter, resultLetter,
     render, ideaModal, winnerPictures, result, resultPayload, isResultOf, leadsTo, mediaOf, historyList, colorOf, stamp, count, text,
 };
