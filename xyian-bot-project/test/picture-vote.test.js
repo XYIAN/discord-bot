@@ -723,11 +723,21 @@ const killed = () => new Error('SIGKILL');
 function world({ at = T0 } = {}) {
     const w = {
         now: at, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
-        dead: false, killAt: null, forgets: false, allowed: () => true, onSave: null, onReply: null,
+        dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null,
         saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
     };
     let seq = 0, timerSeq = 0, interactionSeq = 0;
     const alive = () => { if (w.dead) throw killed(); };
+    /** Around every call to Discord. `breakAt` breaks one of them: { call, when: 'before' | 'after', stop }. After it, Discord has done what it was asked. */
+    const breaks = (when) => {
+        alive();
+        if (when === 'before') w.calls++;
+        if (!w.breakAt || w.breakAt.call !== w.calls || w.breakAt.when !== when) return;
+        const { stop } = w.breakAt;
+        w.breakAt = null;
+        w.dead = stop;
+        throw stop ? killed() : unavailable();
+    };
     const only = (id) => { alive(); if (w.onFetch) w.onFetch(id); if (!w.exists.has(id)) throw unknownChannel(); };
     const channels = {};
     const channel = (id) => channels[id] || (channels[id] = {
@@ -735,6 +745,7 @@ function world({ at = T0 } = {}) {
         async send(payload) {
             w.sends++;
             only(id);
+            breaks('before');
             if (w.onSend) w.onSend('before', payload, id);
             const b = body(payload);                                    // an invalid payload fails here, as it would at Discord
             const files = (payload.files || []).map((f) => ({ name: f.name || (f.data && f.data.name) || null, bytes: typeof f.attachment === 'string' ? fs.readFileSync(f.attachment) : f.attachment }));
@@ -745,12 +756,14 @@ function world({ at = T0 } = {}) {
                 w.messages.push(m);
             }
             if (w.onSend) w.onSend('after', payload, id, m);
+            breaks('after');
             return { id: m.id, channelId: id, guildId: 'g', url: `https://discord.com/channels/g/${id}/${m.id}` };
         },
         messages: {
             async edit(mid, payload) {
                 w.editTries++;
                 only(id);
+                breaks('before');
                 if (w.onEdit) w.onEdit('before', mid, payload);
                 const m = [...w.messages, ...w.answers].find((x) => x.channelId === id && x.id === String(mid));
                 if (!m) throw unknownMessage();
@@ -764,6 +777,7 @@ function world({ at = T0 } = {}) {
                 m.body = { ...m.body, ...b };
                 w.edits.push({ id: m.id, at: w.now, payload, body: b });
                 if (w.onEdit) w.onEdit('after', mid, payload);
+                breaks('after');
                 return { id: m.id };
             },
             async delete(mid) {
@@ -782,6 +796,7 @@ function world({ at = T0 } = {}) {
             w.gets++;
             const [, , channelId, , messageId] = route.split('/');
             only(channelId);
+            breaks('before');
             if (w.onGet) w.onGet(route);
             const here = [...w.messages, ...w.answers].filter((m) => m.channelId === channelId).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
             if (messageId) { const m = here.find((x) => x.id === messageId); if (!m) throw unknownMessage(); return raw(m); }
@@ -807,7 +822,7 @@ function world({ at = T0 } = {}) {
             },
             mayStart: (i) => w.allowed(i.user.id),
             report: async (text, options) => { w.reports.push(String(text)); w.acts.push(Boolean(options && options.act)); if (w.onReport) w.onReport(text); },
-            download: async (a) => { w.downloads.push(a); if (w.onDownload) w.onDownload(a); return Buffer.from(a.name ? `bytes of ${a.name}` : `bytes behind ${a.url}`); },
+            download: async (a) => { w.downloads.push(a); if (w.onDownload) await w.onDownload(a); return Buffer.from(a.name ? `bytes of ${a.name}` : `bytes behind ${a.url}`); },
             isGeneral: (c) => Boolean(c) && c.id === 'general',
             now: () => w.now,
             later: (fn, ms) => { assert.ok(Number.isFinite(ms) && ms >= 0, `later(${ms})`); const t = { fn, due: w.now + ms, n: ++timerSeq }; w.timers.push(t); return t; },
@@ -864,7 +879,7 @@ function world({ at = T0 } = {}) {
         const from = customId.replace(/idea$/, 'other').replace(/words$/, 'edit');
         const on = message || [...w.messages, ...w.answers].find((m) => JSON.stringify(m.body.components || []).includes(`"${from}"`));
         const answer = (first) => {
-            alive();
+            breaks('before');
             if (expired) throw Object.assign(new Error('Unknown interaction'), { code: 10062, status: 404 });
             assert.strictEqual(i.replied || i.deferred, !first, first ? 'an interaction is answered once' : 'nothing to follow up on');
         };
@@ -2877,41 +2892,51 @@ for (const arrived of [true, false]) {
         overWith(w, /open until/);
     });
 }
-test('stopped before or after every single save on the way: after the restart the same press goes on, and there is one vote and one result', async () => {
-    let stops = 0;
-    for (const when of ['before', 'after']) for (let save = 1; ; save++) {
-        const w = await panelled('new Best cake? | Apple | Berry | Cocoa | 1 day');
-        w.killAt = { save: w.saves + save, when };
-        const what = `stopped ${when} save ${save}`;
-        const steps = [
-            () => w.use('color', { values: ['blue'] }),
-            () => w.use('words', words('Best pie?', 'Plum', 'Rye', 'Fig')),
-            () => w.use('start'),
-            () => w.click('1001', 1),
-            () => w.say('close real'),
-        ];
-        let stopped = false;
-        for (const step of steps) {
-            await quietly(() => step().catch((e) => { if (!w.dead) throw e; }));
-            if (!w.dead) continue;
-            stopped = true;
-            w.killAt = null;
-            w.now += 5 * MINUTE;
-            await quietly(() => w.boot());
-            await quietly(() => w.run(w.now + 2 * MINUTE));
-            if (w.state().past.length) break;
-            assert.ok(w.posts().length <= 1, what);
-            // The person tries again what they were doing.
-            await quietly(() => step().catch((e) => { throw new Error(`${what}: ${e.message}`); }));
-        }
-        if (!stopped) { stops += save - 1; break; }
-        assert.deepStrictEqual([w.posts().length, w.results().length, w.state().open.length, w.state().past.length, (w.state().drafts || []).length], [1, 1, 0, 1, 0], what);
-        assert.deepStrictEqual([w.state().past[0].question, w.state().past[0].color, w.state().past[0].total], ['Best pie?', 'blue', 1], what);
-        await w.use('start');
-        assert.ok(!isPanel(w.panel), `${what}: the panel is over`);
-        assert.strictEqual(w.posts().length, 1, what);
+/** From an open panel to a closed vote. `harm` breaks one thing on the way; the person then does the same step again. False when nothing broke. */
+async function wholeWay(harm, what) {
+    const w = await panelled('new Best cake? | Apple | Berry | Cocoa | 1 day');
+    harm(w);
+    let broken = false;
+    for (const step of [
+        () => w.use('color', { values: ['blue'] }),
+        () => w.use('words', words('Best pie?', 'Plum', 'Rye', 'Fig')),
+        () => w.use('start'),
+        () => w.click('1001', 1),
+        () => w.say('close real'),
+    ]) {
+        const armed = Boolean(w.breakAt);
+        await quietly(() => step().catch((e) => { if (!w.dead) throw e; }));
+        if (!w.dead && !(armed && !w.breakAt)) continue;
+        broken = true;
+        w.killAt = null;
+        w.now += 5 * MINUTE;
+        if (w.dead) w.restart();
+        await quietly(() => w.run(w.now + 5 * MINUTE));
+        assert.ok(w.posts().length <= 1 && w.results().length <= 1, what);
+        if (!w.state().past.length) await quietly(() => step().catch((e) => { throw new Error(`${what}: ${e.message}`); }));
     }
-    assert.ok(stops >= 14, `${stops} stops`);
+    if (!broken) return false;
+    await quietly(() => w.run(w.now + HOUR));
+    assert.deepStrictEqual([w.posts().length, w.results().length, w.state().open.length, w.state().past.length, (w.state().drafts || []).length], [1, 1, 0, 1, 0], what);
+    assert.deepStrictEqual([w.state().past[0].question, w.state().past[0].color, w.state().past[0].total], ['Best pie?', 'blue', 1], what);
+    await w.use('start');
+    assert.ok(!isPanel(w.panel), `${what}: the panel is over`);
+    assert.deepStrictEqual([w.posts().length, w.results().length], [1, 1], what);
+    return true;
+}
+test('stopped before or after every single save on the way: after the restart the same press goes on, and there is one vote and one result', async () => {
+    for (const when of ['before', 'after']) {
+        let save = 1;
+        while (await wholeWay((w) => { w.killAt = { save: w.saves + save, when }; }, `stopped ${when} save ${save}`)) save++;
+        assert.ok(save > 7, `${save - 1} saves`);
+    }
+});
+test('every single call to Discord fails, or its answer gets lost, or the bot stops there: still one vote and one result', async () => {
+    for (const when of ['before', 'after']) for (const stop of [false, true]) {
+        let call = 1, broke = 0;
+        for (; call < 60; call++) if (await wholeWay((w) => { w.breakAt = { call: w.calls + call, when, stop }; }, `call ${call}, ${when}, ${stop ? 'stopped' : 'an error'}`)) broke++;
+        assert.ok(broke >= (when === 'before' ? 12 : 5), `${broke} calls, ${when}`);
+    }
 });
 test('stopped after the post went out but before that was saved: the bot finds it, and the panel leads to it from then on', async () => {
     const w = await panelled();
@@ -3184,7 +3209,7 @@ test('history: for everybody, newest first, a line each with the date, the quest
 test('history shows the ten newest, says when there are more, and fits an embed with the longest words', () => {
     const many = Array.from({ length: 57 }, (_, n) => {
         const v = votes(vote({ question: `${n} ${WORST_QUESTION}`.slice(0, 200), choices: WORST_CHOICES, images: SIX }), n % 2 ? [['1', 0]] : [0, 1, 2, 3, 4, 5].map((c) => [String(c), c]));
-        return { ...P.summary(v, T0 + n * DAY), url: 'https://discord.com/channels/1419944148701679686/1585131714437451866/1453000000000000000' };
+        return { ...P.summary(v, T0 + n * DAY), url: 'https://discord.com/channels/1000000000000000001/1000000000000000002/1000000000000000003' };
     });
     const { title, description } = P.historyList(many).embeds[0];
     assert.ok(title.length <= 256 && description.length <= 4096, `${description.length} characters`);
@@ -3240,13 +3265,11 @@ test('history does not wait for a closing, and a closing does not wait for it', 
 test('an idea taken off while history fetches the pictures is not in the answer', async () => {
     const w = await pastVotes([['First?', [['1001', 1], ['1002', 1], ['1003', 'other', 'Rude thing']]]]);
     let hide = null;
-    const slow = w.desk.command;
-    w.onDownload = () => { hide ??= slow({ author: { id: MOD }, channel: { id: 'admin' }, attachments: new Collection(), reply: async () => ({ id: '1' }) }, 'hide 1003'); };
-    const first = w.say('history 1');
-    await first; await hide;
+    w.onDownload = () => (hide ??= w.desk.command({ author: { id: MOD }, channel: { id: 'admin' }, attachments: new Collection(), reply: async () => ({ id: '1' }) }, 'hide 1003'));
+    const text = await w.say('history 1');
     assert.ok(hide);
-    w.onDownload = null;
-    assert.doesNotMatch(await w.say('history 1'), /Rude/);
+    assert.match(text, /Berry wins/);
+    assert.doesNotMatch(text, /Rude/);
 });
 test('hide with nothing on an open vote takes the ideas off every past result that has one, and names those votes', async () => {
     const w = await pastVotes([
