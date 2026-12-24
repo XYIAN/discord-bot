@@ -872,7 +872,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
 
     async function voteAgain(i, id) {
         if (!mayStart(i)) return whisper(i, P.text.onlyOfficials());
-        const run = { id }, inTime = Boolean(errands.offerOf(id));                     // one that is in use does not run out, so this comes first
+        const run = { id }, inTime = Boolean(errands.offerOf(id));            // one that is in use does not run out, so this comes first
         starting.add(run);
         await seen(i);
         const answer = await inTurn(() => runOff(i, id, inTime)).catch((e) => {
