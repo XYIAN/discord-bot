@@ -764,6 +764,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         let files;
         try { files = await copies(at, pressed.images); }
         catch (e) {
+            if (!draftOf(id)) return;                                           // thrown away meanwhile, and its pictures went with it
             if (isGone(e)) return panelGone(i, id);
             throw e;
         }
