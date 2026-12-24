@@ -365,6 +365,7 @@ function filledIn(modal, { name, file, ticked = true }) {
 
 function world({ at = T0, voteState = null, collectState = null } = {}) {
     const w = {
+        boards: [],
         now: at, disk: { vote: JSON.stringify(voteState), collect: JSON.stringify(collectState) }, saves: true, messages: [], replies: [], reports: [], cdn: new Map(), downloads: [], scans: new Map(),
         allowed: (id) => [ADMIN, ADMIN2].includes(id), dead: false, calls: 0, breakAt: null, onCall: null, log: [], timers: [],
     };
@@ -424,7 +425,7 @@ function world({ at = T0, voteState = null, collectState = null } = {}) {
         w.dead = false; w.timers = [];
         const officials = () => ['office', 'admin'], may = (i) => w.allowed(i.user.id);
         const collect = w.collect = createPictureCollect({ client: w.client, channelId: 'votes', officialIds: officials, state: JSON.parse(w.disk.collect), save: save('collect'), report, download, mayPick: may, voteFrom: (id) => w.desk.voteFrom(id), now: () => w.now });
-        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
+        w.desk = createPictureVote({ client: w.client, channelId: 'votes', generalId: () => 'general', officialIds: officials, state: JSON.parse(w.disk.vote), save: save('vote'), report, download, isGeneral: (c) => c.id === 'general', mayStart: may, collect, makeBoard: async (pictures, { tile }) => { w.boards.push(pictures); return Buffer.from(`one picture of ${pictures.length}${tile ? ' and Other' : ''}`); }, now: () => w.now, later: (fn, ms) => w.timers.push({ fn, ms }) });
         return w;
     };
     w.tick = async () => { await Promise.all([w.desk.tick(), w.collect.tick()]); await settle(); };
@@ -656,7 +657,9 @@ test('`!picvote new` without a picture: the picked ones with their names and the
     await w.say('new');
     const panel = w.last, [draft] = w.votes().drafts;
     assert.deepStrictEqual([draft.question, draft.choices, draft.images, draft.days, draft.by, draft.fromMembers], ['New server icon?', ['Loki', LINK, 'Thor'], ['1.jpg', '2.png', '3.png'], 7, ADMIN, true]);
-    assert.deepStrictEqual(panel.files.map((f) => f.name), ['1.jpg', '2.png', '3.png', 'other.png']);
+    assert.deepStrictEqual(panel.files.map((f) => f.name), ['1.jpg', '2.png', '3.png', 'board-other.webp']);
+    assert.ok(w.boards.length === 1 && w.boards[0].every((b, k) => b.equals(panel.files[k].bytes)), 'one picture of them all, made of the clean ones');
+    assert.strictEqual(String(panel.files[3].bytes), 'one picture of 3 and Other');
     assert.ok(['Loki', LINK, 'Thor'].every((name, k) => panel.files[k].bytes.equals(cleanPicture(files[name]).data)), 'each picture with its own name');
     assert.doesNotMatch(text(panel), LIVE);
     assert.strictEqual(w.in('office').length, 4, 'nothing goes before the vote has started');

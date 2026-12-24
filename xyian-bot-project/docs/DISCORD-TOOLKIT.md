@@ -11,6 +11,7 @@ are linked below. Read the page again before you build on a limit.
 | **Posts,** always as the bot itself. There are no webhooks and none may be added | Daily reset, recruitment ad, changelog, welcome, badges | `sendToChannel` in `bot.js`, `lib/channel-post.js`, by hand `scripts/post-message.js` |
 | **Embeds:** a box with a title, text, a color and a picture | Most posts, `!help`, private messages | `bot.js` |
 | **Containers** ("Components V2"): text, pictures, lines and buttons in any order | Picture votes, their results and the setup panel. The list of who waits to be verified | `render`, `result` and `panel` in `lib/picture-vote.js`, `render` in `lib/open-requests.js` |
+| **Several pictures put together into one** | The large picture of a vote with a picture for each choice | `lib/vote-board.js`, drawn by `lib/vote-board-draw.js` with the package `sharp` |
 | **Buttons, menus and text boxes** | Picture votes, where every id starts with `pv:`, or with `pc:` for the pictures from members, and the requests to be verified with their list in `#leadership-roundtable`, `gv:` | `interaction` in `lib/picture-vote-desk.js`, `lib/picture-collect-desk.js` and `lib/open-requests-desk.js`. `bot.js` has the only listener and passes a press on by how its id starts |
 | **A file, and a tick, in a pop-up** | "Send in a picture" for a vote | `modal` in `lib/picture-collect.js` |
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
@@ -33,8 +34,10 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 - **Pictures that compete are equally large, and full and empty bars equally long.**
   `test/picture-vote.test.js` checks both, and that the largest vote we allow still fits
   Discord.
-- **An older post keeps working.** `test/fixtures/picture-vote-3.46.2.json` holds what
-  an older vote looks like, and the tests compare against it.
+- **Pictures that belong together go up as one.** A phone cuts off the sides of two that stand
+  side by side, see below.
+- **An older post keeps working.** `test/fixtures/picture-vote-*.json` hold what
+  older votes look like, and the tests compare against them.
 - **No internal code on a post,** and never a member's id in this repo.
 - **Private messages come last.** No click and no result ever waits for one, and people
   can switch the ones about votes off.
@@ -50,7 +53,7 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
 | More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
 | More than 2,000 characters of plain text, or 6,000 in the embeds of one post (title 256, text 4,096) | `post-message.js` refuses longer text | [Message][msg] |
-| A post of more than 25 MB with its pictures | 8 MB each and 24 MB together | [Message][msg] |
+| A post of more than 25 MB with its pictures | 8 MB each and 24 MB together. The picture made of all of them takes what is left, 4 MB at most | [Message][msg] |
 | Buttons: a label over 80 characters, more than 5 in a row. Discord advises 34 with an emoji, 38 without | At most 60, because phones cut long ones | [Components][comp] |
 | Menus: more than 25 lines. Text boxes: more than 5 fields, a title or label over 45 characters | Short labels, tested against these limits | [Components][comp], [Interactions][inter] |
 | Answering a press later than 3 seconds, or following up after 15 minutes | Check and save first, everything slow later | [Interactions][inter] |
@@ -65,8 +68,13 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 
 **Not in Discord's documentation, seen in Chrome:** in one gallery of three the first
 picture is bigger, and four are cut to a wide strip. One, or two square ones side by
-side, stay whole. Letters such as ▰ and ▱ are not equally wide, so bars are made of
-emoji squares.
+side, stay whole. A picture with a description gets "ALT" printed over it. Letters such as
+▰ and ▱ are not equally wide, so bars are made of emoji squares.
+
+**Seen on Kyle's iPhone, 23 December 2026:** two pictures side by side in one gallery become
+tall tiles, 3 wide and 4 high. **Of square ones an eighth is cut off on the left and on the right.**
+A narrow window in Chrome does not show that. One single picture stays whole. So the bot
+puts all pictures of a vote together into one.
 
 [poll]: https://docs.discord.com/developers/resources/poll
 [faq]: https://support.discord.com/hc/en-us/articles/22163184112407-Polls-FAQ

@@ -12,6 +12,13 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 🛡️ **The list:** every day at 9 AM Pacific, everybody who has waited for more than 12 hours is in one post in #leadership-roundtable, with the same buttons. A newer request still has its own post there. No list means that nobody has waited that long.
 - 🛡️ `!waiting` shows the list right away. `!waiting @user` puts somebody on it who asked in another way, also several at once. Did somebody press ⚔️ before it worked? This is how they get on the list.
 
+## [3.52.0] - 2026-12-23
+### Picture votes look right on your phone
+- 📱 **Nothing is cut off any more.** On a phone, the pictures of a vote lost a piece on the left and on the right. New votes show all of them together in one large picture, and you see every one whole, on a phone and on a computer.
+- 🔍 Tap the picture to see it larger. Each choice still has its own small picture next to its name.
+- 🤝 After a tie, the result shows the tied pictures next to their names.
+- 🗳️ A vote that is open right now stays as it is.
+
 ## [3.51.0] - 2026-12-23
 ### Your picture in a vote
 - 📮 **Members can now send in the pictures for a vote.** When the officials ask for some, a post appears with the button **Send in a picture**. Press it, add your picture, give it a name, and tick that you made it or may use it.
