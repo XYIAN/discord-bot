@@ -370,6 +370,11 @@ a message box unless Kyle asked for that post; add new traps to the list.
   that cannot be posted, also when somebody types `cancel` then, names them to the officials.
   Winners get no private message, because the only switch for those is about votes. Everything
   about a giveaway, also who entered, is deleted 7 days after the draw. The legal page says so.
+  `!forget` goes through `withoutMember()`: **it must never change the draw of anybody else.** The
+  saved order only closes up, a round is never taken out (its position is in the `nonce`), an empty
+  place stays empty, and a `reroll` draws from `entries`, where they are not any more. `removed` counts
+  them, so ask `entryCount()` how many entered, not `entries.length`. `by` can be null then, so every text needs
+  words for that, and `starter` still keeps them from winning their own giveaway.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot
   announces. Taking one back with `!removerecord` is one of the two things that can
@@ -385,7 +390,7 @@ a message box unless Kyle asked for that post; add new traps to the list.
   says so. Whoever is forgotten is on a list (`data/forgotten.json`), and everything that
   counts members has to go past it: `counted(evt)` for an event, `isForgotten(id)` for the
   rest, also right before a role is given after an `await`. A desk that keeps its state in memory
-  (picture collection, open requests, new members) has `removeMember()`, which lets what is on its way
+  (picture collection, open requests, new members, giveaways) has `removeMember()`, which lets what is on its way
   end first (for the requests also what they are doing as an official, `doneBy()`), and `state` and
   `replace`, or its next save brings the member back. The ledger is cleaned whenever it
   is read (`loadSuggestions`), and both the ledger and the facts at every start

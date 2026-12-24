@@ -24,6 +24,10 @@ does. A number that Discord does not know and that is in no file is taken for a 
   `!removerecord`.
 - **A request for a guild role** that waits goes as well, and nobody sees it any more. The first
   answer says when there is one. Answer it first, or they have to press ⚔️ again.
+- **A giveaway:** they are out of one that is open, and cannot win it any more. If they won one, nobody else gets
+  that prize by itself: `!giveaway reroll` draws one more winner. If they started one whose result is not out yet, the
+  result tells the winners to ask an official for the prize, so somebody else has to have it. Both answers
+  name the giveaways by their number.
 - **Roles** that the files say the bot gave are taken off. Roles that somebody can also
   have given by hand are only named in the answer. `AI Enabled` and all others stay.
 - **"Found by the username alone"** in the first answer is what has no id beside it. If the
@@ -42,6 +46,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already. Its post does not say who sent it. **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
 | `newcomers` | When they joined in the last 7 days, whether they wrote something, and the rest of their welcome | The numbers of that week: they are counted at once, as if the 7 days were over. That they joined, whether they wrote something until now, and whether they left |
+| `giveaway` | Their entry, open or drawn. Their name as a winner, their previews, their name as the official who started one. Tags of them in the name of a prize | **The draw of everybody else:** the order that was drawn only closes up, the other winners have still won, nobody moves up into an empty place, and a `reroll` cannot find somebody who was taken out. How many entered, once it is drawn. If they started one that is still open, a code made from their number until the draw, because they cannot win it. The message of their preview, until an official presses a button under it: it does not work any more |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -64,7 +69,7 @@ every post once. For an official who answered many requests in the last 30 days 
 only then are the files cleaned. Typing it again in the meantime does no harm.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
-own ⚔️, a step of their welcome, and what they are doing as an official with somebody else's request. Anything else an
+own ⚔️, a step of their welcome, a giveaway that is being posted or drawn, and what they are doing as an official with somebody else's request. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
 What is only in memory (the last questions to the AI, when somebody may ask again) goes
@@ -84,10 +89,11 @@ example send a suggestion, rate an answer or join again, is treated like anybody
 exception: facts and opinions are saved with the day only, so what they share on the day of the
 deletion itself (in UTC) loses their name at the next start.
 
-**A guild role and joining again**, for somebody on the list:
+**A guild role, a giveaway and joining again**, for somebody on the list:
 
 - **They press ⚔️:** a new request, at once, because nothing from before holds it back. It is
   saved like anybody's until 30 days after the answer. The officials cannot help them otherwise.
+- **They press Enter under a giveaway,** also one that they were taken out of: they are in, like anybody, until 7 days after the draw.
 - **They leave and join again:** the whole welcome, like anybody. Their number and the time are kept
   for 7 days, so that it comes only once. Whether they write something is not saved, and
   they are in no number of new members. Where the new private message is stays saved like for anybody, with
@@ -129,7 +135,7 @@ that waits is on the list of the day until the command is typed again.
 - **Posts in channels, private messages, logs.** Delete posts by hand if somebody asks. The bot
   changes only the ones with a typed idea and the ones about requests for a guild role. It no
   longer knows the posts of requests that were answered more than 30 days ago, or before version
-  3.55.0. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
+  3.55.0. The result of a giveaway goes on naming who won and who started it. The welcome in `#general` and the line in `#cross-server` stay too, and so do the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer

@@ -2617,7 +2617,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, giveaway: giveaways.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2630,6 +2630,7 @@ const forgetDesk = createForgetDesk({
         'picture-collect': pictureCollect.replace,
         'open-requests': requestDesk.replace,
         newcomers: newcomers.replace,
+        giveaway: giveaways.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -2643,6 +2644,7 @@ const forgetDesk = createForgetDesk({
     hideIdeas: hideTypedIdeas,
     dropPictures: pictureCollect.removeMember,
     dropNewcomer: newcomers.removeMember,
+    dropGiveaways: giveaways.removeMember,
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
@@ -2751,7 +2753,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
                         '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)\n' +
                         '`!picvote edit` — New words or more days for the open vote\n' +
-                        '`!picvote collect <question>` — Let members send in the pictures'
+                        '`!picvote collect <question>` — Let members send in the pictures\n' +
+                        '`!giveaway` — Run a giveaway (type just this to see how)'
                     )
                     // A section of its own: the text above may have 4096 characters, and new commands go in there.
                     .addFields({ name: 'Owner only', value:
@@ -2761,7 +2764,6 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
                         '`!motm preview` — This month so far, sent to #debug-logs\n' +
                         '`!herovote on` / `off` — The automatic hero vote' })
-                    .addFields({ name: '🎁 Giveaways (XYIAN OFFICIAL / ProjectXY Official / Admin)', value: '`!giveaway <prize> | <winners> | <time> [| everyone, xyian, pxy or both]` — Start one in this channel, after a preview\n`!giveaway list` · `end <n>` · `cancel <n>` · `reroll <n>` — Look after them\n`!giveaway test` — Try it out' })
                     .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
                     .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
                 return message.reply({ embeds: [embed] });

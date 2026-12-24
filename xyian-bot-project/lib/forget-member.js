@@ -21,6 +21,7 @@ const { withoutMember } = require('./picture-collect');
 const { draftIsOver } = require('./picture-vote');
 const requests = require('./open-requests');
 const newcomers = require('./newcomers');
+const giveaways = require('./giveaway');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -357,6 +358,28 @@ const newcomersPlace = {
     clean: (data, { id }) => newcomers.withoutMember(data, id),
 };
 
+// Giveaways, until 7 days after the draw. removeMember() in lib/giveaway-desk.js comes first: it lets a draw or a result that is on
+// its way end, and looks for a result that is in the channel without the bot knowing. A giveaway of somebody else stays as it was drawn.
+const giveawayPlace = {
+    title: 'Giveaways',
+    look(data, who) {
+        const { id } = who, theirs = data.all.filter((g) => g.by === id), entered = data.all.filter((g) => g.entries.includes(id)).length;
+        const won = data.all.filter((g) => giveaways.winnersOf(g).includes(id)), running = theirs.filter((g) => !giveaways.isOver(g));
+        const previews = data.drafts.filter((d) => d.by === id).length;
+        const numbers = (all) => all.filter((g) => !g.test).map((g) => `#${g.n}`);                     // a test has no prize, so nobody has to do anything
+        return [
+            { key: 'entered', n: entered, text: `${entered} they entered` },
+            { key: 'won', n: won.length, numbers: numbers(won), text: `${won.length} they won` },
+            { key: 'running', n: running.length, numbers: numbers(running), official: true, text: `${running.length} they started that ${running.length === 1 ? 'has' : 'have'} no result yet` },
+            { key: 'started', n: theirs.length - running.length, official: true, text: `${theirs.length - running.length} they started that ${theirs.length - running.length === 1 ? 'is' : 'are'} over` },
+            { key: 'previews', n: previews, text: `${count(previews, 'preview')} of theirs` },
+            tags(data, who),
+            named(data, who, ([list, k]) => (list === 'all' ? `#${data.all[k].n}` : 'a preview')),
+        ];
+    },
+    clean: (data, who) => untagged(giveaways.withoutMember(data, who.id), who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -367,6 +390,7 @@ const PLACES = {
     'picture-collect': collectPlace,
     'open-requests': requestsPlace,
     newcomers: newcomersPlace,
+    giveaway: giveawayPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -599,6 +623,15 @@ const text = {
 
     /** They have an open request for a guild role. */
     waits: (found) => (found.some((p) => p.store === 'open-requests' && p.items.some((i) => i.key === 'open')) ? ['⚠️ They are waiting for a guild role right now. Answer that first, or nobody sees it any more until they press ⚔️ again or an official types `!waiting @user`.'] : []),
+    /** What an official has to know about the giveaways they won or started: nothing here happens by itself. */
+    giveaways(found) {
+        const numbersOf = (key) => found.filter((p) => p.store === 'giveaway').flatMap((p) => p.items).filter((i) => i.key === key).flatMap((i) => i.numbers);
+        const names = (all) => `giveaway${all.length > 1 ? 's' : ''} ${giveaways.listed(all)}`, running = numbersOf('running'), won = numbersOf('won');
+        return [
+            ...(running.length ? [`⚠️ They started ${names(running)}, and ${running.length > 1 ? 'the results are' : 'its result is'} not out yet. Without their name ${running.length > 1 ? 'they tell' : 'it tells'} the winners to ask an official for the prize. Make sure that somebody has it.`] : []),
+            ...(won.length ? [`⚠️ They won ${names(won)}. Nobody else gets ${won.length > 1 ? 'those prizes' : 'that prize'} by itself. \`!giveaway reroll ${won[0].slice(1)}\` draws one more winner, up to 7 days after the draw.`] : []),
+        ];
+    },
     /** `n`: from removeMember() in lib/open-requests-desk.js. Not "them": it can be a post about somebody who was forgotten before. */
     posts: (n) => (n ? [`⚠️ ${count(n, 'post')} about requests for a guild role could not be changed yet, so ${n === 1 ? 'it' : 'they'} may still show somebody who was forgotten. The bot tries that again by itself.`] : []),
 
@@ -619,7 +652,7 @@ const text = {
             '',
             ...(deletes ? ['`!forget @user real` deletes this. Facts, opinions, accepted suggestions and ratings stay in the bot, without the name. Suggestions that wait or were turned down lose their words. Records leave the board, and the one before takes the place again.'] : []),
             ...(only(goes, (i) => i.official).length ? ['What they did as an official stays, without the name.'] : []),
-            ...text.waits(found), ...text.setups(setups), ...text.roles(roles),
+            ...text.waits(found), ...text.giveaways(found), ...text.setups(setups), ...text.roles(roles),
             ...(stays.length ? ['**Stays:**', ...bullets(stays)] : []),
             counted ? 'After `!forget @user real` the bot does not count them any more, until `!forget @user back`.' : 'The bot does not count them. `!forget @user back` changes that.',
             '',
@@ -641,7 +674,7 @@ const text = {
             ...(deleted.length || memory ? ['**Deleted:**', ...bullets(deleted), ...(memory ? ['• **Until the next restart:** things like their last questions to the AI'] : [])] : ['There was nothing to delete.']),
             ...(deleted.some((p) => ['knowledge', 'suggestions', 'feedback'].includes(p.store)) ? ['Facts, opinions, accepted suggestions and ratings are still in the bot, without the name.'] : []),
             ...(only(deleted, (i) => i.official).length ? ['What they did as an official is still there, without the name.'] : []),
-            ...text.posts(posts), ...text.setups(setups),
+            ...text.posts(posts), ...text.giveaways(before), ...text.setups(setups),
             ...(roles.taken.length ? [`Roles taken off: ${bold(roles.taken)}.`] : []),
             ...(roles.failed.length ? [`❌ Take these roles off yourself, Discord said no: ${bold(roles.failed)}.`] : []),
             ...(roles.ask.length ? [`Look at these roles yourself, the files do not say that the bot gave them: ${bold(roles.ask)}.`] : []),

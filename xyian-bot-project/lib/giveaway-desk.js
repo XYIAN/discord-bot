@@ -14,6 +14,8 @@
 //   3. saved: "about to send the result", then the message, then its id. After a restart
 //      the bot looks for that message in the channel before it sends one
 //   4. the post says that it is over
+// `!forget` (lib/forget-member-desk.js) goes through removeMember(), because this memory is what gets saved the next time.
+//
 // A giveaway has the id of its preview, and the preview goes in the same save that records
 // the post. So a second press on Start finds the giveaway instead of posting another one.
 
@@ -21,6 +23,7 @@ const G = require('./giveaway');
 const home = require('./home-server');
 const { idAt } = require('./hero-vote');
 const { NO_PINGS } = require('./picture-vote');
+const { namesOf } = require('./open-requests-desk');
 
 /** The number of entries on the post: soon after the first press, then at most one edit every 5 seconds. */
 const FIRST_EDIT_MS = 1500;
@@ -80,6 +83,10 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     const urlOf = (g) => linkTo(g, g.messageId);
     const resultUrl = (g, k = 0) => (g.rounds[k] && g.rounds[k].messageId ? linkTo(g, g.rounds[k].messageId) : null);
     const tell = (line, options) => Promise.resolve(report(line, options)).catch((e) => console.error(`⚠️  Giveaway: could not report: ${e.message}`));
+    /** The names of the winners, for officials who have to tell them: the app shows "@unknown-user" for a tag of somebody it has not loaded. */
+    const nameOf = (userId) => namesOf(client, home.of(client), userId);
+    /** After a restart discord.js does not know them. Then Discord is asked, and if it does not say, there is only the tag. */
+    async function learnNames({ winners = [] }) { for (const id of winners) if (!nameOf(id)) await client.users.fetch(id).catch(() => null); }
     /** A test is nobody's business. */
     const tellOf = (g, line, options) => (g.test ? undefined : tell(line, options));
 
@@ -181,7 +188,9 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
             const member = await guild.members.fetch({ user: userId, force: true }).catch((e) => { if (hasLeft(e)) return null; throw e; });
             if (member && !G.refusal(g, { userId, roles: rolesOf(member) })) winners.push(userId);
         }
-        return winners;
+        // Somebody in it was forgotten while we asked Discord, and that must not come back with what is saved now.
+        const latest = lastOf(g.id);
+        return latest.order === order ? winners : stillIn(g, latest);
     }
     const rolesOf = (member) => (member && member.roles && member.roles.cache ? [...member.roles.cache.values()].map((r) => r.name) : []);
     /** Without its role nobody could enter or win, and the bot would say that nobody was left. */
@@ -192,10 +201,14 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         const { triedAt } = g.rounds.at(-1), known = new Set(g.rounds.map((r) => r.messageId));                        // an earlier round has the same link
         return triedAt ? findSent(g, triedAt, (m) => G.isResultOf(m, urlOf(g)) && !known.has(m.id)) : null;
     }
+    async function tellLost(g, round, why) {
+        await learnNames(round);
+        await tellOf(g, G.text.log.lost(g, round, why, nameOf), { act: true });
+    }
     /** The result of the last round will never be posted. The draw counts, so the officials hear who won. */
     async function loseResult(id, why) {
         const g = patchRound(id, { lost: true });
-        await tellOf(g, G.text.log.lost(g, g.rounds.at(-1), why), { act: true });
+        await tellLost(g, g.rounds.at(-1), why);
     }
     /** Send the result of the last round, once. */
     async function announce(id) {
@@ -203,7 +216,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         try {
             const found = await findResult(g);
             if (!found) patchRound(id, { triedAt: now() });
-            patchRound(id, { messageId: (found || await send(g, G.result(g, k, url), `gw-${id}-${k}`)).id });
+            patchRound(id, { messageId: (found || await send(g, G.result(find(id), k, url), `gw-${id}-${k}`)).id });
         } catch (e) {
             if (!isGone(e)) throw e;
             return loseResult(id, 'the channel is gone');                      // so asking again will not help
@@ -272,7 +285,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         const sent = G.isDone(round) ? null : await findResult(g).catch(() => null);                                  // maybe only the answer to the last try got lost
         if (sent) { patchRound(id, { messageId: sent.id }); return step(id); }
         if (G.isOver(g)) remove(id); else mustCommit(having(G.asUnposted(g, now())));
-        if (!G.isDone(round)) await tellOf(g, G.text.log.lost(g, round, e.message), { act: true });
+        if (!G.isDone(round)) await tellLost(g, round, e.message);
         if (find(id)) await step(id);
     }
 
@@ -351,7 +364,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
     /** Go on until the first result is out, and say what came of it. */
     const finishNow = (g) => carryOut(g.id, () => {
         const done = find(g.id);
-        return !done ? G.text.postGone(g) : resultUrl(done) ? G.text.ended(done, resultUrl(done)) : G.text.unposted(done, done.rounds[0]);
+        return !done ? G.text.postGone(g) : resultUrl(done) ? G.text.ended(done, resultUrl(done)) : G.text.unposted(done, done.rounds[0], nameOf);
     });
 
     /** Each one runs in turn. `g`: the giveaway with the number they typed. */
@@ -370,10 +383,10 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
                 if (await findResult(g).catch(() => null)) return finishNow(g);  // it is out after all, only the answer got lost
                 await loseResult(g.id, 'an official told the bot to stop trying');
                 await step(g.id).catch((e) => console.warn(`⚠️  Giveaway #${g.n}: could not change the post (tick() will retry): ${e.message}`));
-                return G.text.gaveUp(g, g.rounds[0]);
+                return G.text.gaveUp(g, g.rounds[0], nameOf);
             }
             const line = G.text.log.cancelled(g, by);
-            patch(g.id, { cancelledAt: now(), by: null, entries: [], rounds: [] });     // nobody's id stays: the order in `rounds` has them too
+            patch(g.id, { cancelledAt: now(), by: null, starter: undefined, entries: [], rounds: [] });     // nobody's id stays: the order in `rounds` has them too
             await tellOf(g, line);
             return carryOut(g.id, (how) => G.text.cancelled(g, how === 'no post'));
         },
@@ -388,7 +401,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
             }
             return carryOut(g.id, () => {
                 const done = find(g.id), round = done.rounds[k];
-                return !round ? G.text.nobodyLeft(g) : round.lost ? G.text.unposted(done, round) : G.text.rerolled(g, resultUrl(done, k));
+                return !round ? G.text.nobodyLeft(g) : round.lost ? G.text.unposted(done, round, nameOf) : G.text.rerolled(g, resultUrl(done, k));
             });
         },
     };
@@ -495,7 +508,31 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         }
     }
 
-    return { tick, command, interaction };
+    // ── `!forget` ───────────────────────────────────────────────────────────
+
+    /** Puts a clean state in the place of this one. Always saved: the file can have something in it that the memory does not. False when that failed, and then nothing has changed. */
+    function replace(next) {
+        const before = new Map(state.all.map((g) => [g.id, g]));
+        if (!commit(next)) return false;
+        for (const g of state.all) if (g !== before.get(g.id) && G.isOpen(g, now())) touch(g.id);
+        return true;
+    }
+    /**
+     * Their entries, their wins, and who it was that started one. In turn, so what is being posted or drawn right now ends first. What cannot be saved
+     * is still there, and the command says so.
+     */
+    const removeMember = (userId) => inTurn(async () => {
+        // The answer to a result can have got lost. If it is in the channel, it is out, and nobody has to post it any more.
+        for (const { id, messageId, rounds } of state.all) {
+            const last = rounds.at(-1);
+            if (!messageId || !last || G.isDone(last) || !(last.winners || []).includes(userId)) continue;
+            await findResult(find(id)).then((sent) => sent && patchRound(id, { messageId: sent.id })).catch((e) => console.warn(`⚠️  Giveaway ${id}: could not look for its result: ${e.message}`));
+        }
+        const next = G.withoutMember(state, userId);
+        if (next !== state) replace(next);
+    });
+
+    return { tick, command, interaction, state: () => state, replace, removeMember };
 }
 
 module.exports = { createGiveaways };

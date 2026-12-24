@@ -325,5 +325,5 @@ const text = {
 module.exports = {
     LIST_HOUR, FRESH_MS, AGAIN_MS, KEEP_MS, MAX_PARTS, MAX_TEXT, ROWS, DONE_LINES, COMPONENTS_V2, ACTIONS, NO_PINGS,
     emptyState, find, waiting, openOf, newestOf, newId, add, heldBack, handledLately, setOver, ask, takeBack, close, takeOver, cleanUp, mayShowForgotten, withoutMember,
-    dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, render, text,
+    dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, who, render, text,
 };

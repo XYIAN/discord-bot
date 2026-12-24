@@ -196,7 +196,7 @@ const FORBIDDEN = () => error('Missing Permissions', { code: 50013, status: 403 
 const STOPPED = 'the bot was stopped';
 
 function world() {
-    const w = { now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], trouble: {}, ops: [], stop: null, takes: 0, full: false, lostChannels: new Set() };
+    const w = { now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], names: new Map(), trouble: {}, ops: [], stop: null, takes: 0, full: false, lostChannels: new Set() };
     let seq = 0;
     const snowflake = () => String(((BigInt(w.now) - 1420070400000n) << 22n) + BigInt(++seq));
     /** What happens the next times the desk does `what`: 'lost' = it happened, but the answer never came. 'late' = the same, and it only happens when w.arrive() is called; the error comes after `w.takes`. Or an error: it did not happen. */
@@ -210,6 +210,7 @@ function world() {
         const event = (w.trouble[what] || []).shift();
         if (event === 'late') { w.arrive = effect; w.now += w.takes; throw error('Gateway Timeout', { status: 504 }); }
         if (event && event !== 'lost') throw typeof event === 'function' ? event() : event;
+        if (w.hold && w.hold.what === what) await w.hold.until;                 // sent, and Discord has not answered yet
         let result, no;
         try { result = effect(); } catch (e) { no = e; }                        // a plain no from Discord is an answer too
         if (stop) { alive.yes = false; return new Promise(() => {}); }
@@ -235,10 +236,12 @@ function world() {
 
     w.start = () => {
         const alive = { yes: true };
-        const fetchMember = ({ user, force }) => act(alive, 'member', () => { assert.strictEqual(force, true, 'fresh from Discord'); if (!w.members.has(user)) throw LEFT(); return w.member(user); });
-        const guild = { id: 'server', roles: { cache: { some: (fn) => w.roles.some((name) => fn({ name })) } }, members: { fetch: fetchMember } };
+        // Like discord.js: whoever was asked for is known from then on, until the next start. `w.names`: [username, name in the server].
+        const known = new Map(), here = new Map(), learn = (id) => { const [username, displayName] = w.names.get(id) || []; known.set(id, { id, username, displayName: username }); return displayName; };
+        const fetchMember = ({ user, force }) => act(alive, 'member', () => { assert.strictEqual(force, true, 'fresh from Discord'); if (!w.members.has(user)) throw LEFT(); here.set(user, { displayName: learn(user) }); return w.member(user); });
+        const guild = { id: 'server', roles: { cache: { some: (fn) => w.roles.some((name) => fn({ name })) } }, members: { cache: here, fetch: fetchMember } };
         const client = {
-            user: { id: 'bot' }, guilds: { cache: new Map([['server', guild]]) },
+            user: { id: 'bot' }, users: { cache: known, fetch: async (id) => { if (!w.names.has(id)) throw DOWN(); learn(id); return known.get(id); } }, guilds: { cache: new Map([['server', guild]]) },
             channels: { fetch: async (id) => { if (w.lostChannels.has(id)) throw NO_CHANNEL(); return channel(alive, id); } },
             rest: { get: (route, { query }) => act(alive, 'look', () => {
                 const [, , cid] = route.split('/'); if (w.lostChannels.has(cid)) throw NO_CHANNEL();
@@ -348,7 +351,7 @@ test('the time starts at Start, not at the preview, and Cancel leaves nothing be
     const { id } = w.state().drafts[0], before = w.messages.length;
     assert.match((await w.press(BOSS, `gw:${id}:drop`)).heard, /Nothing was posted/);
     assert.deepStrictEqual([w.state().drafts, w.messages.length, w.state().all.length], [[], before - 1, 1]);
-    assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /too old/);
+    assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /does not work any more/);
     assert.strictEqual(w.state().all.length, 1);
 });
 test('pressing Start twice, also at the same moment, posts one', async () => {
@@ -366,7 +369,7 @@ test('a preview works for a day, 5 are kept, and somebody who is no official any
     const { id } = w.state().drafts[0];
     await w.pass(DAY);
     assert.deepStrictEqual(w.state().drafts, [], 'and tick() clears them away');
-    assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /too old/);
+    assert.match((await w.press(BOSS, `gw:${id}:start`)).heard, /does not work any more/);
     await w.type('5', 'Prize | 1 | 1 day');                                     // bot.js refuses that; here it stands for a role that was taken away since
     assert.match((await w.press('5', `gw:${w.state().drafts[0].id}:start`)).heard, /Only officials/);
     assert.strictEqual(w.posts().length, 0);
@@ -1029,6 +1032,241 @@ test('what older or broken files hold does not stop the bot, and a press on anyt
     for (const disk of ['null', '{}', '[]', '{"all":{}}', '"x"']) { w.disk = disk; w.start(); assert.match(await w.type(BOSS, 'list'), /No giveaway is running/, disk); await w.tick(); }
     for (const id of ['pv:x:0', 'pc:x:send', 'gw:x:nothing', 'gw::enter', 'gw:x:enter:1']) assert.deepStrictEqual((await w.press('1', id)).kinds, [], id);
     const i = { customId: 'gw:x:enter', isButton: () => false, reply: () => assert.fail('a menu') }; await w.desk.interaction(i);
+});
+
+// ── `!forget` ───────────────────────────────────────────────────────────────
+// lib/forget-member-desk.js calls removeMember(), and later replace() with what is clean.
+
+/** The file, and nothing of `id` in it. */
+const without = (w, id) => assert.ok(!w.disk.includes(`"${id}"`), w.disk);
+const twoWins = (order, id, count = 2) => order.filter((x) => x !== id).slice(0, count);
+
+test('withoutMember: from an open giveaway they are gone as if they had taken their entry back. Nothing else changes, and the second time nothing at all', () => {
+    const open = giveaway({ entries: ['1', '2', '3'] }), other = giveaway({ id: 'g2', n: 8, entries: ['3'] }), draft = (id, by) => ({ id, by, at: T0 });
+    const state = Object.freeze({ last: 8, drafts: [draft('a', '2'), draft('b', BOSS)], all: [Object.freeze(open), Object.freeze(other)] }), next = G.withoutMember(state, '2');
+    assert.deepStrictEqual(next, { last: 8, drafts: [draft('b', BOSS)], all: [{ ...open, entries: ['1', '3'] }, other] });
+    assert.strictEqual(next.all[1], other);
+    assert.strictEqual(G.withoutMember(next, '2'), next);
+    assert.strictEqual(G.withoutMember(state, '9'), state);
+    assert.match(said(body(G.post(next.all[0], T0))), /\*\*2\*\* people have entered/);
+});
+test('PROOF that forgetting somebody changes no draw: whoever it is, the others keep their order and their wins, and no `reroll` can find them', () => {
+    const ids = many(5), g = giveaway({ entries: ids, winners: 2 });
+    for (const id of ids) {
+        const drawn = G.withRound(g, 2, T0), { order } = drawn.rounds[0], after = G.withoutMember({ last: 7, drafts: [], all: [drawn] }, id).all[0];
+        assert.deepStrictEqual(after.rounds[0].order, order.filter((x) => x !== id), 'the saved order, without a new shuffle');
+        const won = G.withWinners(drawn, order.slice(0, 2)), done = G.withLast(won, { messageId: '9' }), later = G.withoutMember({ last: 7, drafts: [], all: [done] }, id).all[0];
+        assert.deepStrictEqual(later.rounds, [{ ...done.rounds[0], winners: order.slice(0, 2).filter((x) => x !== id) }]);
+        // Every answer that randomInt could give: the rest is still drawn evenly, and nobody who was forgotten or has won.
+        const rest = order.slice(2).filter((x) => x !== id), seen = everyOrder((places, r) => G.withRound(later, 1, T0, r).rounds[1].order.map((x) => String(rest.indexOf(x))), rest.length);
+        assert.ok(isEven(seen, rest.length) && !Object.keys(seen).some((x) => x.includes('-1')), JSON.stringify(seen));
+    }
+});
+test('withoutMember: how many entered stays true once it is drawn, and so does every sentence about why there are fewer winners', () => {
+    const forget = (g, ...ids) => ids.reduce((state, id) => G.withoutMember(state, id), { last: 7, drafts: [], all: [g] }).all[0];
+    const drawn = (winners, more) => G.withWinners(G.withRound(giveaway({ entries: many(3), ...more }), 2, T0), winners), text = (g) => said(body(G.result(g, 0, 'https://x.example/1')));
+    assert.match(text(forget(drawn(['1', '2']), '3')), /<@1> and <@2>![^]*3 people entered\.\n/);
+    assert.match(text(forget(drawn(['1', '2']), '2')), /Congratulations, <@1>![^]*3 people entered\. There is only 1 winner this time\./);
+    assert.match(text(forget(drawn(['1', '2', '3'], { winners: 3 }), '2')), /3 people entered\.\n/, 'as many as were to be drawn');
+    assert.match(text(forget(G.withWinners(G.withRound(giveaway({ entries: many(4) }), 3, T0), ['1', '2', '3']), '2')), /4 people entered\. There are only 2 winners this time\./);
+    for (const [g, n] of [[forget(drawn(['1', '2']), '1', '2'), '3 people'], [forget(drawn(['1', '2']), '1', '2', '3'), '3 people'], [forget(G.withWinners(G.withRound(giveaway({ entries: ['1'] }), 1, T0), ['1']), '1'), '1 person']]) {
+        assert.ok(text(g).includes(`${n} entered, but nobody wins this time.`), text(g));
+        assert.ok(!/Congratulations|left the server|Nobody entered|send a private/.test(text(g)) && /Thank you to everybody/.test(text(g)), text(g));
+    }
+    const over = { ...G.withLast(forget(drawn(['1', '2']), '1', '2', '3'), { messageId: '9' }), shown: true };
+    assert.match(said(body(G.post(over, T0, 'https://x.example/1'))), /over\. 3 people entered\. \[See/);
+    assert.match(said(body(G.list([over], T0, () => 'https://x.example/2'))), /3 entered/);
+    assert.match(G.text.nobodyLeft(over), /Nobody is left to draw[^]*everybody who entered has won or cannot win any more\. Nothing was posted/);
+    assert.match(G.text.log.drawn(over, 'x'), /3 people entered/);
+});
+test('withoutMember, whoever started it: no text has a hole where the name was, and while it is open they still cannot win it', () => {
+    const forget = (g) => G.withoutMember({ last: 7, drafts: [], all: [g] }, BOSS).all[0], why = (g, userId) => G.refusal(g, { userId, roles: [] });
+    const open = forget(giveaway({ entries: ['1', '2'] }));
+    assert.deepStrictEqual([open.by, why(open, BOSS), why(open, '1'), JSON.stringify(open).includes(BOSS)], [null, 'starter', null, false]);
+    assert.strictEqual(forget(giveaway({ test: true })).starter, undefined, 'in a test they can, so there is nothing to keep');
+    const drawn = G.withWinners(G.withRound(open, 1, T0), ['1']);
+    assert.strictEqual('starter' in drawn, false, 'nobody can enter any more, so that goes too');
+    assert.strictEqual(forget(G.withRound(giveaway({ entries: ['1'] }), 1, T0)).starter, undefined);
+    assert.match(said(body(G.result(drawn, 0, 'https://x.example/1'))), /\*\*Winner:\*\* to get your prize, ask an official\./);
+    assert.match(said(body(G.result({ ...drawn, test: true }, 0, 'https://x.example/1'))), /the winner would now write to an official to get the prize/);
+    const texts = [G.text.log.started(open, 'x'), G.text.log.dropped(open), G.text.log.lost(drawn, drawn.rounds[0], 'no'), G.text.log.cancelled(open, BOSS2), said(body(G.post(open, T0)))];
+    for (const t of texts) assert.ok(!/null|undefined|<@>/.test(t), t);
+    assert.match(texts[0], /started by an official/); assert.match(texts[1], /could not be posted\. The command has to be typed again\./); assert.ok(!/The prize comes from/.test(texts[2]));
+});
+test('removeMember, open: they cannot win any more, the number on the post goes down, and they can enter again like anybody', async () => {
+    for (let run = 0; run < 10; run++) {
+        const w = world(), g = await w.open('Skin | 3 | 1 hour'); w.join([], ...many(3)); await w.enter(g, ...many(3)); await w.pass(MINUTE);
+        await w.desk.removeMember('2'); without(w, '2');
+        await w.pass(2 * SECOND);
+        assert.match(said(w.posts()[0].body), /\*\*2\*\* people have entered/);
+        if (run) { await w.pass(HOUR); assert.deepStrictEqual([...w.one().rounds[0].winners].sort(), ['1', '3']); assert.match(said(w.results()[0].body), /2 people entered, and all of them win/); }
+        else { assert.match((await w.press('2', `gw:${g.id}:out`)).heard, /not in this giveaway/); await w.enter(g, '2'); }
+    }
+});
+test('removeMember, whoever started it: they cannot get into it, the winners hear whom to ask, and their preview is gone', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 1 hour'); w.join([], '1', BOSS); await w.enter(g, '1'); await w.pass(MINUTE);
+    await w.type(BOSS, 'Another | 1 | 1 hour'); const [on] = w.previews(), { id } = w.state().drafts[0];
+    await w.desk.removeMember(BOSS); without(w, BOSS);
+    assert.match((await w.press(BOSS, `gw:${g.id}:enter`)).heard, /You started this giveaway, so you cannot win it/);
+    assert.match((await w.press(BOSS2, `gw:${id}:start`, { on })).heard, /does not work any more\. Type the command again/);
+    assert.deepStrictEqual([w.previews().length, w.posts().length], [0, 1]);
+    await w.pass(HOUR);
+    assert.match(said(w.results()[0].body), /Congratulations, <@1>![^]*to get your prize, ask an official\./);
+    assert.strictEqual(w.one().starter, undefined);
+});
+test('removeMember in the middle of the draw: the saved order goes on without them, wherever they were in it. Also for a `reroll`', async () => {
+    for (let place = 0; place < 4; place++) for (const again of [false, true]) {
+        const w = world(), g = await w.open(`Skin | ${again ? 1 : 2} | 1 hour`), ids = many(again ? 5 : 4); w.join([], ...ids); await w.enter(g, ...ids);
+        if (again) await w.pass(HOUR + SECOND);
+        w.next('member', ...Array(9).fill(DOWN));
+        if (again) await w.type(BOSS, 'reroll 1'); else await w.pass(HOUR + SECOND);
+        const k = again ? 1 : 0, { order, winners } = w.one().rounds[k], gone = order[place];
+        assert.deepStrictEqual([order.length, winners], [4, undefined]);
+        await w.desk.removeMember(gone); without(w, gone);
+        w.trouble = {}; await w.restart(); await w.pass(5 * MINUTE);
+        assert.deepStrictEqual(w.one().rounds[k].winners, twoWins(order, gone, again ? 1 : 2), `place ${place}`);
+        assert.deepStrictEqual(pings(w.results().at(-1).body), w.one().rounds[k].winners);
+        for (let n = 0; n < 5; n++) await w.type(BOSS, 'reroll 1');
+        assert.ok(!w.one().rounds.flatMap((r) => r.winners).includes(gone), 'never, however often one more is drawn');
+        assert.strictEqual(w.one().rounds.flatMap((r) => r.winners).length, ids.length - 1, 'and everybody else could be');
+    }
+});
+test('removeMember while the result goes out: that ends first. Then they are out of it, and nobody else has lost or won anything', async () => {
+    const w = world(), g = await w.open('Skin | 2 | 1 hour'); w.join([], ...many(5)); await w.enter(g, ...many(5));
+    w.now += HOUR; w.timers = [];
+    w.desk.tick();                                                              // no flush: it is in the middle of it
+    const gone = w.one().rounds[0]?.order[0] ?? '1', forgetting = w.desk.removeMember(gone);
+    assert.strictEqual(w.results().length, 0);
+    await flush(); await forgetting;
+    const [r] = w.results(), named = pings(r.body);
+    assert.strictEqual(named.length, 2, 'the result was drawn and sent as it was');
+    assert.deepStrictEqual([w.one().rounds[0].winners, w.one().rounds[0].messageId, w.one().shown], [named.filter((x) => x !== gone), r.id, true]);
+    without(w, gone);
+    await w.restart(); await w.pass(HOUR);
+    assert.strictEqual(w.results().length, 1);
+    while (/One more winner/.test(await w.type(BOSS, 'reroll 1')));
+    assert.deepStrictEqual(w.one().rounds.flatMap((x) => x.winners).sort(), many(5).filter((x) => x !== gone));
+});
+test('removeMember is not done before a post that is on its way is out: after it nothing with their name can appear any more', async () => {
+    for (const what of ['the giveaway', 'the result', 'one more winner']) {
+        const w = world(); w.join([], ...many(4)); let open;
+        const slowly = (fn) => { w.hold = { what: 'send', until: new Promise((done) => { open = done; }) }; const sends = w.ops.filter((x) => x === 'send').length; const run = fn(); return flush().then(() => { assert.strictEqual(w.ops.filter((x) => x === 'send').length, sends + 1, what); return { run }; }); };
+        let going, gone = BOSS;
+        if (what === 'the giveaway') {
+            await w.type(BOSS, 'Skin | 1 | 1 hour'); const [on] = w.previews();
+            going = await slowly(() => w.press(BOSS, `gw:${w.state().drafts[0].id}:start`, { on }));
+        } else {
+            const g = await w.open('Skin | 1 | 1 hour'); await w.enter(g, ...many(4)); if (what === 'one more winner') await w.pass(HOUR + SECOND);
+            going = await slowly(() => (what === 'one more winner' ? w.type(BOSS, 'reroll 1') : w.type(BOSS, 'end 1 real')));
+            [gone] = w.one().rounds.at(-1).winners;
+        }
+        let ended = false;
+        const forgetting = w.desk.removeMember(gone).then(() => { ended = true; });
+        await flush();
+        assert.deepStrictEqual([ended, w.disk.includes(`"${gone}"`)], [false, true], what);
+        w.hold = null; open(); await forgetting; await going.run;
+        without(w, gone);
+        const { messageId, rounds } = w.one();
+        assert.ok(messageId && rounds.every((r) => r.messageId && !r.lost), `${what}: it is out, and the bot knows where`);
+        assert.strictEqual(w.results().length, { 'the giveaway': 0, 'the result': 1, 'one more winner': 2 }[what]);
+    }
+});
+test('removeMember of a winner before the result could go out: it names the others, says nothing wrong, and one more can be drawn', async () => {
+    for (const count of [2, 1]) {
+        const w = world(), g = await w.open(`Skin | ${count} | 1 hour`); w.join([], ...many(4)); await w.enter(g, ...many(4));
+        w.next('send', ...Array(9).fill(FORBIDDEN)); await w.pass(HOUR + SECOND);
+        const [gone, ...others] = w.one().rounds[0].winners;
+        await w.desk.removeMember(gone); without(w, gone);
+        w.trouble = {}; await w.restart(); await w.pass(MINUTE);
+        assert.deepStrictEqual(w.results().map((r) => pings(r.body)), [others]);
+        assert.match(said(w.results()[0].body), count === 2 ? /4 people entered\. There is only 1 winner this time\./ : /4 people entered, but nobody wins this time\./);
+        assert.match(await w.type(BOSS, 'reroll 1'), /One more winner/);
+        assert.ok(![gone, ...others].includes(pings(w.results()[1].body)[0]));
+    }
+});
+test('removeMember of the one more winner before anybody heard of it: nothing is posted without a winner, and `reroll` draws the next one', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 1 hour'); w.join([], ...many(4)); await w.enter(g, ...many(4)); await w.pass(HOUR + SECOND);
+    w.next('send', FORBIDDEN); await w.type(BOSS, 'reroll 1');
+    const [gone] = w.one().rounds[1].winners;
+    await w.desk.removeMember(gone); without(w, gone);
+    await w.pass(HOUR); await w.restart(); await w.pass(HOUR);
+    assert.deepStrictEqual([w.results().length, w.reports.filter((r) => r.act)], [1, []]);
+    assert.match(await w.type(BOSS, 'reroll 1'), /One more winner/);
+    assert.deepStrictEqual([w.results().length, w.one().rounds.length, pings(w.results()[1].body)], [2, 3, w.one().rounds[2].winners]);
+});
+test('removeMember when only the answer of Discord got lost: the result is out, with their name, and it is not sent again', async () => {
+    for (const again of [false, true]) {
+        const w = world(), g = await w.open('Skin | 1 | 1 hour'); w.join([], ...many(3)); await w.enter(g, ...many(3));
+        if (again) await w.pass(HOUR + SECOND);
+        w.next('send', 'lost'); if (again) await w.type(BOSS, 'reroll 1'); else await w.pass(HOUR + SECOND);
+        const k = again ? 1 : 0, sent = w.results().at(-1), [gone] = w.one().rounds[k].winners;
+        assert.strictEqual(w.one().rounds[k].messageId, undefined);
+        await w.desk.removeMember(gone); without(w, gone);
+        assert.deepStrictEqual([w.one().rounds[k].messageId, w.one().rounds[k].lost], [sent.id, undefined]);
+        await w.pass(HOUR);
+        assert.strictEqual(w.results().length, k + 1);
+    }
+});
+test('replace: somebody who is taken out while the bot asks Discord who may win is not drawn', async () => {
+    const w = world(), g = await w.open('Skin | 3 | 1 hour'); w.join([], ...many(4)); await w.enter(g, ...many(4));
+    w.now += HOUR; w.timers = []; w.desk.tick();
+    for (let k = 0; !w.ops.includes('member') && k < 100; k++) await new Promise((done) => setImmediate(done));
+    const { order } = w.one().rounds[0];
+    assert.strictEqual(w.desk.replace(G.withoutMember(w.desk.state(), order[0])), true);
+    await flush();
+    assert.deepStrictEqual([w.one().rounds[0].winners, pings(w.results()[0].body)], [order.slice(1), order.slice(1)]);
+    without(w, order[0]);
+});
+test('removeMember and replace: no file for somebody who is in none, and a save that fails changes nothing and says so', async () => {
+    const w = world();
+    await w.desk.removeMember('1');
+    assert.strictEqual(w.disk, null);
+    const g = await w.open(); await w.enter(g, '1', '2'); await w.pass(MINUTE);
+    const before = w.disk, saves = w.ops.length;
+    await w.desk.removeMember('9');
+    assert.deepStrictEqual([w.disk, w.ops.length], [before, saves]);
+    w.full = true;
+    await w.desk.removeMember('1');
+    assert.deepStrictEqual([w.desk.replace(G.withoutMember(w.desk.state(), '1')), w.disk, w.desk.state().all[0].entries], [false, before, ['1', '2']], 'what is in the file and what the bot knows stay the same');
+    w.full = false;
+    assert.strictEqual(w.desk.replace(G.withoutMember(w.desk.state(), '1')), true);
+    without(w, '1'); await w.pass(2 * SECOND);
+    assert.match(said(w.posts()[0].body), /\*\*1\*\* person has entered/);
+});
+test('a giveaway that is cancelled, or never got its result, keeps nothing of whoever started it', async () => {
+    const w = world(), g = await w.open('Skin | 1 | 1 day'); await w.enter(g, '1'); await w.pass(MINUTE); await w.desk.removeMember(BOSS);
+    assert.ok(w.one().starter);
+    w.next('edit', DOWN); await w.type(BOSS2, 'cancel 1 real');
+    assert.deepStrictEqual([w.one().starter, w.one().by, w.one().entries], [undefined, null, []]);
+});
+
+// ── Names for the officials ─────────────────────────────────────────────────
+
+test('officials who have to tell the winners read their names too, also after a restart: the app does not show everybody it is asked to tag', async () => {
+    const w = await stuck('send', 'Skin | 2 | 1 hour | pxy'), { winners } = w.one().rounds[0];
+    for (const id of many(4)) w.names.set(id, [`user_${id}`, 'In the server']);
+    const names = `<@${winners[0]}> (\`user_${winners[0]}\`) and <@${winners[1]}> (\`user_${winners[1]}\`).`;
+    w.alive.yes = false; w.timers = []; w.start(); await w.tick();              // a restart, and it still may not post
+    assert.strictEqual(w.results().length, 0);
+    const heard = await w.type(BOSS, 'cancel 1 real');
+    assert.ok(heard.includes(`Please tell the winners: ${names}`), heard);
+    assert.ok(w.reports.at(-1).act && w.reports.at(-1).line.includes(names), w.reports.at(-1).line);
+
+    const x = await stuck('send'), [winner] = x.one().rounds[0].winners; x.names.set(winner, ['ana_x', 'ana_x']);
+    for (let d = 0; d < 8; d++) await x.pass(DAY);
+    assert.ok(x.reports.at(-1).line.includes(`<@${winner}> (\`ana_x\`)`), x.reports.at(-1).line);
+
+    const y = world(); y.join([], '1'); y.names.set('1', ['ana_x', 'Ana']); const g = await y.open('Skin | 1 | 1 hour'); await y.enter(g, '1');
+    y.next('send', () => { y.lostChannels.add('c'); return NO_CHANNEL(); });
+    assert.match(await y.type(BOSS, 'end 1 real', { channel: 'd' }), /Please tell the winner: <@1> \(`Ana` · `ana_x`\)\./);
+});
+test('20 winners with the longest names: what the officials read still fits, and names everybody', () => {
+    const ids = Array.from({ length: 20 }, (_, k) => '7'.repeat(17) + String(100 + k)), nameOf = (id) => [`${id.slice(-3)}${'u'.repeat(29)}`, 'N'.repeat(32)];
+    const g = giveaway({ prize: 'W'.repeat(200), winners: 20, by: '7'.repeat(20), entries: ids }), done = G.withWinners(G.withRound(g, 20, T0), ids), [round] = done.rounds;
+    for (const t of [G.text.gaveUp(done, round, nameOf), G.text.unposted(done, round, nameOf), G.text.log.lost(done, round, 'W'.repeat(200), nameOf)]) {
+        assert.ok(t.length <= 2000, `${t.length} characters`);
+        for (const id of ids) assert.ok(t.includes(`<@${id}>`) && t.includes(nameOf(id)[0]), id);
+    }
 });
 
 (async () => {

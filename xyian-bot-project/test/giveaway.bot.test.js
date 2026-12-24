@@ -108,6 +108,11 @@ const post = () => posted.find((m) => /^## 🎁/.test(said(m.body)));
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('a start of the bot without `!giveaway`: no file, no post, and nobody is asked for anything', async () => {
+    await wiring.made.tick(); await rest();
+    assert.deepStrictEqual([saved.giveaway, posted, wire], [undefined, [], []]);
+});
+
 test('only officials can type it: a member, a moderator and a verified guild member are refused, that is logged, and nothing is posted', async () => {
     for (const held of [[], ['Moderator'], ['XYIAN Guild Verified']]) for (const typed of ['!giveaway Gems | 1 | 1 day', '!giveaway', '!giveaway test', '!giveaway end 1 real', '!GIVEAWAYS list']) {
         const before = posted.length, [reply, ...more] = await say(ANA, typed, { held });
@@ -161,8 +166,19 @@ test('from another server nothing works, not even for somebody with the role of 
     assert.deepStrictEqual([JSON.stringify(saved), posted.length], [before, count]);
     assert.match((await click(ANA, [], 'gw:x:enter')).heard, /is over/, 'the same press from our own server is answered');
 });
+test('`!forget` takes her out of an open one and out of a finished one, and what comes next goes on without her', async () => {
+    const [running, finished] = [{ ...state().all[0], id: 'open1', n: 50, rounds: [], shown: undefined, closesAt: Date.now() + 3600e3, by: ANA, entries: [ANA, EVE] }, state().all[0]];
+    assert.ok(finished.rounds[0].winners.includes(ANA));
+    assert.strictEqual(wiring.made.replace({ ...wiring.made.state(), all: [finished, running] }), true);
+    await wiring.made.removeMember(ANA);
+    assert.ok(!JSON.stringify(state()).includes(ANA));
+    assert.deepStrictEqual([state().all.map((g) => g.entries), state().all[0].rounds[0].messageId], [[finished.entries.filter((x) => x !== ANA), [EVE]], finished.rounds[0].messageId]);
+    assert.match((await click(ANA, [], 'gw:open1:enter')).heard, /You started this giveaway, so you cannot win it/);
+    assert.strictEqual(wiring.made.replace({ ...state(), all: [finished] }), true);
+});
 test('the wiring: its presses are answered once, it has a state file of its own, and it is looked after once a minute', async () => {
-    for (const customId of ['gw:x:enter', 'pv:x:0', 'pc:x:send']) assert.strictEqual((await click(ANA, [], customId)).mine.length, 1, `${customId}: one answer, not one from each listener`);
+    assert.strictEqual(client.listenerCount('interactionCreate'), 1);
+    for (const customId of ['gw:x:enter', 'pv:x:0', 'pc:x:send', `gv:x:${Object.keys(require('../lib/open-requests').ACTIONS)[0]}:y`]) assert.strictEqual((await click(ANA, [], customId)).mine.filter((x) => x.route.endsWith('/callback')).length, 1, `${customId}: one answer, not one from each listener`);
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|picture|giveaway|knowledge|record/.test(name)), ['giveaway']);
     assert.strictEqual(wiring.deps.isGeneral(channels[GENERAL]), true);
     await wiring.made.tick();
@@ -175,7 +191,11 @@ test('the wiring: its presses are answered once, it has a state file of its own,
 test('!help names it, and fits into what Discord takes', async () => {
     const [reply] = await say(BEN, '!help', ADMIN);
     const [e] = reply.body.embeds;
-    assert.match(JSON.stringify(e), /`!giveaway <prize> \| <winners> \| <time>[^]*`!giveaway list`[^]*`!giveaway test`/);
+    assert.strictEqual(e.description.split('**XYIAN OFFICIAL / ProjectXY Official / Admin:**')[1].split('\n').filter((l) => /giveaway/i.test(l)).join(), '`!giveaway` — Run a giveaway (type just this to see how)', 'one line for those who may use it, because six new features have to fit in here');
+    assert.ok(!/giveaway/i.test(JSON.stringify(e.fields)));
+    const how = said((await say(BEN, '!giveaway', ADMIN))[0].body);
+    for (const part of ['!giveaway 500 gems | 2 | 3 days | pxy', '!giveaway test', '!giveaway list']) assert.ok(how.includes(part), part);
+    assert.match(said((await say(BEN, '!giveaway list', ADMIN))[0].body), /`!giveaway end [^]*`!giveaway cancel [^]*`!giveaway reroll /);
     assert.ok(e.description.length <= 4096, `${e.description.length} characters`);
     assert.ok(e.fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
     const whole = e.title.length + e.description.length + e.footer.text.length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);

@@ -184,7 +184,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'server-records', 'suggestions', 'welcome-dm-messages'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
@@ -217,7 +217,7 @@ test('!help names the command, and is within every limit Discord has for an embe
 });
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);
-    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
+    for (const title of ['Badges and counts', 'Member of the Month', 'Suggestions', 'Facts and opinions', 'Server records', 'Picture votes', 'Pictures for a vote', 'Requests for a guild role', 'New members', 'Giveaways', 'Welcome message', 'Note about the AI role', 'Rated answers', 'Old activity points']) assert.ok(text.includes(`**${title}:**`), title);
     assert.match(text, /which go too: \*\*Member of the Month\*\*, \*\*Arch Tactician\*\*\.\nRoles to look at yourself[^\n]*\*\*Arch Scholar\*\*/, 'two accepted suggestions are not enough for Arch Scholar, so somebody gave it to her');
     assert.match(text, /public code on GitHub \(1 fact and 2 suggestions of theirs there; its changelog, docs and tests were not searched\)/);
     assert.match(text, /Delete these by hand: `suggestions\.before-restore-1\.json`/);
@@ -594,7 +594,7 @@ test('what is only in memory: counted when looking, and gone afterwards', async 
     const { createForgetDesk } = require('../lib/forget-member-desk');
     const memory = [new Map([[STRANGER, ['a question']], [BEN, []]]), new Set([STRANGER])], answers = [];
     const m = { channel: { id: DEBUG, send: async (p) => answers.push(p.content) }, reply: async (p) => answers.push(p.content) };
-    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropRequests: async () => 0, isBusy: () => false });
+    const desk = createForgetDesk({ channelId: DEBUG, dataDir: at('seeds'), list: () => ({}), saveList: () => true, held: {}, save: {}, saveState: () => true, memory, seeds: () => ({}), people: () => new Map(), ownerId: () => OWNER, fetchUser: async () => ({ username: 'dee_name' }), rolesOf: async () => ({ mine: [], ask: [] }), hideIdeas: async () => {}, dropPictures: async () => {}, dropNewcomer: async () => {}, dropGiveaways: async () => {}, dropRequests: async () => 0, isBusy: () => false });
     await desk.command(m, STRANGER);
     assert.match(answers.join('\n'), /Until the next restart/);
     assert.ok(memory.every((x) => x.has(STRANGER)), 'looking changes nothing');
@@ -760,6 +760,62 @@ test('…also one she presses while the posts about her are being written again'
     } finally { client.channels.fetch = fetch; }
     await pause();
     assert.deepStrictEqual([holding(ANA), requestsOf(ANA)], [['forgotten.json'], []]);
+});
+/** She presses the button with this id. Returns what she reads. */
+const press = async (from, customId) => {
+    const heard = [], i = { id: `i${++seq}`, customId, guildId: 'g', guild, user: members[from].user, member: members[from], message: { id: '91' }, isButton: () => true, isRepliable: () => true, reply: async (p) => { heard.push(payload(p).content); }, deferUpdate: async () => {}, deferReply: async () => {} };
+    for (const fn of client.listeners('interactionCreate')) await fn(i);
+    return heard.join('\n');
+};
+test('…and a giveaway that she enters meanwhile: she is not in it, and the others are', async () => {
+    const { all: [open] } = SAMPLES().giveaway, ongoing = { requests: [{ id: 'r9', userId: ANA, at: Date.now() - HOUR, via: 'official', by: CAL }], posts: [{ key: 'k9', ids: ['r9'], channelId: LEAD, messageId: '89', done: 0, at: Date.now() - HOUR, list: true, day: '2099-01-01' }], day: '2099-01-01', adopted: 1 };
+    await setHer({ 'open-requests': ongoing, giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [BEN] }] } });
+    const slow = slowChannel(LEAD, 'edit');
+    try {
+        const forgetting = forgetAlone(`<@${ANA}> real`);
+        await inTime(slow.isWaiting);
+        assert.match(await press(ANA, 'gw:g1:enter'), /You are in/);
+        assert.match(await press(CAL, 'gw:g1:enter'), /You are in|You started/);
+        assert.ok(holding(ANA).includes('giveaway.json'), 'it is saved');
+        slow.open();
+        assert.match(await forgetting, /^🧹 \*\*Forgotten/);
+    } finally { slow.undo(); }
+    await pause();
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN]]);
+});
+test('she wins while she is being forgotten: the result goes out first, and only then the answer says that she is gone', async () => {
+    const { all: [open] } = SAMPLES().giveaway;
+    await setHer({ giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] } });
+    const slow = slowChannel('5');
+    let answered = false, ending, forgetting;
+    try {
+        ending = say(OWNER, '!giveaway end 1 real', { channel: LAB });
+        await inTime(slow.isWaiting);
+        forgetting = forgetAlone(`<@${ANA}> real`).then((text) => { answered = true; return text; });
+        await pause(60);
+        assert.strictEqual(answered, false);
+    } finally { slow.open(); slow.undo(); }
+    await ending;
+    assert.ok(sent.some((x) => x.to === '5' && JSON.stringify(x).includes(ANA)), 'the result has her name');
+    assert.match(await forgetting, /^🧹 \*\*Forgotten[\s\S]*Giveaways:\*\* 1 they entered/);
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].rounds[0].messageId], [['forgotten.json'], 'sent']);
+});
+test('somebody put an old giveaway file back: what the bot knows is right, not what is in there', async () => {
+    const { all: [open] } = SAMPLES().giveaway, old = { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] };
+    await setHer({ giveaway: { ...old, all: [{ ...open, entries: [BEN, CAL] }] } });
+    write('giveaway', old);
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
+    assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN, CAL]]);
+});
+test('a giveaway file that cannot be saved: the answer names it and what is left, and the same command again finishes it', async () => {
+    const { all: [open, hers, over] } = SAMPLES().giveaway, { saveState } = store();
+    await setHer({ giveaway: { last: 3, drafts: [], all: [open, { ...hers, n: 2 }, over] } });
+    store().saveState = (name, value) => name !== 'giveaway' && saveState(name, value);
+    try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `giveaway\.json`\.[\s\S]*Still there:\*\*\n• \*\*Giveaways:\*\* 2 they entered, 1 they won, 1 they started that has no result yet, 1 text with a tag of them\n/); }
+    finally { store().saveState = saveState; }
+    assert.ok(holding(ANA).includes('giveaway.json'));
+    assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten[\s\S]*Giveaways:\*\* 2 they entered, 1 they won, 1 they started that has no result yet[\s\S]*⚠️ They started giveaway #2, and its result is not out yet[\s\S]*⚠️ They won giveaway #3/);
+    assert.deepStrictEqual(holding(ANA), ['forgotten.json']);
 });
 test('she is forgotten while the last thing of her welcome goes out, the private message: where it is does not get saved', async () => {
     await setHer({ newcomers: { since: Date.now() - 100 * HOUR, people: {}, weeks: {} }, 'welcome-dm-messages': [] });
