@@ -4849,6 +4849,21 @@ test('another real vote was opened meanwhile: that one has to close first, the b
     assert.strictEqual(runoffs(w).length, 1);
     assert.match(await w.say(START, { files: [pic()] }), /already an open/, 'and the run-off is a real vote like any other');
 });
+test('the other vote is open longer than the button works: the answer says so and what to do, and the message does not claim that nobody pressed', async () => {
+    const w = await tied(), end = w.state().offers[0].at + 7 * DAY;
+    await w.say('start Best pie? | A | B | 6 days', { files: [pic()] });
+    assert.match(heard(await w.again()), /This button keeps working until <t:/);
+    await w.say('cancel real');
+    w.now += HOUR;
+    await w.say('start Best pie? | A | B', { files: [pic()] });
+    const text = heard(await w.again());
+    assert.ok(/open longer than this button works/.test(text) && text.includes(`<t:${end / 1000}:F>`) && /`!picvote close real`[^]*`!picvote new`/.test(text) && !/keeps working/.test(text), text);
+    await w.run(end + HOUR, HOUR);
+    assert.match(w.offerMessage().body.content, /⌛ The 7 days are over, so there is no run-off\.$/);
+    assert.doesNotMatch(w.offerMessage().body.content, /Nobody/);
+    const t = { ...vote({ test: true }), closesAt: end };
+    assert.match(P.text.runoff.waits(t, LINK, { at: end - 7 * DAY }), /Another test vote[^]*`!picvote close test`/, 'closing in the same second is too late');
+});
 test('the button works for 7 days, also across restarts; then the message says so, and whoever still presses is told', async () => {
     const w = await tied();
     await w.run(w.now + 7 * DAY - 2 * HOUR, HOUR);
@@ -4860,7 +4875,7 @@ test('the button works for 7 days, also across restarts; then the message says s
     assert.strictEqual(w.state().offers.length, 1);
     await w.run(w.now + 4 * HOUR, 30 * MINUTE);
     assert.deepStrictEqual([w.state().offers, buttons(w.offerMessage().body).length, w.state().fixes], [[], 0, []]);
-    assert.match(w.offerMessage().body.content, /⌛ Nobody pressed the button within 7 days/);
+    assert.match(w.offerMessage().body.content, /⌛ The 7 days are over, so there is no run-off/);
     assert.match(heard(await w.again()), /does not work anymore/);
     const late = await tied();
     late.now += 7 * DAY; late.restart();

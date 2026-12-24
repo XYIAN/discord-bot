@@ -857,8 +857,14 @@ const text = {
     runoff: {
         by: (userId, url) => `✅ <@${userId}> started the run-off: [go to the vote](${url})`,
         already: (url) => `The run-off was started already: ${url}`,
-        waits: (vote, url, offer) => `🖼️ Another ${vote.test ? 'test ' : ''}vote is open right now, and that one has to close first: ${url}\nThis button keeps working until ${stamp(offer.at + RUNOFF.ms, 'F')}.`,
-        ranOut: () => `⌛ Nobody pressed the button within ${daysLong(RUNOFF.ms / DAY_MS)}, so there is no run-off.`,
+        waits: (vote, url, offer) => {
+            const until = offer.at + RUNOFF.ms;
+            const then = vote.closesAt < until ? `This button keeps working until ${stamp(until, 'F')}.`
+                : `It is open longer than this button works, which is until ${stamp(until, 'F')}. End it early with \`!picvote close ${word(vote)}\`, or set up a second vote later with \`!picvote new\` and the pictures.`;
+            return `🖼️ Another ${vote.test ? 'test ' : ''}vote is open right now, and that one has to close first: ${url}\n${then}`;
+        },
+        /** Somebody may have pressed it while another vote was open. */
+        ranOut: () => `⌛ The ${daysLong(RUNOFF.ms / DAY_MS)} are over, so there is no run-off.`,
         over: () => `⌛ This button does not work anymore. It starts one run-off, within ${daysLong(RUNOFF.ms / DAY_MS)} after the tie.`,
         noPictures: () => '❌ The post of that vote is gone, and the pictures with it. `!picvote new` with the pictures sets up a second vote.',
     },
