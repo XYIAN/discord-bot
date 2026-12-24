@@ -5,7 +5,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { EVENTS, calendarLines, gameDay, parseDay, dayLabel, SOON_DAYS, RECENT_DAYS } = require('../lib/event-calendar');
+const { EVENTS, calendarLines, eventStatus, gameDay, parseDay, dayLabel, SOON_DAYS, RECENT_DAYS, STARTED_DAYS } = require('../lib/event-calendar');
 const knowledge = require('../data/knowledge.json');
 
 let passed = 0;
@@ -33,7 +33,7 @@ test('every entry is complete and its dates are real', () => {
 });
 
 test('the bot would answer the same date: each start is in the knowledge base', () => {
-    for (const e of EVENTS) {
+    for (const e of EVENTS.filter((x) => !(x.round > 1))) {
         const text = textAt(e.knowledge);
         assert.ok(text, `${e.name}: nothing at ${e.knowledge}`);
         assert.ok(text.includes(withYear(e.start)), `${e.name}: ${e.knowledge} does not say ${withYear(e.start)}`);
@@ -52,7 +52,59 @@ test('each end is in the knowledge base too, or is the Guild Expedition sign-up 
     }
 });
 
+test('the sign-up comes back every Monday for the 12 rounds the knowledge base gives a season', () => {
+    const rounds = EVENTS.filter((e) => e.name === 'Guild Expedition sign-up');
+    assert.ok(knowledge.guild.guild_expedition.season_structure.includes('across 12 rounds of 1 week each'));
+    assert.strictEqual(rounds.length, 12);
+    assert.deepStrictEqual([rounds[1].start, rounds[1].end, rounds[11].start], ['2027-01-04', '2027-01-05', '2027-03-15']);
+});
+
+console.log('event-calendar: what the AI is told');
+
+test('an event moves from "not yet" to "started" on its UTC day, and goes away after its end', () => {
+    const says = (iso, over) => eventStatus(at(iso), [event(over)]);
+    assert.deepStrictEqual(says('2027-03-09T15:58:00-08:00'), ['Has NOT started yet: Test Event (from 10 March 2027, end not announced).']);
+    assert.deepStrictEqual(says('2027-03-09T16:00:00-08:00'), ['Has started: Test Event (since 10 March 2027, end not announced).']);
+    assert.deepStrictEqual(says('2027-03-12T00:00:00Z', { end: '2027-03-12' }), ['Has started: Test Event (since 10 March 2027 until 12 March 2027).']);
+    assert.deepStrictEqual(says('2027-03-13T00:00:00Z', { end: '2027-03-12' }), []);
+    const later = (days) => eventStatus(at('2027-03-10T00:00:00Z') + days * DAY, [event()]).length;
+    assert.deepStrictEqual([later(STARTED_DAYS), later(STARTED_DAYS + 1)], [1, 0], 'nobody knows if it still runs');
+});
+
+test('of a weekly event the AI is told one round only: the present one, else the next', () => {
+    const says = (iso) => eventStatus(at(`${iso}T00:00:00Z`), EVENTS.filter((e) => e.round)).join();
+    assert.strictEqual(says('2026-12-24'), 'Has NOT started yet: Guild Expedition sign-up (from 28 December 2026 until 29 December 2026).');
+    assert.strictEqual(says('2026-12-29'), 'Has started: Guild Expedition sign-up (since 28 December 2026 until 29 December 2026).');
+    assert.strictEqual(says('2026-12-30'), 'Has NOT started yet: Guild Expedition sign-up (from 4 January 2027 until 5 January 2027).');
+});
+
+test('the anniversary activities go with the celebration, a change for good stays', () => {
+    const names = (iso) => eventStatus(at(`${iso}T00:00:00Z`)).join(' ');
+    const party = EVENTS.find((e) => e.name.includes('Anniversary Celebration'));
+    const inside = EVENTS.filter((e) => e.told === party.end);
+    assert.strictEqual(inside.length, 11);
+    for (const e of inside) {
+        assert.ok(names('2027-01-08').includes(`${e.name} (since`), `${e.name} is still on`);
+        assert.ok(!names('2027-01-09').includes(e.name), `${e.name} is not told any more`);
+    }
+    assert.match(names('2027-01-09'), /^Has started: Rumble Squad .*Guild Expedition Season 6 .*New Island Treasure Hunt rewards \(since 2 January 2027\)\. Has NOT/);
+    assert.ok(names('2027-03-21').includes('Season 6') && !names('2027-03-22').includes('Season 6'), '84 days');
+    assert.strictEqual(names('2028-06-01'), 'Has started: New Island Treasure Hunt rewards (since 2 January 2027).');
+    for (const e of EVENTS.filter((x) => x.told && x.told !== 'always')) assert.ok(e.end === null && parseDay(e.told) >= parseDay(e.start), e.name);
+});
+
 console.log('event-calendar: what a day says');
+
+test('a weekly sign-up is announced ahead only the first time, then on its two days', () => {
+    const says = (iso) => calendarLines(at(`${iso}T00:00:00Z`), EVENTS.filter((e) => e.round)).join('\n');
+    assert.match(says('2026-12-26'), /^\*\*On 28 December:\*\* Guild Expedition sign-up$/);
+    assert.strictEqual(says('2027-01-02'), '');
+    assert.strictEqual(says('2027-01-03'), '');
+    assert.match(says('2027-01-04'), /^\*\*Starts today:\*\*\n• \*\*Guild Expedition sign-up \(until 5 January\):\*\*/);
+    assert.match(says('2027-01-05'), /^\*\*Ends today:\*\* Guild Expedition sign-up\. /);
+    assert.strictEqual(says('2027-01-06'), '');
+    assert.strictEqual(says('2027-03-22'), '', 'the season is over');
+});
 
 test('nothing is called started before its UTC day, on any day', () => {
     for (let t = at('2026-12-01T00:00:00Z'); t < at('2027-03-01T00:00:00Z'); t += DAY) {
