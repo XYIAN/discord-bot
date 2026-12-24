@@ -90,6 +90,7 @@ test('an open vote is read with its pictures, its numbers and its buttons', () =
     assert.deepStrictEqual([isTest, readVote(post(vote({ test: true })), NOW).test], [false, true]);
     assert.deepStrictEqual(readVote(post(vote({ other: false, hideNumbers: true })), NOW).names, ['1.png', '2.png', '3.png']);
     assert.deepStrictEqual(readVote(post(vote({ images: ['1.png'] })), NOW).names, ['1.png']);
+    assert.deepStrictEqual(readVote(post(vote({ names: true })), NOW).buttons, ['pv:abc1:0', 'pv:abc1:1', 'pv:abc1:2', 'pv:abc1:other', 'pv:abc1:who'], 'also one that shows who voted for what');
 });
 test('everything else that shows pictures is refused', () => {
     const v = pressed(vote(), 'ana', 1);
@@ -100,6 +101,7 @@ test('everything else that shows pictures is refused', () => {
         'a plain message': [{ content: 'hello', components: [] }, /not an open picture vote/],
         'a preview': [post(v, 'preview'), /setup or a preview/],
         'a setup': [returned(P.panel(draft, NOW)), /setup or a preview/],
+        'a result that shows who voted for what': [returned(P.resultPayload({ ...v, names: true }, LINK, [{ name: '2.png', label: 'B' }])), /not an open picture vote/],
     };
     for (const [what, [message, why]] of Object.entries(refused)) assert.throws(() => readVote(message, NOW), why, what);
     assert.throws(() => readVote(post(v), v.closesAt), /is over/);

@@ -18,12 +18,16 @@
 //
 // Around a vote: a last call in #general, `!picvote edit` for its words and for more
 // days, and an offer to the officials to vote again after a tie, called a run-off.
+//
+// A vote can show who voted for what (`names`). That is chosen before it starts and said
+// on its post, and never changed later: people have voted by then. Only of such a vote is
+// it kept, in `who`, once it is closed. No text may tell its voters that it is a secret.
 
 const LIMITS = {
     question: 200,
     choice: 60,                       // Discord allows 80 on a button, but it cuts long ones on a phone
     minChoices: 2,
-    maxChoices: 6,                    // 7 would still fit Discord's 40 components per message, 8 would not
+    maxChoices: 6,                    // 7 would not fit Discord's 40 components per message together with "Who voted?"
     idea: 200,
     minDays: 1,
     maxDays: 14,
@@ -50,6 +54,9 @@ const ERRANDS = { ms: DAY_MS };
 const MORE_DAYS = [1, 2, 3, 7];
 const HISTORY_SHOWN = 10;
 const NAMES_SHOWN = 6;
+/** Under "Who voted?", for each choice. The rest is counted: "and 12 more". With 7 rows that is close to what an embed can hold. */
+const VOTERS_SHOWN = 25;
+const TEXT_MOST = 4000;                   // characters in one message made of components, all texts together
 const WORDS_BOX = 1000;                   // room for more than six long choices, so that too many get an answer instead of a dead key
 const COMPONENTS_V2 = 1 << 15;
 const MAX_COMPONENTS = 40;                // Discord's limit for one message, nested ones included
@@ -59,6 +66,8 @@ const NO_EMBEDS = 1 << 2;                 // Discord shows no preview of a link 
 const TEST_NOTE = '🧪 This is a test. The votes do not count for anything.';
 /** In a private message. There is one switch for all votes, so whoever tries it out here has really switched the messages off. */
 const LETTER_TEST_NOTE = `${TEST_NOTE} The switch below does, for real votes too.`;
+/** In a private message too, about a vote that shows who voted for what. It has to stay true when that vote closes or is cancelled. */
+const letterNamesNote = ({ names, hideNumbers }) => (names ? `\n👥 This vote is not secret: ${hideNumbers ? 'the result' : 'it'} shows who voted for what.` : '');
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const count = (n) => `${n} vote${n === 1 ? '' : 's'}`;
@@ -98,11 +107,12 @@ const COLORS = {
 const colorOf = ({ color }) => (Object.hasOwn(COLORS, color) ? COLORS[color] : COLORS.purple);
 
 /** Only what differs from a plain vote. A vote stored before there were options has none of these fields, and stays what it was. */
-const optionsOf = ({ other, hideNumbers, dms, lastCall, color }) => ({
+const optionsOf = ({ other, hideNumbers, dms, lastCall, names, color }) => ({
     ...(other === false ? { other: false } : {}),
     ...(hideNumbers ? { hideNumbers: true } : {}),
     ...(dms === false ? { dms: false } : {}),
     ...(lastCall === false ? { lastCall: false } : {}),
+    ...(names ? { names: true } : {}),
     ...(colorOf({ color }) !== COLORS.purple ? { color } : {}),
 });
 
@@ -198,10 +208,10 @@ const daysFor = (draft) => [...new Set([1, 2, 3, 5, 7, 10, 14, draft.days])].sor
 function pick(draft, menu, values, offered) {
     if (menu === 'days') return daysFor(draft).includes(Number(values[0])) ? { ...draft, days: Number(values[0]) } : draft;
     if (menu === 'color' && !Object.hasOwn(COLORS, values[0])) return draft;
-    const { other, hideNumbers, dms, lastCall, color, ...rest } = draft;
-    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, lastCall, color: values[0] }) };
+    const { other, hideNumbers, dms, lastCall, names, color, ...rest } = draft;
+    if (menu === 'color') return { ...rest, ...optionsOf({ other, hideNumbers, dms, lastCall, names, color: values[0] }) };
     const ticked = (value, before) => (offered && !offered.includes(value) ? before : values.includes(value));
-    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), lastCall: ticked('call', lastCall), color }) };
+    return { ...rest, ...optionsOf({ other: ticked('other', other), hideNumbers: ticked('hide', hideNumbers), dms: ticked('dms', dms), lastCall: ticked('call', lastCall), names: ticked('names', names), color }) };
 }
 
 /** The box with the words was sent. `why` says what is wrong with them; then they are only kept for the next time the box opens. */
@@ -230,7 +240,7 @@ function cast(vote, { userId, choice, text, now }) {
     if (idea === '') return no('empty');
 
     const n = (vote.counter || 0) + 1;                                     // the order of votes; two can share a millisecond
-    const ballot = { ...old, choice, at: now, n, ...(idea ? { text: idea } : {}) };   // keeps `hidden`, and the old idea for the text box
+    const ballot = { ...old, choice, at: now, n, ...(idea ? { text: idea } : {}), ...(vote.names ? { told: true } : {}) };   // keeps `hidden`, and the old idea for the text box
     return { ok: true, vote: { ...vote, counter: n, ballots: { ...vote.ballots, [userId]: ballot } }, before: old ? old.choice : null };
 }
 
@@ -264,10 +274,22 @@ function tally(vote) {
     };
 }
 
-/** What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture is not. */
+/**
+ * Who voted for what: a list of ids for each row of tally(), in the order of the votes. Only whoever had it on the post when they
+ * voted (`told`). If an older version of the bot has to run for a while, its post does not say it, and those voters are only counted.
+ */
+function votersOf(vote) {
+    const ballots = Object.entries(vote.ballots).filter(([, b]) => b.told).sort(([, a], [, b]) => a.n - b.n);
+    return [...vote.choices.keys(), ...(vote.other === false ? [] : ['other'])].map((choice) => ballots.filter(([, b]) => b.choice === choice).map(([userId]) => userId));
+}
+
+/**
+ * What is kept after closing: the totals, and the typed ideas with the names that were public anyway. Who pressed which picture
+ * is not, unless the vote was started as one that shows it.
+ */
 function summary(vote, now) {
     const { total, rows, ideas } = tally(vote);
-    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.reworded ? { reworded: true } : {}), ...optionsOf(vote) };
+    return { id: vote.id, question: vote.question, startedAt: vote.startedAt, closedAt: now, total, rows, ideas, ...(vote.names ? { who: votersOf(vote) } : {}), ...(vote.reworded ? { reworded: true } : {}), ...optionsOf(vote) };
 }
 
 /** The open vote for the daily reset to mention, or null. A test vote is not mentioned. Never throws: a broken file must not stop the reset. */
@@ -308,6 +330,11 @@ function ideaLines(ideas, { counted = true } = {}) {
 
 /** On the post, so that nobody is surprised by a message from a bot. Short: on a phone the small print is three lines already. */
 const LETTERS_NOTE = 'XY Elder sends you your vote and the result as private messages.';
+/** On a post that shows who voted for what: a line of its own above the rest, so that everybody has read it before they press a button. */
+const namesNote = ({ names, hideNumbers }) => (!names ? '' : hideNumbers
+    ? '👥 When it closes, everybody can see who voted for what, but not before.'                   // the names would give the numbers away
+    : '👥 Everybody who votes here can see who voted for what. Once it closes, everybody can.');
+const whoButton = ({ id }) => ({ type: TYPE.button, style: 2, label: 'Who voted?', custom_id: `pv:${id}:who` });
 /** On everything that says who won or what somebody picked. Only when somebody had voted already: then the words they voted for are not the ones that stand there now. */
 const REWORDED_NOTE = 'An official changed the wording after the first votes were in.';
 
@@ -334,7 +361,7 @@ function render(vote, { state, buttons: withButtons = true }) {
     const rules = ['One vote each. You can change it until it closes.', secret && 'The numbers appear when it closes.', own && 'What you type under Other shows up here with your name.', vote.dms !== false && LETTERS_NOTE, vote.reworded && REWORDED_NOTE].filter(Boolean).join(' ');
     const ends = closed
         ? `Closed ${stamp(vote.closesAt, 'D')} · ${count(total)}${vote.reworded ? `\n-# ${REWORDED_NOTE}` : ''}`
-        : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
+        : `${count(total)} · closes ${state === 'preview' ? `${daysLong(vote.days)} after it starts` : stamp(vote.closesAt, 'R')}${vote.names ? `\n-# ${namesNote(vote)}` : ''}\n-# ${rules}${withButtons ? '' : '\n-# The vote buttons do not fit into this preview. The vote has them.'}`;
 
     const buttons = [...vote.choices, ...(own ? ['Other…'] : [])].map((label, i) => ({
         type: TYPE.button,
@@ -345,6 +372,8 @@ function render(vote, { state, buttons: withButtons = true }) {
     }));
     const buttonRows = [];
     for (let i = 0; !closed && withButtons && i < buttons.length; i += 5) buttonRows.push({ type: TYPE.row, components: buttons.slice(i, i + 5) });
+    // In a row of its own, because it is no choice.
+    if (buttonRows.length && vote.names && !vote.hideNumbers) buttonRows.push({ type: TYPE.row, components: [{ ...whoButton(vote), ...(state === 'preview' ? { disabled: true } : {}) }] });
 
     return {
         flags: COMPONENTS_V2,
@@ -392,7 +421,7 @@ function panel(draft, now) {
     const row = (...components) => ({ type: TYPE.row, components });
     const button = (what, label, style) => ({ type: TYPE.button, style, label, custom_id: id(what) });
     const menu = (what, options, more) => row({ type: TYPE.menu, custom_id: id(what), options, ...more });
-    const { days, other, hideNumbers, dms, lastCall } = draft;
+    const { days, other, hideNumbers, dms, lastCall, names } = draft;
     const controls = [
         row(button('edit', 'Edit the words', 1)),
         menu('days', daysFor(draft).map((n) => ({ label: `Open for ${daysLong(n)}`, value: String(n), default: n === days }))),
@@ -402,7 +431,8 @@ function panel(draft, now) {
             { label: 'Hide the numbers until it closes', description: 'Until then: how many voted, and the typed ideas', value: 'hide', default: Boolean(hideNumbers) },
             { label: 'Message the voters', description: 'XY Elder sends them their vote, and later the result', value: 'dms', default: dms !== false },
             { label: 'Last call in #general', description: `One line there, 12 hours before it closes, if it is open for ${CALL.minOpen / DAY_MS} days or longer`, value: 'call', default: lastCall !== false },
-        ], { min_values: 0, max_values: 4, placeholder: 'Options: none picked' }),
+            { label: 'Show who voted for what', description: `${hideNumbers ? 'To everybody once it closes, and to nobody before' : 'To those who have voted, and once it closes to everybody'}. The post says so`, value: 'names', default: Boolean(names) },
+        ], { min_values: 0, max_values: 5, placeholder: 'Options: none picked' }),
         row(button('start', 'Start the vote', 3), button('test', 'Try it here', 2), button('drop', 'Throw away', 4)),
     ];
     const withPreview = (buttons) => [...render(previewOf(draft, now), { state: 'preview', buttons }).components, ...controls];
@@ -459,12 +489,15 @@ function winnerPictures(vote) {
     return choiceRows({ ...tally(vote), other: vote.other }).flatMap((r, i) => (r.leads ? [{ name: vote.images[i], label: r.label }] : []));
 }
 
+const written = (components = []) => components.reduce((n, c) => n + (c.content || '').length + written(c.components), 0);
+
 /**
  * The result, from a summary with its `url` and `pictures` ([{ name, label }], attached to this message).
  * The button to the vote is also how the bot recognizes this message after a restart: see isResultOf(). `runoff` is only a link in
- * the text: a second button would make this look like the result of the run-off.
+ * the text: a second button would make this look like the result of the run-off. `spelled`: with the names of the voters in it, if
+ * the vote shows them and there is room for all. Otherwise "Who voted?" shows them.
  */
-function result({ question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded }) {
+function result({ id, question, closedAt, total, rows, ideas, url, pictures = [], test = false, other, color, runoff, reworded, names, who, spelled = false }) {
     const text = (content) => ({ type: TYPE.text, content });
     const { title, more } = headline({ total, rows, other });
     const typed = ideaLines(ideas);
@@ -472,18 +505,22 @@ function result({ question, closedAt, total, rows, ideas, url, pictures = [], te
     const shown = pictures.length > 1 && pictures.length % 2
         ? pictures.map((p) => ({ type: TYPE.section, components: [text(`**${p.label}**`)], accessory: { type: TYPE.thumbnail, ...picture(p.name, p.label) } }))
         : inPairs(pictures.map((p) => picture(p.name, p.label)));
+    const words = [
+        text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
+        ...shown,
+        text(standings({ rows, other, color })),
+        ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
+    ];
+    const voted = names && total > 0;
+    const voters = voted && spelled && Array.isArray(who) ? [{ type: TYPE.separator }, text(`**Who voted for what**\n${rows.flatMap((r, i) => (r.votes ? [`**${r.label}:** ${voterNames(who[i], r.votes)}`] : [])).join('\n')}`)] : [];
+    const allFit = voters.length > 0 && written([...words, ...voters]) <= TEXT_MOST;
+    const buttons = [...(url ? [{ type: TYPE.button, style: 5, label: 'See the vote', url }] : []), ...(voted && !allFit ? [whoButton({ id })] : [])];
     return {
         flags: COMPONENTS_V2,
         components: [{
             type: TYPE.container,
             accent_color: colorOf({ color }).accent,
-            components: [
-                text(`## ${title}\n${question}${more}\n-# ${count(total)} · closed ${stamp(closedAt, 'D')}${test ? '\n-# 🧪 This was a test. The votes do not count for anything.' : ''}${reworded ? `\n-# ${REWORDED_NOTE}` : ''}${runoff ? `\n🔁 This tie goes to a run-off: [see the second vote](${runoff})` : ''}`),
-                ...shown,
-                text(standings({ rows, other, color })),
-                ...(typed.length ? [{ type: TYPE.separator }, text(`**Typed under Other**\n${typed.join('\n')}`)] : []),
-                ...(url ? [{ type: TYPE.row, components: [{ type: TYPE.button, style: 5, label: 'See the vote', url }] }] : []),
-            ],
+            components: [...words, ...(allFit ? voters : []), ...(buttons.length ? [{ type: TYPE.row, components: buttons }] : [])],
         }],
         allowedMentions: NO_PINGS,
     };
@@ -501,6 +538,40 @@ function mediaOf(message, name) {
     const shown = (message.components || []).flatMap((c) => c.components || []).flatMap((c) => (c.items || (c.accessory ? [c.accessory] : [])));
     return shown.map((x) => x.media).find((m) => m && String(m.url).split('?')[0].endsWith(`/${name}`));
 }
+
+// ── "Who voted?" ────────────────────────────────────────────────────────────
+// Only for a vote with `names`. While it is open: for whoever has voted, and with hidden numbers for nobody. After that: for
+// everybody, from `who` in the past entry. It never has a typed idea in it. Those are on the post, where `hide` can take one off.
+
+/** They ping nobody: every message with these goes out with mentions off. */
+function voterNames(ids, votes) {
+    const names = ids.slice(0, VOTERS_SHOWN).map((userId) => `<@${userId}>`), more = votes - names.length;
+    if (votes && !names.length) return `${count(votes)} without a name`;     // see votersOf()
+    return [names.join(', '), more > 0 && `${more} more`].filter(Boolean).join(' and ');
+}
+
+/** An embed, because it holds more than any other form of message: every choice has room for 25 names. */
+const voterList = ({ question, total, rows, who, color, reworded }, { open }) => ({
+    embeds: [{
+        title: '👥 Who voted for what', color: colorOf({ color }).accent,
+        description: `${question}\n${count(total)}${open ? ' so far. Press the button again later, because votes can change.' : ''}${reworded ? `\n${REWORDED_NOTE}` : ''}`,
+        fields: rows.map((r, i) => ({ name: `${r.label} · ${count(r.votes)}`, value: voterNames(who[i], r.votes) || (open ? 'Nobody yet' : 'Nobody') })),
+    }],
+});
+
+/** The answer to the button, for that person only: a text or the list. `vote`: an open one, one from the past, or nothing. */
+function whoVoted(vote, { userId, now }) {
+    if (!vote) return text.who.gone();
+    if (!vote.names) return text.who.secret();
+    if (!vote.ballots) return Array.isArray(vote.who) ? voterList(vote, { open: false }) : text.who.gone();
+    const open = now < vote.closesAt;
+    if (open && vote.hideNumbers) return text.who.later();
+    if (open && !ballotOf(vote, userId)) return text.who.first();
+    return voterList(summary(vote, vote.closesAt), { open });
+}
+
+/** What is kept of a test vote, which never gets into the past: enough for the button under its result. */
+const trialOf = ({ id, question, total, rows, who, names, reworded, color }) => ({ id, question, total, rows, who, names, ...(reworded ? { reworded } : {}), ...(color ? { color } : {}) });
 
 // ── Private messages ────────────────────────────────────────────────────────
 // `vote.letters` has an entry for everybody who gets one, and goes away with the vote, so it is no record of who voted:
@@ -527,7 +598,8 @@ function lettersDue(vote, now) {
 }
 
 /**
- * Who still gets the result, saved together with the closing. Ids only, never what somebody voted for, and gone when everybody has it.
+ * Who still gets the result, saved together with the closing. Ids only, never what somebody voted for, not even when the vote shows
+ * it, and gone when everybody has it.
  * The typed ideas are left out: `hide` cannot take one out of somebody's private messages. The button leads to them.
  * Null when nobody gets one. `quiet`: who has switched these messages off.
  */
@@ -535,7 +607,7 @@ function createMailing(vote, { url, channelId, resultId, pictures = [], quiet, n
     const voters = Object.keys(vote.ballots);
     if (vote.dms === false || !voters.length) return null;
     const left = voters.filter((userId) => !quiet.includes(userId) && !(letterOf(vote, userId) || {}).refused);
-    const { ideas: _, ...numbers } = summary(vote, vote.closesAt);
+    const { ideas: _, who: __, ...numbers } = summary(vote, vote.closesAt);
     return {
         ...numbers, ...(vote.test ? { test: true } : {}), url, channelId, resultId,
         // Two of a tie would not come out equally large in there, and one alone would look like the winner.
@@ -588,7 +660,7 @@ function voteLetter(vote, userId, { url, off }) {
     // Nothing corrects this when the vote is cancelled or closed early. So it has to stay true then.
     const then = off ? 'Vote messages are switched off, so the result does not come here.' : 'The result comes here once there is one.';
     return {
-        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
+        embeds: [{ title: `🖼️ ${vote.question}`, description: `${what}\nYou can change it until ${stamp(vote.closesAt, 'f')}, unless the vote ends early. ${then}${letterNamesNote(vote)}${vote.reworded ? `\n${REWORDED_NOTE}` : ''}${vote.test ? `\n${LETTER_TEST_NOTE}` : ''}\n${THANKS}`, color: colorOf(vote).accent }],
         components: letterButtons({ label: 'See the vote', url, off }), allowedMentions: NO_PINGS,
     };
 }
@@ -892,6 +964,16 @@ const text = {
         return `result sent to ${sent} of ${voters} voter${voters === 1 ? '' : 's'}.${refused ? ` ${refused} take${refused === 1 ? 's' : ''} no messages.` : ''}${lost ? ` ${lost} could not be reached.` : ''}`;
     },
 
+    /** About the button "Who voted?", and what else is said about a vote that has it. */
+    who: {
+        first: () => 'Vote first, then you can see it.',
+        later: () => 'Everybody can see that when the vote closes, but not before.',
+        secret: () => 'This vote does not show who voted for what.',
+        gone: () => 'The bot does not keep that list anymore.',
+        /** Under the answer to a click that counted. Discord adds "Only you can see this" to that answer, which is not true of the vote. */
+        yours: ({ names, hideNumbers }) => (!names ? '' : hideNumbers ? '\n👥 When the vote closes, everybody can see who voted for what.' : '\n👥 Press **Who voted?** to see the other votes. The others can see yours too.'),
+    },
+
     voted: (label, changed) => `✅ ${changed ? 'Changed. ' : ''}Your vote: **${label}**. Press another button if you change your mind.`,
     same: (label) => `You already voted for **${label}**. Press another button to change it.`,
     ideaIn: () => '✅ Your idea is on the board and counts as your vote. Press **Other…** again to change it.',
@@ -907,6 +989,7 @@ module.exports = {
     createDraft, draftIsOver, newestDrafts, pick, setWords, previewOf, panel, panelLine, wordsModal,
     reword, addDays, rewordModal, editPanel, changesOf, callDue, callMissed, hasCall, callText, callMessage, isCallOf, callResult,
     createOffer, offerIsOver, createRunoff, offerMessage, isOfferOf,
+    whoVoted, trialOf,
     letterOf, setLetter, oweLetter, lettersDue, createMailing, mailingIsOver, checkOff, switched, voteLetter, resultLetter,
     render, ideaModal, winnerPictures, result, resultPayload, isResultOf, leadsTo, mediaOf, historyList, colorOf, stamp, count, text,
 };
