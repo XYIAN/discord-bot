@@ -5,11 +5,18 @@
 // them and lets the officials decide. Rules and every text: lib/trap-channel.js. bot.js
 // hands in what only it has: who is an official, `!ban` and `!untimeout`, where to post.
 //
+// ONLY IN THE TRAP. An id copied wrong would mute a whole channel, so the bot does nothing
+// before it has found its own notice pinned there. See arm().
+//
 // ONE CASE PER ACCOUNT. It is there before the first `await`, so ten messages in one second
 // are one case: the first one opens it, the others are only deleted.
 //
+// WHAT IS DELETED goes by the time a message was written, never by when the bot hears of it:
+// T.deletedUntil(). Somebody who can write after the mute was let go, so that is not touched.
+//
 // NOTHING WAITS FOR SOMETHING THAT CAN FAIL. The mute goes out first. Deleting, the private
 // message and the post do not need it to work, and whatever does not work is said on the post.
+// A no from Discord is final. No answer is not: a case is `done` when nothing is open any more.
 //
 // NEVER TWICE. The mute ends at a fixed time, so asking for it again changes nothing. A post
 // or a private message carries a nonce, with which Discord returns the message that is there
@@ -34,6 +41,8 @@ const isGone = (e) => e.code === 10003 || e.code === 10008;
 const isNoMember = (e) => e.code === 10007;
 /** Discord understood and refused. After any other error it is not known whether it happened. */
 const isNo = (e) => e.status >= 400 && e.status < 500;
+/** This no is about the whole channel, so it would be the same for every message in it. */
+const isAboutChannel = (e) => [10003, 50001, 50013].includes(e.code);
 /** 25 characters at most, and Discord compares the nonces of everything a bot sends. */
 const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')).digest('base64url').slice(0, 25);
 
@@ -51,7 +60,7 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {(member: object, action: 'ban'|'untimeout') => boolean} deps.may     may use that command
  * @param {(i: object, action: string, target: object) => string|null} deps.guard   may use it on this member: null, or what to answer
  * @param {(what: object) => Promise<*>} deps.ban     what `!ban` does: { guild, target, by, reason, deleteMessageSeconds }
- * @param {(what: object) => Promise<*>} deps.unmute  what `!untimeout` does: { guild, target, by, reason }
+ * @param {(what: object) => Promise<*>} deps.unmute  what `!untimeout` does: { guild, target, by, reason }. It calls lifted()
  * @param {{ ban: string, untimeout: string }} deps.whoMay   the roles that may, in words
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
@@ -66,6 +75,14 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         return !unsaved;
     }
     const wait = (ms) => new Promise((done) => later(done, ms));
+    /** Ask again while Discord does not answer, but not for long. Rejects with its no, or with the last error. */
+    async function insist(fn) {
+        for (const ms of PACE.againMs) {
+            try { return await fn(); } catch (e) { if (isNo(e)) throw e; }
+            await wait(ms);
+        }
+        return fn();
+    }
     /** One after the other. Returns what `fn` returns, and a failed one does not stop the next. */
     function queue() {
         let last = Promise.resolve();
@@ -80,33 +97,35 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     /** What only memory knows about a case. After a restart it starts empty. */
     const live = new Map();
     function runOf(kase) {
-        if (!live.has(kase.id)) live.set(kase.id, { seen: new Set(), inTurn: queue(), drawing: queue(), tries: 0, retryAt: 0 });
+        if (!live.has(kase.id)) live.set(kase.id, { inTurn: queue(), drawing: queue(), tries: 0, retryAt: 0, triedAt: -Infinity, lookAt: 0 });
         return live.get(kase.id);
     }
     // From before this start. Here and not in start(), because messages arrive before that.
     for (const kase of state.cases) {
         if (kase.shown) continue;
         Object.assign(runOf(kase), { resumed: true, unsure: true });
-        if (!kase.swept && !kase.found && !kase.end) problem(kase, 'restart', true);
+        if (!kase.swept) problem(kase, 'restart', true);
     }
 
     // ── Who wrote what, during the last hour ────────────────────────────────
     // Ids only, and only in memory: message, channel, author, time.
 
     const recent = new Map();
-    let cleanedAt = 0;
-    function remember(id, inChannel, userId, forgetAt) {
-        recent.set(id, { id, channelId: inChannel, userId, at: T.timeOf(id), forgetAt });
-        if (now() - cleanedAt < 60000) return;
-        cleanedAt = now();
-        for (const [key, x] of recent) if (x.forgetAt < now()) recent.delete(key);
+    function remember(id, where, userId) {
+        if (!recent.has(id)) recent.set(id, { id, where, userId, at: T.timeOf(id), taken: false });
+        return recent.get(id);
+    }
+    /** What is older than an hour, except of somebody whose messages the bot is looking for right now. */
+    function forget() {
+        const wanted = new Set(state.cases.filter((k) => !k.shown && !k.swept).map((k) => k.userId));
+        for (const [id, x] of recent) if (now() - x.at > LIMITS.sweepMs && !wanted.has(x.userId)) recent.delete(id);
     }
 
     /** Since when this list has every message. It starts anew whenever the bot signs in to Discord anew. */
     let listensSince = Infinity, filledFrom = Infinity;
     /** Channels that could not be read back. */
     const unread = new Set();
-    client.on('shardReady', () => { listensSince = now(); filledFrom = Infinity; unread.clear(); });
+    client.on('shardReady', () => { listensSince = now(); filledFrom = Infinity; unread.clear(); scanned = false; });
 
     /** The messages of a channel since then, as Discord's API returns them. `each` can return true to stop. False when there were more than PAGES. */
     async function readSince(where, since, each) {
@@ -132,7 +151,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         const active = [...client.channels.cache.values()].filter((c) => c.guildId === guild().id && c.isTextBased() && c.lastMessageId && T.timeOf(c.lastMessageId) >= since).map((c) => c.id);
         for (const id of since < filledFrom ? active : [...unread]) {
             try {
-                const all = await readSince(id, since, (m) => { if (!m.author.bot && !m.webhook_id) remember(m.id, id, m.author.id, now() + LIMITS.sweepMs); });
+                const all = await readSince(id, since, (m) => { if (!m.author.bot && !m.webhook_id && T.isTyped(m)) remember(m.id, id, m.author.id); });
                 if (all) unread.delete(id); else unread.add(id);
             } catch (e) {
                 if (isGone(e)) unread.delete(id); else unread.add(id);
@@ -156,34 +175,39 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         const heap = heaps.get(where);
         while (heap.length) {
             const batch = heap.splice(0, 100);
-            const go = () => erase(where, batch.map((x) => x.id));
-            const error = await go().catch((e) => { if (isNo(e)) throw e; return go(); }).then(() => null, (e) => (isGone(e) ? null : e));
-            for (const x of batch) x.done(error);
+            const error = await erase(where, batch.map((x) => x.id));
+            // One message can be the reason for a no to all of them, and so can an id that is in it twice.
+            const oneByOne = error && isNo(error) && !isAboutChannel(error) && batch.length > 1;
+            for (const { id, done } of batch) done(oneByOne ? await erase(where, [id]) : error);
         }
         heaps.delete(where);
     }
-    const erase = (where, ids) => (ids.length === 1 ? client.rest.delete(`/channels/${where}/messages/${ids[0]}`, { reason: REASON })
-        : client.rest.post(`/channels/${where}/messages/bulk-delete`, { body: { messages: ids }, reason: REASON }));
+    const erase = (where, ids) => insist(() => (ids.length === 1 ? client.rest.delete(`/channels/${where}/messages/${ids[0]}`, { reason: REASON })
+        : client.rest.post(`/channels/${where}/messages/bulk-delete`, { body: { messages: ids }, reason: REASON }))).then(() => null, (e) => (isGone(e) ? null : e));
 
-    /** Delete one message of a caught account and count it, once. */
-    async function discard(kase, id, where) {
-        const { seen } = runOf(kase);
-        if (seen.has(id)) return;
-        seen.add(id);
-        const error = await remove(where, id);
+    /** Delete one message of a caught account and count it. The first case that takes a message has it, so it is asked for once and counted once. */
+    async function discard(kase, x) {
+        if (x.taken) return;
+        x.taken = true;
+        const error = await remove(x.where, x.id);
         if (kase.shown) return;                                                 // over, and what was counted until then is on the post
-        if (error) {
-            const { erase: before = {} } = kase.problems;
-            problem(kase, 'erase', { ...before, [where]: { n: (before[where]?.n || 0) + 1, why: T.why(error) } });
-        } else {
-            set(kase, { deleted: kase.deleted + 1, places: [...new Set([...kase.places, where])] });
-        }
+        const open = Boolean(error) && !isNo(error);                            // it may be gone or not. work() tries again
+        const { [x.id]: before, ...erased } = kase.problems.erase || {};
+        if (error) erased[x.id] = { where: x.where, why: T.why(error), open };
+        else set(kase, { deleted: kase.deleted + 1, places: [...new Set([...kase.places, x.where])] });
+        if (open) { x.taken = false; kase.done = false; }
+        problem(kase, 'erase', Object.keys(erased).length ? erased : undefined);
         touch(kase);
     }
 
-    const sweep = (kase) => Promise.all([...recent.values()]
-        .filter((x) => x.userId === kase.userId && x.at >= kase.at - LIMITS.sweepMs && x.at <= kase.at + LIMITS.lateMs)
-        .map((x) => discard(kase, x.id, x.channelId)));
+    const sweep = (kase, from = kase.at - LIMITS.sweepMs, to = T.deletedUntil(kase)) => Promise.all([...recent.values()]
+        .filter((x) => x.userId === kase.userId && x.at >= from && x.at <= to)
+        .map((x) => discard(kase, x)));
+
+    /** Once more what Discord did not answer. */
+    const sweepAgain = (kase) => Promise.all(Object.entries(kase.problems.erase || {})
+        .filter(([, x]) => x.open)
+        .map(([id, { where }]) => discard(kase, remember(id, where, kase.userId))));
 
     /** What the list knows, and then what was written before the bot listened. */
     async function clean(kase) {
@@ -202,18 +226,21 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
 
     async function mute(kase) {
         const run = runOf(kase);
-        run.mutedAt = now();
-        const go = async () => {
-            if (kase.end || now() >= kase.until) return;                        // over already, or it took 7 days
-            await guild().members.edit(kase.userId, { communicationDisabledUntil: new Date(kase.until), reason: REASON });
-            set(kase, { muted: true });
-        };
+        run.triedAt = now();
         try {
-            await go().catch((e) => { if (isNo(e)) throw e; return go(); });
-            problem(kase, 'mute', undefined);
+            await insist(async () => {
+                if (kase.end || run.deciding || now() >= kase.until) return;    // over already, or an official is at it, or it took 7 days
+                await guild().members.edit(kase.userId, { communicationDisabledUntil: new Date(kase.until), reason: REASON });
+                set(kase, { muted: now() });
+            });
+            if (kase.muted) problem(kase, 'mute', undefined);
         } catch (e) {
-            problem(kase, 'mute', T.why(e));
-            await look(kase).catch(() => {});                                   // gone already, or muted after all and only the answer got lost
+            if (isNoMember(e)) await gone(kase);
+            else {
+                set(kase, isNo(e) ? { muted: false } : { muted: undefined, done: false });
+                problem(kase, 'mute', T.why(e));
+                await look(kase).catch(() => {});                               // muted after all, and only the answers got lost
+            }
         }
         persist();
     }
@@ -229,12 +256,11 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             await wait(Math.max(0, wroteAt + PACE.letterMs - now()));
             if (!due()) return;
             try {
-                const chat = await client.users.createDM(kase.userId);
+                const chat = await insist(() => client.users.createDM(kase.userId));
                 let there = false;
                 if (runOf(kase).resumed) await readSince(chat.id, kase.at - 60000, (m) => (there ||= m.author.id === client.user.id && m.content.startsWith('🪤')));
                 const content = T.text.caught({ server: guild().name, channelId, muted: kase.muted });
-                const send = () => chat.send({ content, allowedMentions: NO_PINGS, nonce: nonceOf(kase.id, 'caught'), enforceNonce: true });
-                if (!there) await send().catch((e) => { if (isNo(e)) throw e; return send(); });
+                if (!there) await insist(() => chat.send({ content, allowedMentions: NO_PINGS, nonce: nonceOf(kase.id, 'caught'), enforceNonce: true }));
                 set(kase, { told: true });
             } catch (e) {
                 set(kase, { told: false });
@@ -293,7 +319,8 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     const draw = (kase) => runOf(kase).drawing(async () => {
         const run = runOf(kase);
         if (!kase.post || kase.shown) return;
-        const ended = Boolean(kase.end);                                        // it can end while this edit is on its way
+        // It can be over while this edit is on its way. And it is not over while something is still to be deleted.
+        const over = Boolean(kase.end && kase.done);
         try {
             const { messages } = await client.channels.fetch(kase.post.channelId);
             if (!run.embed) {
@@ -308,7 +335,7 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             run.dirty = true;
             if (!isGone(e)) throw e;                                            // tick() tries again
         }
-        if (!ended) return;
+        if (!over) return;
         for (const key of Object.keys(kase)) if (!T.KEPT.includes(key)) delete kase[key];
         kase.shown = true;
         live.delete(kase.id);
@@ -334,16 +361,17 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         const run = runOf(kase);
         run.working = true;
         try {
-            run.muting = kase.muted ? Promise.resolve() : mute(kase);           // first. Nothing here is waited for before it
-            const steps = Promise.all([run.muting, kase.swept ? null : clean(kase), run.muting.then(() => tell(kase))]);
+            run.muting = kase.muted === undefined ? mute(kase) : Promise.resolve();     // first. Nothing here is waited for before it
+            const steps = Promise.all([run.muting, kase.swept ? sweepAgain(kase) : clean(kase), run.muting.then(() => tell(kase))]);
             steps.catch(() => {});                                              // awaited below, but not when the post fails
             await Promise.race([steps, wait(PACE.postWithinMs)]);
             await post(kase);
             await steps;
             if (kase.shown) return;
-            kase.done = true;
+            kase.done = !T.isWaiting(kase, now());
             persist();
             await draw(kase);
+            if (!kase.done && !kase.shown) throw new Error('Discord does not answer');
         } finally {
             run.working = false;
         }
@@ -359,87 +387,166 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     }
 
     function begin(m) {
-        const kase = T.newCase(m.author.id, now());
+        const kase = T.newCase(m.author.id, T.timeOf(m.id));
         const run = runOf(kase);
         kase.said = T.wrote(m);
         run.who = { username: m.author.username, joined: m.member?.joinedTimestamp };
-        run.lookedAt = now();
+        run.lookAt = nextLook(kase);
         state = { ...state, cases: [...state.cases, kase] };
         if (!persist()) problem(kase, 'save', true);
         work(kase).catch((e) => failed(kase, e));
     }
 
-    /** The same account, with its case still open. */
-    function again(kase, m) {
+    const complain = (e) => console.warn(`⚠️  Trap channel: could not check a mute (will retry): ${e.message}`);
+
+    /** The same account writes there, with its case still open. */
+    function again(kase, m, x) {
         const run = runOf(kase);
-        discard(kase, m.id, m.channelId);
-        const said = T.wrote(m);
-        if (kase.said && !kase.said.text && said.text) kase.said = { text: said.text, notes: [...kase.said.notes, ...said.notes] };      // first a picture, then the words
-        if (run.working || run.checking || now() - kase.at <= LIMITS.lateMs) return;
-        if (!kase.muted) {
-            if (now() - run.mutedAt < 60000) return;                            // Discord has just said no
-            run.muting = mute(kase).then(() => touch(kase));
+        if (!kase.muted || x.at <= T.deletedUntil(kase)) {
+            discard(kase, x);
+            const said = T.wrote(m);
+            if (kase.said && !kase.said.text && said.text) kase.said = { text: said.text, notes: [...kase.said.notes, ...said.notes] };      // first a picture, then the words
+            if (kase.muted || run.working || now() - run.triedAt < 60000) return;       // muted, or Discord has just said no
+            if (kase.muted === undefined) run.retryAt = 0;                      // tick() tries it within a minute
+            else run.muting = mute(kase).then(() => kase.muted && sweep(kase, x.at - LIMITS.sweepMs, now())).then(() => touch(kase));
             return;
         }
-        // They can write although they are muted: somebody ended the mute, and the hourly look has not seen it yet.
-        run.checking = true;
-        run.inTurn(() => look(kase))
-            .catch((e) => console.warn(`⚠️  Trap channel: could not check a mute: ${e.message}`))
-            .then(() => { run.checking = false; if (kase.end && !T.openCaseOf(state, m.author.id)) begin(m); });
+        // They can write although they were muted, so somebody let them go and this post does not know it yet. Then this is a new case: end() opens it.
+        run.wrote ||= m;
+        check(kase).catch(complain).then(() => { if (T.lastCaseOf(state, kase.userId) === kase) discard(kase, x); });
+    }
+
+    /** Somebody with a case writes in another channel. True when that goes, so that nothing else may happen with it. */
+    function elsewhere(kase, x) {
+        if (x.at <= T.deletedUntil(kase)) { discard(kase, x); return true; }
+        // As above: they were let go. What they write now stays, and the post has to say so.
+        if (!kase.end && kase.muted) check(kase).then(() => { if (!kase.end && x.at - kase.muted < LIMITS.lateMs) discard(kase, x); }, complain);      // still muted: then our clock is wrong
+        return false;
     }
 
     function end(kase, how, by = null) {
         if (kase.end) return;
+        const { wrote } = runOf(kase);
         kase.end = { how, by, at: now() };
         persist();
         draw(kase).catch((e) => console.warn(`⚠️  Trap channel: could not finish a post (will retry): ${e.message}`));
+        if (wrote && !by && how !== 'banned') begin(wrote);                     // not when an official has just decided
     }
 
     const isBanned = (userId) => guild().bans.fetch({ user: userId, force: true }).then(() => true, (e) => { if (e.code === 10026) return false; throw e; });
 
+    /** They are not in the server. Whether they were banned is nice to know, but nothing waits for it. */
+    async function gone(kase) {
+        const banned = await isBanned(kase.userId).catch(() => false);
+        problem(kase, 'mute', undefined);
+        end(kase, banned ? 'banned' : 'left');
+    }
+
+    const nextLook = ({ until }) => Math.min(now() + PACE.lookMs, until > now() ? until : Infinity);
     /** Did it end in another way? */
     async function look(kase) {
+        const { muted } = kase;                                                 // before Discord is asked: the mute can work while it answers
         const member = await guild().members.fetch({ user: kase.userId, force: true }).catch((e) => { if (isNoMember(e)) return null; throw e; });
-        const banned = !member && await isBanned(kase.userId);
         if (kase.end) return;
-        if (!member) {
-            problem(kase, 'mute', undefined);
-            return end(kase, banned ? 'banned' : 'left');
-        }
+        if (!member) return gone(kase);
+        runOf(kase).lookAt = nextLook(kase);
         const until = member.communicationDisabledUntilTimestamp || 0;
         if (until > now()) {
+            runOf(kase).wrote = null;                                           // not let go, so it is no new case
             if (kase.muted || Math.abs(until - kase.until) > 5000) return;      // the second one is somebody else's mute
-            set(kase, { muted: true });
+            set(kase, { muted: now() });
             problem(kase, 'mute', undefined);
             return touch(kase);
         }
         if (now() >= kase.until) end(kase, 'over');
-        else if (kase.muted) end(kase, 'unmuted');
+        else if (muted) end(kase, 'unmuted');
+    }
+    /** Look now. Whoever asks while that is going on gets the same answer. */
+    function check(kase) {
+        const run = runOf(kase);
+        run.checking ||= run.inTurn(() => look(kase)).catch((e) => { run.lookAt = now() + 5 * 60000; throw e; }).finally(() => { run.checking = null; });
+        return run.checking;
     }
 
     /** Every minute: what is not finished yet, and once an hour a look at every open case. Never throws. */
     async function tick() {
+        watch().catch((e) => console.error(`❌ Trap channel: ${e.message}`));   // not waited for, like the cases: it can take minutes
+        forget();
         if (unsaved && persist()) for (const kase of state.cases) if (kase.problems?.save) { problem(kase, 'save', undefined); touch(kase); }
         for (const kase of state.cases) {
             if (kase.shown) continue;
-            const run = runOf(kase);
-            if (run.working || now() < run.retryAt) continue;
-            if (!kase.found && !kase.done && !(kase.end && kase.post)) {
-                work(kase).then(() => { run.tries = 0; }, (e) => failed(kase, e));   // not waited for: it can take minutes
-                continue;
+            const run = runOf(kase), fine = () => { run.tries = 0; }, notYet = (e) => failed(kase, e);
+            if (!run.working && now() >= run.retryAt) {
+                if (!kase.done) work(kase).then(fine, notYet);
+                else if (kase.end || run.dirty) await draw(kase).then(fine, notYet);
             }
-            try {
-                if (kase.end || run.dirty) await draw(kase);
-                if (!kase.end && (now() - (run.lookedAt ?? -Infinity) >= PACE.lookMs || (now() >= kase.until && run.lookedAt < kase.until))) {
-                    run.lookedAt = now();
-                    await run.inTurn(() => look(kase));
-                }
-                run.tries = 0;
-            } catch (e) {
-                failed(kase, e);
-            }
+            if (!kase.end && now() >= run.lookAt) await check(kase).catch(complain);
         }
         if (T.withoutOld(state, now()).cases.length < state.cases.length) persist();
+    }
+
+    // ── The channel ─────────────────────────────────────────────────────────
+
+    /** Is the trap on? undefined: not known yet. Then nobody is muted, and what is written there is looked at as soon as it is known. */
+    let on, checkAt = 0;
+    /** Whether it was read since the bot signed in. */
+    let scanned = false;
+
+    /** An id that was copied wrong would mute everybody who talks in that channel. So the bot looks for its own notice first. */
+    async function arm() {
+        checkAt = now() + PACE.lookMs;
+        const first = on === undefined;
+        try {
+            const { name } = await client.channels.fetch(channelId);
+            const { items } = await client.rest.get(`/channels/${channelId}/messages/pins`);
+            on = items.some(({ message: { author, content } }) => author.id === client.user.id && T.isNotice(content));
+            if (on) console.log(T.text.on(name, state.cases.filter((k) => !k.end).length));
+            else if (first) console.error(T.text.noNotice(name));
+            if (on && !first) { listensSince = now(); filledFrom = Infinity; }  // while it was off, it did not listen
+            const { members: { me }, systemChannelId } = guild();
+            const missing = me ? Object.entries(RIGHTS).filter(([right]) => !me.permissions.has(right)).map(([, what]) => what) : [];
+            if (first && missing.length) console.error(T.text.missing(missing));
+            if (first && systemChannelId === channelId) console.error(T.text.isSystemChannel());
+        } catch (e) {
+            if (!isNo(e)) { checkAt = 0; return console.warn(`⚠️  Trap channel: could not look for the notice (will retry): ${e.message}`); }
+            on = false;
+            if (first) console.error(T.text.noChannel(e));
+        }
+    }
+
+    /** What was written there while the bot did not listen, for example during a release. Nothing belongs there but the notice. */
+    async function scan() {
+        scanned = true;
+        const threads = [...client.channels.cache.values()].filter((c) => c.parentId === channelId).map((c) => c.id);
+        for (const where of [channelId, ...threads]) {
+            try {
+                const { messages } = await client.channels.fetch(where), all = [];
+                for (let page = 0, more = {}; more && page < PAGES; page++) {
+                    const some = [...(await messages.fetch({ limit: 100, cache: false, ...more })).values()];
+                    all.push(...some);
+                    more = some.length === 100 && { before: some.at(-1).id };
+                }
+                // Their roles say whether they may be muted, so they have to be there first.
+                const people = new Set(all.filter((m) => !m.author.bot && !m.webhookId).map((m) => m.author.id));
+                for (const id of people) await guild().members.fetch(id).catch((e) => { if (!isNoMember(e)) throw e; });
+                all.reverse().forEach(message);
+            } catch (e) {
+                if (!isNo(e)) scanned = false;
+                console.warn(`⚠️  Trap channel: could not read it${isNo(e) ? '' : ' (will retry)'}: ${e.message}`);
+            }
+        }
+    }
+
+    let watching = false;
+    async function watch() {
+        if (watching) return;
+        watching = true;
+        try {
+            if (!on && now() >= checkAt) await arm();
+            if (on && !scanned) await scan();
+        } finally {
+            watching = false;
+        }
     }
 
     // ── Every message in the server ─────────────────────────────────────────
@@ -455,31 +562,33 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
         await log(T.text.spared(m.author.username, m.author.id, error && T.why(error)));
     }
 
-    /** Banned or gone a moment ago, and their last messages arrive only now: nothing to mute, and no second post. */
-    const gone = (userId) => state.cases.find((k) => k.userId === userId && k.end && ['banned', 'left'].includes(k.end.how) && now() - k.end.at <= LIMITS.lateMs);
-
     /** Before anything else happens with a message. True: it is dealt with, and must not count or be answered. Never throws. */
     function message(m) {
-        if (!channelId || !m.guildId) return false;
+        if (!channelId || !m.guildId || on === false) return false;
         const trapped = isTrap(m);
+        if (trapped && !on) return true;                                        // scan() reads it, once it is known that this is the trap
         try {
-            const robot = m.author.bot || Boolean(m.webhookId);
-            if (!robot) remember(m.id, m.channelId, m.author.id, now() + LIMITS.sweepMs);
-            if (m.author.id === client.user.id) return trapped;                 // the notice
-            const kase = robot ? null : T.openCaseOf(state, m.author.id);
-            if (!trapped) {
-                if (!kase || now() - kase.at > LIMITS.lateMs) return false;
-                discard(kase, m.id, m.channelId);                               // written in the same moment, before the mute
-                return true;
-            }
-            if (robot || isProtected(m.author.id, m.member)) onlyRemove(m).catch((e) => console.warn(`⚠️  Trap channel: ${e.message}`));
-            else if (kase) again(kase, m);
-            else if (gone(m.author.id)) discard(gone(m.author.id), m.id, m.channelId);
+            const userId = m.author.id;
+            if (userId === client.user.id) return trapped;                      // the notice
+            const only = m.author.bot || m.webhookId || (trapped && T.isTyped(m) && isProtected(userId, m.member));
+            if (only) { if (trapped) onlyRemove(m).catch((e) => console.warn(`⚠️  Trap channel: ${e.message}`)); return trapped; }
+            if (!T.isTyped(m)) { if (trapped) remove(m.channelId, m.id); return trapped; }      // "… joined": nobody wrote that
+            const x = remember(m.id, m.channelId, userId), kase = T.lastCaseOf(state, userId);
+            if (!trapped) return Boolean(kase) && elsewhere(kase, x);
+            if (kase && !kase.end) again(kase, m, x);
+            else if (kase && x.at <= kase.end.at + LIMITS.slackMs) discard(kase, x);     // written before it was over, and arrives only now
+            else if (now() - x.at >= LIMITS.muteMs) remove(m.channelId, m.id);  // the mute for it would be over by now
             else begin(m);
         } catch (e) {
             console.error(`❌ Trap channel: could not deal with a message: ${e.message}`);
         }
         return trapped;
+    }
+
+    /** `!untimeout` and the button do the same, so the post says the same. And nothing may mute them again after that. */
+    function lifted(userId, by) {
+        const kase = T.lastCaseOf(state, userId);
+        if (kase) end(kase, 'freed', by);
     }
 
     // ── The buttons ─────────────────────────────────────────────────────────
@@ -490,13 +599,13 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     const nameOf = (userId) => { const user = client.users.cache.get(userId); return user ? `**${T.plain(user.username)}**` : `<@${userId}>`; };
 
     /** The case of a button. If it is in no file any more, the button itself says who it is about. */
-    function caseOf({ id, userId, at }, on) {
+    function caseOf({ id, userId, at }, under) {
         const known = state.cases.find((k) => k.id === id);
         if (known) {
-            if (on && !known.post && !known.shown) known.post = on;             // Discord's answer to the post got lost, but here it is
+            if (under && !known.post && !known.shown) known.post = under;       // Discord's answer to the post got lost, but here it is
             return known;
         }
-        const kase = { ...T.newCase(userId, at), id, muted: true, found: true, ...(on ? { post: on } : {}) };
+        const kase = { ...T.newCase(userId, at), id, muted: at, swept: true, done: true, found: true, ...(under ? { post: under } : {}) };
         state = { ...state, cases: [...state.cases, kase] };
         persist();
         return kase;
@@ -506,11 +615,11 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
     async function decide(i, kase, action) {
         const { userId } = kase;
         await runOf(kase).muting;                                               // or the mute could arrive after its end
-        if (kase.end) return T.text.already(kase.end, i.user.id);
+        if (kase.end) return T.text.already(kase, i.user.id);
         const target = await guild().members.fetch({ user: userId, force: true }).catch((e) => { if (isNoMember(e)) return null; throw e; });
         if (!target) {
-            await look(kase);
-            return kase.end ? T.text.gone(kase.end) : T.text.didNotWork({});
+            await gone(kase);
+            return T.text.gone(kase);
         }
         const no = guard(i, action, target);
         if (no) return no;
@@ -543,11 +652,12 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
             const action = press.action === 'free' ? 'untimeout' : 'ban';
             if (!may(i.member, action)) return await whisper(i, T.text.needs(action === 'ban' ? 'ban somebody' : 'let somebody write again', whoMay[action]));
             const kase = caseOf(press, press.action === 'yes' ? null : { channelId: i.channelId, messageId: i.message.id });
-            if (press.action === 'ban') return await whisper(i, kase.end ? T.text.already(kase.end, i.user.id) : T.askToBan(kase.id, nameOf(kase.userId)));
+            if (press.action === 'ban') return await whisper(i, kase.end ? T.text.already(kase, i.user.id) : T.askToBan(kase.id, nameOf(kase.userId)));
             // Discord wants an answer within 3 seconds. What was pressed counts without it too.
             const heard = (press.action === 'yes' ? i.deferUpdate() : i.deferReply({ flags: 64 })).catch((e) => console.warn(`⚠️  Trap channel: could not answer a press in time: ${e.message}`));
             // In line before the first `await`, so who pressed first comes first.
-            const answer = await runOf(kase).inTurn(() => heard.then(() => decide(i, kase, action))).catch((e) => {
+            const run = runOf(kase);
+            const answer = await run.inTurn(() => { run.deciding = true; return heard.then(() => decide(i, kase, action)).finally(() => { run.deciding = false; }); }).catch((e) => {
                 console.error(`❌ Trap channel: ${action} did not work: ${e.message}`);
                 return T.text.didNotWork(e);
             });
@@ -559,23 +669,14 @@ function createTrapChannel({ client, channelId, state, save, guild, ask, officia
 
     // ── Start ───────────────────────────────────────────────────────────────
 
-    async function checkRights() {
-        await client.channels.fetch(channelId).catch((e) => console.error(T.text.noChannel(e)));
-        const me = guild().members.me;
-        const missing = me ? Object.entries(RIGHTS).filter(([right]) => !me.permissions.has(right)).map(([, name]) => name) : [];
-        if (missing.length) console.error(T.text.missing(missing));
-    }
-
     /** Once, when the bot is ready. What a restart interrupted goes on, and every open case is looked at. */
     function start() {
         if (!channelId) return console.log(T.text.off());
-        console.log(T.text.on(state.cases.filter((k) => !k.end).length));
-        checkRights().catch((e) => console.warn(`⚠️  Trap channel: could not check the rights: ${e.message}`));
         const loop = () => tick().catch((e) => console.error(`❌ Trap channel: ${e.message}`)).then(() => later(loop, PACE.tickMs));
         loop();
     }
 
-    return { message, interaction, start, tick };
+    return { message, interaction, lifted, start, tick, remembers: () => recent.size };
 }
 
 module.exports = { createTrapChannel };

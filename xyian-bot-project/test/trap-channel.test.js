@@ -21,12 +21,13 @@ const no = (code, message = 'Missing Permissions', status = 403) => Object.assig
 const lost = () => new Error('other side closed');
 
 /** A made-up Discord. It outlives the bot: `start()` is a new start of the bot with what was saved. */
-function world() {
+async function world() {
     const w = {
         now: Date.parse('2026-12-23T12:00:00Z'), seq: 0, timers: [], calls: [], saved: null, saves: true, log: [], out: new Set(), office: ['300', '301', '302'], admins: ['300', '301'],
         members: new Map(), bans: new Set(), messages: new Map(PLACES.map((id) => [id, []])), closedChats: new Set(),
         /** What happens before Discord does something, and before its answer arrives. A test refuses, delays or loses things here. */
-        before: () => {}, after: () => {}, dead: false,
+        before: () => {}, after: () => {},
+        pins: [{ message: { author: { id: ELDER }, content: T.notice().content } }],
     };
     w.id = (at = w.now) => String((BigInt(at - 1420070400000) << 22n) + BigInt(++w.seq));
     w.join = (...ids) => { for (const id of ids) w.members.set(id, { until: 0, joined: w.now - 3 * DAY }); };
@@ -54,13 +55,19 @@ function world() {
         at(channelId).push(m);
         return { id: m.id, channelId };
     }
-    w.start = ({ channelId = TRAP, ready = true, id = TRAP } = {}) => {
+    /** A message as discord.js hands it over. */
+    const heard = ({ id, channel_id: channelId, author, content, webhook_id: webhookId = null, type = 0, more = {} }) => {
+        const thread = { [THREAD]: CHAT, [TRAP_THREAD]: TRAP }[channelId], member = w.members.get(author.id);
+        return { id, type, channelId, guildId: SERVER, channel: { isThread: () => Boolean(thread), parentId: thread || 'a category' }, author, content, webhookId, member: member ? { joinedTimestamp: member.joined } : null, attachments: new Map(), stickers: new Map(), messageSnapshots: new Map(), poll: null, ...more };
+    };
+    /** Resolves when the bot has looked at the trap. Before that it mutes nobody. */
+    w.start = async ({ channelId = TRAP, ready = true, settled = true } = {}) => {
         w.gen = (w.gen || 0) + 1;
         const gen = w.gen, on = {};
         w.timers = [];
         const asMember = (userId) => ({ id: userId, user: { id: userId, username: `m${userId}`, tag: `m${userId}` }, joinedTimestamp: w.members.get(userId).joined, communicationDisabledUntilTimestamp: w.members.get(userId).until });
         const guild = {
-            id: SERVER, name: 'our_server',
+            id: SERVER, name: 'our_server', systemChannelId: w.systemChannel || CHAT,
             members: {
                 me: { permissions: { has: (r) => !(w.lacks || []).includes(r) } }, cache: new Map(),
                 edit: (userId, { communicationDisabledUntil }) => request(gen, `PATCH member ${userId}`, () => { if (!w.members.has(userId)) throw no(10007, 'Unknown Member', 404); w.members.get(userId).until = communicationDisabledUntil ? +communicationDisabledUntil : 0; }),
@@ -74,16 +81,17 @@ function world() {
             rest: {
                 get: (route, { query } = {}) => {
                     const channelId = route.split('/')[2];
+                    if (route.endsWith('/pins')) return request(gen, `PINS ${channelId}`, () => ({ items: w.pins, has_more: false }));
                     return request(gen, `GET ${channelId}`, () => { const after = BigInt(query.get('after')); return at(channelId).filter((m) => BigInt(m.id) > after).slice(0, 100).reverse(); });
                 },
-                delete: (route) => { const [, , channelId, , mid] = route.split('/'); return request(gen, `DELETE ${channelId}`, () => { const all = at(channelId), i = all.findIndex((m) => m.id === mid); if (i < 0) throw no(10008, 'Unknown Message', 404); all.splice(i, 1); }); },
-                post: (route, { body }) => { const channelId = route.split('/')[2]; assert.ok(body.messages.length >= 2 && body.messages.length <= 100); return request(gen, `BULK ${channelId}`, () => { w.messages.set(channelId, at(channelId).filter((m) => !body.messages.includes(m.id))); }); },
+                delete: (route) => { const [, , channelId, , mid] = route.split('/'); return request(gen, `DELETE ${channelId}`, () => { if (w.undeletable?.includes(mid)) throw no(50021, 'Cannot execute action on a system message'); const all = at(channelId), i = all.findIndex((m) => m.id === mid); if (i < 0) throw no(10008, 'Unknown Message', 404); all.splice(i, 1); }); },
+                post: (route, { body }) => { const channelId = route.split('/')[2]; assert.ok(body.messages.length >= 2 && body.messages.length <= 100); return request(gen, `BULK ${channelId}`, () => { if (new Set(body.messages).size < body.messages.length || body.messages.some((id) => w.undeletable?.includes(id))) throw no(50035, 'Invalid Form Body', 400); w.messages.set(channelId, at(channelId).filter((m) => !body.messages.includes(m.id))); }); },
             },
             users: { cache: new Map(), fetch: (userId) => request(gen, `GET user ${userId}`, () => ({ id: userId, username: `m${userId}` })), createDM: (userId) => request(gen, `OPEN ${userId}`, () => chatWith(userId)) },
             channels: {
-                cache: new Map(PLACES.map((channel) => [channel, { id: channel, guildId: SERVER, isTextBased: () => true, get lastMessageId() { return w.last?.[channel] || w.messages.get(channel)?.at(-1)?.id || null; } }])),
-                fetch: async (channelId) => ({ id: channelId, send: (p) => request(gen, `POST ${channelId}`, () => send(channelId, p)), messages: {
-                    fetch: ({ message }) => request(gen, `GET ${channelId}/${message}`, () => { const m = at(channelId).find((x) => x.id === message); if (!m) throw no(10008, 'Unknown Message', 404); return { embeds: m.embeds.map((e) => ({ toJSON: () => ({ type: 'rich', ...JSON.parse(JSON.stringify(e)) }) })) }; }),
+                cache: new Map(PLACES.map((channel) => [channel, { id: channel, guildId: SERVER, parentId: { [THREAD]: CHAT, [TRAP_THREAD]: TRAP }[channel] || 'a category', isTextBased: () => true, get lastMessageId() { return w.last?.[channel] || w.messages.get(channel)?.at(-1)?.id || null; } }])),
+                fetch: async (channelId) => ({ id: channelId, name: 'do-not-post-here', send: (p) => request(gen, `POST ${channelId}`, () => send(channelId, p)), messages: {
+                    fetch: ({ message, limit, before }) => (limit ? request(gen, `READ ${channelId}`, () => new Map(at(channelId).filter((m) => !before || BigInt(m.id) < BigInt(before)).slice(-limit).reverse().map((m) => [m.id, heard(m)]))) : request(gen, `GET ${channelId}/${message}`, () => { const m = at(channelId).find((x) => x.id === message); if (!m) throw no(10008, 'Unknown Message', 404); return { embeds: m.embeds.map((e) => ({ toJSON: () => ({ type: 'rich', ...JSON.parse(JSON.stringify(e)) }) })) }; })),
                     edit: (mid, p) => request(gen, `EDIT ${channelId}`, () => { const m = at(channelId).find((x) => x.id === mid); if (!m) throw no(10008, 'Unknown Message', 404); assert.strictEqual(typeof p.content, 'string'); Object.assign(m, shown(p)); }),
                 } }),
             },
@@ -92,7 +100,7 @@ function world() {
         const canBan = (userId) => w.admins.includes(userId);
         w.client = client;
         w.desk = createTrapChannel({
-            client, channelId: channelId && id, state: w.saved && JSON.parse(w.saved), save: (s) => { if (!alive(gen) || !w.saves) return false; w.saved = JSON.stringify(s); return true; },
+            client, channelId, state: w.saved && JSON.parse(w.saved), save: (s) => { if (!alive(gen) || !w.saves) return false; w.saved = JSON.stringify(s); return true; },
             guild: () => guild, log, officialIds: () => [OFFICE, DEBUG],
             ask: async (p) => { for (const where of [OFFICE, DEBUG]) { const sent = await client.channels.fetch(where).then((c) => c.send(p)).catch(() => null); if (sent) return sent; } return null; },
             isProtected: (userId) => w.office.includes(userId),
@@ -103,12 +111,14 @@ function world() {
                 await request(gen, `BAN ${target.id} ${deleteMessageSeconds}`, () => { w.bans.add(target.id); w.members.delete(target.id); });
                 await log(`Ban ${target.id} by ${by.id}`);
             },
-            unmute: async ({ target, by }) => { await guild.members.edit(target.id, {}); await log(`Timeout lifted ${target.id} by ${by.id}`); },
+            unmute: async ({ target, by }) => { await guild.members.edit(target.id, {}); w.desk.lifted(target.id, by.id); await log(`Timeout lifted ${target.id} by ${by.id}`); },
             whoMay: { ban: 'ROLES THAT BAN', untimeout: 'ROLES THAT UNMUTE' },
             now: () => w.now, later: (fn, ms) => { if (alive(gen)) w.timers.push({ at: w.now + ms, fn, n: ++w.seq }); },
         });
         if (ready) on.shardReady();
+        w.signIn = () => on.shardReady();
         w.desk.start();
+        if (settled) { await w.pass(0); await w.pass(0); }
     };
     /** Lets time pass: everything that is due happens in its order. */
     w.pass = async (ms) => {
@@ -124,14 +134,19 @@ function world() {
         w.now = until;
         await idle();
     };
-    /** Somebody writes. Returns whether the bot is done with it, so that nothing else may happen. `unheard`: before the bot listened. */
-    w.write = (userId, channelId, content = 'free nitro https://evil.example/x', { unheard = false, bot = false, webhookId = null, ago = 0, ...more } = {}) => {
-        const m = { id: w.id(w.now - ago), channel_id: channelId, author: { id: userId, bot, username: `m${userId}` }, content, at: w.now - ago, ...(webhookId ? { webhook_id: webhookId } : {}) };
-        w.messages.get(channelId).push(m);
-        if (unheard) return undefined;
-        const thread = { [THREAD]: CHAT, [TRAP_THREAD]: TRAP }[channelId];
-        return w.desk.message({ id: m.id, channelId, guildId: SERVER, channel: { isThread: () => Boolean(thread), parentId: thread || 'a category' }, author: m.author, content, webhookId, member: { joinedTimestamp: w.members.get(userId)?.joined }, attachments: new Map(), stickers: new Map(), messageSnapshots: new Map(), poll: null, ...more });
+    /**
+     * Somebody writes. Returns whether the bot is done with it, so that nothing else may happen. `unheard`: the bot does
+     * not listen, or hears of it later, with w.hear(). `ago`: how long ago it was written.
+     */
+    w.write = (userId, channelId, content = 'free nitro https://evil.example/x', { unheard = false, bot = false, webhookId = null, ago = 0, type = 0, ...more } = {}) => {
+        const m = { id: w.id(w.now - ago), channel_id: channelId, type, author: { id: userId, bot, username: `m${userId}` }, content, at: w.now - ago, more, ...(webhookId ? { webhook_id: webhookId } : {}) };
+        const all = w.messages.get(channelId);
+        all.push(m);
+        all.sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+        w.last = { ...w.last, [channelId]: all.at(-1).id };
+        return unheard ? m : w.hear(m);
     };
+    w.hear = (m) => w.desk.message(heard(m));
     const ours = (channelId) => (w.messages.get(channelId) || []).filter((m) => m.author.id === ELDER);
     w.posts = () => [...ours(OFFICE), ...ours(DEBUG)];
     w.post = () => { assert.strictEqual(w.posts().length, 1, `${w.posts().length} posts`); return w.posts()[0]; };
@@ -147,7 +162,7 @@ function world() {
         i.done = w.desk.interaction(i);
         return i;
     };
-    w.start();
+    await w.start();
     return w;
 }
 const field = (m, name) => m.embeds[0].fields.find((f) => f.name.includes(name))?.value || '';
@@ -197,7 +212,7 @@ test('the post says who it is without a ping, how old the account is and when th
 });
 test('the longest post fits into Discord, whatever went wrong', () => {
     const many = Array.from({ length: 60 }, (_, k) => String(10n ** 17n + BigInt(k)));
-    const problems = { mute: 'x'.repeat(100), dm: 'y'.repeat(100), read: many, restart: true, save: true, erase: Object.fromEntries(many.map((id, k) => [id, { n: 3, why: `reason ${k}` }])) };
+    const problems = { mute: 'x'.repeat(100), dm: 'y'.repeat(100), read: many, restart: true, save: true, erase: Object.fromEntries(many.map((id, k) => [id, { where: many[k], why: `reason ${k}`, open: k % 2 === 0 }])) };
     const p = T.post({ ...T.newCase('400', 1), raid: 1234, said: said('`'.repeat(5000), { poll: {}, messageSnapshots: new Map([['1', { content: '' }]]) }), problems }, { username: '_'.repeat(32), joined: 1 });
     for (const f of p.embeds[0].fields) assert.ok(f.value.length <= 1024 && f.value.length > 0, `${f.name}: ${f.value.length}`);
     assert.ok(JSON.stringify(p.embeds[0]).length < 6000);
@@ -226,7 +241,7 @@ test('the notice is plain text, so that it is there for people who switched embe
 // ── Who is caught ───────────────────────────────────────────────────────────
 
 test('a member writes there: muted for 7 days first, everything of the last hour deleted, one post, one private message', async () => {
-    const w = world();
+    const w = await world();
     await w.pass(2 * HOUR);
     w.write('401', CHAT, 'somebody else');
     w.write('400', CHAT, 'an old one'); await w.pass(61 * MINUTE);
@@ -253,7 +268,7 @@ test('a member writes there: muted for 7 days first, everything of the last hour
 });
 test('a picture without words, a sticker, a forwarded message, and one in a thread under the channel count too', async () => {
     for (const [where, content, more] of [[TRAP, '', { attachments: new Map([['1', {}]]) }], [TRAP, '', { stickers: new Map([['1', {}]]) }], [TRAP, '', { messageSnapshots: new Map([['1', { content: 'hi' }]]) }], [TRAP_THREAD, 'hi', {}]]) {
-        const w = world();
+        const w = await world();
         assert.strictEqual(w.write('400', where, content, more), true);
         await w.pass(MINUTE);
         assert.ok(w.members.get('400').until > w.now);
@@ -263,7 +278,7 @@ test('a picture without words, a sticker, a forwarded message, and one in a thre
 });
 test('officials, bots and webhooks: the message goes, one line in #debug-logs, and nothing else happens', async () => {
     for (const [userId, more] of [['300', {}], ['777', { bot: true }], ['778', { webhookId: '778' }]]) {
-        const w = world();
+        const w = await world();
         assert.strictEqual(w.write(userId, TRAP, 'hello', more), true);
         await w.pass(MINUTE);
         assert.strictEqual(w.by(userId), 0);
@@ -273,7 +288,7 @@ test('officials, bots and webhooks: the message goes, one line in #debug-logs, a
     }
 });
 test('an official whose message cannot be deleted: the line says so. A flood is one line a minute', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (/DELETE|BULK/.test(call)) throw no(50013); };
     for (let k = 0; k < 30; k++) w.write('777', TRAP, 'x', { bot: true });
     await w.pass(MINUTE);
@@ -285,36 +300,36 @@ test('an official whose message cannot be deleted: the line says so. A flood is 
     assert.strictEqual(w.log.length, 2);
 });
 test('the notice of the bot itself stays', async () => {
-    const w = world();
+    const w = await world();
     assert.strictEqual(w.write(ELDER, TRAP, T.notice().content, { bot: true }), true);
     await w.pass(MINUTE);
     assert.deepStrictEqual([w.by(ELDER), w.log.length], [1, 0]);
 });
 test('without a channel id nothing happens at all, and the start says so in one line', async () => {
-    const w = world();
+    const w = await world();
     logged.length = 0;
     w.calls.length = 0;
-    w.start({ channelId: null });
+    await w.start({ channelId: null });
     for (const where of [TRAP, CHAT]) assert.strictEqual(w.write('400', where), false);
     await w.pass(3 * HOUR);
     assert.deepStrictEqual(w.calls, []);
     assert.deepStrictEqual(w.cases(), []);
     assert.deepStrictEqual(logged, [T.text.off()]);
 });
-test('a message that breaks something: nothing is thrown, and a normal one is still answered', () => {
-    const w = world(), broken = (channelId) => w.desk.message({ id: 'no number', guildId: SERVER, channelId, author: { id: '400' } });
+test('a message that breaks something: nothing is thrown, and a normal one is still answered', async () => {
+    const w = await world(), broken = (channelId) => w.desk.message({ id: 'no number', guildId: SERVER, channelId, author: { id: '400' } });
     logged.length = 0;
     assert.deepStrictEqual([broken(CHAT), broken(TRAP), logged.length], [false, true, 2]);
 });
-test('a private message to the bot is not looked at', () => {
-    const w = world();
+test('a private message to the bot is not looked at', async () => {
+    const w = await world();
     assert.strictEqual(w.desk.message({ id: w.id(), guildId: null, channelId: TRAP, author: { id: '400' } }), false);
 });
 
 // ── When something does not work ────────────────────────────────────────────
 
 test('the mute is refused: the rest happens, the post says it, and the private message does not claim it', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (call.startsWith('PATCH')) throw no(50013); };
     w.write('400', CHAT); w.write('400', TRAP);
     await w.pass(MINUTE);
@@ -334,7 +349,7 @@ test('the mute is refused: the rest happens, the post says it, and the private m
     assert.match(field(w.post(), DID), /Muted until[\s\S]*Deleted 3 messages/);
 });
 test('deleting is refused in one channel: the others are cleaned, and the post names the channel and the reason', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (call === `BULK ${CHAT}` || call === `DELETE ${CHAT}`) throw no(50013); };
     w.write('400', CHAT); w.write('400', CHAT); w.write('400', VOICE); w.write('400', TRAP);
     await w.pass(MINUTE);
@@ -344,7 +359,7 @@ test('deleting is refused in one channel: the others are cleaned, and the post n
     assert.ok(w.members.get('400').until > w.now);
 });
 test('private messages are closed: the post says so, and it is not tried again', async () => {
-    const w = world();
+    const w = await world();
     w.closedChats.add('400');
     w.write('400', TRAP);
     await w.pass(3 * HOUR);
@@ -352,7 +367,7 @@ test('private messages are closed: the post says so, and it is not tried again',
     assert.strictEqual(w.count('POST 5400'), 1);
 });
 test('everything is refused at the same time: there is still one post, with both buttons', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (!call.startsWith('POST 10')) throw no(50013); };
     w.write('400', CHAT); w.write('400', TRAP);
     await w.pass(3 * HOUR);
@@ -360,7 +375,7 @@ test('everything is refused at the same time: there is still one post, with both
     assert.strictEqual(ids(w.post()).length, 2);
 });
 test('Discord does not answer the mute: messages go all the same, the post is there after seconds, and is corrected later', async () => {
-    const w = world();
+    const w = await world();
     let arrive;
     w.before = (call) => call.startsWith('PATCH') && new Promise((r) => { arrive = r; });
     w.write('400', CHAT); w.write('400', TRAP);
@@ -374,7 +389,7 @@ test('Discord does not answer the mute: messages go all the same, the post is th
 });
 test('an answer gets lost: nothing is done twice, and nothing is said to have failed', async () => {
     for (const lose of ['PATCH', 'BULK', 'DELETE', 'POST 5400', `POST ${OFFICE}`, 'OPEN']) {
-        const w = world();
+        const w = await world();
         let times = 0;
         const twice = !['BULK', 'DELETE'].includes(lose);                       // there a second lost answer cannot be told from a refusal
         w.after = (call) => { if (call.startsWith(lose) && ++times <= (twice ? 2 : 1)) throw lost(); };
@@ -389,7 +404,7 @@ test('an answer gets lost: nothing is done twice, and nothing is said to have fa
     }
 });
 test('neither channel takes the post: it is tried again until it is there, once', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (/^POST 100[23]/.test(call)) throw lost(); };
     w.write('400', TRAP, 'spam spam');
     await w.pass(10 * MINUTE);
@@ -401,7 +416,7 @@ test('neither channel takes the post: it is tried again until it is there, once'
     assert.ok(w.count('PATCH') === 1 && w.toldTo('400').length === 1);
 });
 test('the officials\' channel is out of reach: the post goes to #debug-logs, and its buttons work there', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (call === `POST ${OFFICE}`) throw no(50001, 'Missing Access'); };
     w.write('400', TRAP);
     await w.pass(MINUTE);
@@ -411,7 +426,7 @@ test('the officials\' channel is out of reach: the post goes to #debug-logs, and
     assert.deepStrictEqual(ids(w.post()), []);
 });
 test('the disk does not take it: the bot goes on, says so, and saves later', async () => {
-    const w = world();
+    const w = await world();
     w.saves = false;
     w.write('400', TRAP);
     await w.pass(30 * 1000);
@@ -426,7 +441,7 @@ test('the disk does not take it: the bot goes on, says so, and saves later', asy
 // ── Many at once ────────────────────────────────────────────────────────────
 
 test('ten messages in one second: one mute, one post, one private message, one request per channel', async () => {
-    const w = world();
+    const w = await world();
     await w.pass(2 * HOUR);
     w.calls.length = 0;
     for (let k = 0; k < 5; k++) { w.write('400', TRAP, `spam ${k}`); assert.strictEqual(w.write('400', CHAT), true, 'in the same moment elsewhere: dealt with as well'); await w.pass(100); }
@@ -438,13 +453,13 @@ test('ten messages in one second: one mute, one post, one private message, one r
     assert.ok(w.count('BULK') + w.count('DELETE') <= 4, w.calls.join(', '));
 });
 test('first a picture, then the words: the officials see the words', async () => {
-    const w = world();
+    const w = await world();
     w.write('400', TRAP, '', { attachments: new Map([['1', {}]]) }); w.write('400', TRAP, 'buy now');
     await w.pass(MINUTE);
     assert.match(field(w.post(), 'What they wrote'), /buy now[\s\S]*1 picture or file/);
 });
 test('messages in other channels are only taken away in the same minute, not for the seven days', async () => {
-    const w = world();
+    const w = await world();
     w.before = (call) => { if (call.startsWith('PATCH')) throw no(50013); };
     w.write('400', TRAP);
     await w.pass(2 * MINUTE);
@@ -453,7 +468,7 @@ test('messages in other channels are only taken away in the same minute, not for
     assert.strictEqual(w.by('400'), 1);
 });
 test('twenty accounts at once: twenty mutes and posts, and one line about a raid, on the newest post', async () => {
-    const w = world();
+    const w = await world();
     await w.pass(2 * HOUR);
     w.calls.length = 0;
     const crowd = Array.from({ length: 20 }, (_, k) => String(500 + k));
@@ -480,7 +495,7 @@ test('twenty accounts at once: twenty mutes and posts, and one line about a raid
     assert.strictEqual(now[0].content, '', 'and is gone when that post is over');
 });
 test('private messages go out one a second, so that Discord does not block the bot', async () => {
-    const w = world(), times = [];
+    const w = await world(), times = [];
     const crowd = ['501', '502', '503', '504'];
     w.join(...crowd);
     w.before = (call) => { if (call.startsWith('OPEN')) times.push(w.now); };
@@ -491,7 +506,7 @@ test('private messages go out one a second, so that Discord does not block the b
 });
 test('five accounts are no raid, six are, and six within an hour are not', async () => {
     for (const [n, gap, line] of [[5, 0, false], [6, 0, true], [6, 11 * MINUTE, false]]) {
-        const w = world();
+        const w = await world();
         for (let k = 0; k < n; k++) { w.join(String(500 + k)); w.write(String(500 + k), TRAP); await w.pass(gap); }
         await w.pass(MINUTE);
         assert.strictEqual(w.posts().some((p) => /raid/.test(p.content)), line, `${n} accounts, ${gap}`);
@@ -501,7 +516,8 @@ test('five accounts are no raid, six are, and six within an hour are not', async
 // ── The buttons ─────────────────────────────────────────────────────────────
 
 /** A caught account, with its post up. */
-async function caught(w = world()) {
+async function caught(w) {
+    w ||= await world();
     w.write('400', CHAT); w.write('400', TRAP);
     await w.pass(MINUTE);
     return w;
@@ -622,7 +638,7 @@ test('Discord was too slow for the press: what was pressed counts all the same',
     assert.match(field(w.post(), DECIDED), /<@300>/);
 });
 test('let go while the mute still hangs: it does not come back afterwards', async () => {
-    const w = world();
+    const w = await world();
     let arrive;
     w.before = (call) => call.startsWith('PATCH') && !arrive && new Promise((r) => { arrive = r; });
     w.write('400', TRAP);
@@ -638,7 +654,7 @@ test('the file with the cases is lost: the buttons still work, and the post keep
     const w = await caught();
     const did = field(w.post(), DID);
     w.saved = null;
-    w.start();
+    await w.start();
     const pressed = w.press('300', idOf(w.post(), 'free'));
     await pressed.done;
     await w.pass(MINUTE);
@@ -672,7 +688,7 @@ for (const [how, [happen, words]] of Object.entries(OTHER_WAYS)) {
     test(`${how} while the bot was off: it sees that at its start`, async () => {
         const w = await caught();
         happen(w);
-        w.start();
+        await w.start();
         await w.pass(5000);
         assert.match(field(w.post(), DECIDED), words);
         assert.match(field(w.post(), DID), /Muted until[\s\S]*Deleted 2 messages/, 'the rest of the post is still there');
@@ -727,7 +743,7 @@ test('somebody deletes the post by hand: no second one, and no error every hour'
     assert.ok(w.cases()[0].shown);
 });
 test('they left before the bot could do anything: one post that says so, without buttons', async () => {
-    const w = world();
+    const w = await world();
     w.write('400', CHAT); w.write('400', TRAP);
     w.members.delete('400');
     await w.pass(MINUTE);
@@ -770,12 +786,12 @@ test('unmuted by hand, and they write there again before the bot has seen it: th
 // ── After a restart ─────────────────────────────────────────────────────────
 
 test('caught soon after a start: the bot looks up what was written before it listened, and only where something was written', async () => {
-    const w = world();
+    const w = await world();
     w.write('400', CHAT, 'spam', { unheard: true, ago: 30 * MINUTE }); w.write('400', VOICE, 'spam', { unheard: true, ago: 20 * MINUTE }); w.write('400', CHAT, 'old', { unheard: true, ago: 61 * MINUTE });
     w.write('401', CHAT, 'normal', { unheard: true, ago: 10 * MINUTE });
     w.write('401', QUIET, 'long ago', { unheard: true, ago: 5 * HOUR });
     w.messages.get(CHAT).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
-    w.start();
+    await w.start();
     w.calls.length = 0;
     w.write('400', TRAP);
     await w.pass(MINUTE);
@@ -790,25 +806,37 @@ test('caught soon after a start: the bot looks up what was written before it lis
     assert.strictEqual(w.count('GET 100'), reads);
 });
 test('more than 100 messages in a channel since then: all of them are looked at', async () => {
-    const w = world();
+    const w = await world();
     for (let k = 0; k < 250; k++) w.write(k % 5 ? '401' : '400', CHAT, 'x', { unheard: true });
-    w.start();
+    await w.start();
     w.write('400', TRAP);
     await w.pass(MINUTE);
     assert.deepStrictEqual([w.by('400'), w.by('401')], [0, 200]);
 });
+test('reading back takes minutes: what was read first is not forgotten before it is deleted', async () => {
+    const w = await world();
+    w.write('400', CHAT, 'spam', { unheard: true, ago: 59 * MINUTE }); w.write('401', VOICE, 'x', { unheard: true });
+    await w.start();
+    let arrive;
+    w.before = (call) => call === `GET ${VOICE}` && new Promise((r) => { arrive = r; });
+    w.write('400', TRAP);
+    await w.pass(5 * MINUTE);
+    arrive();
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+});
 test('a channel with more messages than the bot looks through is named on the post', async () => {
-    const w = world();
+    const w = await world();
     for (let k = 0; k < 1001; k++) w.write('401', CHAT, 'x', { unheard: true });
-    w.start();
+    await w.start();
     w.write('400', TRAP);
     await w.pass(MINUTE);
     assert.strictEqual(field(w.post(), FAILED), `🔎 I could not look for more of their messages in <#${CHAT}>.`);
 });
 test('a channel that cannot be read is named on the post, and the others are cleaned', async () => {
-    const w = world();
+    const w = await world();
     for (const where of [CHAT, HIDDEN]) w.write('400', where, 'spam', { unheard: true, ago: MINUTE });
-    w.start();
+    await w.start();
     w.before = (call) => { if (call === `GET ${HIDDEN}`) throw no(50001, 'Missing Access'); };
     w.write('400', TRAP);
     await w.pass(MINUTE);
@@ -816,9 +844,9 @@ test('a channel that cannot be read is named on the post, and the others are cle
     assert.strictEqual(w.by('400'), 1);
 });
 test('looking takes long: the post does not wait for it, and gets the right numbers afterwards', async () => {
-    const w = world();
+    const w = await world();
     w.write('400', CHAT, 'spam', { unheard: true, ago: MINUTE });
-    w.start();
+    await w.start();
     let arrive;
     w.before = (call) => call === `GET ${CHAT}` && new Promise((r) => { arrive = r; });
     w.write('400', TRAP);
@@ -830,14 +858,14 @@ test('looking takes long: the post does not wait for it, and gets the right numb
     assert.doesNotMatch(field(w.post(), DID), /Still looking/);
 });
 test('the bot had to sign in to Discord anew: it may have missed something, so it looks again', async () => {
-    const w = world();
+    const w = await world();
     await w.pass(5 * HOUR);
     w.write('400', CHAT, 'missed', { unheard: true, ago: MINUTE });
     w.client.on = null;
     const calls = w.calls.length;
     w.write('401', TRAP); await w.pass(MINUTE);
     assert.strictEqual(w.calls.slice(calls).filter((c) => c === `GET ${CHAT}`).length, 0);
-    w.start();                                                                  // the same signal as at a start
+    await w.start();                                                                  // the same signal as at a start
     w.write('400', TRAP); await w.pass(MINUTE);
     assert.strictEqual(w.by('400'), 0);
 });
@@ -857,14 +885,15 @@ function allDone(w, how) {
     assert.ok(w.cases()[0].done && !w.cases()[0].said, how);
 }
 test('the bot is stopped before and after every single request, and started again: each step happens once', async () => {
-    const steps = world();
+    const steps = await world();
+    steps.calls.length = 0;
     steps.write('400', CHAT); steps.write('400', VOICE); steps.write('400', TRAP);
     await steps.pass(MINUTE);
     allDone(steps, 'without a restart');
     const total = steps.calls.length;
     assert.ok(total >= 6, `only ${total} requests`);
     for (const moment of ['before', 'after']) for (let k = 1; k <= total; k++) for (const down of [0, 20 * MINUTE]) {
-        const w = world();
+        const w = await world();
         let n = 0, stopped = null;
         w[moment] = (call) => { if (++n === k) { stopped = call; w.gen = -1; } };
         w.write('400', CHAT); w.write('400', VOICE); w.write('400', TRAP);
@@ -873,7 +902,7 @@ test('the bot is stopped before and after every single request, and started agai
         w[moment] = () => {};
         w.now += down;
         w.gen = 100;
-        w.start();
+        await w.start();
         await w.pass(5 * MINUTE);
         allDone(w, `stopped ${moment} ${stopped} (${k}), off for ${down / MINUTE} minutes`);
     }
@@ -888,7 +917,7 @@ test('the same while an official decides: in the end the post says what is true,
         await w.pass(10 * 1000);
         w[moment] = () => {};
         w.gen = 100;
-        w.start();
+        await w.start();
         await w.pass(MINUTE);
         const how = `${action}, stopped ${moment} ${stopped} (${k})`;
         const acted = action === 'yes' ? w.bans.has('400') : w.members.get('400').until === 0;
@@ -905,7 +934,7 @@ test('the same while an official decides: in the end the post says what is true,
     }
 });
 test('stopped before the mute went out, and off for 8 days: it is too late for a mute or a private message, and the post says so', async () => {
-    const w = world();
+    const w = await world();
     w.before = () => { w.gen = -1; };
     w.write('400', TRAP);
     await w.pass(1000);
@@ -913,24 +942,542 @@ test('stopped before the mute went out, and off for 8 days: it is too late for a
     w.now += 8 * DAY;
     w.gen = 100;
     w.calls.length = 0;
-    w.start();
+    await w.start();
     await w.pass(3 * MINUTE);
     assert.deepStrictEqual([w.count('PATCH'), w.members.get('400').until, w.toldTo('400').length], [0, 0, 0]);
     assert.match(field(w.post(), DECIDED), /7 days are over/);
     assert.deepStrictEqual(ids(w.post()), []);
 });
 test('caught while the bot is still starting: start() does not do it a second time', async () => {
-    const w = world();
+    const w = await world();
     w.write('400', TRAP);
     w.desk.start();
     await w.pass(MINUTE);
     assert.deepStrictEqual([w.count('PATCH'), w.posts().length, w.toldTo('400').length], [1, 1, 1]);
 });
 
+// ── What does not count, and what is never touched ──────────────────────────
+
+test('what Discord writes in a member\'s name is not theirs: nobody is muted for it in the trap, and it stays everywhere else', async () => {
+    // 6: pinned a message, 7: joined, 8: boosted, 24: an alert of AutoMod, 46: the result of a poll
+    for (const type of [6, 7, 8, 24, 46]) for (const who of ['400', '300']) {
+        const w = await world();
+        assert.strictEqual(w.write(who, TRAP, '', { type }), true);
+        await w.pass(MINUTE);
+        assert.deepStrictEqual([w.by(who), w.count('PATCH'), w.cases().length, w.posts().length, w.toldTo(who).length, w.log.length], [0, 0, 0, 0, 0, 0], `${type} of ${who}`);
+    }
+    for (const unheard of [false, true]) {
+        const w = await world();
+        await w.pass(2 * HOUR);
+        for (const [where, type] of [[OFFICE, 24], [CHAT, 7], [CHAT, 8]]) w.write('400', where, 'blocked words', { type, unheard });
+        w.write('400', CHAT, 'a reply', { type: 19, unheard }); w.write('400', VOICE, 'the name of a thread', { type: 18, unheard });
+        if (unheard) await w.start();
+        w.write('400', TRAP);
+        await w.pass(MINUTE);
+        assert.strictEqual(w.by('400'), 3, `heard: ${!unheard}`);
+        assert.match(field(w.post(), DID), /Deleted 3 messages of the last hour, in 3 channels/);
+    }
+});
+test('let go within the first minute, with !untimeout or by hand: what they write then stays, and the post says so at once', async () => {
+    const w = await world();
+    w.write('400', TRAP);
+    await w.pass(20 * 1000);
+    w.members.get('400').until = 0;
+    assert.strictEqual(w.write('400', CHAT, 'thanks, sorry about that!'), false, 'a message like any other');
+    await w.pass(1000);
+    assert.strictEqual(w.write('400', VOICE, 'good evening'), false);
+    await w.pass(5000);
+    assert.strictEqual(w.by('400'), 2);
+    assert.match(field(w.post(), DID), /Deleted 1 message /);
+    assert.match(field(w.post(), DECIDED), /mute was ended in another way/);
+    assert.deepStrictEqual(ids(w.post()), []);
+});
+test('let go with the button while the bot is still reading the channels back: what they write then stays', async () => {
+    const w = await world();
+    w.write('401', CHAT, 'x', { unheard: true }); w.write('400', VOICE, 'spam', { unheard: true, ago: MINUTE });
+    await w.start();
+    const arrive = [];
+    w.before = (call) => call.startsWith('GET 100') && new Promise((r) => { arrive.push(r); });
+    w.write('400', TRAP);
+    await w.pass(20 * 1000);
+    await w.press('300', idOf(w.post(), 'free')).done;
+    assert.strictEqual(w.write('400', CHAT, 'thank you'), false);
+    w.before = () => {};
+    arrive.forEach((r) => r());
+    await w.pass(MINUTE);
+    assert.deepStrictEqual(w.messages.get(CHAT).filter((m) => m.author.id === '400').map((m) => m.content), ['thank you']);
+    assert.match(field(w.post(), DID), /Deleted 2 messages/, 'what was written before is still found');
+    assert.ok(w.cases()[0].shown);
+});
+test('let go in the same second: what they write from then on stays, whatever the clocks say', async () => {
+    const w = await world();
+    w.write('400', TRAP);
+    await w.pass(400);
+    await w.press('300', `tc:free:${w.cases()[0].id}`).done;
+    await w.pass(1);
+    assert.strictEqual(w.write('400', CHAT, 'thank you'), false);
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 1);
+});
+test('our clock is wrong by some seconds: what was written before the mute goes all the same', async () => {
+    const w = await world();
+    w.write('400', TRAP);
+    await w.pass(10 * 1000);
+    w.write('400', CHAT, 'spam', { ago: 3000 });
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    assert.strictEqual(ids(w.post()).length, 2);
+});
+
+// ── Is it the trap at all? ──────────────────────────────────────────────────
+
+test('the id of another channel: without the bot\'s own notice pinned there, nobody is muted, and #debug-logs hears why', async () => {
+    for (const pins of [[], [{ message: { author: { id: ELDER }, content: 'welcome to #general' } }], [{ message: { author: { id: '400' }, content: T.notice().content } }]]) {
+        const w = await world();
+        w.pins = pins;
+        logged.length = 0;
+        await w.start();
+        for (const id of ['400', '401']) assert.deepStrictEqual([w.write(id, TRAP, 'good morning'), w.write(id, CHAT, 'which rune is best?')], [false, false]);
+        await w.pass(3 * HOUR);
+        assert.deepStrictEqual([w.by('400'), w.by('401'), w.count('PATCH'), w.posts().length], [2, 2, 0, 0]);
+        assert.deepStrictEqual(logged, [T.text.noNotice('do-not-post-here')], 'said once');
+        assert.match(logged[0], /OFF/);
+        // Pinned again, for example with the script.
+        w.pins = [{ message: { author: { id: ELDER }, content: '# ⛔ Do not post here\nthe words of an older version' } }];
+        w.messages.set(TRAP, []);
+        await w.pass(HOUR);
+        assert.ok(logged.includes(T.text.on('do-not-post-here', 0)));
+        w.write('402', TRAP);
+        await w.pass(MINUTE);
+        assert.ok(w.members.get('402').until > w.now);
+    }
+});
+test('Discord does not answer whether it is the trap: nobody is muted until it does, and then nobody is forgotten', async () => {
+    const w = await world();
+    w.before = (call) => { if (call.startsWith('PINS')) throw lost(); };
+    await w.start();
+    assert.strictEqual(w.write('400', TRAP), true, 'not answered either');
+    w.write('400', CHAT);
+    await w.pass(3 * MINUTE);
+    assert.strictEqual(w.count('PATCH'), 0);
+    w.before = () => {};
+    await w.pass(2 * MINUTE);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.strictEqual(w.by('400'), 0);
+    w.post();
+});
+test('the start says so when Discord writes joins and boosts into the trap', async () => {
+    const w = await world();
+    logged.length = 0;
+    w.systemChannel = TRAP;
+    await w.start();
+    assert.ok(logged.includes(T.text.isSystemChannel()));
+});
+
+// ── Written while the bot did not listen ────────────────────────────────────
+
+test('written in the trap while the bot was off: caught at the start, with everything around it', async () => {
+    const w = await world();
+    w.write('400', CHAT, 'spam', { unheard: true, ago: 21 * 1000 }); w.write('400', TRAP, 'free nitro', { unheard: true, ago: 20 * 1000 }); w.write('400', VOICE, 'spam', { unheard: true, ago: 19 * 1000 });
+    w.write('401', TRAP_THREAD, 'spam', { unheard: true, ago: 10 * 1000 }); w.write('300', TRAP, 'oops', { unheard: true });
+    w.write('402', TRAP, '', { unheard: true, type: 7 });
+    await w.start();
+    await w.pass(MINUTE);
+    for (const id of ['400', '401']) assert.ok(w.members.get(id).until > w.now, id);
+    for (const id of ['300', '402']) assert.strictEqual(w.members.get(id).until, 0, id);
+    assert.deepStrictEqual(['400', '401', '300', '402'].map(w.by), [0, 0, 0, 0]);
+    assert.strictEqual(w.posts().length, 2);
+    assert.match(field(w.posts().find((p) => p.embeds[0].description.includes('<@400>')), DID), /Deleted 3 messages of the last hour, in 3 channels/);
+    assert.strictEqual(w.log.length, 1, 'the line about the official');
+});
+test('written there 40 minutes before the start: the hour before that counts, not the hour before the start', async () => {
+    const w = await world();
+    w.write('400', CHAT, 'too old', { unheard: true, ago: 101 * MINUTE }); w.write('400', CHAT, 'spam', { unheard: true, ago: 95 * MINUTE }); w.write('400', TRAP, 'spam', { unheard: true, ago: 40 * MINUTE });
+    await w.start();
+    await w.pass(MINUTE);
+    assert.deepStrictEqual(w.messages.get(CHAT).map((m) => m.content), ['too old']);
+    assert.strictEqual(w.members.get('400').until, w.now - MINUTE - 40 * MINUTE + 7 * DAY);
+});
+test('more than 100 messages in it: the oldest is found too', async () => {
+    const w = await world();
+    w.write('400', TRAP, 'the oldest one', { unheard: true });
+    for (let k = 0; k < 230; k++) w.write('401', TRAP, 'x', { unheard: true });
+    await w.start();
+    await w.pass(30 * 1000);
+    assert.deepStrictEqual([w.by('400'), w.by('401'), w.posts().length], [0, 0, 2]);
+});
+test('somebody wrote there a hundred times and left: Discord is asked once who it is', async () => {
+    const w = await world();
+    for (let k = 0; k < 100; k++) w.write('400', TRAP, 'x', { unheard: true });
+    w.members.delete('400');
+    w.calls.length = 0;
+    await w.start();
+    await w.pass(MINUTE);
+    assert.ok(w.count('GET member 400') <= 3, String(w.count('GET member 400')));
+    assert.strictEqual(w.by('400'), 0);
+    assert.match(field(w.post(), DECIDED), /not in the server any more/);
+});
+test('Discord does not say who somebody is: an official could be muted, so nothing happens until it does', async () => {
+    const w = await world();
+    w.write('400', TRAP, 'spam', { unheard: true }); w.write('300', TRAP, 'oops', { unheard: true });
+    w.before = (call) => { if (call === 'GET member 300') throw lost(); };
+    await w.start();
+    await w.pass(30 * 1000);
+    assert.strictEqual(w.by('300'), 1, 'not known whether this is an official: nothing happens yet');
+    w.before = () => {};
+    await w.pass(2 * MINUTE);
+    assert.deepStrictEqual([w.by('400'), w.by('300'), w.posts().length, w.members.get('300').until], [0, 0, 1, 0]);
+});
+test('the connection broke and Discord does not send again what was missed: the trap is read within a minute', async () => {
+    const w = await world();
+    await w.pass(HOUR);
+    w.write('400', TRAP, 'spam', { unheard: true });
+    await w.pass(10 * MINUTE);
+    assert.strictEqual(w.by('400'), 1);
+    w.signIn();
+    await w.pass(2 * MINUTE);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.strictEqual(w.by('400'), 0);
+});
+test('let go, but their message in the trap could not be deleted: the next start does not catch them again. Nor one from last week', async () => {
+    const w = await world();
+    w.before = (call) => { if (/^(DELETE|BULK)/.test(call)) throw no(50013); };
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(MINUTE);
+    w.write('401', TRAP, 'old', { unheard: true, ago: 7 * DAY });
+    await w.start();
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.members.get('400').until, w.members.get('401').until, w.posts().length], [0, 0, 1]);
+    w.before = () => {};
+    await w.start();
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.by('400'), w.by('401'), w.posts().length], [0, 0, 1], 'but it is tidied up');
+});
+test('Discord sends messages a minute late: they count by when they were written', async () => {
+    const w = await world(), late = [];
+    await w.pass(2 * HOUR);
+    for (const where of [CHAT, TRAP, VOICE, THREAD]) late.push(w.write('400', where, 'spam', { unheard: true }));
+    await w.pass(70 * 1000);
+    for (const m of late.slice(0, 2)) w.hear(m);
+    await w.pass(70 * 1000);
+    for (const m of late.slice(2)) assert.strictEqual(w.hear(m), true);
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    assert.match(field(w.post(), DID), /Deleted 4 messages/);
+});
+
+// ── No answer is not a no ───────────────────────────────────────────────────
+
+test('Discord is out for a moment: the mute and the deleting work a second later', async () => {
+    const w = await world();
+    let broken = true;
+    w.before = (call) => { if (broken && /^(PATCH|DELETE|BULK)/.test(call)) throw lost(); };
+    w.write('400', CHAT); w.write('400', TRAP);
+    await w.pass(500);
+    broken = false;
+    await w.pass(10 * 1000);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.strictEqual(w.by('400'), 0);
+    assert.strictEqual(field(w.post(), FAILED), '');
+    assert.match(w.toldTo('400')[0], /can't write/);
+});
+test('Discord is out for minutes: the bot keeps trying and says so, and what they write meanwhile goes too', async () => {
+    const w = await world();
+    let broken = true;
+    w.before = (call) => { if (broken && /^(PATCH|DELETE|BULK)/.test(call)) throw lost(); };
+    w.write('400', CHAT); w.write('400', TRAP);
+    await w.pass(4 * MINUTE);
+    assert.match(field(w.post(), FAILED), /not muted:\*\* no answer from Discord\. They can still write\. I keep trying\.\n.*2 messages not deleted in .*: no answer from Discord\. I keep trying\./);
+    assert.ok(!w.cases()[0].done);
+    for (const where of [VOICE, THREAD]) assert.strictEqual(w.write('400', where), true, 'still not muted');
+    broken = false;
+    await w.pass(8 * MINUTE);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.strictEqual(w.by('400'), 0);
+    assert.strictEqual(field(w.post(), FAILED), '');
+    assert.match(field(w.post(), DID), /Muted until[\s\S]*Deleted 4 messages of the last hour, in 4 channels/);
+    assert.ok(w.cases()[0].done);
+    assert.strictEqual(w.toldTo('400').length, 1);
+    const calls = w.calls.length;
+    await w.pass(30 * MINUTE);
+    assert.strictEqual(w.calls.length, calls, 'and then it is quiet');
+});
+test('Discord does not answer, and an official lets them go meanwhile: no try to mute them comes after that', async () => {
+    const w = await world();
+    w.before = (call) => { if (w.broken && call.startsWith('PATCH')) throw lost(); };
+    w.broken = true;
+    w.write('400', TRAP);
+    await w.pass(30 * 1000);
+    w.broken = false;
+    let arrive;
+    w.before = (call) => call === 'GET member 400' && !arrive && new Promise((r) => { arrive = r; });
+    const pressed = w.press('300', idOf(w.post(), 'free'));
+    await w.pass(5 * MINUTE);                                                   // tick() wants to try the mute again while the official waits
+    assert.strictEqual(w.members.get('400').until, 0);
+    arrive();
+    await pressed.done;
+    await w.pass(2 * HOUR);
+    assert.strictEqual(w.members.get('400').until, 0);
+    assert.match(field(w.post(), DECIDED), /thanks to <@300>/);
+    assert.deepStrictEqual(ids(w.post()), []);
+});
+test('Discord does not answer, and an official uses !untimeout meanwhile: no try to mute them comes after that', async () => {
+    const w = await world();
+    w.before = (call) => { if (call.startsWith('PATCH')) throw lost(); };
+    w.write('400', TRAP);
+    await w.pass(30 * 1000);
+    w.before = () => {};
+    w.desk.lifted('400', '302');
+    w.desk.lifted('401', '302');                                                // somebody who was never caught
+    await w.pass(2 * HOUR);
+    assert.strictEqual(w.members.get('400').until, 0);
+    assert.match(field(w.post(), DECIDED), /thanks to <@302>/);
+    assert.deepStrictEqual(ids(w.post()), []);
+});
+test('the mute takes longer than a minute: what they write until then goes, an hour of it at most', async () => {
+    const w = await world();
+    let arrive;
+    w.before = (call) => call.startsWith('PATCH') && !arrive && new Promise((r) => { arrive = r; });
+    w.write('400', TRAP);
+    for (let k = 0; k < 6; k++) { await w.pass(30 * 1000); assert.strictEqual(w.write('400', k % 2 ? CHAT : VOICE), true); }
+    await w.pass(HOUR);
+    assert.strictEqual(w.write('400', CHAT, 'more than an hour later'), false);
+    arrive();
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 1);
+    assert.match(field(w.post(), DID), /Deleted 7 messages/);
+});
+test('stopped before the mute, and back after 90 seconds: what was written until the mute goes too', async () => {
+    const w = await world();
+    w.before = () => { w.gen = -1; };
+    w.write('400', TRAP);
+    await w.pass(1000);
+    w.before = () => {};
+    for (let k = 0; k < 6; k++) { await w.pass(15 * 1000); w.write('400', k % 2 ? CHAT : VOICE, 'spam', { unheard: true }); }
+    w.gen = 100;
+    await w.start();
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    assert.match(field(w.post(), DID), /Muted until[\s\S]*Deleted 7 messages/);
+});
+test('one message that Discord never lets anybody delete: the others in the same request go', async () => {
+    const w = await world();
+    w.write('400', CHAT, 'a'); w.write('400', CHAT, 'b'); w.write('400', CHAT, 'c');
+    w.undeletable = [w.messages.get(CHAT)[1].id];
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    assert.deepStrictEqual(w.messages.get(CHAT).map((m) => m.content), ['b']);
+    assert.match(field(w.post(), DID), /Deleted 3 messages/);
+    assert.match(field(w.post(), FAILED), /^🗑️ 1 message not deleted in <#1004>/);
+    // A missing right is the same for every message, so they are not asked for one by one.
+    w.calls.length = 0; w.undeletable = [];
+    w.before = (call) => { if (/^(BULK|DELETE)/.test(call)) throw no(50013); };
+    for (let k = 0; k < 20; k++) w.write('401', CHAT);
+    w.write('401', TRAP);
+    await w.pass(MINUTE);
+    assert.strictEqual(w.count('BULK') + w.count('DELETE'), 2);
+});
+
+// ── They leave at once ──────────────────────────────────────────────────────
+
+test('they left, and the bot is stopped while it still deletes: the rest goes after the restart', async () => {
+    const w = await world();
+    await w.pass(2 * HOUR);
+    w.before = (call) => (/^(DELETE|BULK)/.test(call) ? FOREVER : undefined);
+    for (const where of [CHAT, VOICE, THREAD, TRAP]) w.write('400', where);
+    w.members.delete('400');
+    await w.pass(10 * 1000);
+    assert.match(field(w.post(), DECIDED), /not in the server any more/);
+    assert.deepStrictEqual(ids(w.post()), [], 'over, so there is nothing to press');
+    assert.match(field(w.post(), DID), /Still looking/, 'but it does not look finished');
+    w.before = () => {};
+    await w.start();
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    assert.match(field(w.post(), DID), /Deleted 4 messages/);
+    assert.ok(w.cases()[0].shown);
+});
+test('they left, and deleting takes long or fails: the closed post still gets the right number and says what is left', async () => {
+    const w = await world();
+    await w.pass(2 * HOUR);
+    w.before = async (call) => { if (/^(DELETE|BULK)/.test(call)) { await new Promise((r) => w.timers.push({ at: w.now + 20 * 1000, fn: r, n: 0 })); if (call.endsWith(VOICE)) throw no(50013); } };
+    for (const where of [CHAT, VOICE, THREAD, TRAP]) w.write('400', where);
+    w.members.delete('400');
+    await w.pass(10 * 1000);
+    assert.deepStrictEqual(ids(w.post()), []);
+    await w.pass(MINUTE);
+    assert.match(field(w.post(), DID), /Deleted 3 messages of the last hour, in 3 channels/);
+    assert.match(field(w.post(), FAILED), /1 message not deleted in <#1005>: I don't have the right to\./);
+});
+test('they left, and what they wrote before arrives only then: it goes, in every channel', async () => {
+    const w = await world();
+    const late = [CHAT, TRAP].map((where) => w.write('400', where, 'spam', { unheard: true }));
+    w.write('400', TRAP);
+    w.members.delete('400');
+    await w.pass(10 * 1000);
+    for (const m of late) assert.strictEqual(w.hear(m), true);
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    assert.strictEqual(w.posts().length, 1);
+});
+test('they left, and come back after 20 seconds to do it again: a new mute, a new post, and everything goes', async () => {
+    const w = await world();
+    w.write('400', CHAT); w.write('400', TRAP);
+    w.members.delete('400');
+    await w.pass(20 * 1000);
+    w.join('400');
+    for (const where of [CHAT, VOICE, TRAP, THREAD]) w.write('400', where, 'second round');
+    await w.pass(MINUTE);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.strictEqual(w.by('400'), 0);
+    assert.deepStrictEqual(w.posts().map((p) => ids(p).length), [0, 2]);
+});
+test('they left, and the list of bans cannot be read: the post says that they left, and nothing else about it', async () => {
+    for (const error of [lost(), no(50013)]) {
+        const w = await world();
+        w.before = (call) => { if (call.startsWith('GET ban')) throw error; };
+        w.write('400', TRAP);
+        w.members.delete('400');
+        await w.pass(MINUTE);
+        assert.match(field(w.post(), DECIDED), /not in the server any more/);
+        assert.deepStrictEqual([ids(w.post()), field(w.post(), FAILED)], [[], '']);
+    }
+});
+test('somebody who was muted and left may come back: the closed post says until when they are muted, and how to end it', async () => {
+    const w = await caught();
+    const { until } = w.members.get('400');
+    w.members.delete('400');
+    const pressed = w.press('300', idOf(w.post(), 'free'));
+    await pressed.done;
+    await w.pass(MINUTE);
+    const words = `If they come back before <t:${until / 1000}:f>, they are still muted. \`!untimeout\` ends that.`;
+    assert.ok(field(w.post(), DECIDED).includes(words) && answer(pressed).includes(words), answer(pressed));
+
+    const never = await world();                                                // gone before the mute: then it is not true
+    never.write('400', TRAP);
+    never.members.delete('400');
+    await never.pass(MINUTE);
+    assert.doesNotMatch(field(never.post(), DECIDED), /still muted/);
+});
+
+// ── Twice ───────────────────────────────────────────────────────────────────
+
+test('a second slip within the hour: the new post counts only what was deleted for it', async () => {
+    const w = await world();
+    for (const where of [CHAT, CHAT, VOICE, THREAD, TRAP]) w.write('400', where);
+    await w.pass(MINUTE);
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(10 * MINUTE);
+    w.write('400', TRAP, 'again');
+    await w.pass(MINUTE);
+    assert.deepStrictEqual(w.posts().map((p) => /Deleted (\d+)/.exec(field(p, DID))[1]), ['5', '1']);
+});
+test('somebody else writes there in the same moment as a second slip: both messages go', async () => {
+    const w = await caught();
+    await w.pass(5 * MINUTE);
+    w.members.get('400').until = 0;
+    w.write('400', CHAT, 'spam again'); w.write('400', TRAP, 'spam again'); w.write('401', TRAP, 'another bot');
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.by('400'), w.by('401')], [0, 0]);
+    for (const p of w.posts()) assert.strictEqual(field(p, FAILED), '');
+    for (const id of ['400', '401']) assert.ok(w.members.get(id).until > w.now);
+});
+test('let go by hand, they write there again, and Discord does not answer: they are caught once it does', async () => {
+    const w = await caught();
+    await w.pass(5 * MINUTE);
+    w.members.get('400').until = 0;
+    w.before = (call) => { if (call.startsWith('GET member')) throw lost(); };
+    w.write('400', TRAP, 'again');
+    await w.pass(MINUTE);
+    assert.strictEqual(w.by('400'), 0);
+    w.before = () => {};
+    await w.pass(10 * MINUTE);
+    assert.ok(w.members.get('400').until > w.now);
+    assert.deepStrictEqual(w.posts().map((p) => ids(p).length), [0, 2]);
+});
+test('let go by hand, they write there again, Discord does not answer, and an official lets them go: they are not caught for it', async () => {
+    const w = await caught();
+    await w.pass(5 * MINUTE);
+    w.members.get('400').until = 0;
+    w.before = (call) => { if (call.startsWith('GET member')) throw lost(); };
+    w.write('400', TRAP, 'again');
+    await w.pass(MINUTE);
+    w.before = () => {};
+    await w.press('300', idOf(w.post(), 'free')).done;
+    await w.pass(HOUR);
+    assert.deepStrictEqual([w.members.get('400').until, w.by('400'), w.posts().length], [0, 0, 1]);
+});
+test('our clock is wrong, and Discord does not answer: a message from before the mute never becomes a new case', async () => {
+    const w = await caught();
+    w.before = (call) => { if (call.startsWith('GET member')) throw lost(); };
+    w.write('400', TRAP, 'late');
+    await w.pass(MINUTE);
+    w.before = () => {};
+    await w.pass(2 * HOUR);                                                     // looked at: they are still muted
+    w.members.get('400').until = 0;
+    await w.pass(2 * HOUR);
+    assert.deepStrictEqual([w.members.get('400').until, w.by('400'), w.posts().length], [0, 0, 1]);
+});
+test('the bot looks at a case while its mute is on the way: the old answer does not close it', async () => {
+    const w = await world();
+    w.before = () => { w.gen = -1; };
+    w.write('400', TRAP);
+    await w.pass(1000);
+    w.gen = 100;
+    let arrive;
+    // Asked before the mute, answered after it.
+    w.before = (call) => (call.startsWith('PATCH') ? new Promise((r) => w.timers.push({ at: w.now + 1000, fn: r, n: 0 })) : undefined);
+    w.after = (call) => (call === 'GET member 400' && !arrive ? new Promise((r) => { arrive = r; }) : undefined);
+    w.messages.set(TRAP, []);
+    await w.start();
+    await w.pass(10 * 1000);
+    assert.ok(w.members.get('400').until > w.now && arrive);
+    arrive();
+    await w.pass(MINUTE);
+    assert.strictEqual(ids(w.post()).length, 2);
+});
+
+// ── What it says and what it remembers ──────────────────────────────────────
+
+test('a text of 300 lines does not push the buttons out of sight', async () => {
+    const { text, notes } = said('a\n'.repeat(149) + '\r\n \u2028\n' + 'b');
+    assert.strictEqual(text, `${'a\n'.repeat(10)}…`);
+    assert.deepStrictEqual(notes, ['The first 10 of 150 lines.']);
+    assert.strictEqual(said('a\n\n\n\nb').text, 'a\nb');
+    assert.deepStrictEqual(said(`${'x'.repeat(200)}\n`.repeat(20)).notes, ['The first 300 of 4,019 characters.']);
+});
+test('the private message does not claim what may not be true, and says what else is gone', async () => {
+    const w = await world();
+    w.before = (call) => { if (/^(DELETE|BULK)/.test(call)) throw no(50013); };
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    assert.match(w.toldTo('400')[0], /I am deleting what you wrote there in the last hour/);
+    assert.doesNotMatch(w.toldTo('400')[0], /are deleted/);
+    assert.match(T.text.freed({ server: 'x', channelId: TRAP }), /!record[\s\S]*send it again/);
+});
+test('who wrote where is forgotten after an hour, also when nobody writes any more, and after a restart', async () => {
+    const w = await world();
+    for (const id of ['400', '401']) w.write(id, CHAT, 'hi');
+    w.write('401', VOICE, 'hi', { unheard: true, ago: 50 * MINUTE });
+    assert.strictEqual(w.desk.remembers(), 2);
+    await w.pass(62 * MINUTE);
+    assert.strictEqual(w.desk.remembers(), 0);
+
+    w.write('401', CHAT, 'hi', { unheard: true, ago: 50 * MINUTE });
+    await w.start();
+    w.write('400', TRAP);
+    await w.pass(MINUTE);
+    assert.ok(w.desk.remembers() >= 2, 'read back');
+    await w.pass(11 * MINUTE);
+    assert.strictEqual(w.desk.remembers(), 1, 'an hour after it was written, not after it was read');
+});
+
 // ── What is saved ───────────────────────────────────────────────────────────
 
 test('what they wrote is saved only until the post is up, and in the end hardly anything is left, for 30 days', async () => {
-    const w = world();
+    const w = await world();
     let atPost = null;
     w.before = (call) => { if (call === `POST ${OFFICE}`) atPost = w.saved; };
     w.write('400', TRAP, 'my secret words');
@@ -941,7 +1488,7 @@ test('what they wrote is saved only until the post is up, and in the end hardly 
     await pressed.done;
     await w.pass(MINUTE);
     const [kase] = w.cases();
-    assert.deepStrictEqual(Object.keys(kase).sort(), ['at', 'end', 'id', 'post', 'shown', 'userId']);
+    assert.deepStrictEqual(Object.keys(kase).sort(), ['at', 'end', 'id', 'muted', 'post', 'shown', 'until', 'userId']);
     assert.deepStrictEqual({ userId: kase.userId, how: kase.end.how, by: kase.end.by }, { userId: '400', how: 'freed', by: '300' });
     assert.strictEqual(kase.post.messageId, w.post().id);
     await w.pass(29 * DAY);
@@ -949,22 +1496,22 @@ test('what they wrote is saved only until the post is up, and in the end hardly 
     await w.pass(2 * DAY);
     assert.deepStrictEqual(w.cases(), []);
 });
-test('an open case is never removed, and a damaged file is an empty one', () => {
+test('an open case is never removed, and a damaged file is an empty one', async () => {
     const old = T.newCase('400', 0);
     assert.strictEqual(T.withoutOld({ cases: [old] }, 400 * DAY).cases.length, 1);
-    const w = world();
+    const w = await world();
     w.saved = '"nonsense"';
-    w.start();
+    await w.start();
     assert.strictEqual(w.write('400', TRAP), true);
     assert.strictEqual(w.cases().length, 1);
 });
 test('the start names the rights that are missing, and a channel that is not there', async () => {
-    const w = world();
+    const w = await world();
     logged.length = 0;
     w.lacks = ['BanMembers', 'ModerateMembers'];
-    w.start();
+    await w.start();
     await w.pass(1000);
-    assert.ok(logged.includes(T.text.on(0)));
+    assert.ok(logged.includes(T.text.on('do-not-post-here', 0)));
     assert.ok(logged.some((l) => /missing Time out members, Ban members/.test(l)), logged.join('\n'));
 });
 

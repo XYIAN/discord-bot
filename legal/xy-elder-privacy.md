@@ -15,7 +15,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 | If you write in the trap channel, where nobody should write: id, when, how it ended and which official decided. What you wrote only until the officials have it | To mute spam bots and let officials decide | 30 days after it ended |
 | Server records: id, username, result, link to your message. Not the picture | The record board | No end date, also if turned down |
 
-For one hour it remembers who wrote which message where, without the text, so that it can delete spam. This is in memory only, gone after a restart.
+For about an hour it remembers who wrote which message where, without the text, so that it can delete spam. This is in memory only, gone after a restart.
 
 It also keeps small helper lists, for example who switched off vote messages, who thanked whom lately, and who got the last 500 welcome messages and asked there to be verified.
 

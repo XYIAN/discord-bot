@@ -104,4 +104,5 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | ship a change to the bot | skill `elder-release` |
 | catch spam bots | The trap channel. `node xyian-bot-project/scripts/create-trap-channel.js --below <channel>` shows the plan and makes it with `--apply`, then its id goes into `CONFIG.channels.trap`. Never type in it to try it out |
 | let somebody write again, or ban them, after they wrote in the trap channel | The buttons under the post in `#leadership-roundtable` |
+| switch the trap channel off without a release | Unpin the notice in it, then restart the bot in Railway. Pinned again, it is on within an hour |
 | know whether the bot is healthy | skill `elder-health` |

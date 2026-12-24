@@ -12,7 +12,7 @@
 //   --topic <text>      the line under the name. A good one is there, if left out
 //
 // Safe to run again: it does what is missing and nothing twice. It stops when a channel with that name has
-// messages of other people in it, because that is a channel somebody uses.
+// anything in it but the notice, no matter from whom, because then it is a channel for something else.
 // Take --apply only with the owner's yes: it is a new public channel. Never write in it, not even to try it
 // out, except with an account made for testing.
 
@@ -90,11 +90,17 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     const me = await api('GET', '/users/@me');
     const read = async () => (ours ? api('GET', `/channels/${ours.id}/messages?limit=100`) : []);
     let messages = await read();
-    if (messages.some((m) => m.author.id !== me.id)) throw new Error(`#${args.name} is there already, with messages of other people in it. Look at it first`);
+    const isOurs = (m) => m.author.id === me.id && (m.type === PINNED || T.isNotice(m.content));
+    const others = messages.filter((m) => !isOurs(m)).length;
+    if (others) throw new Error(`#${args.name} is there already, with ${others === 100 ? 'at least 100' : others} other messages in it, so it is a channel for something else. Take another --name`);
+    const isRight = (m) => m.type !== PINNED && m.content === T.notice().content;
+    const old = messages.filter((m) => !isRight(m)).length;
 
     log(`${ours ? `#${args.name} is there already (${ours.id})` : `A new channel #${args.name}`}, ${args.place === 'category' ? `at the end of "${args.beside}"` : `${args.place} #${args.beside}`}`);
     log(`Topic: ${args.topic}`);
     log('Everybody can read it and write in it. No threads, no slow mode.');
+    if (ours) log(`What is set there now goes: its topic, its place and its rights (${(ours.permission_overwrites || []).length} roles or members have rights of their own there)`);
+    if (old) log(`Deleted in it: ${old} old lines of the bot, older notices or "pinned a message"`);
     log(`Pinned in it:\n\n${T.notice().content}\n`);
     if (!args.apply) return log('Nothing was changed. Add --apply to do it.');
 
@@ -114,9 +120,9 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     }
 
     messages = await read();
-    const notice = messages.find((m) => m.type !== PINNED && m.content === T.notice().content) || await api('POST', `/channels/${ours.id}/messages`, { ...T.notice(), allowed_mentions: { parse: [] }, allowedMentions: undefined });
+    const notice = messages.find(isRight) || await api('POST', `/channels/${ours.id}/messages`, { ...T.notice(), allowed_mentions: { parse: [] }, allowedMentions: undefined });
     if (!notice.pinned) await api('PUT', `/channels/${ours.id}/messages/pins/${notice.id}`);
-    for (const m of await read()) if (m.author.id === me.id && m.id !== notice.id) await api('DELETE', `/channels/${ours.id}/messages/${m.id}`);      // "pinned a message", an older notice
+    for (const m of await read()) if (isOurs(m) && m.id !== notice.id) await api('DELETE', `/channels/${ours.id}/messages/${m.id}`);      // "pinned a message", an older notice
     log('✅ The notice is there and pinned');
 
     log(`\nIt catches nobody until the bot knows it. Next:
@@ -124,7 +130,8 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
 2. test/no-member-ids.test.js: add the id to the listed channels
 3. scripts/achievements-report.js: add it to communityExclude
 4. docs/discord-trap-channels.csv and docs/ENV-AND-CHANNELS.md: put the id in
-5. Release it, and look for "Trap channel is on" in #debug-logs. Never write in the channel to try it out.`);
+5. Release it, and look for "Trap channel is on: #${args.name}" in #debug-logs. Never write in the channel to try it out.
+Leave the notice pinned: without it the bot takes the channel for another one and mutes nobody.`);
 }
 
 /** Like the other scripts here: the environment first, then the bot's .env. */

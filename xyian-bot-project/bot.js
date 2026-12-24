@@ -1167,6 +1167,8 @@ async function logModAction({ action, actor, target, detail, reason }) {
 /** What `!ban` does once it is allowed, and the button under a post about the trap channel: tell them, ban, log. `by` is a user. */
 async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
     const { id, user: { tag } } = target;
+    // Before they are told, or somebody who can still write here has read that they are banned.
+    if (!target.bannable) throw Object.assign(new Error('Missing Permissions'), { code: 50013, status: 403 });
     try {
         await target.send(
             `🔨 You have been banned from **${guild.name}**.\n\n**Reason:** ${reason}`);
@@ -1178,6 +1180,7 @@ async function banMember({ guild, target, by, reason, deleteMessageSeconds }) {
 /** The same for `!untimeout`. */
 async function liftTimeout({ target, by, reason }) {
     await target.timeout(null, `${reason} — by ${by.tag}`);
+    trapChannel.lifted(target.id, by.id);
     await logModAction({ action: 'Timeout lifted', actor: `<@${by.id}>`, target: `<@${target.id}>`, reason });
 }
 

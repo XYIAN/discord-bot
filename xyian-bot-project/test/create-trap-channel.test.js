@@ -94,12 +94,29 @@ test('a second run changes nothing that is right already, and a run that broke o
         if (!fail) assert.deepStrictEqual(d.changes(), [`PATCH /channels/${d.trap().id}`]);
     }
 });
-test('a channel with that name that people use is left alone', async () => {
-    const d = discord();
-    d.messages['12'] = [{ id: '50', type: 0, author: { id: '400' }, content: 'hi' }];
-    await assert.rejects(d.run('--below', 'general', '--name', 'memes', '--apply'), /messages of other people/);
+test('a channel with that name that is used for something is left alone, also when only the bot writes in it', async () => {
+    const d = discord(), by = (id, k, more) => ({ id: String(50 + k), type: 0, author: { id }, content: 'hi', ...more });
+    for (const there of [[by('400', 0)], Array.from({ length: 40 }, (_, k) => by(BOT, k)), [by(BOT, 0, { content: T.notice().content }), by(BOT, 1)], [by('400', 0, { content: T.notice().content })]]) {
+        d.messages['12'] = there;
+        await assert.rejects(d.run('--below', 'general', '--name', 'memes', '--apply'), /other messages in it, so it is a channel for something else/);
+    }
     await assert.rejects(d.run('--below', 'general', '--name', 'talk', '--apply'), /something else called/);
     assert.deepStrictEqual(d.changes(), []);
+});
+test('the plan says what goes in a channel that is there already: an older notice, its topic and its rights', async () => {
+    const d = discord();
+    Object.assign(d.channels.find((c) => c.id === '12'), { permission_overwrites: [{ id: SERVER }, { id: '77' }] });
+    d.messages['12'] = [{ id: '50', type: 0, author: { id: BOT }, pinned: true, content: '# ⛔ Do not post here\nolder words' }, { id: '51', type: 6, author: { id: BOT }, content: '' }];
+    await d.run('--below', 'general', '--name', 'memes');
+    assert.deepStrictEqual(d.changes(), []);
+    assert.match(d.lines.join('\n'), /its topic, its place and its rights \(2 roles or members[\s\S]*Deleted in it: 2 old lines/);
+    await d.run('--below', 'general', '--name', 'memes', '--apply');
+    assert.deepStrictEqual(d.messages['12'].map((m) => [m.content, m.pinned]), [[T.notice().content, true]]);
+});
+test('the bot recognizes the notice that the script pins', async () => {
+    const d = discord();
+    await d.run('--below', 'general', '--apply');
+    assert.ok(T.isNotice(d.messages[d.trap().id][0].content));
 });
 test('what it does not understand, it does not do', async () => {
     for (const [args, words] of [[[], /where it goes/], [['--below'], /needs a value/], [['--below', '--apply'], /needs a value/], [['--below', 'a', '--above', 'b'], /one place/], [['--aply', '--below', 'a'], /not understood/], [['--below', 'a', '--name', 'Do Not'], /lower case/], [['--below', 'a', '--topic', 'x'.repeat(1025)], /1024/]]) assert.throws(() => parseArgs(args), words);

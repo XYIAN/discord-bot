@@ -264,13 +264,20 @@ for a test and not as Kyle, except with an account made for testing.
   2026-12-23). Under a result it is one of four, and the id of the vote says which one. The
   older private messages outside picture votes (achievements, roles, welcome) lack it so far.
 - **Trap channel** (`lib/trap-channel.js` rules and texts, `lib/trap-channel-desk.js` the
-  Discord half): off while `CONFIG.channels.trap` is null. Whoever writes there is muted for
+  Discord half): off while `CONFIG.channels.trap` is null, and while the bot's own notice is not
+  pinned in that channel: that is the guard against a wrong id, so never go around it, and keep
+  the first line of the notice (`isNotice()` knows it by that). Whoever writes there is muted for
   7 days, their messages of the last hour go, and the officials get a post with "Ban" and "Let
   them write again" (ids start with `tc:`), which do what `!ban` and `!untimeout` do through
   the same functions. `trapChannel.message()` is the first line of the message handler and has
   to stay there. The mute waits for nothing, and a failed save does not stop it: here memory
   is the truth and the file follows, the other way round than in a picture vote. The
-  bot finds its own post again by the id on its "Ban" button. `scripts/create-trap-channel.js`
+  bot finds its own post again by the id on its "Ban" button. `kase.muted` is the TIME of the
+  mute, `false` after a no from Discord (never tried again by itself), and missing while there
+  is no answer (tried until there is one). What gets deleted goes by when a message was
+  WRITTEN (its id), never by when it arrived: until the mute, and nothing after somebody was let
+  go. The bot reads the trap at every start and after every new connection. What Discord writes
+  in a member's name ("… joined") is never theirs. `scripts/create-trap-channel.js`
   makes the channel and prints what to do with its id.
 - **Server records** (`lib/server-records.js` rules and texts, `lib/server-records-desk.js`
   the Discord half): `!record` with a screenshot, an official approves, the bot

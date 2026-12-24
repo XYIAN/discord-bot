@@ -30,6 +30,10 @@ The trap channel needs **Time out members**, **Manage Messages**, **Read Message
 and **Ban Members** in the whole server. The start names the ones that are missing, if the
 trap channel is on. A channel the bot cannot see cannot be cleaned up.
 
+It is on only while the bot's own notice is pinned in that channel. Otherwise the start says
+`🚨 Trap channel is OFF` and why, nobody is muted, and the bot looks again every hour. The channel
+where Discord itself writes "… joined" and boosts (the server's system messages) has to be another one.
+
 ## Optional (for full bot or future features)
 
 | Variable | Description |

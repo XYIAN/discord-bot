@@ -32,8 +32,8 @@ const idOf = (at = Date.now()) => String((BigInt(at - 1420070400000) << 22n) + B
 
 /** What the bot has to find again after a restart: 70 was caught and not finished, 71 has a post and is gone by now. */
 const hourAgo = Date.now() - HOUR;
-const unfinished = { ...T.newCase('70', hourAgo), muted: true, said: { text: 'spam from before the restart', notes: [] } };
-const waiting = { ...T.newCase('71', hourAgo), muted: true, swept: true, told: true, deleted: 4, places: [CHAT], done: true, post: { channelId: ROUNDTABLE, messageId: idOf(hourAgo + 1000) } };
+const unfinished = { ...T.newCase('70', hourAgo), muted: hourAgo, said: { text: 'spam from before the restart', notes: [] } };
+const waiting = { ...T.newCase('71', hourAgo), muted: hourAgo, swept: true, told: true, deleted: 4, places: [CHAT], done: true, post: { channelId: ROUNDTABLE, messageId: idOf(hourAgo + 1000) } };
 const saved = { 'trap-channel': { cases: [unfinished, waiting] } };
 stateStore.loadState = (name, defaults) => (name in saved ? JSON.parse(JSON.stringify(saved[name])) : defaults);
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
@@ -67,7 +67,8 @@ const inChannel = (id) => { if (!messages.has(id)) messages.set(id, []); return 
 const elder = { id: ELDER, username: 'elder', bot: true };
 const asSent = (body) => { const { nonce, enforce_nonce, allowed_mentions, flags, message_reference, ...rest } = JSON.parse(JSON.stringify(body)); return { content: '', embeds: [], components: [], ...rest }; };
 
-for (const id of ['400', '401', '402', '403', '404', '405', '408', '70']) join(id, ROLE.badge);
+for (const id of ['400', '401', '402', '403', '404', '405', '408', '409', '40010', '40011', '70']) join(id, ROLE.badge);
+members.get('70').until = new Date(unfinished.until).toISOString();
 join(MODERATOR, ROLE.moderator); join(OFFICIAL, ROLE.official); join(OFFICIAL_2, ROLE.official); join(ABOVE, ROLE.above); join(GUILD_OWNER); join(OWNER); join(ELDER, ROLE.elder);
 inChannel(ROUNDTABLE).push({ id: waiting.post.messageId, channel_id: ROUNDTABLE, type: 0, author: elder, ...asSent(T.post(waiting, { username: 'm71' })) });
 
@@ -90,7 +91,8 @@ client.rest.request = async ({ method, fullRoute, body, query, reason }) => {
     }
     if (kind === 'channels' && sub === 'messages') {
         const all = inChannel(id), i = all.findIndex((m) => m.id === target);
-        if (target === 'bulk-delete') { messages.set(id, all.filter((m) => !body.messages.includes(m.id))); return undefined; }
+        if (target === 'pins') return { items: id === TRAP ? [{ pinned_at: '2026-12-23T00:00:00Z', message: { id: '5', author: elder, ...asSent(T.notice()) } }] : [], has_more: false };
+        if (target === 'bulk-delete') { if (new Set(body.messages).size < body.messages.length) throw no(50035, 'Invalid Form Body', 400); messages.set(id, all.filter((m) => !body.messages.includes(m.id))); return undefined; }
         if (method === 'POST') { const m = { id: idOf(), channel_id: id, type: 0, author: elder, ...asSent(body) }; all.push(m); return JSON.parse(JSON.stringify(m)); }
         if (method === 'GET' && !target) return all.filter((m) => BigInt(m.id) > BigInt(query?.get?.('after') || 0)).reverse();
         if (parts.length > 4) return undefined;            // a reaction
@@ -112,11 +114,11 @@ async function until(what, isTrue) {
     for (let k = 0; k < 200; k++) { if (isTrue()) return; await sleep(10); }
     assert.fail(`this never happened: ${what}\n${asked.map((a) => `${a.call} ${a.body?.content || ''}`).join('\n')}`);
 }
-/** Somebody writes in the server. */
-function write(userId, channelId, content = 'free nitro https://evil.example', { bot = false, webhook = false, ...more } = {}) {
+/** Somebody writes in the server. `unheard`: while the bot does not listen. */
+function write(userId, channelId, content = 'free nitro https://evil.example', { bot = false, webhook = false, unheard = false, ...more } = {}) {
     const m = { id: idOf(), channel_id: channelId, type: 0, content, author: { ...user(userId), bot }, timestamp: new Date().toISOString(), attachments: [], embeds: [], mentions: [], mention_roles: [], ...more, ...(webhook ? { webhook_id: userId } : {}) };
     inChannel(channelId).push(m);
-    discord('MESSAGE_CREATE', { ...m, guild_id: SERVER, ...(webhook ? {} : { member: memberData(userId) }) });
+    if (!unheard) discord('MESSAGE_CREATE', { ...m, guild_id: SERVER, ...(webhook ? {} : { member: memberData(userId) }) });
 }
 const leftOf = (userId) => [...messages].filter(([id]) => !id.startsWith('5')).flatMap(([, all]) => all).filter((m) => m.author.id === userId).length;
 const calls = (start) => asked.filter((a) => a.call.startsWith(start));
@@ -144,22 +146,36 @@ async function press(userId, customId, on) {
     return answers()[0];
 }
 
+const role = (id, name, position, permissions = 0n) => ({ id, name, position, permissions: String(permissions), color: 0, hoist: false, managed: false, mentionable: false });
+/** What the bot may do, without the right to ban. */
+const MINE = P.ModerateMembers | P.ManageMessages | P.ReadMessageHistory | P.ViewChannel | P.SendMessages;
+
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-test('the start of the bot finishes what a restart interrupted, and closes a case that ended meanwhile', async () => {
+test('the start of the bot finishes what a restart interrupted, closes a case that ended meanwhile, and reads what was written in the trap', async () => {
     write('70', CHAT, 'written before the bot listened');
+    write('409', TRAP, 'written while the bot was off', { unheard: true }); write(OFFICIAL_2, TRAP, 'an official', { unheard: true });
     asked.length = 0;
     client.emit('clientReady', client);
     await finished('70');
-    assert.ok(logged.includes(T.text.on(2)), 'the boot line');
+    assert.ok(logged.includes(T.text.on('do-not-post-here', 2)), 'the boot line');
     assert.match(field(postAbout('70'), 'What they wrote'), /spam from before the restart/);
     assert.match(field(postAbout('70'), 'Did not work'), /restarted in the middle/);
     assert.deepStrictEqual([muteOf('70').length, toldTo('70').length], [0, 1], 'muted already, and told now');
     await until('the other post is closed', () => !postAbout('71').components.length);
     assert.match(field(postAbout('71'), 'Decided'), /not in the server any more/);
     assert.match(field(postAbout('71'), 'What I did'), /Deleted 4 messages/, 'the rest of that post is still there');
-    assert.ok(!logged.some((l) => /missing/.test(l) && /Trap/.test(l)), 'all rights are there');
+    assert.ok(!logged.some((l) => /🚨/.test(l) && /Trap/.test(l)), 'all rights are there');
+    await finished('409');
+    assert.match(field(postAbout('409'), 'What they wrote'), /written while the bot was off/);
+    await until('all is tidy', () => leftOf('409') + leftOf(OFFICIAL_2) === 0);
+    assert.deepStrictEqual([muteOf('409').length, muteOf(OFFICIAL_2).length, casesOf(OFFICIAL_2).length], [1, 0, 0]);
+});
+test('what Discord writes there in a member\'s name mutes nobody: a member who joined, an official who pinned the notice', async () => {
+    write('401', TRAP, '', { type: 7 }); write(OFFICIAL, TRAP, '', { type: 6 });
+    await until('both lines are gone', () => leftOf('401') === 0 && leftOf(OFFICIAL) === 0);
+    assert.deepStrictEqual([muteOf('401').length, casesOf('401').length, debugLines().length], [0, 0, 0]);
 });
 test('a member writes there: muted, cleaned up in chat, voice chat and thread, one post to the officials, one private message', async () => {
     for (const where of [CHAT, VOICE, THREAD]) write('400', where);
@@ -269,6 +285,32 @@ test('!ban and !untimeout do what they did before', async () => {
     await until('the refusal', () => calls(`POST /channels/${CHAT}/messages`).some((a) => /admin-only/.test(a.body.content)));
     assert.ok(members.has('40007'));
 });
+test('the bot has no right to ban: nobody reads that they are banned, not after the button and not after !ban', async () => {
+    write('40010', TRAP);
+    await finished('40010');
+    const rights = (more) => discord('GUILD_ROLE_UPDATE', { guild_id: SERVER, role: role(ROLE.elder, 'elder', 4, MINE | more) });
+    rights(0n);
+    const post = postAbout('40010');
+    assert.match((await press(OFFICIAL, button(post, 'Ban').custom_id.replace(':ban:', ':yes:'), post)).content, /did not work: I don't have the right to\. You can try it again/);
+    write(OFFICIAL, CHAT, '!ban <@40010> spam');
+    await until('the error in #debug-logs', () => debugLines().some((l) => /Missing Permissions/.test(l)));     // all that !ban says about it
+    assert.deepStrictEqual([toldTo('40010').length, calls('PUT').length, bans.has('40010')], [1, 0, false]);
+    assert.ok(button(postAbout('40010'), 'Ban'), 'the buttons stay');
+    rights(P.BanMembers);
+    assert.match((await press(OFFICIAL, button(post, 'Ban').custom_id.replace(':ban:', ':yes:'), post)).content, /is banned/);
+});
+test('!untimeout right after the slip: what the member writes then stays, and the post is closed', async () => {
+    write('40011', TRAP, 'oops');
+    await finished('40011');
+    await sleep(100);
+    write(MODERATOR, CHAT, '!untimeout <@40011> a slip');
+    await until('the mute is gone', () => members.get('40011').until === null);
+    write('40011', CHAT, 'thanks, sorry about that!');
+    await until('the post is closed', () => !postAbout('40011').components.length);
+    await sleep(100);
+    assert.strictEqual(leftOf('40011'), 1);
+    assert.match(field(postAbout('40011'), 'Decided'), /can write again, thanks to <@300>/);
+});
 test('"Let them write again": a moderator may, the member hears it and keeps the badge, and it is in the log as !untimeout writes it', async () => {
     const post = postAbout('402');
     assert.match((await press('401', button(post, 'Let them write again').custom_id, post)).content, /you need \*\*Moderator\*\*/);
@@ -304,12 +346,11 @@ test('twenty accounts at once: twenty mutes and posts, and one line about a raid
 });
 
 (async () => {
-    const role = (id, name, position, permissions = 0n) => ({ id, name, position, permissions: String(permissions), color: 0, hoist: false, managed: false, mentionable: false });
     const channel = (id, name, type = 0) => ({ id, name, type, permission_overwrites: [], last_message_id: null });
     const thread = (id, parent) => ({ id, name: 'a thread', type: 11, parent_id: parent, guild_id: SERVER, last_message_id: null, thread_metadata: { archived: false, auto_archive_duration: 60, locked: false } });
     discord('READY', { user: elder, guilds: [], application: { id: ELDER } });
     discord('GUILD_CREATE', { id: SERVER, name: 'ours', owner_id: GUILD_OWNER, member_count: 5, members: [memberData(ELDER)],
-        roles: [role(SERVER, '@everyone', 0), role(ROLE.badge, 'a badge', 1), role(ROLE.moderator, 'Moderator', 2), role(ROLE.official, 'XYIAN OFFICIAL', 3), role(ROLE.elder, 'elder', 4, P.ModerateMembers | P.ManageMessages | P.ReadMessageHistory | P.BanMembers | P.ViewChannel | P.SendMessages), role(ROLE.above, 'above the bot', 5)],
+        roles: [role(SERVER, '@everyone', 0), role(ROLE.badge, 'a badge', 1), role(ROLE.moderator, 'Moderator', 2), role(ROLE.official, 'XYIAN OFFICIAL', 3), role(ROLE.elder, 'elder', 4, MINE | P.BanMembers), role(ROLE.above, 'above the bot', 5)],
         channels: [channel(ROUNDTABLE, 'leadership-roundtable'), channel(DEBUG, 'debug-logs'), channel(GENERAL, 'general'), channel(TRAP, 'do-not-post-here'), channel(CHAT, 'some-chat'), channel(VOICE, 'voice', 2)],
         threads: [thread(THREAD, CHAT), thread(TRAP_THREAD, TRAP)] });
     client.ws.status = Status.Ready;
