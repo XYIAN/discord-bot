@@ -1,6 +1,6 @@
 # XY Elder: privacy
 
-Latest version: December 23, 2026 · [Terms](xy-elder-terms.md)
+Latest version: December 24, 2026 · [Terms](xy-elder-terms.md)
 
 XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in channels it can open. In your private chat with it, it sees the buttons you press and the reactions you add. Sometimes it looks through the messages there to find one of its own, or reads the one you put a ⚔️ on. It does not save what you write there. It keeps this ("id" is your Discord account's number):
 
