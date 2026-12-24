@@ -11,7 +11,7 @@
 // earned roles were silently never granted. reconcilePlan() closes that gap by
 // recomputing the truth from the ledger so it can be re-applied at any time.
 
-const { wrongKeys, byKey } = require('./contributors');
+const { wrongKeys, keysWithoutEntry, byKey } = require('./contributors');
 
 /** Count a user's approved contributions from the ledger. */
 function approvedCountFor(suggestions, userId) {
@@ -184,10 +184,13 @@ function resolveContributors(archived, people) {
     return { known, heldBack };
 }
 
-/** For each archived record, every account an approved record of the same contribution is credited to. */
+/** For each archived record, every account an approved record of the same contribution is credited to. `restored`: all of those came from an earlier boot restore. */
 function creditedAccounts(archived, live) {
     const approved = (live || []).filter((s) => s && s.status === 'approved' && s.userId);
-    return keyed(archived, (rec) => approved.filter((s) => sameRecord(s, rec) || sameText(s.text, rec.text)).map((s) => String(s.userId)));
+    return (archived || []).filter((r) => r && r.contributor).map((rec) => {
+        const same = approved.filter((s) => sameRecord(s, rec) || sameText(s.text, rec.text));
+        return { key: rec.contributor, any: same.map((s) => String(s.userId)), restored: same.every((s) => s.restoredFromArchive === true) };
+    }).filter((e) => e.any.length);
 }
 
 /** For each archived record, every username the knowledge base credits in public for the same text. */
@@ -199,11 +202,9 @@ function creditedNames(archived, knowledge) {
         Object.values(o).forEach(walk);
     };
     walk(knowledge);
-    return keyed(archived, (rec) => facts.filter((f) => sameText(f.text, rec.text)).map((f) => f.added_by.replace(/ \(via [^)]*\)$/, '')));
-}
-
-function keyed(archived, find) {
-    return (archived || []).filter((r) => r && r.contributor).map((r) => ({ key: r.contributor, any: find(r) })).filter((e) => e.any.length);
+    return (archived || []).filter((r) => r && r.contributor)
+        .map((rec) => ({ key: rec.contributor, any: facts.filter((f) => sameText(f.text, rec.text)).map((f) => f.added_by.replace(/ \(via [^)]*\)$/, '')) }))
+        .filter((e) => e.any.length);
 }
 
 /** Keys whose account nothing in the live ledger confirms. Worth a look at what Discord calls them. */
@@ -221,7 +222,7 @@ function unconfirmedKeys(archived, live, people) {
  * @param {object} [args.knowledge] for its public credits
  * @param {Map<string, string|null>} [args.accounts] id → username Discord shows now, null for no such account
  * @returns {{records: Array, restored: number, renumbered: number, perKey: object, heldBack: object, wrong: Map, renamed: string[], problem: string|null, raised: Array}}
- *          perKey and heldBack: key → number of records the live ledger lacks
+ *          perKey and heldBack: key → number of records the live ledger lacks; problem: what CONTRIBUTORS lacks
  */
 function restorePlan({ live, archived, contributors, knowledge, accounts, tiers = [] }) {
     const wrong = wrongKeys(contributors.people, { ids: creditedAccounts(archived, live), names: creditedNames(archived, knowledge), accounts });
@@ -234,6 +235,7 @@ function restorePlan({ live, archived, contributors, knowledge, accounts, tiers 
         return { merged, tally };
     };
     const { merged, tally: perKey } = count(known);
+    const without = keysWithoutEntry(archived, contributors.people);
     const raised = Object.keys(perKey).flatMap((key) => {
         const [before, after] = [live, merged.records].map((l) => approvedCountFor(l, usable.get(key).id));
         const gained = earnedTierNames(tiers, after).filter((n) => !earnedTierNames(tiers, before).includes(n));
@@ -242,7 +244,8 @@ function restorePlan({ live, archived, contributors, knowledge, accounts, tiers 
     return {
         records: merged.records, restored: merged.restored,
         renumbered: merged.records.slice((live || []).length).filter((r) => r.archiveId !== undefined).length,
-        perKey, heldBack: count(heldBack).tally, wrong, problem: contributors.problem, raised,
+        perKey, heldBack: count(heldBack).tally, wrong, raised,
+        problem: contributors.problem || (without.length ? `CONTRIBUTORS has no entry for ${without.join(', ')}` : null),
         renamed: [...usable].filter(([, p]) => accounts && accounts.has(p.id) && accounts.get(p.id) !== p.by).map(([key]) => key),
     };
 }
@@ -257,7 +260,7 @@ function restoreReport(plan, had) {
             + (plan.renumbered ? ` ${plan.renumbered} got a new number, because another suggestion had taken theirs.` : ''));
     }
     for (const r of plan.raised) lines.push(`🎓 That takes ${r.key} from ${r.before} to ${r.after} approved, which earns ${r.gained.join(' and ')}. The role is given without a post or a DM.`);
-    for (const [key, why] of plan.wrong) lines.push(`❌ CONTRIBUTORS is not used for ${key}: ${why}. Nothing live was changed; correct the variable.`);
+    for (const [key, why] of plan.wrong) lines.push(`❌ CONTRIBUTORS is not used for ${key}: ${why}. Nothing live was changed. What to do: docs/FACT-SYNC.md, "Swapped or wrong keys".`);
     if (plan.renamed.length) lines.push(`⚠️ Discord shows another username than CONTRIBUTORS for ${plan.renamed.join(', ')}, and the live ledger has nothing to confirm the id. Fine if they renamed; otherwise the id is wrong.`);
     const missing = sum(plan.heldBack);
     if (plan.problem) lines.push(`${missing ? '❌' : '⚠️'} ${plan.problem}. ${missing ? '' : 'Nothing is missing today, but a lost volume could not be rebuilt without it.'}`.trim());

@@ -6,6 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const dotenv = require('dotenv');
 const { parseContributors } = require('../lib/contributors');
 const { readLedger } = require('../lib/weekly-backup');
 const { saveProblem, mergeLedgers, resolveContributors, restorePlan, restoreReport, creditedNames, unconfirmedKeys, contributorTotals, backfillApprovers } = require('../lib/contributions');
@@ -138,6 +139,31 @@ test('a key the variable does not have, or no key at all, is held back', () => {
     assert.strictEqual(plan.restored, 10);
     assert.match(plan.lines.at(-1), /2 archived contribution\(s\).*\(c9: 1, no key: 1\)/);
     assert.strictEqual(resolveContributors([{ contributor: 'constructor', text: 'x' }], parseContributors(RIGHT).people).known.length, 0);
+});
+test('an entry missing from the variable is named while nothing is missing yet, not only after the volume is lost', () => {
+    const only = (...keys) => RIGHT.split(', ').filter((e) => keys.some((k) => e.startsWith(k))).join(', ');
+    const { lines } = boot(FULL, only('c1'));
+    assert.strictEqual(lines.length, 1);
+    assert.match(lines[0], /^⚠️ CONTRIBUTORS has no entry for c2\. Nothing is missing today, but a lost volume/);
+    const lost = boot([], only('c2')).lines.join('\n');
+    assert.match(lost, /^❌ CONTRIBUTORS has no entry for c1\.$/m);
+    assert.match(lost, /4 archived contribution\(s\).*\(c1: 4\)/);
+});
+test('one entry per line in an .env file is cut to the first one: the others are named', () => {
+    const fromEnvFile = (text) => dotenv.parse(text).CONTRIBUTORS;
+    assert.deepStrictEqual(boot(FULL, fromEnvFile(`CONTRIBUTORS=${RIGHT}`)).lines, [], 'the documented form, one line');
+    assert.match(boot(FULL, fromEnvFile(`CONTRIBUTORS=${RIGHT.replace(', ', '\n')}`)).lines.join(), /no entry for c2/);
+});
+test('a correct variable after a wrong one: the log says that the bot itself credited the stranger', () => {
+    const stranger = boot([], value({ c1: [1, 'ana_name'], c2: [8, 'ben_name'] })).records;
+    const now = boot(stranger);
+    assert.deepStrictEqual([now.restored, [...now.wrong.keys()]], [0, ['c2']]);
+    const line = now.lines.find((l) => /c2/.test(l));
+    assert.match(line, /another account in 6 of 6 records\. The bot restored those itself, from an earlier CONTRIBUTORS value, so one of the two values is wrong\. Nothing live was changed\. What to do: docs\/FACT-SYNC\.md/);
+    const members = boot([live(SEED[4], { userId: ID(8) }), ...stranger.filter((r) => r.id !== 5)]).lines.join('\n');
+    assert.ok(!/restored those itself/.test(members), 'not when a member sent one of them');
+    const repaired = boot(stranger.filter((r) => r.userId !== ID(8)));
+    assert.deepStrictEqual([repaired.perKey, totals(repaired.records)], [{ c2: 6 }, { ben_name: 6, ana_name: 4 }], 'with those records taken out, the right person gets them');
 });
 test('a restored record that reaches 5 or 15 is named, with the count before and after', () => {
     const plan = boot(FULL.filter((r) => r.id < 9));                  // c2 has 4 of 6

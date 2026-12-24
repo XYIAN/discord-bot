@@ -44,14 +44,18 @@ who they are: `key=Discord user id:username`, with commas between the entries.
 CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 ```
 
-- One entry per line works too, in Railway's raw editor for example. No quotes.
+- **All on one line, without quotes.** With one entry per line, an `.env` file keeps only
+  the first one and reads the others as variables of their own.
+- In the `.env`, write the whole line. In Railway the name is `CONTRIBUTORS` and the
+  value is everything after `CONTRIBUTORS=`.
 - The username is the lowercase account name, not the display name. It is the name a
   restored record is credited to, so it stays as it is when a member renames.
 - To get an id: Discord, Settings, Advanced, Developer Mode on, then right-click the
   member, Copy User ID.
 - It is read strictly. One entry that is malformed or there twice makes the whole value
   unusable, so a typing error cannot credit the wrong person. The bot then runs as
-  usual, leaves the live ledger alone, and says in `#debug-logs` which entry it is.
+  usual, leaves the live ledger alone, and says in `#debug-logs` which entry it is. It
+  also names a key of the seed that has no entry here.
 - Never remove or renumber a key: records in the seed use it. A new contributor gets
   the next number.
 - Keep it out of the repo, screenshots and issues, the same as a token. How it is used

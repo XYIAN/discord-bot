@@ -286,7 +286,8 @@ the username back and adds the records that the live ledger lacks
   came back earlier under another number. If another suggestion has taken its number,
   it gets a free one.
 - **Nothing is saved half.** A record whose key is missing or cannot be trusted is held
-  back, with an ❌ line in `#debug-logs` at every start until `CONTRIBUTORS` is right.
+  back, with an ❌ line in `#debug-logs` at every start until `CONTRIBUTORS` is right. If
+  an entry is missing but the live ledger is complete, it is a ⚠️ line.
 - **The log counts by key**, for example
   `🛟 Restored 3 contribution record(s) … (c1: 1, c2: 2)`, and names any key that
   reaches 5 or 15 with it. Those roles are given without a public post or a DM.
@@ -300,9 +301,21 @@ that has nothing in the live ledger yet (a new contributor, or anybody after the
 was lost). The bot then only warns that Discord shows another username. It also believes
 the live ledger, so it cannot see a mistake that is already in there.
 
-**The git history still holds the ids.** Until December 2026 this file, a copy of it in
-`data/` and a few scripts had the Discord ids of four contributors in them, and those
-old versions can still be read. Not rewriting the history was a decision: it would
-change nearly every commit, break clones and links to commits, and not reach copies made
-before. So this keeps new ids out; it does not make the old ones secret. Usernames stay
-where they are public credit: `knowledge.json`, the changelog and these docs.
+**When a wrong key was already used,** for example a stranger's id after a lost volume,
+correcting `CONTRIBUTORS` is not enough: the restored records stay with the stranger,
+because the bot never changes a live record. The log then says that the bot restored them
+itself. To repair it:
+
+1. Correct `CONTRIBUTORS`.
+2. Put the last backup from before the mistake in place, as described
+   [above](#the-weekly-backup-and-how-to-restore-from-it). If there is none, type
+   `!syncreport`, take the wrong records out of that file (they have the stranger's id and
+   `"restoredFromArchive": true`), post the file in `#debug-logs` and restore it from
+   there. Without `--apply` the script lists the records that would go: they must be
+   exactly those.
+3. Restart. The bot restores the records to the right person, with their roles.
+4. Take the role from the stranger with `!role @user remove Arch Scholar`. The bot never
+   takes one away.
+
+The history of this repo was deliberately not rewritten. Usernames stay where they are
+public credit: `knowledge.json`, the changelog and these docs.

@@ -3,6 +3,9 @@
 // Who the keys in the public ledger stand for, and when not to believe it. Run:
 //   node xyian-bot-project/test/contributors.test.js
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const dotenv = require('dotenv');
 const { parseContributors, wrongKeys, byKey } = require('../lib/contributors');
 
 const ID = (n) => String(n).repeat(18);
@@ -20,6 +23,15 @@ test('one line, or one entry per line, reads the same', () => {
         assert.strictEqual(problem, null);
         assert.deepStrictEqual([...people], [['c1', { id: ID(1), by: 'ana_name' }], ['c2', { id: ID(2), by: 'ben.name' }]]);
     }
+});
+test('the line in the docs works in an .env file as it is written there, with every entry', () => {
+    const doc = fs.readFileSync(path.join(__dirname, '..', 'docs', 'ENV-AND-CHANNELS.md'), 'utf8');
+    const section = doc.slice(doc.indexOf('### CONTRIBUTORS'), doc.indexOf('## Channel IDs'));
+    let n = 0;
+    const filled = section.match(/```\n([\s\S]*?)```/)[1].replace(/<Discord user id>:<username>/g, () => `${ID(++n)}:name_${n}`);
+    const { people, problem } = parseContributors(dotenv.parse(filled).CONTRIBUTORS);
+    assert.deepStrictEqual([problem, [...people.keys()]], [null, ['c1', 'c2']]);
+    assert.ok(!/one entry per line works/i.test(section), 'an .env file keeps only the first line');
 });
 test('a missing variable is named as missing', () => {
     for (const raw of [undefined, '', '  ', ',']) assert.deepStrictEqual([parseContributors(raw).people.size, parseContributors(raw).problem], [0, 'CONTRIBUTORS is not set']);

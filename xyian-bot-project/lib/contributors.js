@@ -40,12 +40,18 @@ function parseContributors(raw) {
     return { people, problem: null };
 }
 
+/** Keys the public ledger uses and the variable has no entry for. */
+function keysWithoutEntry(records, people) {
+    return [...new Set((records || []).map((r) => r && r.contributor).filter(Boolean))].filter((key) => !people.has(key)).sort(byKey);
+}
+
 /**
  * Which keys must not be used. A key is only a label, so nothing here knows the right
  * person; it looks for something that contradicts the variable:
  *
  *  - `ids`: the same contribution is credited to another account in the live ledger.
- *    One is enough.
+ *    One is enough. `restored`: the bot put those live records there itself, so what
+ *    disagrees is an earlier value of the variable, and either of the two may be wrong.
  *  - `names`: knowledge.json credits these texts in public to another username, and
  *    none of them to this one.
  *  - `authors`: the same, for who wrote the messages in Discord (scripts/sync-facts.js).
@@ -57,7 +63,7 @@ function parseContributors(raw) {
  * That is only reported.
  *
  * @param {Map} people from parseContributors
- * @param {Array<{key: string, any: string[]}>} evidence.ids    per contribution, every account credited for it
+ * @param {Array<{key: string, any: string[], restored: boolean}>} evidence.ids per contribution, every account credited for it
  * @param {Array<{key: string, any: string[]}>} evidence.names  per contribution, every username credited for it
  * @param {Array<{key: string, any: string[]}>} evidence.authors per contribution, every account that wrote it
  * @param {Map<string, string|null>} evidence.accounts  id → username now, null for no such account
@@ -68,14 +74,16 @@ function wrongKeys(people, { ids = [], names = [], authors = [], accounts = new 
     for (const [key, person] of people) {
         const of = (list, value) => {
             const mine = list.filter((e) => e.key === key);
-            const agree = mine.filter((e) => e.any.includes(value)).length;
-            return { agree, differ: mine.length - agree };
+            const other = mine.filter((e) => !e.any.includes(value));
+            return { agree: mine.length - other.length, differ: other.length, restored: other.every((e) => e.restored) };
         };
         const live = of(ids, person.id);
         const credit = of(names, person.by);
         const wrote = of(authors, person.id);
         const twin = [...people].find(([other, p]) => other !== key && p.by === accounts.get(person.id));
-        if (live.differ) wrong.set(key, `the same contribution belongs to another account in ${live.differ} of ${live.agree + live.differ} records${live.agree ? ' (the others agree, so look at that live record first)' : ''}`);
+        const hint = live.restored ? '. The bot restored those itself, from an earlier CONTRIBUTORS value, so one of the two values is wrong'
+            : live.agree ? ' (the others agree, so look at that live record first)' : '';
+        if (live.differ) wrong.set(key, `the same contribution belongs to another account in ${live.differ} of ${live.agree + live.differ} records${hint}`);
         else if (credit.differ && !credit.agree) wrong.set(key, `knowledge.json credits another username for ${credit.differ} of its contributions`);
         else if (wrote.differ && !wrote.agree) wrong.set(key, `another account wrote ${wrote.differ} of its contributions in Discord`);
         else if (accounts.get(person.id) === null) wrong.set(key, 'Discord knows no account with this id');
@@ -84,4 +92,4 @@ function wrongKeys(people, { ids = [], names = [], authors = [], accounts = new 
     return wrong;
 }
 
-module.exports = { parseContributors, wrongKeys, byKey };
+module.exports = { parseContributors, keysWithoutEntry, wrongKeys, byKey };
