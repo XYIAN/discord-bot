@@ -65,7 +65,11 @@ node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/sample.js
 - Members can see that channel, and one has voted in a test there. So the script writes
   `🧪 Sample, not real.` on top, pings nobody and switches the buttons off.
 - Invent every id. The bot finds its own votes by the ids of their buttons.
-- A private message goes there as a sample too, never to a member.
+- **Not announced yet?** `#beta-testing` can be read by everybody. Send it to Kyle's private chat with
+  XY Elder instead, and never to anybody else: open it with `POST /users/@me/channels` and Kyle's id as
+  `recipient_id`, then use that channel's id in the address above. `body.flags = (body.flags || 0) | 4096`
+  sends it without a sound. A secret of the owner is tried out in `#debug-logs`.
+- A private message goes to one of those two places as a sample, never to a member.
 - Send the hard cases as well: one vote and many, a tie, nobody, the longest words
   allowed, two, three and four pictures, each option on and off.
 - Not while Kyle is away (`elder-threads`, section 6).
@@ -108,6 +112,8 @@ look on a real phone, see the end of this page.
 - **Leftovers:** an internal id, `<@…>`, `<t:…>`, `**`, `undefined`, or garbled
   characters.
 - **Words:** no cut button, no ugly wrap, small print of three lines at most.
+- **Names:** the app shows `@unknown-user` for a tag of somebody it has not loaded, also when the tag is
+  right. A post on which officials have to act names them beside the tag as well.
 - **The point:** you see in two seconds who won or what to press.
 - **Links:** each one opens the right post.
 

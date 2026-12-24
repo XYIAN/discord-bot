@@ -27,6 +27,7 @@ _Contributed 2026-08-04 by stacey-fails. Describes an earlier game update — a 
 Verbatim transcripts of in-game Update Log notices, folded into the knowledge
 base through a fragment under `data/knowledge-fragments/`:
 
+- [updates/2026-12-24-community-answers.md](updates/2026-12-24-community-answers.md) — no new notice: 20 answers to questions the bot could not answer or got wrong, 18 from members and two from our own notes of August 2026 (Shackled Jungle, Enkidu, Swapping Orbs and gear set swaps, Dragoon Godforge order, Life Surge, Hero Arena, skins, last season's Umbral Tempest; opinion, approved by XYIAN) → `update-2026-12-24-community-answers.json`
 - [updates/2026-12-23-umbral-tempest-season.md](updates/2026-12-23-umbral-tempest-season.md) — no new notice: entries that told past dates as still ahead (Umbral Tempest season of 16 November 2026, Airship Trade, Dragon Gate Koi), and what is not documented about the season → `2026-12-23-umbral-tempest-season.json`
   Also the length of a season, 4 weeks, confirmed by players in the official Discord.
 - [updates/2026-12-23-gilgamesh-skins.md](updates/2026-12-23-gilgamesh-skins.md) — Gilgamesh's two skins, Royal Soiree and King of Uruk → `update-2026-12-23-gilgamesh-skins.json`
@@ -42,8 +43,9 @@ base through a fragment under `data/knowledge-fragments/`:
 - **umbral_tempest.md** — still needs fresh screenshots for the core loop,
   currencies and rewards. As of v3.32.0 the knowledge base has an
   `umbral_tempest` category, but it holds **only** the announcements of Season 4
-  and of the season of 16 November 2026 and the length of a season, and carries a
-  `coverage_caveat` saying so. Also missing: a screen that shows when the next season starts.
+  and of the season of 16 November 2026, the length of a season and two pieces of
+  player advice for that season, and carries a `coverage_caveat` saying so. Also
+  missing: a screen that shows when the next season starts.
 - **gear.md → Dragoon set** — no screenshots in `Gear/Gear/Dragoon/` yet
 - **collectible.md** — Collectible bottom-nav tab not yet documented (no screenshots provided)
 

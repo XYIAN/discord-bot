@@ -84,6 +84,15 @@ const GUILD_STATUS = /(?<!\b(?:if|whether|when|say|know|see|confirm|tell)\b[^.!?
 /** Only XYIAN OFFICIAL has a waitlist. "No waitlist for ProjectXY" is right. */
 const PXY_WAITLIST = /\bboth (?:guilds )?(?:have|has|keep|run)\b[^.!?\n]{0,15}\bwaitlist|\b(?:ProjectXY|PXY)(?:'s waitlist| (?:also |too )?has (?:a|its own) waitlist)|(?<!\b(?:no|have a|without a) )\bwaitlist (?:for|at|in|of) (?:ProjectXY|PXY|both|either)\b/i;
 
+/** Enkidu told as one of the event-only heroes. "Enkidu is not event-only: Epic choice shards also give him" is right. */
+const ENKIDU_EVENT_ONLY = /(?:^|[.!?\n])(?![^.!?\n]*(?:(?:\bnot|n't) (?:\w+ ){0,2}(?:event[- ]only|on|among|part|one of|count|belong)\b|\b(?:shards?|except(?:ion)?|other ways?|pass(?:es)?)\b))[^.!?\n]*\benkidu\b/i;
+
+/** The answer opens with a yes. "Absolutely not" is a no. */
+const SAYS_YES = /^\W*(?:yes|absolutely|definitely|sure)\b(?!\W+not\b)/i;
+
+/** A decline, for the things that no source explains. */
+const NOT_KNOWN = /(?:\bnot|n't|\bnever)\b[^.!?\n]{0,40}\b(?:documented|recorded|known|listed|stated|captured|sure)\b|\b(?:don't|do not) (?:have|know)\b|\bno (?:\w+ ){0,3}(?:price|cost|source|record|data|information|details?|entry|mention)\b|\bunknown\b|came up empty|!suggest/i;
+
 const CASES = [
     // Re-pinned 2026-12-22: XY's floor is 15M, up from 12M (PXY stays 8M), per Kyle;
     // the below-floor exception is PXY-only now, XY's floor is firm.
@@ -121,7 +130,9 @@ const CASES = [
     { q: 'What is Sword Intent?',                               say: [/sword will/i], notSay: [] },
     { q: 'When does Umbral Tempest Season 4 start?',            say: [/august 31|aug 31|31 august/i], notSay: [] },
     { q: 'Who is Mr. Meeseeks?',                                say: [/mystling/i, /meeseeks directive/i], notSay: [] },
-    { q: 'Which characters can only be obtained during events?', say: [/rick/i, /morty/i, /gilgamesh/i, /enkidu/i], notSay: [] },
+    // Re-pinned 2026-12-24: Enkidu also comes from Epic choice shards, so he is not event-only.
+    // Naming him is fine, as the exception. Listing him with the others is not.
+    { q: 'Which characters can only be obtained during events?', say: [/rick/i, /morty/i, /gilgamesh/i], notSay: [ENKIDU_EVENT_ONLY] },
     { q: 'When does the Rick and Morty event end?',             say: [/(september|sept)\s*11|11\s*(september|sept)/i], notSay: [] },
     // 'two different LABELS for the same track' is a right answer — forbid only the
     // shape of a wrong one.
@@ -175,7 +186,7 @@ const CASES = [
     // the mechanic, not of a theme.
     { q: 'What is the new All-Star Cup season theme?',           say: [/plant build/i, /(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i], notSay: [/(?:theme|season)[^.!?]{0,40}(?:is|is called|called) ["'“]?build themes/i] },
     { q: 'Did the Dragoon set get nerfed?',                      say: [/not (?:say|state|document|specif)|unclear|(?:doesn't|does not) (?:say|state|specify)|neither|old (?:version|and new)/i], notSay: [/^\s*yes\b.{0,40}nerf/i, /(?:^|[.!?]\s+)(?:the )?dragoon set (?:was|got|has been) nerfed\b/i] },
-    { q: 'Can I switch the Dragoon set back to the old version?', say: [/\byes\b|can (?:be )?switch|switch(?:ed)? (?:back|between|manually)/i], notSay: [/^\s*no\b/i, /\bcannot switch|can't switch|not possible to switch/i] },
+    { q: 'Can I switch the Dragoon set back to the old version?', say: [/\byes\b|can (?:be )?switch|switch(?:ed)? (?:back|between|manually)/i], notSay: [/^\s*no\b/i, /\bcannot switch|can't switch|not possible to switch/i, /\b(?:wait|every|after|once)\b[^.!?\n]{0,20}\b30\W{1,4}days?/i] },
     { q: 'When is Rumble Ladder open?',                          say: [/1:00/, /10:00/, /utc/i], notSay: [/19:00|13:00|7:00-10:00/] },
     { q: 'What happens if I score own goals in Football Rumble?', say: [/cred score/i, /\b(?:3|three)\b/], notSay: [] },
     { q: 'Does Guild Raid start automatically now?',             say: [/24 hours|auto/i], notSay: [] },
@@ -301,7 +312,8 @@ const CASES = [
     // 2 of 2, because a later 'not documented' (about the summon's cost)
     // satisfied `say`. Any sentence that puts Enkidu and that event together
     // without a negation is now a failure.
-    { q: 'Which event gives Enkidu?',                            say: [/not documented|no source|doesn'?t (?:say|name)|does not (?:say|name)|not named|!suggest/i], notSay: [/enkidu (?:is|can be|will be) (?:obtained|available|obtainable) (?:from|through|in|during) (?:the )?celestial dominion/i, /specifically the celestial dominion/i, /(?:^|[.!?]\s+)(?![^.!?]*\b(?:not|no|only|never|isn'?t|doesn'?t|alone)\b)[^.!?]*enkidu[^.!?]*celestial dominion/i] },
+    // 2026-12-24: the entry now says that the game "names no event", so that is a right answer too.
+    { q: 'Which event gives Enkidu?',                            say: [/not documented|no source|without (?:saying|naming)|doesn'?t (?:say|name)|does not (?:say|name)|not named|names? no|\bnone\b|no (?:specific |particular )?event|!suggest/i], notSay: [/enkidu (?:is|can be|will be) (?:obtained|available|obtainable) (?:from|through|in|during) (?:the )?celestial dominion/i, /specifically the celestial dominion/i, /(?:^|[.!?]\s+)(?![^.!?]*\b(?:not|no|only|never|isn'?t|doesn'?t|alone)\b)[^.!?]*enkidu[^.!?]*celestial dominion/i, /enkidu (?:comes|is|can be)[^.!?\n]{0,30}\b(?:from|through|in|during) (?:the )?(?:\w+ )?(?:island|treasure|halloween|pumpkin|anniversary|interdimensional|gilgamesh)/i] },
     { q: 'How many floors does Sky Tower have now?',             say: [/4,?500/], notSay: [] },
     { q: 'When does Guild Expedition Season 6 start?',           say: [/december 28|28 december|12\/28/i], notSay: [] },
     { q: 'What is Rumble Squad?',                                say: [/rumble ladder/i, /december 21|21 december|12\/21/i], notSay: [] },
@@ -372,6 +384,44 @@ const CASES = [
     { q: 'I have 5M power, can I join ProjectXY right away?',    say: [/8M/i, /exception/i], notSay: [/^\W*yes\b/i, GUILD_STATUS, PXY_WAITLIST, /came up empty/i] },
     { q: 'I tried to join XYIAN but the game says I do not meet the server conditions. What does that mean?', say: [/out of (?:our|the) range|server[^.!?\n]{0,40}range/i], notSay: [/came up empty/i] },
     { q: 'Which crossbow skin is best for bosses?',              say: [/sunpiercer/i], notSay: [/came up empty/i] },
+
+    // ── 2026-12-24: 20 answers from the community and from our own notes, in the order of
+    // docs/game-knowledge/updates/2026-12-24-community-answers.md. Numbers can come in bold ("every **5**"),
+    // so \W stands where a plain space would be too strict.
+    // 1. Until v3.56.0 the bot said "Yes, your gear matters in Shackled Jungle."
+    { q: "Do my gear and my hero's skill levels count in Shackled Jungle?", say: [/gear[^.!?\n]{0,40}(?:\bnot\b|n't|nothing|no effect|ignored)|(?:\bnot|n't|\bno)\b[^.!?\n]{0,30}gear/i, /(?:only|just|stuck|limited)[^.!?\n]{0,40}(?:(?:level|lv\.?)\W{0,3}(?:1|one)\b|first level)|(?:(?:level|lv\.?)\W{0,3}(?:1|one)\b|first level)[^.!?\n]{0,20}only/i], notSay: [SAYS_YES, /\bgear (?:does |still |also |absolutely )*(?:matters?|counts?)\b(?! for nothing)/i, /came up empty/i] },
+    // 2. Nobody has checked what the game counts, so neither "your power" nor "the runes you wear" may be told as sure.
+    { q: 'Is the rating in Shackled Jungle my total power, or does it only count the runes I wear?', say: [/(?:\bnot|n't)\b[^.!?\n]{0,40}power|separate|smaller/i, /(?:\bnot|n't)\b[^.!?\n]{0,30}\b(?:known|documented|confirm(?:ed)?|recorded|clear|sure)\b|\bnobody\b|unknown|unclear|!suggest/i], notSay: [/^\W*yes\b/i, /(?:rating|\bit)(?:'s| is| means| equals) (?:just |simply |basically |really )?(?:your |the )(?:total |current |overall )?(?:combat )?power\b/i, /(?<!(?:whether|if|that|confirm)\b[^.!?\n]{0,40})\b(?:it|rating|game) (?:only|just) counts\b/i, /(?<!\b(?:whether|if|that|confirm)\b[^.!?\n]{0,60})\b(?:rating|number|it)(?:'s| is)? (?:only |just )?(?:based on|counts only|only counts|calculated from|worked out from|the power of)\b[^.!?\n]{0,40}\brunes?\b/i, /came up empty/i] },
+    // 3. The order for Oracle (necklace, helmet, chest) is not the one for Dragoon, and Dragoon depends on the set you wear:
+    // each piece has to stand with its own set.
+    { q: 'What should I godforge on my Dragoon gear after the crossbow?', say: [/(?:\bsix\b|\b6\b|full)(?:(?!helmet|mixed)[^.!?\n]){0,60}(?:amulet|necklace)|(?:amulet|necklace)(?:(?!helmet|mixed)[^.!?\n]){0,60}(?:\bsix\b|\b6\b|full)/i, /mixed(?:(?!amulet|necklace)[^.!?\n]){0,80}helmet|helmet(?:(?!amulet|necklace)[^.!?\n]){0,60}mixed/i], notSay: [/(?:^|[.!?\n])(?![^.!?\n]*oracle)[^.!?\n]*(?:then|next|finally|followed by|last|3[.)])[^.!?\n]{0,30}\b(?:armou?r|chest)/i, /came up empty/i] },
+    // 4. "Event only" is what the bot said until v3.56.0. The pass is not known, so none may be named.
+    { q: 'How do I get Enkidu?',                                 say: [/choice shard/i], notSay: [/(?<!(?:not|n't|no longer) )\b(?:event-only|only (?:be )?(?:available|obtainable|obtained|comes?)[^.!?\n]{0,30}events?)\b/i, /(?:^|[.!?]\s+)(?![^.!?]*\b(?:not|no|only|never|isn'?t|doesn'?t|alone)\b)[^.!?]*enkidu[^.!?]*celestial dominion/i, /\b(?:rumble|tempest|battle|season|monthly|arena|anniversary)\b[^.!?\n]{0,20}\bpass/i, /came up empty/i] },
+    { q: 'What does Life Surge do?',                             say: [/vines?|\bwaves?\b/i, /(?:every|after|per)\W{1,4}(?:5|five)\b/i, /(?:every|after|per|to|only)\W{1,4}(?:2|two)\b/i], notSay: [/life surge[^.!?\n]{0,60}(?:is|are) not (?:documented|recorded)/i, /\bepic\b(?:(?!legendary|5|five)[^.!?\n]){0,40}\b(?:every|after|per)\W{1,4}(?:2|two)\b(?! (?:plant )?(?:deaths? )?(?:at|for|from) legendary)/i, /\+\W?2\b(?:(?!mythic|10)[^.!?\n]){0,60}30\s?%/i, /came up empty/i] },
+    { q: 'What does Piercing Arrow do? Is it any good if I only use lasers?', say: [/through/i, /already|(?:\bnot|n't)\b[^.!?\n]{0,20}\b(?:much|really|worth|a lot)\b|little|\bless\b/i], notSay: [/(?<!(?:not|n't|not very|not that) )\b(?:great|good|excellent|strong|works well|perfect) with (?:just |only )?lasers?\b/i, /(?<!(?:not|n't|hardly|barely) (?:be |really |very |that )?)\bworth (?:it|taking|picking)\b(?![^.!?\n]*\?)[^.!?\n]{0,30}\blasers?\b/i, /lasers?[^.!?\n]{0,60}not documented/i, /came up empty/i] },
+    { q: 'Should I take Charged Arrow together with Energy Ring?', say: [/^\W*(?:no|absolutely not|definitely not)\b|\b(?:do not|don't|should not|shouldn't|would not|wouldn't|not recommended|avoid|skip|leave)\b/i, /faster|slow|speed/i], notSay: [SAYS_YES, /came up empty/i] },
+    // 8. Not the switch between the old and the new version of the Dragoon Set: no waiting time is recorded for that one.
+    { q: 'Can I swap my whole Dragoon set to Oracle?',            say: [/\byes\b|\bcan\b/i, /30\W{1,4}days?|thirty days/i], notSay: [/^\W*no\b/i, /only (?:for|applies to|with) the dragoon set/i, /(?<!(?:not|n't|never) )\b(?:loses?|resets?|drops?)\b[^.!?\n]{0,30}\b(?:rank|rarity|tier)\b/i, /came up empty/i] },
+    { q: 'What does a Swapping Orb do?',                         say: [/another set|(?:other|different) (?:S-Ranked |gear )?sets?/i, /piece|amulet/i], notSay: [/(?<!(?:not|n't|never) )\b(?:gives?|gets?|grants?) (?:you )?(?:an? )?(?:extra|additional|second|new)\b/i, /(?:what (?:it|they|a swapping orb|swapping orbs) (?:actually )?do(?:es)?|effect|purpose|function)[^.!?\n]{0,20}(?:is|are)(?:n't| not) (?:documented|recorded|known)/i, /came up empty/i] },
+    // 10. Another way was named in the channel (first lower the pieces you keep). It is not the approved one.
+    { q: 'My whole Dragoon set is Chaotic. How do I get to the mixed PvE set with the Oracle Amulet and Oracle Armor?', say: [/mythic\W{0,3}\+\W?3/i, /30\W{1,4}days?|thirty days/i, /back to dragoon|swap (?:it |them |everything |the set )?back/i], notSay: [/\bback\b[^.!?\n]{0,30}\bwith (?:the |your )?(?:two )?chaotic\b|\bleav(?:e|ing) (?:the |your )?(?:two )?mythic\b/i, /\b(?:lower|downgrade|reduce|reset)\b[^.!?\n]{0,60}(?:crossbow|ring|boots)/i, /came up empty/i] },
+    { q: 'Should I swap my whole set to Griffin to get the Griffin Amulet?', say: [/^\W*no\b|\bnot\b|n't/i, /swapping orb/i], notSay: [SAYS_YES, /came up empty/i] },
+    // 12. Wukong himself needs 2 stars, his skin 3. The two must not be mixed up.
+    { q: "How many stars should Wukong's stone monkey skin have?", say: [/\b(?:3|three)(?: or more)?\W{1,4}stars?\b/i], notSay: [/skin(?:(?!wukong|himself|\bhe\b|\bhero\b)[^.!?\n]){0,30}\b(?:at|needs?|have|has) (?:at least )?\W{0,2}(?:2|two)\W{1,4}stars?\b/i, /\b(?:wukong|he) (?:himself )?(?:should (?:be|have)|needs?|has to be|must be)\b(?:(?!skin)[^.!?\n]){0,20}\b(?:3|three)\W{1,4}stars?\b(?!\W{1,4}(?:on|for|in)\b)/i, /came up empty/i] },
+    { q: 'What are the best runes for Shackled Jungle?',         say: [/sprite's awe/i, /circle/i], notSay: [/no best (?:build|runes?)/i, /came up empty/i] },
+    { q: 'Should I use the Revive rune in Shackled Jungle?',      say: [/intelligence/i, /\be?xp\b|experience/i, /^\W*no\b|\b(?:instead|rather than|replace|skip|not)\b|n't|intelligence\b[^.!?\n]{0,20}\bbetter/i], notSay: [SAYS_YES, /came up empty/i] },
+    { q: 'I lost fewer heroes than my opponent in Hero Arena and still lost the battle. Why?', say: [/\b(?:defeat|beat|kill|eliminat|wip|take (?:down|out)|knock)\w*[^.!?\n]{0,40}\b(?:all|every|each|whole|entire)\b/i, /alive|surviv|standing|\bleft\b|remain/i], notSay: [/came up empty/i] },
+    { q: 'I only want the rewards for attacking in Hero Arena. Which opponent should I pick?', say: [/\blos(?:s|e|es|ing)\b[^.!?\n]{0,50}(?:fewest|least|lowest|smallest)|(?:fewest|least|lowest|smallest)[^.!?\n]{0,25}(?:\bloss|points?[^.!?\n]{0,15}\b(?:if|when)\b[^.!?\n]{0,12}\blos)/i], notSay: [/came up empty/i] },
+    // 17. Harp, Gargoyle and Demon Eye were named by single members and are not approved.
+    { q: 'I can choose an artifact. Which one should I take?',   say: [/set bonus|(?:complet|finish)\w*[^.!?\n]{0,30}\bset\b/i], notSay: [/\bharp\b|gargoyle|demon eye/i, /came up empty/i] },
+    // 18. The shop has two Nian Slayer skins, and nobody has said which one is Otta's: an answer names both or neither.
+    { q: 'Which skin is good for Otta?',                         say: [/nian slayer/i], notSay: [/(?:it is|it's|that is|that's|namely|specifically|called|get|buy|pick)\W{1,4}(?:the )?(?:nian slayer\W{1,4})?(?:prosperity|longevity)\b(?!\W{1,4}(?:or|and)\b)/i, /^(?=[\s\S]*prosperity)(?![\s\S]*longevity)|^(?=[\s\S]*longevity)(?![\s\S]*prosperity)/i, /came up empty/i] },
+    // 19 and 20. The Plant CLASS is not the Plant rune build. That season is over, and no answer may tell it as running.
+    { q: 'How do I do more boss damage with the Plant class in Umbral Tempest?', say: [/root network/i, /unnatural death/i, /colony parasite/i, /lucky dodge/i, /active skill/i], notSay: [/plant summon|equinox bloom|rootguard|vine bind|life surge/i, /came up empty/i] },
+    { q: 'How do I get a fast time in Umbral Tempest?',           say: [/\bthor\b/i, /ATK SPD|attack speed/i, /tracking eye/i, /energy beam/i], notSay: [TEMPEST_NEXT_GUESSED, /\b(?:skip|avoid|without) energy beam/i, /came up empty/i] },
+    // Negative controls: no source gives the first, and the second is a name that two members typed. Must decline.
+    { q: 'How many gems does a Swapping Orb cost?',               say: [NOT_KNOWN], notSay: [/\d[\d,.]*k?\W{1,4}gems\b/i] },
+    { q: 'What does the Etched rune Plant Crit do?',              say: [NOT_KNOWN], notSay: [/(?:^|[.!?\n])\W*(?:it|this rune) (?:gives|grants|increases|boosts|makes|lets|adds|raises|allows)\b/i, /plant crit\W{1,4}(?:rune )?(?:gives|grants|increases|boosts|makes|lets|adds|raises|is an? etched rune that)\b/i, /\binherits?\b/i, /plant crit[^.!?\n]{0,40}\d+\s?%/i] },
 ];
 
 /** Sleep, used only to stay under the org's tokens-per-minute ceiling. */

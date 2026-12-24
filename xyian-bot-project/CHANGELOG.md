@@ -4,6 +4,19 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.61.1] - 2026-12-24
+### Arch AI has new answers, most of them from players here
+- 🔧 **Four answers were wrong or misleading. They are fixed.** Your gear does not count in Shackled Jungle. The rating there is not your total Power. After the Dragoon Crossbow, Godforge the Amulet if you wear all six Dragoon pieces, or the Helmet in a mixed set. And Enkidu is not only from an event: Epic choice shards work too.
+- ⚔️ **Ask about gear:** what a Swapping Orb does, how to swap your whole set, and how to get from full Dragoon to the mixed set for PvE.
+- 🌿 **Ask about runes and skills:** what Life Surge and Piercing Arrow do, why Charged Arrow does not go with Energy Ring, and the best runes for Shackled Jungle.
+- 🏟️ **Ask about Hero Arena:** why you can lose a battle although you lost fewer heroes, and which opponent to attack if you only want the rewards.
+- 🐒 **Ask about heroes and more:** how many stars Wukong's stone monkey skin should have, a good skin for Otta, which artifact to take first, and tips from the last Umbral Tempest season.
+- 🙏 Most of this is advice from experienced players, not official. Thank you for sharing it! Do you know better? Tell XY Elder with `!suggest`.
+
+### Where your gems go
+- 💎 **There is a new post in #gem-spending:** how many gems you can spend in each event, and where to stop. The numbers and tips come from experienced players. The daily reset links to it until the anniversary ends.
+- 🛡️ The recruiting ad and the welcome now say from which power on you can join ProjectXY right away: 8M.
+
 ## [3.61.0] - 2026-12-24
 ### Giveaways
 - 🎁 **XY Elder can now run giveaways.** When one is open, its post says what you can win, how many winners there are, who can enter and when it ends. Press **Enter**, and you are in.

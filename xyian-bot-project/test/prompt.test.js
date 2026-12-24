@@ -42,8 +42,8 @@ test('vision rules are pinned', () => {
     assert.strictEqual(sha(v), '8180e3dbf95ef530b7c0c9bce96ca18cbed1e6ebc600b28dfc12a497edd81d81');
 });
 test('the note about joining our guilds is pinned', () => {
-    assert.strictEqual(JOINING_NOTE.length, 945);
-    assert.strictEqual(sha(JOINING_NOTE), '270fd711ff2109efe3f8df1b86c6c48e4a78c39aae02630f865ccfd1826771c5');
+    assert.strictEqual(JOINING_NOTE.length, 964);
+    assert.strictEqual(sha(JOINING_NOTE), '0bcbc130ea8cfd19ada426cbba7d524afcd55781758a3fd6b2aebe0cd5b71db0');
 });
 test('the note about today is pinned', () => {
     assert.strictEqual(todayNote(0, []).length, 485);

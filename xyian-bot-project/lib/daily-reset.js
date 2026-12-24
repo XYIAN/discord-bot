@@ -38,6 +38,9 @@ function voteLine(vote, day, write = heroVoteText) {
     if (!vote || !(vote.closesAt >= nextReset)) return null;
     return write(vote, `<t:${Math.floor(vote.closesAt / 1000)}:D>`);
 }
+/** The post about gems in #gem-spending, posted on 24 December 2026. Linked until the anniversary ends. */
+const GEM_GUIDE = { until: Date.parse('2027-01-09T00:00:00Z'), url: 'https://discord.com/channels/1419944148701679686/1487582830702759936/1585740775310889043' };
+const gemLine = (day) => (day * DAY_MS < GEM_GUIDE.until ? `💎 **Gems saved up?** Numbers and tips from experienced players for each event: [read the post](${GEM_GUIDE.url})` : null);
 const heroVoteText = (vote, date) => `🗳️ **Hero vote:** open until ${date}. Vote for the best ${vote.polls.join(' and ')} hero in <#${vote.channelId}>.`;
 const pictureVoteText = (vote, date) => `🖼️ **Picture vote:** “${vote.question}” is open until ${date}. Look at the pictures and vote in <#${vote.channelId}>.`;
 
@@ -59,7 +62,7 @@ function buildDailyReset({ now, knowledge, archAiChannelId, events, vote, pictur
     ];
     const lines = calendarLines(now, events);
     if (lines.length) paragraphs.push(`📅 **Events**\n${lines.join('\n')}`);
-    const reminders = [voteLine(vote, day), voteLine(pictureVote, day, pictureVoteText)].filter(Boolean);
+    const reminders = [voteLine(vote, day), voteLine(pictureVote, day, pictureVoteText), gemLine(day)].filter(Boolean);
     if (reminders.length) paragraphs.push(reminders.join('\n'));
 
     const fields = [{

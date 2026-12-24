@@ -70,8 +70,8 @@ Put `Closes #<n>` into the pull request that finishes it.
   itself: Railway deploys on push regardless unless "Wait for CI" is enabled on
   the service. A red run after a push means production is already running it.
 - `node xyian-bot-project/scripts/answer-check.js` — asks the REAL model the real
-  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$2.10 and ~15
-  minutes for 143 cases (it paces itself under the 2M/min token limit) — run
+  questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$1.90 and ~17
+  minutes for 189 cases (it paces itself under the 2M/min token limit) — run
   it in the background and read the log. **Run it before
   shipping any change to `data/knowledge.json` or to a prompt.** Every other
   test checks what was RENDERED into the prompt; only this checks what the bot
@@ -138,8 +138,8 @@ for a test and not as Kyle, except with an account made for testing.
   full:** two of them did, and each went on saying it when it was wrong. What happens when
   somebody applies is `applications()` there, in Kyle's words. The ad, both welcomes and both
   prompts (`JOINING_NOTE`) render it, and `knowledge.json` has no copy. Only XYIAN OFFICIAL has a
-  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so no
-  text may show it without the minimums.
+  waitlist, ProjectXY has none. "Right away" is only true from ProjectXY's power minimum, so
+  the sentence itself says from which power on.
 - **A message that is not a question must not reach the model.** Only a message
   that STARTS with `!` is a command; `addfact! <fact>` went to gpt-4o-mini, which
   answered "Noted! … now updated" with nothing saved, then "came up empty" to the

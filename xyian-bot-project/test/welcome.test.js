@@ -44,7 +44,7 @@ test('the post says exactly what Kyle approved', () => {
     assert.strictEqual(post.description, `Hi <@${NEWCOMER}>, good to have you here!\n\n` +
         `- Meet everybody in ${cross}.\n- Ask our AI in ${ai}. For access, tap 🤖 under this post.\n` +
         `- Want to join a guild? Write your power in ${guilds}.\n- Please read the rules: ${rules}\n\n` +
-        "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range.");
+        "XYIAN OFFICIAL and ProjectXY both take applications. If XYIAN is full, you go on its waitlist, or, from 8M power on, you join ProjectXY right away. If the game says you don't meet the server conditions, your server is out of our range.");
     assert.strictEqual(welcome.hello(NEWCOMER), `👋 Say hi to <@${NEWCOMER}>! What is your power, and who is your main hero?`);
 });
 test('the post has three places to go and the rules', () => {
