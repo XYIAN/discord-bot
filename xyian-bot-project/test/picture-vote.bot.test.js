@@ -31,6 +31,11 @@ const fetched = [];
 global.fetch = async (url) => { fetched.push(String(url)); return new Response(Buffer.from(`picture ${url}`), { status: 200, headers: { 'content-type': 'image/png' } }); };
 for (const name of ['https', 'http']) { const mod = require(name); mod.request = mod.get = () => { throw new Error(`${name} request in a test`); }; }
 
+// What bot.js hands to the vote, for the parts that only show hours before a vote closes.
+const desk = require('../lib/picture-vote-desk'), { createPictureVote } = desk;
+let wiring;
+desk.createPictureVote = (deps) => createPictureVote(wiring = deps);
+
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
@@ -130,10 +135,11 @@ const menuOn = (on, customId) => Object.getOwnPropertyDescriptor(MessageComponen
 /** A button, a menu or a text box arriving. Runs every interactionCreate listener of the real bot. */
 async function press(userId, customId, { kind = 'button', text, values = [], held = [], on = '1', channel = LAB } = {}) {
     const i = {
-        id: String(messageSeq++), customId, values, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])) } }, guildId: 'g', channelId: channel, message: { id: on }, component: kind === 'menu' ? menuOn(on, customId) : null, replies: [], modals: [], replied: false, deferred: false,
+        id: String(messageSeq++), customId, values, user: { id: userId, username: `${userId}_name` }, member: { id: userId, user: { id: userId }, roles: { cache: new Collection(held.map((name) => [name, { id: name, name }])) } }, guildId: 'g', channelId: channel, message: { id: on }, component: kind === 'menu' ? menuOn(on, customId) : null, replies: [], modals: [], updates: [], replied: false, deferred: false,
         isButton: () => kind === 'button', isModalSubmit: () => kind === 'modal', isChatInputCommand: () => false, isCommand: () => false, isContextMenuCommand: () => false, isAutocomplete: () => false, isStringSelectMenu: () => kind === 'menu', isAnySelectMenu: () => kind === 'menu', isMessageComponent: () => kind === 'button', isRepliable: () => true, inGuild: () => true,
         fields: { getTextInputValue: (key) => (key === 'idea' ? text : text[key]) },
         reply: async (p) => { i.replied = true; i.replies.push(p); return {}; },
+        update: async (p) => { i.replied = true; i.updates.push(p); },
         showModal: async (m) => { i.replied = true; i.modals.push(typeof m.toJSON === 'function' ? m.toJSON() : m); },
         deferReply: async () => { i.deferred = true; }, deferUpdate: async () => { i.deferred = true; }, editReply: async (p) => { i.replies.push(p); }, followUp: async (p) => { i.replies.push(p); },
     };
@@ -170,8 +176,8 @@ test('any member can look, also in #general, under both names', async () => {
     assert.ok((await say('ana', '!picvote')).reply, 'and outside #general');
 });
 
-test('a member is refused start, test, preview, close, cancel and hide, with a line in #debug-logs, and nothing changes', async () => {
-    for (const typed of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'close', 'close real', 'cancel', 'cancel real', 'cancel test', 'hide 12345', 'new', 'new Q? | A | B', 'START Q? | A | B', 'Cancel REAL']) {
+test('a member is refused start, test, preview, edit, close, cancel and hide, with a line in #debug-logs, and nothing changes', async () => {
+    for (const typed of ['start Q? | A | B', 'test Q? | A | B', 'preview Q? | A | B', 'edit', 'edit real', 'Edit TEST', 'close', 'close real', 'cancel', 'cancel real', 'cancel test', 'hide 12345', 'new', 'new Q? | A | B', 'START Q? | A | B', 'Cancel REAL']) {
         for (const channel of [LAB, GENERAL]) {
             const { reply, replies, log, votes, officials } = await say('ana', `!picvote ${typed}`, { channel, files: pictures(1) });
             const word = typed.split(' ')[0].toLowerCase();
@@ -547,6 +553,58 @@ test('private messages, through the real discord.js: the vote, a change, the swi
     assert.deepStrictEqual(state().quiet, [sam]);
 });
 
+test('an official changes the open vote: the panel, its menu and its box, through the real listener; a member cannot', async () => {
+    await say('ben', START, { ...ADMIN, files: pictures(2) });
+    const { id, closesAt } = open();
+    assert.match(said((await say('mia', '!picvote edit', MOD)).reply), DENIED);
+    const { reply } = await say('ben', '!picvote edit', ADMIN), on = reply.id;
+    assert.deepStrictEqual([...nodes(body(reply).components)].filter((c) => c.custom_id).map((c) => c.custom_id), [`pv:${id}:reword`, `pv:${id}:more`]);
+    pingsOnly(reply, 'ben', 'the panel');
+    for (const held of [MEMBER, MOD]) for (const [what, options] of [['reword', {}], ['more', { kind: 'menu', values: ['1'] }], ['rewords:0', { kind: 'modal', text: { question: 'X', choices: 'A\nB' } }]]) {
+        const i = await press('ana', `pv:${id}:${what}`, { on, ...options, ...held });
+        assert.deepStrictEqual([i.modals.length, i.updates.length, i.replies.length, i.replies[0].flags], [0, 0, 1, ONLY_YOU], what);
+        assert.match(said(i.replies[0]), /Only officials/);
+    }
+    assert.deepStrictEqual([open().closesAt, open().question], [closesAt, 'Which banner next?']);
+    sent.length = 0;
+    const more = await press('ben', `pv:${id}:more`, { on, ...ADMIN, kind: 'menu', values: ['2'] });
+    assert.deepStrictEqual([more.updates.length, open().closesAt - closesAt], [1, 2 * 86400000]);
+    const box = (await press('ben', `pv:${id}:reword`, { on, ...ADMIN })).modals[0];
+    await press('ben', box.custom_id, { on, ...ADMIN, kind: 'modal', text: { question: 'Which banner now?', choices: 'Dark red\nBlue' } });
+    assert.deepStrictEqual([open().question, open().choices], ['Which banner now?', ['Dark red', 'Blue']]);
+    const lines = sent.filter((p) => p.to === DEBUG);
+    assert.strictEqual(lines.length, 2);
+    assert.match(lines[1].content, /<@ben>[^]*“Which banner next\?” → “Which banner now\?”[^]*“Red” → “Dark red”/);
+    for (const p of lines) pingsOnly(p, '', 'the line in the log');
+    await until('the post has the new words', () => /Which banner now/.test(said(posted.find((m) => m.id === open().messageId).payload)));
+    await say('ben', '!picvote cancel real', ADMIN);
+});
+
+test('a tie: the officials are asked in their channel, a member cannot press the button, an official starts the run-off', async () => {
+    await say('ben', START, { ...ADMIN, files: pictures(2) });
+    const first = open();
+    await press('eve', `pv:${first.id}:0`); await press('sam', `pv:${first.id}:1`);
+    await say('ben', '!picvote close real', ADMIN);
+    await until('the officials are asked', () => sent.some((p) => p.to === ROUNDTABLE));
+    const ask = sent.find((p) => p.to === ROUNDTABLE), [button] = buttons(ask);
+    assert.match(said(ask), /Red and Blue have 1 vote each/);
+    pingsOnly(ask, '', 'the question to the officials');
+    assert.strictEqual(button.label, 'Vote again (2 days)');
+    for (const held of [MEMBER, MOD]) assert.match(said((await press('eve', button.custom_id, { on: ask.id, channel: ROUNDTABLE, ...held })).replies[0]), /Only officials/);
+    assert.strictEqual(open(), undefined);
+    const i = await press('ben', button.custom_id, { on: ask.id, channel: ROUNDTABLE, ...ADMIN });
+    assert.deepStrictEqual([open().question, open().choices, open().runoffOf, i.replies.length], ['Run-off: Which banner next?', ['Red', 'Blue'], first.id, 1]);
+    await until('its message leads to the run-off', () => { const p = posted.find((m) => m.id === ask.id).payload; return !buttons(p).length && said(p).includes(open().messageId); });
+    await until('and the result does', () => said(posted.find((m) => m.id === state().past.at(-1).resultId).payload).includes(open().messageId));
+    await say('ben', '!picvote cancel real', ADMIN);
+    await until('and no longer once it is cancelled', () => !/second vote/.test(said(posted.find((m) => m.id === state().past.at(-1).resultId).payload)));
+});
+
+test('the last call goes where the daily reset goes, and the officials are asked where sendToOfficials() writes', () => {
+    assert.strictEqual(wiring.generalId(), RESET);
+    assert.deepStrictEqual(wiring.officialIds(), [ROUNDTABLE, DEBUG]);
+});
+
 test('!help names it for members and admins, and still fits in an embed', async () => {
     for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
         const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
@@ -558,7 +616,7 @@ test('!help names it for members and admins, and still fits in an embed', async 
 
 test('the vote only ever writes its own state file, never the knowledge base or the hero vote', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['picture-vote']);
-    assert.deepStrictEqual(Object.keys(state()).sort(), ['drafts', 'mailings', 'open', 'past', 'quiet']);
+    assert.deepStrictEqual(Object.keys(state()).sort(), ['drafts', 'fixes', 'mailings', 'offers', 'open', 'past', 'quiet']);
 });
 
 test('nothing but the picture downloads touched the network', () => {
