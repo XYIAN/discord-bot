@@ -111,8 +111,9 @@ model real questions and asserts on the answers. It costs money and takes about
 
 ## Releases and deploys
 
-Railway deploys every push to `main` ([railway.json](railway.json)) and probes
-`GET /health`.
+Railway deploys every push to `main` and probes `GET /health`. How it builds, starts
+and restarts the bot stands in the service's settings:
+[docs/ENV-AND-CHANNELS.md](xyian-bot-project/docs/ENV-AND-CHANNELS.md#railway-settings).
 
 `xyian-bot-project/CHANGELOG.md` is the only version source. A release is a new
 `## [x.y.z]` section at the top of that file; `package.json` carries no version.

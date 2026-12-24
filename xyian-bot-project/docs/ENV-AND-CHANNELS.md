@@ -79,6 +79,19 @@ CONTRIBUTORS=c1=<Discord user id>:<username>, c2=<Discord user id>:<username>
 - Keep it out of the repo, screenshots and issues, the same as a token. How it is used
   and checked: [FACT-SYNC.md](FACT-SYNC.md#who-a-contributor-is-keys-not-ids).
 
+## Railway settings
+
+They stood in `railway.json` until 24 December 2026. Railway stops reading that file on 1 January 2027, so
+they are in the service's own **Settings** now, and only there. Nothing in this repo changes them, and no test
+sees them.
+
+| Setting | Value | Why |
+|---|---|---|
+| Builder | Nixpacks | It picks Node 24 from `engines` in `package.json`. Railway calls it deprecated. After a change to another one: `!picvote preview` with three pictures in `#beta-testing`, because `sharp` has to work there too |
+| Start command | `node xyian-bot-project/bot.js` | Never through npm: npm reports an ordinary restart as a crash |
+| Health check | `/health`, 30 seconds | A version that does not come up is thrown away, and the one before it goes on running |
+| Restart policy | On failure, 10 times | |
+
 ## Channel IDs (hardcoded in bot)
 
 | Purpose | Channel name | ID |

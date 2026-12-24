@@ -1,8 +1,8 @@
 'use strict';
 
-// The HTTP surface Railway probes. One route, GET /health, which railway.json
-// names as `healthcheckPath`: a non-200 here fails the deploy and, after the
-// retries, restarts the container.
+// The HTTP surface Railway probes. One route, GET /health, which the service's
+// settings in Railway name as the health check: a non-200 here fails the deploy,
+// and the version before it goes on running.
 //
 // It lives outside bot.js so a test can start it. bot.js cannot be required
 // from a test (it logs in to Discord on load), which left the one endpoint the
