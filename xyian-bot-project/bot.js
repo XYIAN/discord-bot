@@ -40,6 +40,7 @@ const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
+const rankCard = require('./lib/rank-card');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createLaneReminder } = require('./lib/lane-reminder');
 const gameNight = require('./lib/game-night');
@@ -719,6 +720,31 @@ function thanksTotal(userId) {
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
 }
 
+/**
+ * The rank card of a member (lib/rank-card.js): { picture, card }. Null when there is none in time, or when the bot may not
+ * send a file into `channel`. A rank is then told in words only, as it was before there were cards.
+ */
+const rankCards = rankCard.createRankCards();
+async function rankCardFor(user, guild, channel) {
+    try {
+        const mine = channel.permissionsFor?.(client.user);
+        if (mine && !mine.has('AttachFiles')) return null;
+        const member = guild ? await guild.members.fetch(user.id).catch(() => null) : null, shown = member || user;
+        if (isForgotten(user.id)) return null;
+        const card = rankCard.cardOf({
+            id: user.id, name: shown.displayName || user.username,
+            view: achievements.rankView(achievementState, TRACKS, user.id, { hide: hiddenStats(channel) }),
+            board: achievements.leaderboard(achievementState, TRACKS, 'community', Infinity) || [],
+            month: Boolean(member && member.roles.cache.some((r) => r.name === monthlyAward.AWARD_ROLE)),
+        });
+        const picture = await rankCards.get(user.id, card, shown.displayAvatarURL({ extension: 'webp', forceStatic: true, size: 512 }));
+        return isForgotten(user.id) ? null : { picture, card };                 // it can have been typed meanwhile
+    } catch (e) {
+        console.error(`🖼️ No rank card for ${user.username}, so only the words: ${e.message}`);
+        return null;
+    }
+}
+
 /** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`, and the quiz until there is one. */
 function hiddenStats(channel) {
     const quietThanks = achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) });
@@ -770,13 +796,18 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
         const lines = [];
         for (const it of tiers) lines.push(`${it.achievement.emoji} Promoted to **${it.achievement.role}** — ${it.achievement.description} in ${TRACKS[it.trackId].name}`);
         for (const it of badges) lines.push(`${it.achievement.emoji} **${it.achievement.name}** — ${it.achievement.description}${it.achievement.role ? ` · role **${it.achievement.role}**` : ''}`);
+        const posted = !(forThanks && target.id === channel.id);
+        const card = posted && tiers.length && member ? await rankCardFor(member.user, guild, target) : null;
+        if (isForgotten(userId)) continue;                                      // while the card was drawn
         const embed = new EmbedBuilder()
             .setTitle(tiers.length ? '🏆 Rank up!' : '🏆 Achievement unlocked')
             .setDescription(`<@${userId}>\n${lines.join('\n')}${forThanks && thanks.quiet ? '' : origin}`)
             .setColor(tiers.length ? 0xffd700 : 0x5865f2)
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
-        if (!(forThanks && target.id === channel.id)) {
-            try { await target.send({ embeds: [embed] }); }
+        if (posted) {
+            const words = { embeds: [embed] }, withCard = card && { embeds: [EmbedBuilder.from(embed).setImage(`attachment://${rankCard.FILE}`)], files: [rankCard.fileOf(card.picture)] };
+            // Refused with the picture: then without. Only after a clear no, or the post could be there twice.
+            try { await target.send(withCard || words).catch((e) => { if (withCard && e.status >= 400 && e.status < 500) return target.send(words); throw e; }); }
             catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
         }
         // DM mirror for EVERY unlock, badges included — tiers used to be the
@@ -2828,7 +2859,7 @@ const forgetDesk = createForgetDesk({
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
     saveState: stateStore.saveState,
-    memory: [conversationHistory, visionCooldown, suggestCooldown],
+    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept],
     seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
     people: () => parseContributors(process.env.CONTRIBUTORS).people,
     ownerId: configuredOwnerId,
@@ -2847,8 +2878,9 @@ const forgetDesk = createForgetDesk({
 // ── What members look up ────────────────────────────────────────────────────
 // The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
 
-/** `!rank`, for anybody. */
+/** `!rank`, for anybody: the card, and in words what is not on it. Without a card everything in words. It can take 4 seconds. */
 async function rankAnswer(targetUser, channel) {
+    const shown = await rankCardFor(targetUser, channel.guild || home.of(client), channel);
     const hide = hiddenStats(channel);
     const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
     const community = view.tracks.find((t) => t.id === 'community');
@@ -2872,6 +2904,12 @@ async function rankAnswer(targetUser, channel) {
         return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
     });
     const perks = achievementTracks.perksFor(achievementState, targetUser.id).map((p) => `${p.emoji} \`${p.usage}\``);
+    if (shown) return rankCard.answer(shown.picture, shown.card, { userId: targetUser.id, lines: [
+        `🎓 Contribution rank: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})`,
+        hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}`,
+        perks.length ? `🔓 Perks: ${perks.join(' ')}` : null,
+        '-# You get points for writing in our channels, one a minute at most. `!achievements` shows the badges.',
+    ] });
     const rankEmbed = new EmbedBuilder()
         .setTitle(`🏅 ${targetUser.username} — ${tierName}`)
         .setDescription(

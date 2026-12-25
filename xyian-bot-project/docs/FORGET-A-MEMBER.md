@@ -80,7 +80,7 @@ quiz, the post about a new quiz badge, a giveaway that is being posted or drawn,
 with somebody else's request or case, also with `!untimeout`. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
-What is only in memory (the last questions to the AI, when somebody may ask again) goes
+What is only in memory (the last questions to the AI, when somebody may ask again, their rank card of the last 5 minutes) goes
 too, except the notes about private messages of an open vote, which go when it closes, and who wrote
 which message during the last hour, which goes with the hour: the trap channel deletes spam by it. The
 other files hold nothing about a member; `NO_MEMBER_DATA` in
@@ -159,7 +159,7 @@ they are playing names them if it closes before that.
   channel. It no longer knows the posts of requests that were answered more than 30 days ago, or before version
   3.55.0, nor those of trap channel cases that ended more than 30 days ago. The result of a giveaway goes on naming who won
   and who started it, and the results of closed quizzes who played. The welcome in `#general` and the line in
-  `#cross-server` stay too, and so do the posts about quiz badges, and the bot's answers
+  `#cross-server` stay too, and so do the posts about quiz badges, the rank cards with their name and avatar, and the bot's answers
   to commands with a tag of them, like "On the list now: @user" after `!waiting @user`.
 - **The web page of a vote.** It never says who voted or who sent a picture in, but a picture of theirs can be on
   it, with the name they gave it. `!picvote page remove` deletes the page of the open vote with all its pictures, and

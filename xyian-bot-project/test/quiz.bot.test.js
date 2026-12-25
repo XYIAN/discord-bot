@@ -44,6 +44,7 @@ let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn', 'error']) quiet[k] = console[k];
 require('../lib/home-server').id = 'g';                 // the server these tests play in
+require('../lib/draw-apart').drawApart = async () => { throw new Error('nothing is drawn in this test'); };     // so `!rank` answers in words. With its card: rank-card.bot.test.js
 
 const target = { client: { options: Options.createDefault() } };
 const body = (p) => new MessagePayload(target, typeof p === 'string' ? { content: p } : p).resolveBody().body;
