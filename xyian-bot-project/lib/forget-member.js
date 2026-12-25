@@ -460,6 +460,7 @@ const NO_MEMBER_DATA = {
     'hero-vote': 'the polls and how many votes each hero got; who voted is only known to Discord',
     'lane-reminder': 'since when it is on, and the ids of the bot\'s own posts; not who turned it on',
     'event-list': 'ids of the bot\'s own events in the event list of the server; who pressed "Interested" is only known to Discord',
+    menu: 'where the buttons of `!menu post` are: ids of the bot\'s own posts; not who posted them',
     'game-night': 'where the poll is and which evenings it offers; the bot never asks Discord who voted',
     'reaction-role-messages': 'ids of the bot\'s own posts',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',

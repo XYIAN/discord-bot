@@ -14,6 +14,7 @@ process.env.PORT = '0';
 const assert = require('assert');
 const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
+const { helpAbout } = require('./fixtures/help');
 
 const DEBUG = '1424329611969433703', VOTES = '1585131714437451866', GENERAL = 'general-id', RESET = '1419944149410648115';
 const saved = {};
@@ -95,10 +96,10 @@ test('the daily reset in #general mentions the open vote', async () => {
 test('the vote only ever writes its own file, never the knowledge base', () => {
     assert.deepStrictEqual(Object.keys(saved).filter((name) => /vote|knowledge/.test(name)), ['hero-vote']);
 });
-test('!help names it and still fits in an embed', async () => {
-    const help = (await say('ana', '!help')).reply.embeds[0].data.description;
-    assert.match(help, /!herovote/);
-    assert.ok(help.length <= 4096, `${help.length} characters`);
+test('!help names it for members, officials and the owner', () => {
+    const { members, officials, owner } = helpAbout(/!herovote/);
+    assert.deepStrictEqual([members, officials, owner].map((l) => l.length), [1, 1, 1]);
+    assert.match(owner[0], /^`!herovote on` \/ `off`/);
 });
 
 (async () => {

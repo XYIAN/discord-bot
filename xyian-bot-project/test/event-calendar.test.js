@@ -60,7 +60,12 @@ test('the sign-up comes back every Monday for the 12 rounds the knowledge base g
 });
 
 test('a length is told only where no end is printed, and Season 6 has the one the bot answers', () => {
-    for (const e of EVENTS.filter((x) => x.lasts)) assert.ok(e.end === null && e.told !== 'always' && /^[A-Z].*\.$/.test(e.lasts), e.name);
+    for (const e of EVENTS.filter((x) => x.lasts)) {
+        assert.ok(e.end === null && e.told !== 'always' && /^[A-Z].*\.$/.test(e.lasts), e.name);
+        // /events does not say that it may be over already, so it has to go away on the day after that length.
+        const [, count, unit] = /(\d+) (week|day)s?\b/.exec(e.lasts);
+        assert.strictEqual(parseDay(e.told), parseDay(e.start) + count * (unit === 'week' ? 7 : 1) - 1, `${e.name}: told and lasts`);
+    }
     const season = EVENTS.find((e) => e.name === 'Guild Expedition Season 6');
     assert.ok(season.lasts && knowledge.guild.guild_expedition.season_structure.startsWith(season.lasts.slice(0, -1)), 'the same words');
 });

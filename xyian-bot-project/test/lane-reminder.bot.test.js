@@ -15,6 +15,7 @@ process.env.PORT = '0';
 const assert = require('assert');
 const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
+const { helpAbout } = require('./fixtures/help');
 
 // The bot believes it is the evening of Thursday, 31 December 2026, in Europe: 19:30 UTC, an hour and a half after the post was due.
 const realNow = Date.now, shift = Date.parse('2026-12-31T19:30:00Z') - realNow();
@@ -128,17 +129,11 @@ test('the owner turns it off', async () => {
     assert.match((await say('owner', '!lanes off')).reply.content, /is \*\*off\*\*\. No new ones go out/);
     assert.strictEqual(saved['lane-reminder'].enabledAt, null);
 });
-test('!help has one short line for officials and one with the owner\'s commands, and still fits in an embed', async () => {
-    const { title, description, fields, footer } = (await say('ana', '!help')).reply.embeds[0].data;
-    const linesOf = (text) => text.split('\n').filter((line) => /\blanes?\b/i.test(line));
-    const officials = description.slice(description.indexOf('**XYIAN OFFICIAL / ProjectXY Official / Admin:**'));
-    assert.deepStrictEqual(linesOf(description), ['`!lanes` — The next lane reminder (`!lanes preview` shows the post)']);
-    assert.deepStrictEqual(linesOf(officials), linesOf(description), 'under the roles that may use it');
-    assert.deepStrictEqual(fields.filter((f) => linesOf(`${f.name}\n${f.value}`).length).map((f) => [f.name, linesOf(f.value)]), [['Owner only', ['`!lanes on` / `off` — The lane reminder on Thursdays']]]);
-    assert.ok(description.length <= 4096, `${description.length} characters`);
-    assert.ok(fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
-    const all = title.length + description.length + footer.text.length + fields.reduce((sum, f) => sum + f.name.length + f.value.length, 0);
-    assert.ok(all <= 6000, `${all} characters in the whole embed`);
+test('!help has one line for officials and one with the owner\'s commands', () => {
+    assert.deepStrictEqual(helpAbout(/\blanes?\b/i), {
+        officials: ['`!lanes`: The next lane reminder (`!lanes preview` shows the post)'],
+        owner: ['`!lanes on` / `off`: The lane reminder on Thursdays'],
+    });
 });
 
 (async () => {

@@ -19,6 +19,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { Client, Collection, MessagePayload, Options } = require('discord.js');
 const stateStore = require('../lib/state-store');
+const { helpAbout } = require('./fixtures/help');
 
 const VOTES = '1585131714437451866', DEBUG = '1424329611969433703', ROUNDTABLE = '1498069222801277038', LAB = '1600000000000000001';
 const SERVER = '1600000000000000009', OFFICIAL_ROLE = '1600000000000000008', MOD_ROLE = '1600000000000000007', APP = '1600000000000000006';
@@ -208,11 +209,8 @@ test('the wiring: one listener for clicks, one setting for the channel, a state 
     const source = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
     assert.match(source, /setInterval\(pictureCollect\.tick, 60 \* 1000\);\n\s*pictureCollect\.tick\(\);/, 'it is looked after once a minute, and right after the start');
 });
-test('!help names it', async () => {
-    const [reply] = await say(BEN, '!help', ADMIN);
-    const all = JSON.stringify(reply.body.embeds);
-    assert.match(all, /`!picvote collect <question>`/);
-    assert.ok(reply.body.embeds.every((e) => (e.description || '').length <= 4096));
+test('!help names it, for officials', () => {
+    assert.deepStrictEqual(Object.keys(helpAbout(/`!picvote collect <question>`/)), ['officials']);
 });
 test('nothing but the pictures was loaded', () => {
     assert.ok(fetched.length >= 4 && fetched.every((url) => url.startsWith('https://cdn.invalid/')), JSON.stringify(fetched));

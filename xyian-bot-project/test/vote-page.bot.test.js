@@ -25,6 +25,9 @@ function child() {
     const seen = {};
     desk.createPictureVote = (deps) => { seen.site = deps.pages && deps.pages.site; return createPictureVote(deps); };
     collect.createPictureCollect = (deps) => { seen.web = deps.web; return createPictureCollect(deps); };
+    const help = require('../lib/help'), { overview } = help;
+    let sections;
+    help.overview = (o) => { sections = o.all; return overview(o); };
     let client;
     Client.prototype.login = async function () { client = this; return 'test'; };
     require('../lib/home-server').id = 'g';
@@ -41,6 +44,7 @@ function child() {
             };
             for (const fn of client.listeners('messageCreate')) await fn(message);
         }
+        said['!help'] = Object.values(sections).flatMap((s) => help.embeds(s)).map((e) => e.description).join('\n');
         process.stdout.write(JSON.stringify({ ...seen, said, lines: lines.filter((l) => /web page/i.test(l)) }), () => process.exit(0));
     })();
 }
@@ -64,9 +68,8 @@ function parent() {
     test('with both: votes get pages, members are told when they send in a picture, and only admins can use the command', () => {
         const { site, web, said, lines } = started(INSIDE, `${SITE}/`);
         assert.deepStrictEqual([site, web, lines], [SITE, true, [`✅ Picture votes get a web page: ${SITE}`]]);
-        assert.match(said['!help'], /`!picvote page` — Make its web page again/);
+        assert.match(said['!help'], /`!picvote page`: Make its web page again/);
         assert.match(said['!help'], /`!picvote start [^\n]*public web page/, 'before the start, not after it');
-        assert.ok(said['!help'].length <= 4096, `${said['!help'].length} characters`);
         assert.match(said['!picvote page'], /\*\*XYIAN OFFICIAL\*\*/);
     });
     test('with one of them, or a wrong one: no pages, and one line in the log that says why, without the address', () => {

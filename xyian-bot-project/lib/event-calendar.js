@@ -23,7 +23,7 @@
  *   told       optional, only with `end: null`: the last day on which the AI is told "has started". Without it that is
  *              four weeks, because after that nobody can say whether it still runs. 'always' for a change that stays.
  *   lasts      optional, only with `end: null`: one sentence with the length, when a source prints that but no end. The event
- *              list says it instead of "The game does not say when it ends".
+ *              list and /events say it instead of "The game does not say when it ends". `told` is then its last day.
  * Old entries drop out of the post by themselves and can be deleted any time.
  *
  * The same entries are the events in Discord's own event list (lib/event-list.js), once `!events on` was typed. There a
@@ -229,6 +229,31 @@ function calendarLines(now, events = EVENTS) {
     return lines;
 }
 
+/** The last day on which anybody may still name it: its end, or how long an event without one is told as "has started". */
+function lastDay(e) {
+    if (e.end !== null) return parseDay(e.end);
+    return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
+}
+/** What is on or still to come. Of a weekly event only the present or next round. */
+function notOver(day, events) {
+    const next = new Set();
+    return events.filter((e) => lastDay(e) >= day && (!e.round || (!next.has(e.name) && next.add(e.name))));
+}
+
+/**
+ * For the list that members can open, each part with the first one first. `on` is only what has a known end: without one, nobody
+ * can say that it still runs, only that it has `started`. `changed`: a change that stays. It is news for as long as those.
+ */
+function nowAndNext(now, events = EVENTS) {
+    const day = Math.floor(now / DAY_MS), changes = (e) => e.told === 'always', old = (e) => changes(e) && parseDay(e.start) + STARTED_DAYS < day;
+    const shown = notOver(day, events.filter((e) => parseDay(e.start) !== null)).filter((e) => !old(e)).sort((a, b) => a.start.localeCompare(b.start));
+    const begun = shown.filter((e) => parseDay(e.start) <= day);
+    return {
+        on: begun.filter((e) => e.end !== null), started: begun.filter((e) => e.end === null && !changes(e)), changed: begun.filter((e) => e.end === null && changes(e)),
+        next: shown.filter((e) => !begun.includes(e)),
+    };
+}
+
 /**
  * The same events for the AI, which cannot be trusted to compare two dates: what has started and what has not is worked
  * out here. Of a weekly event only the present or next round. Returns [] when there is nothing to say.
@@ -236,13 +261,7 @@ function calendarLines(now, events = EVENTS) {
 function eventStatus(now, events = EVENTS) {
     const day = gameDay(now);
     const withYear = (iso) => `${dayLabel(parseDay(iso))} ${iso.slice(0, 4)}`;
-    const lastDay = (e) => {
-        if (e.end !== null) return parseDay(e.end);
-        return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
-    };
-    const over = (e) => lastDay(e) < day;
-    const next = new Set();
-    const shown = events.filter((e) => !over(e) && (!e.round || (!next.has(e.name) && next.add(e.name))));
+    const shown = notOver(day, events);
     const started = shown.filter((e) => parseDay(e.start) <= day);
     const list = (some, word) => some.map((e) => `${e.name} (${word} ${withYear(e.start)}${e.end ? ` until ${withYear(e.end)}` : e.told === 'always' ? '' : ', end not announced'})`).join(', ');
     const coming = shown.filter((e) => !started.includes(e));
@@ -256,4 +275,4 @@ function sentence(text) {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };
+module.exports = { EVENTS, calendarLines, eventStatus, nowAndNext, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };

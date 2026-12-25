@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client, Collection, MessagePayload, Options } = require('discord.js');
 const stateStore = require('../lib/state-store');
+const { helpAbout } = require('./fixtures/help');
 
 const DEBUG = '1424329611969433703', LAB = '1600000000000000001', GENERAL = '1600000000000000002';
 const SERVER = '1600000000000000009', OFFICIAL_ROLE = '1600000000000000008', XY_ROLE = '1600000000000000007', PXY_ROLE = '1600000000000000005', APP = '1600000000000000006';
@@ -188,18 +189,11 @@ test('the wiring: its presses are answered once, it has a state file of its own,
     assert.match(source, /setupPictureVote\(\);\n[^]{0,200}setupGiveaways\(\);/, 'and that is started with the others');
     assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8'), /^xyian-bot-project\/data\/giveaway\.json$/m);
 });
-test('!help names it, and fits into what Discord takes', async () => {
-    const [reply] = await say(BEN, '!help', ADMIN);
-    const [e] = reply.body.embeds;
-    assert.strictEqual(e.description.split('**XYIAN OFFICIAL / ProjectXY Official / Admin:**')[1].split('\n').filter((l) => /giveaway/i.test(l)).join(), '`!giveaway` — Run a giveaway (type just this to see how)', 'one line for those who may use it, because six new features have to fit in here');
-    assert.ok(!/giveaway/i.test(JSON.stringify(e.fields)));
+test('!help names it once, for those who may use it, and `!giveaway` says the rest', async () => {
+    assert.deepStrictEqual(helpAbout(/giveaway/i), { officials: ['`!giveaway`: Run a giveaway (type just this to see how)'] });
     const how = said((await say(BEN, '!giveaway', ADMIN))[0].body);
     for (const part of ['!giveaway 500 gems | 2 | 3 days | pxy', '!giveaway test', '!giveaway list']) assert.ok(how.includes(part), part);
     assert.match(said((await say(BEN, '!giveaway list', ADMIN))[0].body), /`!giveaway end [^]*`!giveaway cancel [^]*`!giveaway reroll /);
-    assert.ok(e.description.length <= 4096, `${e.description.length} characters`);
-    assert.ok(e.fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
-    const whole = e.title.length + e.description.length + e.footer.text.length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
-    assert.ok(whole <= 6000, `${whole} characters together`);
 });
 
 (async () => {

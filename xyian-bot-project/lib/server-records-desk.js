@@ -165,6 +165,8 @@ function createRecordDesk(deps) {
         submit, list, approve, reject, remove, replace,
         isRecordId: (argText) => R.parseRecordId(argText) !== null,
         held: () => R.recordsHeld(state),
+        /** The answer to `!records`, for /records. */
+        board: () => ({ embeds: [R.recordsEmbed(state)] }),
     };
 }
 

@@ -77,6 +77,9 @@ const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
 const { createAppCommands } = require('./lib/app-commands');
+const menuTexts = require('./lib/menu');
+const { createMenu } = require('./lib/menu-desk');
+const helpTexts = require('./lib/help');
 const privateChats = require('./lib/private-chats');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
@@ -2402,15 +2405,6 @@ const gameNightDesk = createGameNight({
     officialIds,
 });
 
-/**
- * Whoever can open the channel reads the answer to `!help`, so the secret is only in it in the two
- * channels where the owner works on the bot. "Hidden from @everyone" alone is not enough: the
- * channels of the guild are, and all of the guild reads them.
- */
-const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author)
-    && [CONFIG.channels.debugLogs, CONFIG.channels.betaTesting].includes(channel.id)
-    && channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false;
-
 function setupGameNight() {
     setInterval(gameNightDesk.tick, 60 * 1000);
     gameNightDesk.tick();
@@ -2551,6 +2545,34 @@ function setupOpenRequests() {
     requestDesk.tick();
 }
 
+// ── The menu ────────────────────────────────────────────────────────────────
+// What members look up, behind a tap: the / commands, `!menu`, the buttons that stay in a channel, and the sections of
+// `!help`. lib/menu.js and lib/help.js have the texts, lib/menu-desk.js the Discord half.
+
+/** More lines for `!help`, by section: see lib/help.js. `taps`: more / commands, as [name, what it does]. */
+const HELP_EXTRA = { taps: [], members: [], ai: [], contributors: [], officials: [], owner: [] };
+const helpSections = ({ isOwner: owner }) => helpTexts.sections({
+    mention: appCommands.mention, visionRoles: CONFIG.visionTrustedRoleNames, webPages: Boolean(votePages), extra: HELP_EXTRA,
+    secret: owner ? gameNight.text.help() : null,               // for nobody else, see lib/game-night.js
+});
+
+/** The bot answers no command there. */
+const isRecruitChannel = ({ id, name }) => id === CONFIG.channels.guildRecruit || Boolean(name) && name.toLowerCase().includes('recruit');
+const isTrap = ({ id }) => id === CONFIG.channels.trap;
+
+const menu = createMenu({
+    client,
+    state: stateStore.loadState('menu', null),
+    save: (state) => stateStore.saveState('menu', state),
+    answers: { rank: rankAnswer, badges: badgesAnswer, board: leaderboardAnswer, vote: () => pictureVote.overview(), records: () => recordDesk.board() },
+    mayShow: (channel) => [channel, channel.isThread?.() && channel.parent].every((c) => !c || !(isRecruitChannel(c) || isTrap(c))),
+    isOwner,
+    help: helpSections,
+    overview: () => helpTexts.overview({ all: helpSections({ isOwner: false }), mention: appCommands.mention, legalUrl: LEGAL_URL, more: HELP_EXTRA.taps }),
+    aiUrl: `https://discord.com/channels/${home.id}/${CONFIG.channels.archAi}`,
+    notify: null,
+});
+
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
 // The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
 // The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
@@ -2562,10 +2584,11 @@ const DESKS = {
     'tc:': trapChannel,
     'qz:': quiz,
     'gw:': giveaways,
+    'mn:': menu,
 };
 
 // Discord's own commands (lib/app-commands.js). Each feature brings its own list.
-const appCommands = createAppCommands({ commands: [] });
+const appCommands = createAppCommands({ commands: [...menu.commands] });
 
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => (appCommands.handles(i) ? appCommands.run(i) : DESKS[String(i.customId).slice(0, 3)]?.interaction(i))));
 
@@ -2695,6 +2718,7 @@ const newcomers = createNewcomers({
     emoji: CONFIG.reactionRole.emoji,
     generalId: () => postTargets().general,
     crossServerId: () => postTargets().crossServer,
+    under: menuTexts.welcomeRow(),
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
     isCaught: (userId) => trapChannel.isCaught(userId),
@@ -2846,6 +2870,7 @@ const forgetDesk = createForgetDesk({
 
 // ── What members look up ────────────────────────────────────────────────────
 // The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
+// When a / command does what a text sends members to, name that one, with appCommands.mention(): one tap, and only they see the answer.
 
 /** `!rank`, for anybody. */
 async function rankAnswer(targetUser, channel) {
@@ -2879,7 +2904,7 @@ async function rankAnswer(targetUser, channel) {
             `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
             (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
             (others.length ? others.join('\n') + '\n' : '') +
-            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
+            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}**. See yours: ${appCommands.mention('badges')}` +
             (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
         )
         .setColor(ladder.current ? 0xffd700 : 0x808080)
@@ -2897,10 +2922,10 @@ function leaderboardAnswer(trackId) {
     const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
     const lbEmbed = new EmbedBuilder()
         .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
-        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.* ${trackId === 'community' ? '`!lb cross` for #cross-server' : '`!lb` for the community board'}`)
+        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.*\nYour own rank: ${appCommands.mention('rank')}\n${trackId === 'community' ? '#cross-server has its own: pick it in' : 'The one for everybody:'} ${appCommands.mention('leaderboard')}`)
         .setColor(0x00FFFF)
         .setTimestamp()
-        .setFooter({ text: 'XYIAN Bot — !rank to check your own progress' });
+        .setFooter({ text: 'XYIAN Bot' });
     return { embeds: [lbEmbed] };
 }
 
@@ -2935,10 +2960,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     const isAIChannel = message.channel.id === CONFIG.channels.archAi;
 
     // Ignore recruit channels entirely
-    if (message.channel.id === CONFIG.channels.guildRecruit) return;
-    if (message.channel.name && message.channel.name.toLowerCase().includes('recruit')) return;
+    if (isRecruitChannel(message.channel)) return;
 
-    // General chat: only !help and !menu
+    // General chat: only these commands
     if (isGeneralChat(message.channel)) {
         const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records', 'giveaway', 'giveaways'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
@@ -2968,89 +2992,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 return message.reply(`🏓 Pong! v${BOT_VERSION} — ${countFacts()} facts loaded`);
 
             case 'help':
-            case 'menu': {
-                const embed = new EmbedBuilder()
-                    .setTitle('🤖 XYIAN Bot — Commands')
-                    .setDescription(
-                        '**Everyone:**\n' +
-                        '`!ping` — Bot status\n' +
-                        '`!help` / `!menu` — This message\n' +
-                        '`!contributors` — Leaderboard of top contributors\n' +
-                        '`!contributions` — Approved contributions + each member\'s tier\n' +
-                        '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
-                        '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
-                        '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
-                        '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
-                        '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
-                        '`!motm` — Member of the Month: past winners and how it works\n' +
-                        '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
-                        '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
-                        '`!quiz` — The open quiz, or the last result\n' +
-                        '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
-                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
-                        '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
-                        'Just ask about Archero 2. No access? Type 🤖 in #community-ai-discussion\n' +
-                        '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
-                        '`!suggest <text>` — Suggest a correction or new info\n\n' +
-                        '**🎓 Arch Scholar** (5 approved suggestions):\n' +
-                        '`!addfact <text>` — Add a fact to the knowledge base\n' +
-                        '`!opinion <text>` — Share a gameplay opinion or theory\n' +
-                        '`!faq` — View knowledge categories\n' +
-                        '`!listfacts` — Browse custom facts\n' +
-                        '`!listopinions` — Browse community opinions\n\n' +
-                        '**🧙 Arch Sage** (15 approved suggestions):\n' +
-                        '`!removefact <number>` — Remove a custom fact\n' +
-                        '`!removeopinion <number>` — Remove an opinion\n\n' +
-                        '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
-                        '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
-                        '`!edit <#> <text>` — Fix the text before approval\n' +
-                        '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
-                        '`!reject <#> [reason]` — Reject a suggestion\n' +
-                        '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
-                        '`!waiting` — Who waits to be verified (`!waiting @user` adds somebody)\n' +
-                        '`!grant @user` — Give AI access (the AI Enabled role)\n' +
-                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
-                        '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
-                        '`!role @user add|remove <role>` — Add or remove a role\n' +
-                        '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
-                        '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off picture votes, open and past\n' +
-                        '`!usage [days]` — What the AI has cost (default 7 days)\n\n' +
-                        '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
-                        '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
-                        '`!ban @user [reason]` — Ban a member\n' +
-                        '`!unban <user id> [reason]` — Lift a ban\n' +
-                        '`!removerecord R<#> [reason]` — Take back a wrong server record\n' +
-                        '`!setupreaction` — Post a reaction-role message\n' +
-                        '`!recruit` — Send guild recruitment now\n' +
-                        '`!post-guild-requirements` — Post guild requirements embed\n' +
-                        '`!reset` — Send daily reset now\n' +
-                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
-                        '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
-                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
-                        '`!picvote edit` — New words or more days for the open vote\n' +
-                        (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
-                        '`!picvote collect <question>` — Let members send in the pictures\n' +
-                        '`!quiz test` / `start` / `close real` — Run the quiz\n' +
-                        '`!giveaway` — Run a giveaway (type just this to see how)'
-                    )
-                    // A section of its own: the text above may have 4096 characters, and new commands go in there.
-                    .addFields({ name: 'Owner only', value:
-                        '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
-                        '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
-                        '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
-                        '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
-                        '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote\n' +
-                        '`!lanes on` / `off` — The lane reminder on Thursdays\n' +
-                        '`!quiz on` / `off` — The weekly quiz\n' +
-                        '`!events` — The game\'s events in the server\'s event list (also `preview`, `on`, `off`)' +
-                        (helpNamesGameNight(message) ? `\n${gameNight.text.help()}` : '') })
-                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
-                    .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
-                return message.reply({ embeds: [embed] });
-            }
+                return menu.helpCommand(message);
+
+            case 'menu':
+                if (menu.needs(argText) && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `menu ${menuTexts.actionOf(argText)}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return menu.command(message, argText);
 
             case 'faq': {
                 if (!canMemberDo(message.member, 'canListFacts') && !isDM) {
@@ -4249,12 +4195,8 @@ client.once('clientReady', async () => {
         try {
             const changelogChannel = await client.channels.fetch(CONFIG.channels.changelog);
             if (changelogChannel) {
-                const recent = await changelogChannel.messages.fetch({ limit: 1 });
-                const lastPost = recent.first();
-                const lastTitle = lastPost?.embeds?.[0]?.title || '';
-                const alreadyPosted = lastTitle.includes(`v${BOT_VERSION}`);
-
-                if (alreadyPosted) {
+                const recent = await changelogChannel.messages.fetch({ limit: 100 });
+                if (changelog.isPosted([...recent.values()], { version: BOT_VERSION, botId: client.user.id })) {
                     changelogStatus = `⏭️ v${BOT_VERSION} already posted — skipped`;
                     console.log(`📋 Changelog v${BOT_VERSION} already posted — skipping`);
                 } else {
@@ -4316,6 +4258,7 @@ client.once('clientReady', async () => {
     setupOpenRequests();
     trapChannel.start();
     setupGiveaways();
+    menu.start();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make
