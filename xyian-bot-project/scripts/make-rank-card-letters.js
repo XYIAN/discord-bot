@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Make the letters of the rank card: assets/rank-card/letters-*.webp and letters.json.
+// Make the letters of the rank card: assets/rank-card/letters-*.png and letters.json.
 //
 //   node xyian-bot-project/scripts/make-rank-card-letters.js <folder of the package @fontsource/montserrat>
 //

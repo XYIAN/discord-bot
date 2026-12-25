@@ -216,6 +216,18 @@ test('the bot never loads the library or the drawing itself', () => {
     assert.strictEqual(out.trim(), 'true 0');
 });
 
+test('every picture that a text about the card names is there', () => {
+    const root = path.join(__dirname, '..'), art = fs.readdirSync(path.join(root, 'assets', 'rank-card')), named = [];
+    for (const file of ['lib/rank-card.js', 'lib/rank-card-draw.js', 'scripts/make-rank-card-art.js', 'scripts/make-rank-card-letters.js', 'scripts/README.md']) {
+        for (const [name] of fs.readFileSync(path.join(root, file), 'utf8').matchAll(/\b(?:letters|back|ring|bar|month)(?:-(?:\*|\$\{[^}]*\}))?\.(?:webp|png|json)\b/g)) named.push([file, name]);
+    }
+    assert.ok(named.length > 8, `only ${named.length} found`);
+    for (const [file, name] of named) {
+        const like = new RegExp(`^${name.replace('.', '\\.').replace(/\*|\$\{[^}]*\}/, '[a-z]+')}$`);
+        assert.ok(art.some((there) => like.test(there)), `${file} names ${name}`);
+    }
+});
+
 // ── What is kept ────────────────────────────────────────────────────────────
 
 const URL_A = 'https://cdn.discordapp.com/avatars/1/a.webp?size=512';
@@ -251,6 +263,29 @@ test('only so many are kept, and one that went wrong is not', async () => {
     const bad = counting({ fail: 'no paint' });
     for (const all of [2, 4]) { assert.strictEqual(await reason(bad.ask('ana')), 'no paint'); assert.strictEqual(bad.drawn.length, all, 'with the avatar and without, each time anew'); }
     assert.strictEqual(bad.kept.size, 0);
+});
+test('a card goes away by itself, each after its own time, also when nobody asks for one again', async () => {
+    const keepMs = 400, wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const [only, cards] = [1, 2].map(() => R.createRankCards({ limits: { ...LIMITS, keepMs }, loadAvatar: async () => null, draw: async () => Buffer.from('x') }));
+    const until = async (there) => { for (const start = Date.now(); !there();) { assert.ok(Date.now() - start < 5000, 'still kept'); await wait(5); } };
+    await only.get('ana', base(), null); assert.strictEqual(only.kept.size, 1);
+    await cards.get('ana', base(), null); await cards.get('cal', base(), null);
+    await wait(200);
+    const later = Date.now();
+    await cards.get('ben', base(), null); await cards.get('cal', base({ name: 'Mirabel' }), null);
+    await until(() => !cards.kept.has('ana'));
+    if (Date.now() < later + keepMs) assert.deepStrictEqual([...cards.kept.keys()], ['ben', 'cal'], 'the new card of Cal stays longer than the one before');
+    await until(() => !cards.kept.size); await until(() => !only.kept.size);
+    assert.ok(Date.now() >= later + keepMs, 'and none goes too early');
+});
+test('whoever has less time left does not wait longer, also not for a card that somebody else asked for', async () => {
+    const drawn = [], cards = R.createRankCards({ loadAvatar: async () => null, draw: async (card, face, { ms }) => { drawn.push(ms); await new Promise((done) => setTimeout(done, 1500)); return Buffer.from('x'); } });
+    const start = Date.now(), first = cards.get('ana', base(), null);
+    assert.strictEqual(await reason(cards.get('ana', base(), null, start + 100)), 'it took longer than 4 seconds');
+    assert.ok(Date.now() - start < 1200, `${Date.now() - start} ms`);
+    assert.strictEqual(String(await first), 'x', 'and the first one still gets it');
+    await cards.get('ben', base(), null, Date.now() + 3000);
+    assert.ok(drawn.length === 2 && drawn[1] <= 3000, `the drawing gets the rest: ${drawn}`);
 });
 test('without the avatar there is still a card, and the next one tries to load it again', async () => {
     let there = false;

@@ -16,7 +16,7 @@ const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
 const apart = require('../lib/draw-apart');
-const { FILE } = require('../lib/rank-card');
+const { FILE, LIMITS } = require('../lib/rank-card');
 
 const DEBUG = '1424329611969433703', FEED = '1547116531161497600', GENERAL = 'general-id', DAB = '1540418122996121720';
 const V2 = 1 << 15, AVATAR = 'https://cdn.discordapp.com/avatars/1/a.webp';
@@ -49,12 +49,13 @@ require('../bot.js');
 
 const sent = [];
 const payload = (p) => (typeof p === 'string' ? { content: p } : p);
-/** Channels that refuse a file: with the right missing, or with an error from Discord. */
+/** A file is refused: with the right missing (`right`), or with this error from Discord. */
 let refuses = null;
 const channelNamed = (id, name) => ({
     id, name, type: 0, isThread: () => false, sendTyping: async () => {}, permissionsFor: () => ({ has: (what) => !(refuses === 'right' && what === 'AttachFiles') }),
-    send: async (p) => { if (p.files && refuses && refuses.status) throw Object.assign(new Error('refused'), refuses); sent.push({ to: id, ...payload(p) }); return { id: 'sent', react: async () => {} }; },
+    send: async (p) => { mayPost(p); sent.push({ to: id, ...payload(p) }); return { id: 'sent', react: async () => {} }; },
 });
+function mayPost(p) { if (p.files && refuses && refuses !== 'right') throw Object.assign(new Error('refused'), refuses); }
 const channels = Object.fromEntries([[DEBUG, 'debug-logs'], [FEED, 'achievements'], [GENERAL, 'general'], [DAB, 'dab-corner']].map(([id, name]) => [id, channelNamed(id, name)]));
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 client.user = { id: 'elder', username: 'elder', bot: true };
@@ -63,13 +64,15 @@ const roles = new Collection(roleNames.map((name) => [name, { id: name, name }])
 const members = {};
 function member(id, displayName, { msgs = null, held = [], unlocked = [] } = {}) {
     const cache = new Collection(held.map((name) => [name, roles.get(name)]));
-    const displayAvatarURL = (o = {}) => `${AVATAR}?of=${id}&size=${o.size}&kind=${o.extension}&still=${o.forceStatic}`;
-    const user = { id, username: `${id}_name`, displayName: `${id} everywhere`, bot: false, send: async (p) => { sent.push({ to: `dm:${id}`, ...p }); }, displayAvatarURL };
-    members[id] = { id, displayName, user, displayAvatarURL, roles: { cache, add: async (r) => { cache.set(r.id, r); } }, permissions: { has: () => false } };
+    const avatar = (where) => (o = {}) => `${AVATAR}?of=${id}&${where}&size=${o.size}&kind=${o.extension}&still=${o.forceStatic}`;
+    const user = { id, username: `${id}_name`, displayName: `${id} everywhere`, bot: false, send: async (p) => { sent.push({ to: `dm:${id}`, ...p }); }, displayAvatarURL: avatar('everywhere') };
+    members[id] = { id, displayName, user, displayAvatarURL: avatar('here'), roles: { cache, add: async (r) => { cache.set(r.id, r); } }, permissions: { has: () => false } };
     if (msgs !== null) { delete community[id]; Object.assign(A.ensureUser(store, 'community', id, `${id}_name`), { msgs, unlocked: Object.fromEntries(['first-words', ...unlocked].map((k) => [k, 'x'])) }); }
     return members[id];
 }
-const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: roles } };
+/** How long Discord takes to say who a member is. */
+let lookup = 0;
+const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (lookup) await new Promise((done) => setTimeout(done, lookup)); if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: roles } };
 client.guilds.cache.set('g', guild);
 let t = Date.parse('2026-12-24T20:00:00Z'), id = 1;
 async function say(from, text, { channel = GENERAL, tagged = [] } = {}) {
@@ -79,7 +82,7 @@ async function say(from, text, { channel = GENERAL, tagged = [] } = {}) {
         id: String(id++), author: members[from].user, member: members[from], guild, guildId: 'g', channel: channels[channel], content: text,
         createdTimestamp: t, webhookId: null, system: false, partial: false, reference: null, attachments: new Collection(), embeds: [], reactions: { cache: new Collection() },
         mentions: { repliedUser: null, users: new Collection(tagged.map((u) => [u.id, u.user || u])), members: new Collection() },
-        reply: async (p) => { sent.push({ to: channel, reply: true, ...payload(p) }); return { id: 'r', react: async () => {} }; },
+        reply: async (p) => { mayPost(p); sent.push({ to: channel, reply: true, ...payload(p) }); return { id: 'r', react: async () => {} }; },
     };
     for (const fn of client.listeners('messageCreate')) await fn(message);
     return sent.slice();
@@ -97,19 +100,19 @@ function inWords(post, title) {
 }
 
 const tests = [];
-const test = (name, fn) => tests.push([name, (...a) => { drawing = fine; refuses = null; avatarOf = async () => Buffer.from('face'); for (const k of Object.keys(forgotten)) delete forgotten[k]; return fn(...a); }]);
+const test = (name, fn) => tests.push([name, (...a) => { drawing = fine; refuses = null; lookup = 0; avatarOf = async () => Buffer.from('face'); for (const k of Object.keys(forgotten)) delete forgotten[k]; return fn(...a); }]);
 
 test('!rank, drawn for real: one picture, then who it is and only what is not on the card', async () => {
     drawing = drawForReal;
     avatarOf = () => sharp({ create: { width: 512, height: 512, channels: 3, background: { r: 230, g: 30, b: 30 } } }).webp().toBuffer();
-    member('ana', 'Lady Rowan', { msgs: 1851, unlocked: ['tier:Arch Tactician', 'tier:Arch Veteran'] }); member('zoe', 'Zoe', { msgs: 9000, unlocked: ['tier:Arch Warlord'] });
+    member('ana', 'Lady Rowan', { msgs: 1851, held: ['Arch Veteran'], unlocked: ['tier:Arch Tactician', 'tier:Arch Veteran'] }); member('zoe', 'Zoe', { msgs: 9000, unlocked: ['tier:Arch Warlord'] });
     const post = replyOf(await say('ana', '!rank'));
     assert.strictEqual(post.flags, V2);
     assert.deepStrictEqual(post.components.map((c) => c.type), [12, 10]);
     assert.deepStrictEqual(post.components[0], { type: 12, items: [{ media: { url: `attachment://${FILE}` } }] });
     assert.strictEqual(wordsOf(post), '🏅 <@ana> is **Arch Veteran**\n🎓 Contribution rank: **none yet** (0 approved suggestions)\n🙏 Thank-you points: **0**\n🔓 Perks: 🎉 `!cheer @user [why]` 🔦 `!spotlight @user` 🤖 `!invite-ai @user`\n-# You get points for writing in our channels, one a minute at most. `!achievements` shows the badges.');
     assert.deepStrictEqual(post.allowedMentions, { parse: [] });
-    assert.deepStrictEqual(loaded, [`${AVATAR}?of=ana&size=512&kind=webp&still=true`], 'the one they have in this server, small and without movement');
+    assert.deepStrictEqual(loaded, [`${AVATAR}?of=ana&here&size=512&kind=webp&still=true`], 'the one they have in this server, small and without movement');
     const { card } = drawn[0], { width, height, format } = await sharp(post.files[0].attachment).metadata();
     assert.deepStrictEqual([format, width, height], ['webp', 1200, 675]);
     const [red, green] = await sharp(await sharp(post.files[0].attachment).extract({ left: 212, top: 232, width: 40, height: 40 }).toBuffer()).resize(1, 1).raw().toBuffer();
@@ -148,7 +151,7 @@ test('no picture: the answer as it always was, and one line in the log', async (
     drawing = async () => { throw new Error('no paint'); };
     const post = replyOf(await say('cal', '!rank'));
     const text = inWords(post, '🏅 cal_name — Arch Tactician');
-    assert.match(text, /^\*\*187\*\* community points \(messages across the server, 1\/min\)\n█+░+ 187\/300 → next: \*\*Arch Veteran\*\* \(113 to go\)\n\n🎓 Contribution: \*\*none yet\*\* \(0 approved suggestions\)\n🙏 Thank-you points: [^\n]*\n\n🏆 Badges: \*\*1\/\d+\*\* — `!achievements` for the list/);
+    assert.match(text, /^\*\*187\*\* community points \(messages across the server, 1\/min\)\n█+░+ 187\/300 → next: \*\*Arch Veteran\*\* \(113 to go\)\n\n🎓 Contribution: \*\*none yet\*\* \(0 approved suggestions\)\n🙏 Thank-you points: [^\n]*\n\n🏆 Badges: \*\*1\/\d+\*\*/);
     assert.deepStrictEqual(failures(), ['error: 🖼️ No rank card for cal_name, so only the words: no paint']);
 });
 test('a drawing that takes too long: the words come after about 4 seconds', async () => {
@@ -159,12 +162,50 @@ test('a drawing that takes too long: the words come after about 4 seconds', asyn
     assert.ok(Date.now() - start > 3500 && Date.now() - start < 5000, `${Date.now() - start} ms`);
     assert.match(failures()[0], /took longer than 4 seconds/);
 });
+test('Discord is slow to say who it is: that is part of the 4 seconds, and the drawing only gets the rest', async () => {
+    const { ms } = LIMITS, timed = async (who) => { const start = Date.now(), post = replyOf(await say('ana', '!rank', { tagged: [members[who]] })); return [post, Date.now() - start]; };
+    member('kai', 'Kai', { msgs: 3 }); member('lou', 'Lou', { msgs: 3 });
+    LIMITS.ms = 1500;
+    try {
+        lookup = 4000;
+        const [post, took] = await timed('kai');
+        inWords(post, '🏅 kai_name — ArchAddict');
+        assert.ok(took < 3500, `${took} ms`);
+        assert.deepStrictEqual([drawn.length, failures().length], [0, 1]);
+        lookup = 800; drawing = () => new Promise((done) => setTimeout(() => done(Buffer.from('late')), 1000));
+        const [late] = await timed('lou');
+        inWords(late, '🏅 lou_name — ArchAddict');
+        assert.strictEqual(drawn.length, 1);
+        await new Promise((done) => setTimeout(done, 500));                      // so that this drawing is over
+    } finally { LIMITS.ms = ms; }
+});
+test('Discord refuses the answer with the card: the words, once, and one line in the log', async () => {
+    member('mia', 'Mia', { msgs: 3 });
+    for (const status of [400, 403, 413]) {
+        refuses = { status };
+        inWords(replyOf(await say('mia', '!rank')), '🏅 mia_name — ArchAddict');
+        assert.deepStrictEqual(failures(), ['error: 🖼️ Discord refused the rank card for mia_name, so only the words: refused']);
+    }
+    refuses = { status: 413 };
+    inWords(replyOf(await say('ana', '!level', { tagged: [members.mia] })), '🏅 mia_name — ArchAddict');
+});
+test('any other error: nobody knows whether the answer is there, so there is no second one', async () => {
+    for (const error of [{ status: 500 }, { status: 503 }, { code: 'ECONNRESET' }, { name: 'AbortError', code: 20 }]) {
+        refuses = error;
+        await assert.rejects(say('mia', '!rank'), /refused/);
+        assert.deepStrictEqual(sent, [], JSON.stringify(error));
+    }
+});
 test('where the bot may not send files nothing is drawn, and that is no error', async () => {
     refuses = 'right';
     inWords(replyOf(await say('cal', '!rank')), '🏅 cal_name — Arch Tactician');
     assert.deepStrictEqual([drawn.length, failures().length], [0, 0]);
 });
 test('whoever is forgotten has no card, also when that is typed while it is drawn', async () => {
+    member('ned', 'Ned', { msgs: 3 }); forgotten.ned = { at: 'x', names: [] };
+    const before = loaded.length;
+    assert.ok(!replyOf(await say('ana', '!rank', { tagged: [members.ned] })).files);
+    assert.deepStrictEqual([drawn.length, loaded.length - before], [0, 0], 'their name and avatar are not used at all');
     drawing = async () => { forgotten.cal = { at: 'x', names: [] }; return Buffer.from('late'); };
     assert.ok(!replyOf(await say('ana', '!rank', { tagged: [members.cal] })).files);
     assert.strictEqual(drawn.length, 1);
@@ -209,6 +250,7 @@ test('a new rank without a picture, or refused with it: the post is there in wor
     plain(await say('gil', 'one hundred'));
     drawing = fine; refuses = { status: 413 }; member('hal', 'Hal', { msgs: 99 });
     plain(await say('hal', 'one hundred'));
+    assert.deepStrictEqual(failures(), ['error: 🖼️ Discord refused the rank card for hal_name, so only the words: refused']);
     refuses = { status: 500 }; member('ivy', 'Ivy', { msgs: 99 });
     assert.deepStrictEqual((await say('ivy', 'one hundred')).filter((p) => p.to === FEED), [], 'nobody knows whether that one arrived, so not a second time');
     assert.ok(said.some((l) => /^error: ❌ Achievement announce failed/.test(l)));

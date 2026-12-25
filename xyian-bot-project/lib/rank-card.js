@@ -47,7 +47,7 @@ const LAYOUT = {
     value: { x: 28, y: 112, size: 60, small: 41 },
 };
 const LIMITS = {
-    ms: 4000,                                 // from the question to the picture. Whoever asked is waiting
+    ms: 4000,                                 // from the question to the picture, with everything in between. Whoever asked is waiting
     avatarMs: 1500,
     avatarBytes: 2 * 1024 * 1024,             // Discord makes them smaller than 100 KB in the size we ask for
     bytes: 2 * 1024 * 1024,
@@ -107,48 +107,60 @@ const drawCard = (card, avatar, { ms, script = DRAW } = {}) => apart.drawApart({
  */
 function createRankCards({ draw = drawCard, loadAvatar = fetchAvatar, now = Date.now, limits = LIMITS } = {}) {
     const kept = new Map();
+    let clock;
+    /** Takes away what is too old, now and again when the next one is. Nobody has to ask for a card for that: the privacy page says how long they stay. */
+    function tidy() {
+        clearTimeout(clock);
+        for (const [id, k] of kept) if (now() >= k.until) kept.delete(id);
+        const [oldest] = kept.values();                                         // they are in the order they came
+        if (oldest) (clock = setTimeout(tidy, oldest.until - now())).unref();
+    }
 
-    async function make(card, avatarUrl) {
-        const until = now() + limits.ms;
+    /** What `work` comes to. Throws when that is not there at `until`. */
+    function before(until, work) {
+        let alarm;
+        const late = new Promise((_, failed) => { alarm = setTimeout(() => failed(new Error(`it took longer than ${limits.ms / 1000} seconds`)), Math.max(0, until - now())); });
+        return Promise.race([work, late]).finally(() => clearTimeout(alarm));
+    }
+
+    async function make(card, avatarUrl, until) {
         // Without the avatar the card has the sign of the rank there. The next one tries again.
         const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch((e) => { console.log(`🖼️ Rank card: an avatar could not be loaded: ${e.message}`); return null; }) : null;
-        let clock;
-        const late = new Promise((_, failed) => { clock = setTimeout(() => failed(new Error(`it took longer than ${limits.ms / 1000} seconds`)), Math.max(0, until - now())); });
         let face = avatar;
         const attempt = () => {
             const ms = until - now();                                           // the board of a vote can have been drawn meanwhile
             if (ms <= 0) throw new Error('others were drawn first');
             return draw(card, face, { ms });
         };
-        const drawn = apart.inTurn(async () => {
+        const picture = await apart.inTurn(async () => {
             try { return await attempt(); } catch (e) {
                 if (!face || now() >= until) throw e;
                 face = null;                                                    // it can be what stopped the drawing
-                const picture = await attempt();
+                const without = await attempt();
                 console.log(`🖼️ Rank card: drawn without the avatar, because with it: ${e.message}`);
-                return picture;
+                return without;
             }
         });
-        drawn.catch(() => {});                                                  // after `late` nobody listens any more
-        return Promise.race([drawn, late]).then((picture) => ({ picture, whole: Boolean(face) || !avatarUrl })).finally(() => clearTimeout(clock));
+        return { picture, whole: Boolean(face) || !avatarUrl };
     }
 
-    /** The picture of this member's card. Throws when there is none in time. */
-    async function get(userId, card, avatarUrl) {
+    /** The picture of this member's card. Throws when there is none at `until`: whoever asked can have waited for something else before. */
+    async function get(userId, card, avatarUrl, until = now() + limits.ms) {
         const what = JSON.stringify([card, avatarUrl]);
-        for (const [id, k] of kept) if (now() >= k.until) kept.delete(id);
+        tidy();
         const there = kept.get(userId);
-        if (there && there.what === what) return (await there.made).picture;
-        const entry = { what, until: now() + limits.keepMs, made: make(card, avatarUrl) };
+        if (there && there.what === what) return (await before(until, there.made)).picture;
+        const entry = { what, until: now() + limits.keepMs, made: before(until, make(card, avatarUrl, until)) };
         const drop = () => { if (kept.get(userId) === entry) kept.delete(userId); };
         kept.delete(userId);                                                    // so that it goes to the end
         kept.set(userId, entry);
         while (kept.size > limits.keep) kept.delete(kept.keys().next().value);
+        tidy();
         entry.made.then(({ whole }) => { if (!whole) drop(); }, drop);
         return (await entry.made).picture;
     }
 
-    return { get, kept };
+    return { get, before, kept };
 }
 
 const fileOf = (picture) => ({ attachment: picture, name: FILE });

@@ -729,7 +729,8 @@ async function rankCardFor(user, guild, channel) {
     try {
         const mine = channel.permissionsFor?.(client.user);
         if (mine && !mine.has('AttachFiles')) return null;
-        const member = guild ? await guild.members.fetch(user.id).catch(() => null) : null, shown = member || user;
+        const until = Date.now() + rankCard.LIMITS.ms;                           // for all of it: Discord can be slow to say who this is
+        const member = guild ? await rankCards.before(until, guild.members.fetch(user.id).catch(() => null)) : null, shown = member || user;
         if (isForgotten(user.id)) return null;
         const card = rankCard.cardOf({
             id: user.id, name: shown.displayName || user.username,
@@ -737,11 +738,23 @@ async function rankCardFor(user, guild, channel) {
             board: achievements.leaderboard(achievementState, TRACKS, 'community', Infinity) || [],
             month: Boolean(member && member.roles.cache.some((r) => r.name === monthlyAward.AWARD_ROLE)),
         });
-        const picture = await rankCards.get(user.id, card, shown.displayAvatarURL({ extension: 'webp', forceStatic: true, size: 512 }));
+        const picture = await rankCards.get(user.id, card, shown.displayAvatarURL({ extension: 'webp', forceStatic: true, size: 512 }), until);
         return isForgotten(user.id) ? null : { picture, card };                 // it can have been typed meanwhile
     } catch (e) {
         console.error(`🖼️ No rank card for ${user.username}, so only the words: ${e.message}`);
         return null;
+    }
+}
+
+/**
+ * Posts `answer`, which can have a card on it, with `post`. When Discord refuses that one: what `words` says. Only after a clear no,
+ * a 4xx. After any other error nobody knows whether the first one is there, so there is no second.
+ */
+async function postCard(post, answer, words, username) {
+    try { return await post(answer); } catch (e) {
+        if (!answer.files || !(e.status >= 400 && e.status < 500)) throw e;
+        console.error(`🖼️ Discord refused the rank card for ${username}, so only the words: ${e.message}`);
+        return post(await words());
     }
 }
 
@@ -806,8 +819,7 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
         if (posted) {
             const words = { embeds: [embed] }, withCard = card && { embeds: [EmbedBuilder.from(embed).setImage(`attachment://${rankCard.FILE}`)], files: [rankCard.fileOf(card.picture)] };
-            // Refused with the picture: then without. Only after a clear no, or the post could be there twice.
-            try { await target.send(withCard || words).catch((e) => { if (withCard && e.status >= 400 && e.status < 500) return target.send(words); throw e; }); }
+            try { await postCard((post) => target.send(post), withCard || words, () => words, username); }
             catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
         }
         // DM mirror for EVERY unlock, badges included — tiers used to be the
@@ -2878,9 +2890,9 @@ const forgetDesk = createForgetDesk({
 // ── What members look up ────────────────────────────────────────────────────
 // The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
 
-/** `!rank`, for anybody: the card, and in words what is not on it. Without a card everything in words. It can take 4 seconds. */
-async function rankAnswer(targetUser, channel) {
-    const shown = await rankCardFor(targetUser, channel.guild || home.of(client), channel);
+/** `!rank`, for anybody: the card, and in words what is not on it. Without a card everything in words. It can take 4 seconds. Post it with postCard(). */
+async function rankAnswer(targetUser, channel, { card = true } = {}) {
+    const shown = card && await rankCardFor(targetUser, channel.guild || home.of(client), channel);
     const hide = hiddenStats(channel);
     const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
     const community = view.tracks.find((t) => t.id === 'community');
@@ -3129,8 +3141,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             }
 
             case 'rank':
-            case 'level':
-                return message.reply(await rankAnswer(message.mentions.users.first() || message.author, message.channel));
+            case 'level': {
+                const who = message.mentions.users.first() || message.author;
+                return postCard((answer) => message.reply(answer), await rankAnswer(who, message.channel), () => rankAnswer(who, message.channel, { card: false }), who.username);
+            }
             case 'leaderboard':
             case 'lb':
                 return message.reply(leaderboardAnswer(/cross/i.test(argText) ? 'cross-server' : 'community'));
