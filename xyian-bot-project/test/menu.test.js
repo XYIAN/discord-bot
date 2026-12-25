@@ -23,12 +23,11 @@ const lost = () => new Error('the answer was lost');
 
 // ── The texts ───────────────────────────────────────────────────────────────
 
-test('the panel: seven answers and the AI, two in a row, and three short lines at most', () => {
+test('the panel: six answers and the AI, two in a row, and three short lines at most', () => {
     const p = M.panel({ aiUrl: AI }), rows = nodes(p.components).filter((c) => c.type === 1);
     assert.deepStrictEqual(idsOf(p), ['mn:rank', 'mn:badges', 'mn:board', 'mn:records', 'mn:events', 'mn:vote']);
     assert.deepStrictEqual(nodes(p.components).filter((c) => c.url).map((c) => c.url), [AI]);
-    assert.ok(rows.every((r) => r.components.length <= 2), 'three do not fit next to each other on a phone');
-    assert.ok(nodes(p.components).filter((c) => c.type === 2).every((b) => b.label.length <= 16), 'and a longer name does not fit into half of it');
+    for (const r of [...rows, ...nodes(M.panel({ aiUrl: AI, notify: true }).components).filter((c) => c.type === 1)]) assert.ok(r.components.length <= 2 && r.components.map((b) => b.label).join('').length <= 19, `not next to each other on a phone: ${r.components.map((b) => b.label)}`);
     assert.ok(wordsOf(p).split('\n').length <= 3 && wordsOf(p).length < 200, wordsOf(p));
 });
 test('"Notifications" is only there when something opens for it', () => {
@@ -400,7 +399,10 @@ test('!menu post: saved before it is sent, then with its place; a second time th
 });
 test('!menu post twice at the same moment: one post', async () => {
     const w = world(), desk = w.desk();
-    await Promise.all([type(w, desk, 'post'), type(w, desk, 'post')]);
+    const { send } = w.channels[LOUNGE];
+    w.channels[LOUNGE].send = async (p) => { await new Promise((r) => { setTimeout(r, 20); }); return send(p); };
+    const [, second] = await Promise.all([type(w, desk, 'post'), type(w, desk, 'post')]);
+    assert.match(second.content, /in this channel already/, 'the second one waits, and knows');
     assert.strictEqual(w.inChannel().length, 1);
 });
 test('!menu post after somebody deleted it by hand: there is a new one', async () => {

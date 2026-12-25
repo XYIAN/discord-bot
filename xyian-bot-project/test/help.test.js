@@ -94,7 +94,7 @@ test('every section fits into one message, also with 2,000 characters more, and 
         const embeds = H.embeds(section);
         assert.ok(embeds.length <= 10 && embeds.every((e) => e.description.length <= 4096) && length(embeds) <= 6000, `${key}: ${length(embeds)} characters`);
         const shown = embeds.map((e) => e.description).join('\n').split('\n');
-        for (const line of linesOf(section)) assert.ok(shown.includes(line), line);
+        for (const line of linesOf(section)) assert.ok(shown.includes(line) || shown.includes(`- ${line}`), line);
     }
     assert.ok(H.embeds(all({ ...FULL, extra }).officials).length > 1, 'and the long one was split, or this proves nothing');
 });

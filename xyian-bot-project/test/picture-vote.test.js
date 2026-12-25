@@ -1820,6 +1820,20 @@ test('test is refused in #general, and only one test vote can be open', async ()
     assert.strictEqual(w.state().open.length, 1);
     assert.strictEqual(w.sends, 1);
 });
+test('/vote: the answer to `!picvote`, with a button to the vote while it is open and to nothing else', async () => {
+    const w = world(), buttons = () => ((a) => (a.components || []).filter((c) => c.type === 1).flatMap((r) => r.components))(w.desk.overview());
+    assert.strictEqual(w.desk.overview(), P.text.noneYet());
+    await w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] });
+    assert.strictEqual(w.desk.overview(), P.text.noneYet(), 'a test is for nobody');
+    await w.say(START, { files: [pic()] });
+    assert.match(w.desk.overview().embeds[0].description, /Best cake\?[^]*0 votes so far/);
+    assert.deepStrictEqual(buttons().map((b) => [b.style, b.url]), [[5, w.link(w.posts().at(-1))]]);
+    w.now = w.vote().closesAt;
+    assert.match(w.desk.overview(), /The vote is closed\. The result is on its way/, 'before the bot has closed it');
+    await w.run(w.now + MINUTE);
+    assert.match(JSON.stringify(w.desk.overview().components), /Best cake\?/);
+    assert.deepStrictEqual(buttons(), []);
+});
 test('a test vote runs next to a real one; close, cancel and hide mean the test vote only in its own channel', async () => {
     const w = await opened();
     await w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] });

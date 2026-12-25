@@ -38,7 +38,7 @@ const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 // ── The panel ───────────────────────────────────────────────────────────────
 
 /**
- * "What do you want to do?" Two buttons in a row, because three do not fit next to each other on a phone.
+ * "What do you want to do?" Two buttons in a row, with short names, because that is what fits next to each other on a phone.
  * `mark`: the code of a standing post. Nothing in here may change by itself, or every start would edit those posts.
  */
 function panel({ mark, notify, aiUrl }) {
@@ -46,8 +46,8 @@ function panel({ mark, notify, aiUrl }) {
     const all = [
         b('rank', 'My rank', '🏅'), b('badges', 'My badges', '🏆'),
         b('board', 'Leaderboard', '📊'), b('records', 'Records', '🏁'),
-        b('events', 'Game events', '📅'), b('vote', 'Picture vote', '🖼️'),
-        ...(notify ? [b('notify', 'Notifications', '🔔')] : []), link('Ask our AI', aiUrl, '🧠'),
+        b('events', 'Events', '📅'), b('vote', 'Picture vote', '🖼️'),
+        ...(notify ? [b('notify', 'Notifications', '🔔')] : []), link('Ask AI', aiUrl, '🧠'),
     ];
     const rows = [];
     for (let i = 0; i < all.length; i += 2) rows.push(row(...all.slice(i, i + 2)));
@@ -127,7 +127,7 @@ function events(now, aiUrl, list) {
         if (content.length + part.length > TEXT_MOST) { content += '\n- And more after that.'; break; }
         content += `${i ? '\n' : ''}${part}`;
     }
-    return box(COLOR.events, words(content), row(link('Ask our AI about one', aiUrl, '🧠')));
+    return box(COLOR.events, words(content), row(link('Ask our AI', aiUrl, '🧠')));
 }
 
 // ── The standing posts ──────────────────────────────────────────────────────

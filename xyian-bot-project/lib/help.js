@@ -25,13 +25,13 @@ const channel = (key) => `<#${CHANNELS[key].id}>`;
 
 /** The / commands, for the overview and for the section "Members". */
 const TAPS = {
-    menu: 'Everything below, on buttons',
-    rank: 'Your rank and your points',
-    badges: 'Your badges, and the next ones',
+    menu: 'All of this on buttons',
+    rank: 'Your rank and points',
+    badges: 'Your badges',
     leaderboard: 'The top 10',
-    events: 'What is on in the game, and what comes next',
+    events: 'Events in the game',
     vote: 'The picture vote',
-    records: 'Who holds each server record',
+    records: 'The server records',
 };
 const taps = (mention, more = []) => [...Object.entries(TAPS), ...more].map(([name, about]) => `${mention(name)} ${about}`);
 
@@ -98,7 +98,7 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
             emoji: '🎓', label: 'Contributors', about: 'For Arch Scholar and Arch Sage',
             blocks: [
                 {
-                    title: '🎓 Arch Scholar (5 approved suggestions)', lines: [
+                    title: 'Arch Scholar (5 approved suggestions)', lines: [
                         '`!addfact <text>`: Add a fact to what the AI knows',
                         '`!opinion <text>`: Share an opinion or a theory',
                         '`!faq`: What the AI knows about',
@@ -107,7 +107,7 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
                     ],
                 },
                 {
-                    title: '🧙 Arch Sage (15 approved suggestions)', lines: [
+                    title: 'Arch Sage (15 approved suggestions)', lines: [
                         '`!removefact <number>`: Remove a fact that a member added',
                         '`!removeopinion <number>`: Remove an opinion',
                     ],
@@ -187,7 +187,9 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
     };
 }
 
-const blockText = ({ title, lines }) => [...(title ? [`**${title}**`] : []), ...lines].join('\n');
+/** A line about a command is an item of a list: on a phone it goes over two or three lines, and so everybody sees where the next one starts. */
+const item = (line) => (/^[`<]/.test(line) ? `- ${line}` : line);
+const blockText = ({ title, lines }) => [...(title ? [`**${title}**`] : []), ...lines.map(item)].join('\n');
 
 /** One section as embeds. More than one only when it is too long for one: a line is never cut. */
 function embeds({ emoji, label, blocks }) {
@@ -226,7 +228,7 @@ function overview({ all, mention, legalUrl, more }) {
         allowedMentions: { parse: [] },
         components: [{
             type: TYPE.container, accent_color: COLOR, components: [
-                words(`## 👋 What I can do\nTap a command and send it. Only you see the answer.\n${taps(mention, more).join('\n')}`),
+                words(`## 👋 What I can do\nTap a command and send it. Only you see the answer.\n${taps(mention, more).map(item).join('\n')}`),
                 words(`🧠 **A question about the game?** Ask in ${channel('archAi')}.\nNo access? Type 🤖 in ${channel('communityAi')}`),
                 { type: TYPE.row, components: [{ type: TYPE.button, style: 1, custom_id: 'mn:menu', label: 'Open the menu', emoji: { name: '👆' } }] },
                 select(all),
