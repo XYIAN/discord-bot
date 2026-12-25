@@ -62,6 +62,17 @@ test('new ones are sent, all in one go', () => quiet(async (lines) => {
     assert.deepStrictEqual(g.sets.map((s) => s.map((c) => c.name)), [['rank', 'Save it']]);
     assert.match(lines[0], /2 command\(s\): \/rank, Save it/);
 }));
+test('a text names a command so that it can be tapped, as soon as its id is known', () => quiet(async () => {
+    const c = createAppCommands({ commands: [command(chat('rank')), command({ name: 'rank', type: 2 })] });
+    assert.strictEqual(c.mention('rank'), '`/rank`');
+    const g = guild();
+    g.commands.set = async () => new Map([['7', { ...stored({ name: 'rank', type: 2 }), id: '7' }], ['8', { ...stored(chat('rank')), id: '8' }]]);
+    await c.register(g);
+    assert.strictEqual(c.mention('rank'), '</rank:8>');
+    const d = createAppCommands({ commands: [command(chat('rank'))] });
+    await d.register(guild([{ ...stored(chat('rank')), id: '9' }]));
+    assert.strictEqual(d.mention('rank'), '</rank:9>', 'also when there was nothing to send');
+}));
 test('when Discord says no, there is a line about it and the start goes on', () => quiet(async (lines) => {
     const broken = async () => { throw new Error('Missing Access'); };
     assert.strictEqual(await createAppCommands({ commands: [command(chat('rank'))] }).register(guild([], { set: broken })), false);

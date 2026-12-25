@@ -50,6 +50,8 @@ const whisper = (payload) => {
 
 function createAppCommands({ commands }) {
     const byKey = new Map();
+    const ids = new Map();                                 // what Discord calls them, for mention()
+    const learn = (there) => { for (const c of there) if (c.id) ids.set(keyOf(c), c.id); };
     for (const command of commands) {
         if (byKey.has(keyOf(command.data))) throw new Error(`Two commands are called ${command.data.name}`);
         byKey.set(keyOf(command.data), command);
@@ -79,8 +81,9 @@ function createAppCommands({ commands }) {
         const wanted = commands.map((c) => c.data);
         try {
             const there = [...(await guild.commands.fetch()).values()];
+            learn(there);
             if (same(wanted, there)) return true;
-            await guild.commands.set(wanted);
+            learn([...((await guild.commands.set(wanted))?.values() || [])]);
             console.log(`⌨️ Told Discord about ${wanted.length} command(s): ${wanted.map((c) => (c.type && c.type !== CHAT ? c.name : `/${c.name}`)).join(', ') || 'none'}`);
             return true;
         } catch (e) {
@@ -89,7 +92,10 @@ function createAppCommands({ commands }) {
         }
     }
 
-    return { handles, run, register, commands };
+    /** A "/" command in a text. Whoever taps it has it in their message box. Until Discord has told us its id, only the word. */
+    const mention = (name) => (ids.has(keyOf({ name })) ? `</${name}:${ids.get(keyOf({ name }))}>` : `\`/${name}\``);
+
+    return { handles, run, register, mention, commands };
 }
 
 module.exports = { createAppCommands, whisper, same, FAILED };
