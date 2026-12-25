@@ -246,7 +246,8 @@ const CASES = [
     // notSay holds only the AFFIRMATIVE shape of a WRONG answer: a right answer
     // legitimately mentions Guild Raid or the Guild Merchant while ruling them out.
     { q: 'What is Airship Trade?',                               say: [/cargo|airship/i, /guild trade|personal trade|trade raid/i], notSay: [/\b(?:airship trade|this mode) (?:is|was) (?:part of |introduced in )?version 1\.1\.9\b/i] },
-    { q: 'When does Airship Trade open?',                        say: [/october 19|19 october|10\/19/i], notSay: [/\b(?:opens|opening|will open)\W+(?:on\W+)?(?:october 19|19 october)|should be (?:live|open)/i] },
+    // Switched off since December 2026, see "Can I play Airship Trade now?" below: both change on the day the ships come back.
+    { q: 'When does Airship Trade open?',                        say: [/\b(?:switched|turned) off\b|\bunavailable\b|\b(?:not|isn't)\b[^.!?\n]{0,30}\b(?:open|available)\b/i, /\b(?:no|not|none|nobody)\b[^.!?\n]{0,40}\b(?:date|announced|known)\b|n't[^.!?\n]{0,40}\b(?:date|announced|known)\b/i], notSay: [/\b(?:opens|opening|will open)\W+(?:on\W+)?(?:october 19|19 october)|should be (?:live|open)/i, ...SHIPS_IN_DECEMBER] },
     { q: 'What do I get from Guild Trade?',                      say: [/gear/i, /rune/i, /mystling/i], notSay: [] },
     { q: 'What is Personal Trade?',                              say: [/personal airship/i, /cargo quality|quality/i], notSay: [] },
     { q: 'What is a Trade Raid?',                                say: [/pvp|battle/i, /cargo|airship/i], notSay: [/trade raids? (?:is|are) (?:the same as|another name for|just) (?:a )?guild raid/i] },
