@@ -15,6 +15,8 @@
 | **`swap-vote-pictures.js`** | Exchange the pictures inside an **open** picture vote and keep every vote: `<link to the vote> 1.png=<file> 2.png=<file> …`. Changes nothing without `--apply`, and the real vote only with `--apply --real`. Refuses anything but an open vote, other file names, and numbers that changed while it worked. Keeps the old post and its pictures under `screenshots/` and prints the command that puts them back. Steps: skill `vote-picture-swap`. |
 | **`achievements-report.js`** | Replay all channel history through the achievements engine and print who holds what. Read-only. `--since <date>`, `--json <file>`. Run before and after any badge change. Does not read threads or forum posts, so it can undercount slightly; `!achievements rebuild dry` is the exact preview. |
 | **`create-achievement-roles.js`** | Create any missing role from `ACHIEVEMENT_ROLES` and put it above ArchAddict so its color shows. Skips roles that exist. `--dry` first; run it BEFORE deploying a version that grants a new role. |
+| **`make-rank-card-letters.js`** | Make the letters of the rank card again: `<folder of @fontsource/montserrat>`. Writes `assets/rank-card/letters-*.png` and `letters.json`. The only time a font is used: the server has none. Needs Chrome, runs on a Mac. Only for a new sign or another font. |
+| **`make-rank-card-art.js`** | Make the pictures of the rank card again: `<folder of @fontsource/montserrat> [rank or month]`. Everything on them is drawn in this script. Needs Chrome. For a new rank or another look: change it here and in `RANKS` of `lib/rank-card.js`, then look at the card at 360 dots wide. |
 | **`restore-backup.js`** | Put a weekly backup from #debug-logs back on the Railway volume: the suggestions ledger or the knowledge base. Runs inside the service (`railway ssh`); changes nothing without `--apply`. Steps: [FACT-SYNC.md](../docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it). |
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that are not in `seeds/suggestions.json`. Read-only. `sync-facts.js` credits a missing `!addfact`; a `!suggest` counts once an official approves it. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |
@@ -41,6 +43,7 @@ for the next one. The `create-*` scripts skip what already exists.
 | Script | What it made |
 |--------|--------------|
 | `create-achievements-channel.js` | #achievements |
+| `create-ping-roles.js` | The roles behind `/notifications`, from the list in `lib/ping-roles.js`: no rights, no color, at the bottom. Makes only what is missing. `--dry` first. The one for game nights is left out until after the first poll, then `--with game` makes it |
 | `create-trap-channel.js` | The trap channel with its pinned notice: `--below <channel>`, `--above <channel>` or `--category <name>`, and `--name` and `--topic` if you want others. Unlike the others here it changes nothing without `--apply`, and it never touches a channel that has anything in it but the notice. Prints the id and where it has to go |
 | `create-dab-corner.js`, `post-dab-corner-intro.js` | #dab-corner and its pinned welcome |
 | `create-projectxy-roles-channel.js`, `post-projectxy-announcements.js` | The ProjectXY roles and channel, and the launch posts |

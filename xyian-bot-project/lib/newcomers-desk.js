@@ -46,6 +46,7 @@ const REFUSED = {
  * @param {string} deps.emoji                           the one that gives AI access
  * @param {() => string} deps.generalId
  * @param {() => string} deps.crossServerId
+ * @param {object} [deps.under]                         a row of buttons under the post in #general
  * @param {(messageId: string) => void} deps.onPost     the 🤖 under this message has to give the role
  * @param {(messageId: string, info: object) => void} deps.onDm   the ⚔️ under this private message has to work
  * @param {(userId: string) => boolean} [deps.isCaught]                   an official still has to decide about them
@@ -53,7 +54,7 @@ const REFUSED = {
  * @param {(userId: string, at: number) => boolean} [deps.wasForgotten]   what happened at `at` is from before that
  * @param {() => number} [deps.now]
  */
-function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, onPost, onDm, isCaught = () => false, isCounted = () => true, wasForgotten = () => false, now = Date.now }) {
+function createNewcomers({ client, server, state: saved, save, report, emoji, generalId, crossServerId, under = null, onPost, onDm, isCaught = () => false, isCounted = () => true, wasForgotten = () => false, now = Date.now }) {
     let state = N.readState(saved, now());
     const commit = (next) => { if (next !== state) { state = next; save(state); } };
     const nameOf = (member) => `<@${member.id}> (${member.user.username})`;
@@ -89,7 +90,7 @@ function createNewcomers({ client, server, state: saved, save, report, emoji, ge
             const { title, description, footer } = W.publicWelcome({ memberMention: `<@${member.id}>`, username: member.user.username, emoji });
             const embed = { title, description, color: 0x00ff88, thumbnail: { url: member.user.displayAvatarURL() }, footer: { text: footer }, timestamp: new Date(now()).toISOString() };
             const sent = (again && await findSent(generalId(), member, (m) => W.isPublicWelcome(m, member.id)))
-                || await send(generalId(), { embeds: [embed], ...once(member, 'g') });
+                || await send(generalId(), { embeds: [embed], ...(under ? { components: [under] } : {}), ...once(member, 'g') });
             onPost(sent.id);
             const problem = await sent.react(emoji).then(() => '', (e) => ` — ⚠️ the ${emoji} under it is missing (${e.message}), so they have to add it themselves for AI access`);
             return { more: { post: sent.id }, line: `👋 **Welcome #general** — ${nameOf(member)} — msg \`${sent.id}\`${problem}` };

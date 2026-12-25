@@ -243,7 +243,7 @@ test('the drawing crashes, or the package is not there: only a reason comes back
     fs.writeFileSync(crashes, "process.kill(process.pid, 'SIGSEGV'); setTimeout(() => {}, 5000);");
     assert.strictEqual(await reason(makeBoard([good, good], { script: crashes })), 'the program that draws it stopped (SIGSEGV)');
     // The same files in a folder without node_modules.
-    for (const name of ['vote-board.js', 'vote-board-draw.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', name), path.join(folder, name));
+    for (const name of ['draw-apart.js', 'vote-board.js', 'vote-board-draw.js']) fs.copyFileSync(path.join(__dirname, '..', 'lib', name), path.join(folder, name));
     assert.strictEqual(await reason(makeBoard([good, good], { script: path.join(folder, 'vote-board-draw.js') })), 'the package sharp is missing');
     assert.match(await reason(makeBoard([good, good], { script: path.join(folder, 'nowhere.js') })), /\S/);
 });

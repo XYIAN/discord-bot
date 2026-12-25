@@ -15,6 +15,8 @@ const { ActionRow, Embed, MessagePayload, Collection, Options } = require('disco
 const P = require('../lib/picture-vote');
 const { createPictureVote } = require('../lib/picture-vote-desk');
 const { buildDailyReset } = require('../lib/daily-reset');
+const { ringer, ONLY, LINE, HINT, TAG_LINE, BUTTON, rows, hasButton } = require('./fixtures/pings');
+const { bell } = require('../lib/ping-roles');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -726,9 +728,9 @@ const killed = () => new Error('SIGKILL');
 const no = (code, status = 403) => Object.assign(new Error(`no, ${code}`), { code, status });
 
 /** `pages`: what makes the web pages of votes. Without it there are none, as in the bot without its two variables. See vote-page.test.js. */
-function world({ at = T0, pages = null } = {}) {
+function world({ at = T0, pages = null, pings = null } = {}) {
     const w = {
-        now: at, pages, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
+        now: at, pages, pings, disk: JSON.stringify(P.emptyState()), messages: [], answers: [], sends: 0, edits: [], editTries: 0, deleted: [], reports: [], acts: [], replies: [], downloads: [], timers: [], saves: 0, gets: 0,
         dead: false, killAt: null, calls: 0, breakAt: null, forgets: false, allowed: () => true, onReply: null, onReplied: null,
         private: [], privateEdits: [], privateCalls: [], onPrivate: null, closedTo: new Map(),
         generalId: 'general', saveWorks: true, exists: new Set(['votes', 'lab', 'admin', 'general', 'office']), onSend: null, onEdit: null, onGet: null, onDownload: null, onFetch: null, onReport: null,
@@ -867,7 +869,7 @@ function world({ at = T0, pages = null } = {}) {
         w.dead = false;
         w.desk = createPictureVote({
             client, channelId: 'votes', generalId: () => w.generalId, state: JSON.parse(w.disk),
-            officialIds: () => ['office', 'admin'], pages: w.pages,
+            officialIds: () => ['office', 'admin'], pages: w.pages, pings: w.pings,
             save: (s) => {
                 if (w.dead) return false;
                 w.saves++;
@@ -1819,6 +1821,20 @@ test('test is refused in #general, and only one test vote can be open', async ()
     await w.say('test Third trial? | A | B', { channel: 'lab', files: [pic()] });
     assert.strictEqual(w.state().open.length, 1);
     assert.strictEqual(w.sends, 1);
+});
+test('/vote: the answer to `!picvote`, with a button to the vote while it is open and to nothing else', async () => {
+    const w = world(), buttons = () => ((a) => (a.components || []).filter((c) => c.type === 1).flatMap((r) => r.components))(w.desk.overview());
+    assert.strictEqual(w.desk.overview(), P.text.noneYet());
+    await w.say('test Trial run? | A | B', { channel: 'lab', files: [pic()] });
+    assert.strictEqual(w.desk.overview(), P.text.noneYet(), 'a test is for nobody');
+    await w.say(START, { files: [pic()] });
+    assert.match(w.desk.overview().embeds[0].description, /Best cake\?[^]*0 votes so far/);
+    assert.deepStrictEqual(buttons().map((b) => [b.style, b.url]), [[5, w.link(w.posts().at(-1))]]);
+    w.now = w.vote().closesAt;
+    assert.match(w.desk.overview(), /The vote is closed\. The result is on its way/, 'before the bot has closed it');
+    await w.run(w.now + MINUTE);
+    assert.match(JSON.stringify(w.desk.overview().components), /Best cake\?/);
+    assert.deepStrictEqual(buttons(), []);
 });
 test('a test vote runs next to a real one; close, cancel and hide mean the test vote only in its own channel', async () => {
     const w = await opened();
@@ -7333,6 +7349,119 @@ test('a vote that is open while another one is lost is not touched by any of it:
     await quietly(() => w.say('test Trial? | A | B', { channel: 'lab', files: [pic()] }));
     await w.run(T0 + DAY + MINUTE);
     assert.deepStrictEqual([w.results().length, w.state().past.length], [1, 1], 'closed on time');
+});
+
+// ── The ping ────────────────────────────────────────────────────────────────
+
+const bells = (w) => w.messages.filter((m) => (m.payload.allowedMentions.roles || []).length);
+const hasLine = (m, line = TAG_LINE) => said(m.body).split('\n').includes(line);
+
+test('a new vote pings the role and nobody else. The line under the title and the button survive every edit until the vote closes', async () => {
+    const w = await opened({ pings: ringer() }, START, pics(3));
+    const [post] = w.posts();
+    assert.deepStrictEqual([post.payload.allowedMentions, w.pings.asked, w.vote().bell], [ONLY, ['vote'], { role: '77' }]);
+    assert.ok(said(post.body).startsWith(`## 🖼️ Best cake?\n${TAG_LINE}\n`), said(post.body));
+    assert.ok(!said(post.body).includes('notifications'), 'members cannot write there');
+    const { id } = w.vote();
+    assert.deepStrictEqual(rows(post.body.components), [[`pv:${id}:0`, `pv:${id}:1`, `pv:${id}:2`, `pv:${id}:other`], [BUTTON]], 'not among the choices');
+    await w.click('1001', 1); await w.advance(20 * SECOND);
+    w.restart(); await w.click('1002', 1); await w.advance(20 * SECOND);
+    await w.run(w.now + 2 * HOUR, HOUR);
+    assert.ok(w.edits.some((e) => e.id === post.id) && hasLine(post) && hasButton(post.body));
+    await w.run(CLOSES + MINUTE, HOUR);
+    assert.strictEqual(w.results().length, 1);
+    assert.ok(!said(post.body).includes('🔔') && !w.results().some((m) => said(m.body).includes('🔔')), 'closed');
+    assert.ok(![post, ...w.results()].some((m) => rows(m.body.components).flat().includes(BUTTON)), 'and no button either');
+    for (const e of w.edits) pingsNobody(e.payload);
+    assert.deepStrictEqual(bells(w).map((m) => m.channelId), ['votes', 'general'], 'the vote and its last call');
+});
+test('the last call pings the same role once, and the line goes when it becomes the result', async () => {
+    const w = await nearlyThere({ pings: ringer() });
+    await w.run(CLOSES - 12 * HOUR);
+    const [line] = inGeneral(w);
+    assert.deepStrictEqual([line.payload.allowedMentions, w.pings.asked], [ONLY, ['vote', 'vote']]);
+    assert.ok(P.isCallOf(line.body, w.link(w.posts()[0])) && line.body.content.endsWith(`\n${LINE}`), line.body.content);
+    await w.boot(); await w.run(CLOSES - MINUTE, 10 * MINUTE);
+    assert.strictEqual(w.edits.filter((e) => e.id === line.id).length, 0, 'nothing to change');
+    await w.run(CLOSES + MINUTE);
+    assert.match(line.body.content, /^🏆/);
+    assert.ok(!line.body.content.includes('🔔'));
+    pingsNobody(w.edits.find((e) => e.id === line.id).payload);
+
+    const more = await nearlyThere({ pings: ringer() });
+    await more.run(CLOSES - 12 * HOUR);
+    assert.strictEqual(moreDays(more.vote(), 1).vote.call.bell, LINE);
+    assert.ok(P.callText(moreDays(more.vote(), 1).vote, LINK).endsWith(`\n${LINE}`), 'also when it says that there is more time');
+});
+test('the answer to the vote or to its last call gets lost: found again, one ping each', async () => {
+    const w = world({ pings: ringer() });
+    w.onSend = (phase) => { if (phase === 'after') { w.onGet = () => { throw unavailable(); }; throw unavailable(); } };
+    await quietly(() => w.say(START, { files: pics(3) }));
+    assert.ok(w.vote().lostAt && w.vote().bell.role === '77');
+    w.onSend = w.onGet = null;
+    await w.boot(); await w.run(w.now + 5 * MINUTE);
+    assert.strictEqual(w.vote().messageId, w.posts()[0].id);
+    await w.click('1001', 1); await w.advance(20 * SECOND);
+    assert.ok(hasLine(w.posts()[0]) && hasButton(w.posts()[0].body));
+    w.onSend = (phase, p, id) => { if (id === 'general' && phase === 'after') throw unavailable(); };
+    await quietly(() => w.run(CLOSES - 11 * HOUR, 5 * MINUTE));
+    assert.deepStrictEqual([inGeneral(w).length, w.vote().call.messageId, bells(w).length], [1, inGeneral(w)[0].id, 2]);
+});
+test('a run-off pings again. A test vote, a preview and a setup panel never do, and do not even ask', async () => {
+    const w = await tied({ w: world({ pings: ringer() }) });
+    assert.deepStrictEqual(bells(w).map((m) => m.id), [w.posts()[0].id]);
+    await w.again();
+    assert.deepStrictEqual([runoffs(w)[0].payload.allowedMentions, hasLine(runoffs(w)[0])], [ONLY, true]);
+
+    const p = await panelled('new Best cake? | Apple | Berry | Cocoa', pics(3), { pings: ringer() });
+    await p.use('test'); await p.say('preview Q? | A | B', { files: [pic()] });
+    assert.ok(!p.vote(true).bell && ![...p.messages, ...p.answers].some((m) => said(m.body).includes('🔔') || rows(m.body.components).flat().includes(BUTTON)));
+    assert.deepStrictEqual([bells(p), p.pings.asked], [[], []]);
+    await p.use('start');
+    assert.deepStrictEqual([bells(p).length, p.pings.asked], [1, ['vote']]);
+});
+test('nobody has the role: the button and how to get it, without a ping. Without a role every message, edit and save is what it was', async () => {
+    const hint = await nearlyThere({ pings: ringer({ role: null }) });
+    await hint.run(CLOSES - 12 * HOUR);
+    assert.deepStrictEqual([bells(hint), [said(hint.posts()[0].body).includes('🔔'), hasButton(hint.posts()[0].body)], inGeneral(hint)[0].body.content.endsWith(`\n${HINT}`)], [[], [false, true], true]);
+    const whole = async (pings) => { const w = await nearlyThere({ pings }); await w.run(CLOSES + HOUR); return JSON.stringify([w.messages, w.edits, w.state()], (key, value) => (key === 'files' ? value.length : value)).replaceAll(w.state().past[0].id, 'ID'); };
+    assert.ok(await whole({ bell: async () => null }) === await whole(null));
+});
+test('a vote and a last call from before there were pings go on without a line and a button, and close', async () => {
+    const w = await nearlyThere();
+    w.pings = ringer(); await w.boot();
+    await w.click('1003', 1); await w.advance(20 * SECOND);
+    assert.ok(w.edits.some((e) => e.id === w.posts()[0].id) && !said(w.posts()[0].body).includes('🔔') && !hasButton(w.posts()[0].body));
+    await w.run(CLOSES + MINUTE, 10 * MINUTE);
+    assert.deepStrictEqual([w.results().length, inGeneral(w).length, w.state().open], [1, 1, []]);
+});
+test('Discord refuses the post: the vote is gone as before, and nobody was pinged', async () => {
+    const w = world({ pings: ringer() });
+    w.onSend = () => { throw refused(); };
+    await quietly(() => w.say(START, { files: pics(3) }));
+    assert.deepStrictEqual([w.messages, w.state().open], [[], []]);
+});
+test('the line about the pings cannot be saved: the vote goes out without it, and everything after that works', async () => {
+    const w = world({ pings: ringer() }), { bell: ask } = w.pings;
+    w.pings.bell = async (kind) => { w.saveWorks = false; return ask(kind); };     // the disk is full for that one save
+    w.onSend = (phase) => { if (phase === 'before') w.saveWorks = true; };
+    await quietly(() => w.say(START, { files: pics(3) }));
+    const [post] = w.posts();
+    assert.ok(post, w.replies.at(-1)?.body?.content);
+    assert.deepStrictEqual([w.posts().length, w.vote().messageId, 'bell' in w.vote(), post.payload.allowedMentions, said(post.body).includes('🔔'), hasButton(post.body)], [1, post.id, false, { parse: [] }, false, false]);
+    await w.click('1001', 1); await w.advance(20 * SECOND);
+    assert.ok(w.edits.some((e) => e.id === post.id) && !hasButton(post.body));
+});
+test('the button stands beside "Who voted?", and alone when nobody may see that yet', () => {
+    const show = (more, state = 'open') => rows(P.render({ ...vote(more), bell: { role: null } }, { state }).components);
+    assert.deepStrictEqual([{ names: true }, { names: true, hideNumbers: true }, {}].map((more) => show(more).at(-1)), [['pv:v1:who', BUTTON], [BUTTON], [BUTTON]]);
+    assert.deepStrictEqual(show({ names: true }, 'closed'), []);
+});
+test('the longest vote and the longest last call still fit with the longest line', () => {
+    const long = bell('9'.repeat(20), `</notifications:${'9'.repeat(20)}>`);
+    for (const f of FILLS) for (const more of [{}, { names: true }, { hideNumbers: true }]) fits(P.render({ ...worst(() => fill(f), more), bell: long.saved }, { state: 'open', page: `https://pages.invalid/${'x'.repeat(60)}` }), 'the longest vote with a ping');
+    const text = P.callText({ ...worst(() => fill(FILLS[0])), call: { for: 0, bell: long.line } }, LINK, `https://pages.invalid/${'x'.repeat(60)}`);
+    assert.ok(text.length <= 2000, `${text.length}`);
 });
 
 // ── Every text ──────────────────────────────────────────────────────────────

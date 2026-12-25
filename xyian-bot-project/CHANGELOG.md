@@ -4,6 +4,27 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.62.0] - 2026-12-24
+### Everything is one tap away now
+- 👆 **Type `/menu` and tap what you want:** your rank, your badges, the leaderboard, events in the game, the picture vote or the server records. Only you see the answer.
+- ⌨️ **There are commands with a slash now:** `/rank`, `/badges`, `/leaderboard`, `/events`, `/vote` and `/records`. With `/rank` and `/badges` you can also look up another member. Do you want to show your rank, your badges or the leaderboard to everybody? Tap **Show everyone** under it.
+- 📅 **`/events` is new.** It shows what is on in the game, what has started and what comes next, in your own time.
+- 📖 **`!help` is short now.** Pick a section to see all commands.
+
+### Your own rank card
+- 🏅 **`/rank` shows your card:** your picture in a ring, your rank, how far it is to the next one, your badges and your place here.
+- ✨ **Every rank has its own look,** and it gets richer with each step, up to Arch Legend. When you reach a new rank, your new card is posted in #achievements.
+
+### Only the pings you want
+- 🔔 **Type `/notifications` and pick what you want a ping for:** votes, the quiz, giveaways, or lanes in the guild war. One tap turns a ping on, one more turns it off.
+- 🔕 New picture votes, quizzes and giveaways for everyone ping only the members who picked that. The button **Pings** under them opens the same list.
+
+### Help Arch AI to get better
+- 💾 **Did somebody explain something well?** Hold their message (on a computer: right click), tap **Apps**, then **Save for Arch AI**. An official checks it first, and whoever wrote it gets the credit.
+- 🙋 **It is your message, so you decide.** The bot tells you when somebody saves something you wrote. Tap **Please don't use it** before an official has added it, and it is off the list. Is it added already? Ask an official to take it out.
+- ❓ **Arch AI remembers what it could not answer.** The officials get those questions once a week and can add the answer. Nobody sees who asked.
+- 🛡️ **Officials:** every new suggestion has the buttons **Add it**, **Change the words** and **No**, and later **Take it out again**. `!questions` shows what Arch AI could not answer, and `!menu post` leaves the menu standing in a channel.
+
 ## [3.61.2] - 2026-12-24
 ### Arch AI has now read every official game update since August 2025
 - 📦 **Treasure Rush opens on 26 December (UTC).** Ask how Priority Draw works: it keeps somebody else from taking the last big prize after you have drawn a lot. Habby wrote these rules for "Gem Treasure Rush".

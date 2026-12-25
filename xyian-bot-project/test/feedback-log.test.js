@@ -52,9 +52,10 @@ test('the list cannot get into the public repo', () => {
     assert.strictEqual(git('ls-files', 'data/feedback.json', 'seeds/feedback.json').stdout, '', 'and is not tracked');
 });
 test('!help links to both pages, and they exist', () => {
-    const src = read('bot.js');
+    const help = JSON.stringify(require('../lib/help').overview({ all: {}, mention: String, legalUrl: 'https://legal.example' }));
+    assert.match(read('bot.js'), /overview\([^\n]*legalUrl: LEGAL_URL/);
     for (const page of ['xy-elder-privacy.md', 'xy-elder-terms.md']) {
-        assert.ok(src.includes('${LEGAL_URL}/' + page), page);
+        assert.ok(help.includes(`(https://legal.example/${page})`), page);
         assert.ok(fs.existsSync(path.join(__dirname, '..', '..', 'legal', page)), page);
     }
 });

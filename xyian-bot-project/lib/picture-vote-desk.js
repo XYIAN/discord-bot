@@ -102,10 +102,11 @@ const NO_COLLECT = { command: async () => P.text.noneYet(), withLine: (answer) =
  * @param {object} [deps.collect]     the pictures that members send in, see lib/picture-collect-desk.js. Nothing in here may wait for it, except the command that asks for it
  * @param {(pictures: Buffer[], options: { tile?: Buffer, maxBytes: number }) => Promise<Buffer>} [deps.makeBoard]   all pictures in one. Throws with a reason in plain words
  * @param {object|null} [deps.pages]  what makes the web pages of votes, from createVotePages() in lib/vote-page.js. Null: there are none
+ * @param {object} [deps.pings]       who gets a ping with a new vote and with the last call, see lib/ping-roles-desk.js
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, collect = NO_COLLECT, makeBoard = board.makeBoard, pages = null, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createPictureVote({ client, channelId, state, save, report, download, isGeneral, mayStart = () => true, generalId, officialIds, collect = NO_COLLECT, makeBoard = board.makeBoard, pages = null, pings = null, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.open) || !Array.isArray(state.past)) state = P.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -305,12 +306,19 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
     const started = (vote, more) => (vote.messageId ? P.text.started(vote, urlOf(vote), { page: web.makes(vote.id), ...more }) : P.text.unsure(vote));
 
+    /** The vote with what its post shows about the pings. When that cannot be saved, it goes out without: no ping is worth a vote. */
+    function withBell(id, { saved }) {
+        try { return patch(id, { bell: saved }); } catch (e) { console.warn(`⚠️  Picture vote ${id}: goes out without a ping: ${e.message}`); return find(id); }
+    }
     async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
         let channel;
         try {
+            // After the save, so that nobody can throw the setup away meanwhile. And before the post, so that every edit finds the line.
+            const bell = pings && !vote.test ? await pings.bell('vote') : null;
+            if (bell) vote = withBell(vote.id, bell);
             channel = await client.channels.fetch(vote.channelId);
-            const message = await channel.send({ ...P.render(vote, { state: 'open' }), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
+            const message = await channel.send({ ...P.render(vote, { state: 'open' }), ...(vote.bell ? { allowedMentions: bell.allowedMentions } : {}), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
             return posted(vote.id, message.id);
         } catch (e) {
             const there = channel && await findPost(vote.id).catch(() => null);
@@ -600,7 +608,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     let turn = Promise.resolve();
     const inTurn = (fn) => { const run = turn.then(fn); turn = run.catch(() => {}); return run; };
 
-    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId, officialIds, pageOf: (id) => web.linkOf(id), now });
+    const errands = createErrands({ client, state: () => state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId, officialIds, pageOf: (id) => web.linkOf(id), pings, now });
 
     /** The link to the web page of a vote is another one now, or gone, and that is saved. A post that is closed stays as it is, because nobody can draw it again. */
     function relink(id) {
@@ -871,6 +879,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         if (real()) return P.text.onTheWay(real());
         const last = state.past.at(-1);
         return last ? P.result({ ...last, pictures: [], page: web.linkOf(last.id) }) : P.text.noneYet();
+    }
+
+    /** The answer to `!picvote` with a button that leads to the open vote, for /vote. */
+    function overview() {
+        const vote = state.open.find((v) => !v.test && v.messageId && now() < v.closesAt), answer = collect.withLine(status());
+        return vote ? { ...answer, components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Go to the vote', url: urlOf(vote) }] }] } : answer;
     }
 
     /** Who may use what. `page` is only there when there are pages. */
@@ -1147,7 +1161,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return vote ? urlOf(vote) : (state.past.find((p) => p.id === id) || {}).url || null;
     }
 
-    return { tick, command, interaction, voteFrom, needs: (argText) => needed[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
+    return { tick, command, interaction, overview, voteFrom, needs: (argText) => needed[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
 }
 
 module.exports = { createPictureVote };

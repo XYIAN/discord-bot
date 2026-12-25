@@ -19,6 +19,7 @@ const { HOUR_MS } = require('./schedule');
 const { EVENTS } = require('./event-calendar');
 const { idAt } = require('./hero-vote');
 const rotatingPost = require('./rotating-post');
+const { small } = require('./ping-roles');
 
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
@@ -58,14 +59,18 @@ function fridayOf(now) {
 // ── What it says ────────────────────────────────────────────────────────────
 
 const stamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
+/** The first words of a post that pings. */
+const TAGGED = '⚔️ Lanes lock soon!';
 const list = (channelIds) => channelIds.map((id) => `<#${id}>`).join(' and ');
 
 /**
  * The post. No weekday and no "tomorrow" in its words: Friday 12:00 UTC is Saturday in New Zealand, and one that goes out
  * late is read on the day itself. The time stamp says it right for everybody.
+ * `bell`: what it gets because of the pings (lib/ping-roles.js). A tag in an embed pings nobody, so it stands above it, see isPost().
  */
-function reminder(lock) {
+function reminder(lock, bell) {
     return {
+        ...(bell && bell.role ? { content: `${TAGGED} ${bell.role}`, allowedMentions: bell.allowedMentions } : {}),
         embeds: [{
             title: '⚔️ Guild Expedition: lanes lock soon',
             description: [
@@ -76,12 +81,16 @@ function reminder(lock) {
                 '• **Your lane:** left, middle or right. Is it wrong? Tell your guild leader or a vice leader.',
                 '',
                 'After that, lanes and progress are locked for this round.',
+                ...(bell && bell.hint ? [small(bell.hint)] : []),
             ].join('\n'),
             color: 0xc0392b,
             footer: { text: 'The time above is in your own time zone.' },
         }],
     };
 }
+
+/** Whether one of our messages is a post. It has no text beside its embed, or only the tag. A `!lanes preview` typed in the same channel has a longer one. */
+const isPost = ({ content }) => !content || content.startsWith(`${TAGGED} <@&`);
 
 const LOG = '**Lane reminder**';
 const ADD_SEASON = 'When the next season is announced, add it to `lib/event-calendar.js`.';
@@ -106,8 +115,9 @@ const NEEDS = { on: 'owner', off: 'owner' };
  * @param {string} deps.logId          #debug-logs
  * @param {object} deps.state          as loaded: { enabledAt, posts: { <channel id>: { lock, triedAt, messageId, old } } }
  * @param {(state: object) => boolean} deps.save
+ * @param {object} [deps.pings]        who gets a ping, see lib/ping-roles-desk.js
  */
-function createLaneReminder({ client, channelIds, logId, state, save, now = Date.now, locks = knownLocks() }) {
+function createLaneReminder({ client, channelIds, logId, state, save, pings = null, now = Date.now, locks = knownLocks() }) {
     if (!state || typeof state !== 'object') state = {};
     state.enabledAt ||= null;
     state.posts ||= {};
@@ -120,10 +130,9 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
         const slot = state.posts[channelId];
         if (!slot || slot.messageId || !slot.triedAt) return;
         const mark = stamp(slot.lock, 'F');
-        // A post has no text beside its embed. A `!lanes preview` typed in the same channel does.
         const isOurs = channelId === logId
             ? (m) => m.content.includes(LOG) && m.content.includes(mark)
-            : (m) => !m.content && m.embeds.some((e) => e.description && e.description.includes(mark));
+            : (m) => isPost(m) && m.embeds.some((e) => e.description && e.description.includes(mark));
         let messages;
         try {
             messages = await client.rest.get(`/channels/${channelId}/messages`, { query: new URLSearchParams({ after: idAt(slot.triedAt - 60000), limit: '100' }) });
@@ -150,7 +159,7 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
             slot.triedAt = now();
             mustSave();
             const nonce = `lane-${(lock / 1000).toString(36)}-${channelId.slice(-6)}`;
-            slot.messageId = (await channel.send({ ...payload, nonce, enforceNonce: true, allowedMentions: { parse: [] } })).id;
+            slot.messageId = (await channel.send({ allowedMentions: { parse: [] }, ...payload, nonce, enforceNonce: true })).id;
             mustSave();
         }
         return { id: slot.messageId };
@@ -159,7 +168,8 @@ function createLaneReminder({ client, channelIds, logId, state, save, now = Date
     /** This week's post in one channel, then last week's away. Only in this order: a failed send never empties the channel. */
     async function remind(channelId, lock) {
         if (isUp(channelId, lock) && !state.posts[channelId].old.length) return;
-        const sent = await putUp(channelId, lock, reminder(lock));
+        const bell = pings && !isUp(channelId, lock) ? await pings.bell('war') : null;
+        const sent = await putUp(channelId, lock, reminder(lock, bell));
         const slot = state.posts[channelId];
         if (!slot.old.length) return;
         const { pending, failed } = await rotatingPost.replacePrevious({

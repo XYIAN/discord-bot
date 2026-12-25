@@ -34,6 +34,9 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         { id: 6, text: 'from the archive', by: 'ana_name', userId: ANA, at: '2026-03-06T00:00:00.000Z', status: 'approved', approvedVia: 'fact_sync', restoredFromArchive: true, archiveId: 60 },
         { id: 7, text: 'waiting, and saved without an id', by: 'ana_name', at: '2026-03-07T00:00:00.000Z', status: 'pending' },
         { id: 8, text: 'another one of ben', by: 'ben_name', userId: BEN, at: '2026-03-08T00:00:00.000Z', status: 'rejected', reviewed_by: 'ana_name', reason: 'known already' },
+        // Two messages that somebody held and saved for Arch AI: hers, and one of Ben that she saved.
+        { id: 9, text: 'what ana wrote in a channel', original_text: 'what ana first wrote', by: 'ana_name', userId: ANA, at: '2026-03-09T00:00:00.000Z', status: 'approved', source: 'message', saved_from: '5/601', savedBy: CAL, savedByName: 'cal_name', reviewed_by: 'cal_name' },
+        { id: 10, text: 'what ben wrote in a channel', by: 'ben_name', userId: BEN, at: '2026-03-10T00:00:00.000Z', status: 'pending', source: 'message', saved_from: '5/602', savedBy: ANA, savedByName: 'ana_name' },
     ],
     knowledge: {
         runes: { frost: { text: 'cold', added_by: 'ana_name (via suggestion)', added_at: '2026-03-01' }, fire: { text: 'hot', added_by: 'ben_name' } },
@@ -130,6 +133,10 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
             giveaway(3, { over: now - DAY, prize: `a hat like the one of <@${ANA}>`, entries: [ANA, BEN], rounds: [{ at: now - DAY, count: 1, winners: [ANA], messageId: '96' }, { at: now - HOUR, count: 1, winners: [BEN], messageId: '97' }] }),
             giveaway(4, { over: now - DAY, by: ANA, prize: 'the skin ana_name has', entries: [BEN, CAL], rounds: [{ at: now - DAY, count: 1, winners: [CAL], messageId: '98' }] }),
         ],
+    },
+    'open-questions': {
+        last: 2, week: '2026-12-21',
+        questions: [{ id: 1, text: 'What does the Tablet of Destiny do?', count: 3, at: now - 2 * DAY, last: now - HOUR }, { id: 2, text: 'Which rune does ana_name use for bosses?', count: 1, at: now - DAY, last: now - DAY }],
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },

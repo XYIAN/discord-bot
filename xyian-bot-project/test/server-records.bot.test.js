@@ -15,6 +15,7 @@ const assert = require('assert');
 const { Client, Collection, PermissionsBitField } = require('discord.js');
 const stateStore = require('../lib/state-store');
 const A = require('../lib/achievements');
+const { helpAbout } = require('./fixtures/help');
 
 const DEBUG = '1424329611969433703', ROUNDTABLE = '1498069222801277038', FEED = '1547116531161497600', CLIPS = '1419944149410648116', GENERAL = 'general-id', RECRUIT = '1419944464608268410', ARCH_AI = '1424322391160393790', JUNGLE = '1487167728556052752', TOWER = '1487582846548971620';
 const IMAGE = 'https://cdn.discordapp.com/attachments/1/2/shot.png?ex=soon';
@@ -29,6 +30,7 @@ let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
 require('../lib/home-server').id = 'g';                 // the server these tests play in
+require('../lib/draw-apart').drawApart = async () => { throw new Error('nothing is drawn in this test'); };     // so `!rank` answers in words. With its card: rank-card.bot.test.js
 require('../bot.js');
 for (const k of ['log', 'warn']) console[k] = quiet[k];
 const healed = JSON.parse(JSON.stringify(saved.achievements || null));
@@ -217,14 +219,14 @@ test('removing a wrong record: the one before it is back, the badge it gave is g
     assert.match(answer(await say('chief', '!removerecord R3')), /not an approved record/);
     assert.strictEqual(records().length, 6, 'the ledger keeps them all');
 });
-test('!rank, !achievements and !help know about records and fit in an embed', async () => {
+test('!rank, !achievements and !help know about records', async () => {
     assert.match(answer(await say('ana', '!rank')), /🏁 Server Records: 2 record types held · 1\/3 badges/);
     assert.match(answer(await say('eve', '!rank')), /1 record type held/);
     const [badges] = to(await say('ana', '!achievements'), 'reply');
     assert.match(JSON.stringify(badges.embeds), /Triple Crown\*\* — 2\/3 different records held/);
-    const help = answer(await say('ana', '!help'));
-    for (const cmd of ['!record <type>', '!records', '!records pending', '!approve R', '!removerecord R']) assert.ok(help.includes(cmd), cmd);
-    assert.ok(help.length <= 4096, String(help.length));
+    const { members, officials } = helpAbout(/record/i);
+    for (const command of ['`!record <type>', '`!records`']) assert.ok(members.some((l) => l.startsWith(command)), command);
+    for (const command of ['`!records pending`', '`!approve R', '`!removerecord R']) assert.ok(officials.some((l) => l.includes(command)), command);
 });
 
 (async () => {

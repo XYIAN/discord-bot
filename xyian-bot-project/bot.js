@@ -40,6 +40,7 @@ const { parseContributors } = require('./lib/contributors');
 const achievements = require('./lib/achievements');
 const achievementTracks = require('./lib/achievement-tracks');
 const monthlyAward = require('./lib/monthly-award');
+const rankCard = require('./lib/rank-card');
 const { createHeroVote } = require('./lib/hero-vote');
 const { createLaneReminder } = require('./lib/lane-reminder');
 const gameNight = require('./lib/game-night');
@@ -76,6 +77,13 @@ const { createRequestDesk } = require('./lib/open-requests-desk');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
+const { createAppCommands, whisper } = require('./lib/app-commands');
+const savedAnswerRules = require('./lib/saved-answers');
+const { createSavedAnswers } = require('./lib/saved-answers-desk');
+const menuTexts = require('./lib/menu');
+const { createMenu } = require('./lib/menu-desk');
+const helpTexts = require('./lib/help');
+const { createPingRoles } = require('./lib/ping-roles-desk');
 const privateChats = require('./lib/private-chats');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
@@ -437,8 +445,10 @@ function recordApiUsage(model, usage, promptChars) {
 function saveKnowledge() {
     try {
         fs.writeFileSync(KNOWLEDGE_PATH, JSON.stringify(knowledge, null, 2));
+        return true;
     } catch (e) {
         console.error('❌ Failed to save knowledge.json:', e.message);
+        return false;
     }
 }
 
@@ -518,8 +528,12 @@ function saveSuggestions(suggestions) {
     // computed from, so a swallowed failure silently cost someone a role.
     const problem = saveProblem(readLedgerFile(), suggestions);
     if (problem) { console.error(`❌ The suggestions ledger was not saved: ${problem}`); return false; }
-    return stateStore.saveState('suggestions', suggestions);
+    if (!stateStore.saveState('suggestions', suggestions)) return false;
+    followSuggestions();                                            // the posts about them show what is in there now
+    return true;
 }
+/** Set where savedAnswers is made, further down. Until then there is no post to write again. */
+let followSuggestions = () => {};
 const NOT_SAVED = '❌ Could not save that, so nothing was changed. Try again in a minute, or tell an admin (it is logged).';
 
 // A damaged ledger is set aside while this file loads, before the login: members can
@@ -595,7 +609,8 @@ function autoKey(text, fallbackId) {
 }
 
 // Apply an approved suggestion to the knowledge base in the right category.
-// Returns { ok: true, locator } on success, { ok: false, error } on failure.
+// Returns { ok: true, locator, undo } on success, { ok: false, error } on failure. It is only in memory until saveKnowledge(),
+// and undo() takes it out again. When it is in there already, because the bot stopped before the suggestion was marked, that one counts.
 //
 // Shape rules:
 //   - custom_facts / opinions stay arrays of { text, added_by, added_at }.
@@ -606,20 +621,54 @@ function autoKey(text, fallbackId) {
 //     addfact). Pre-existing curated entries (objects with skill_levels etc.)
 //     remain valid — knowledgeAsText() prefers .text when present and falls
 //     back to JSON-serializing the structured shape.
-function applyApprovedToKnowledge({ category, key, text, by, suggestionId, source }) {
+/**
+ * The fact that came from this suggestion, wherever it was put: { locator, text, isShared, inCode, remove }, or null. Only by `from` in the fact,
+ * the refOf() of every suggestion that brought these words: words and names alone would hit the fact of somebody else.
+ * remove() takes the suggestion off, and the fact goes when it was the only one. It returns what puts it back.
+ */
+function factFrom(ref) {
+    const isIt = (e) => Boolean(e) && Array.isArray(e.from) && e.from.includes(ref);
+    for (const [category, all] of Object.entries(knowledge)) {
+        if (!all || typeof all !== 'object') continue;
+        const key = Object.keys(all).find((k) => isIt(all[k]));
+        if (key === undefined) continue;
+        const fact = all[key], { from, text } = fact, isList = Array.isArray(all), isShared = from.length > 1;
+        const remove = () => {
+            if (isShared) { fact.from = from.filter((x) => x !== ref); return () => { fact.from = from; }; }
+            if (isList) { all.splice(Number(key), 1); return () => all.splice(Number(key), 0, fact); }
+            delete all[key];
+            return () => { all[key] = fact; };
+        };
+        // What a start would bring back: seeds/ is merged into the knowledge base, facts of their own by their words and the rest by their place.
+        const inCode = () => { try { const seed = JSON.parse(fs.readFileSync(path.join(SEEDS_DIR, 'knowledge.json'), 'utf8'))[category] || {}; return isList ? Object.values(seed).some((e) => e && e.text === text) : Object.hasOwn(seed, key); } catch { return false; } };
+        return { locator: isList ? category : `${category}.${key}`, text, isShared, inCode, remove };
+    }
+    return null;
+}
+function applyApprovedToKnowledge({ category, key, text, by, suggestionId, ref, source }) {
     const today = new Date().toISOString().split('T')[0];
     const credit = `${by} (via suggestion)`;
     const entrySource = source || 'suggestion';
+    const from = ref ? { from: [ref] } : {};
+    // The same words by the same member are there once, and know both suggestions. 'before': from a time when nobody noted that.
+    const isIt = (e) => Boolean(e) && e.text === text && e.added_by === credit;
+    const together = (e, locator) => {
+        const before = e.from;
+        if (ref) e.from = [...(before || ['before']), ref];
+        return { ok: true, locator, undo: () => { if (before) e.from = before; else delete e.from; } };
+    };
 
     if (!category || category === 'custom_facts') {
         if (!knowledge.custom_facts) knowledge.custom_facts = [];
-        knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'custom_facts' };
+        if (knowledge.custom_facts.some(isIt)) return together(knowledge.custom_facts.find(isIt), 'custom_facts');
+        knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource, ...from });
+        return { ok: true, locator: 'custom_facts', undo: () => knowledge.custom_facts.pop() };
     }
     if (category === 'opinions') {
         if (!knowledge.opinions) knowledge.opinions = [];
-        knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'opinions' };
+        if (knowledge.opinions.some(isIt)) return together(knowledge.opinions.find(isIt), 'opinions');
+        knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource, ...from });
+        return { ok: true, locator: 'opinions', undo: () => knowledge.opinions.pop() };
     }
     if (!KNOWLEDGE_CATEGORIES.has(category)) {
         return { ok: false, error: `Unknown category \`${category}\`. Valid: ${[...KNOWLEDGE_CATEGORIES, 'custom_facts', 'opinions'].join(', ')}` };
@@ -627,6 +676,8 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     if (!knowledge[category] || typeof knowledge[category] !== 'object' || Array.isArray(knowledge[category])) {
         knowledge[category] = {};
     }
+    const there = Object.keys(knowledge[category]).find((k) => isIt(knowledge[category][k]));
+    if (there) return together(knowledge[category][there], `${category}.${there}`);
     let finalKey = key || autoKey(text, suggestionId);
     if (Object.prototype.hasOwnProperty.call(knowledge[category], finalKey)) {
         // Collision: append a numeric suffix until free.
@@ -638,9 +689,145 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
         text,
         added_by: credit,
         added_at: today,
+        ...from,
         source: entrySource,
     };
-    return { ok: true, locator: `${category}.${finalKey}` };
+    return { ok: true, locator: `${category}.${finalKey}`, undo: () => { delete knowledge[category][finalKey]; } };
+}
+
+// ── What officials do with a suggestion ─────────────────────────────────────
+// `!approve`, `!edit` and `!reject`, and the buttons under the post about it (lib/saved-answers-desk.js). From reading the
+// ledger to saving it nothing waits, so when two officials decide at once, the second one gets `gone`.
+
+/** A pending one, in a ledger of its own to change and save. */
+function pendingSuggestion(id) {
+    const all = loadSuggestions();
+    return { all, record: all.find((s) => s.id === id && s.status === 'pending') };
+}
+
+/** Returns { ok, record, locator }, { gone: true }, { error }, or {} when it could not be saved. Then nothing was changed, and it can be tried again. */
+async function approveSuggestion({ id, category, key, overrideText, by, guild }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    const finalText = overrideText || record.text;
+    const finalCategory = category || record.proposed_category || 'custom_facts';
+    // In already: the bot was stopped between the two saves below. It goes to where this official wants it.
+    const ref = savedAnswerRules.refOf(record), there = factFrom(ref), putBack = there ? there.remove() : () => {};
+    const result = applyApprovedToKnowledge({
+        category: finalCategory,
+        key: key || record.proposed_key || null,
+        text: finalText,
+        by: record.by,
+        suggestionId: record.id,
+        ref,
+        source: record.source || 'suggestion',
+    });
+    if (!result.ok) { putBack(); return { error: result.error }; }
+    const undo = () => { result.undo(); putBack(); };
+
+    record.status = 'approved';
+    record.reviewed_by = by.username;
+    record.reviewed_at = new Date().toISOString();
+    // Durable approver attribution (id + name), matching the
+    // backfill so every approval records contributor AND approver.
+    record.approvedBy = by.id;
+    record.approvedByName = by.username;
+    record.approved_category = finalCategory;
+    record.approved_locator = result.locator;
+    if (overrideText) {
+        if (!record.original_text) record.original_text = record.text;
+        record.text = finalText;
+        record.edited_by = by.username + ' (at approval)';
+        record.edited_at = record.reviewed_at;
+    }
+
+    // The fact first. If the bot is stopped between the two, the suggestion still waits, and the next look finds the fact (catchUp). The other
+    // way round it said "added" about a fact that nobody has.
+    if (!saveKnowledge()) { undo(); return {}; }
+    if (!saveSuggestions(all)) { undo(); saveKnowledge(); return {}; }
+
+    // Check if the contributor earned a tier upgrade. Reconcile
+    // afterwards as a safety net: if the grant above failed for any
+    // reason, this catches it instead of losing the rank silently.
+    if (record.userId && guild) {
+        await checkTierUpgrade(guild, record.userId, record.by);
+        reconcileContributorRoles(guild, { reason: 'post-approval' })
+            .catch(e => console.error(`❌ Post-approval reconcile failed: ${e.message}`));
+    }
+
+    // DM the contributor
+    if (record.userId) {
+        try {
+            const contributor = await client.users.fetch(record.userId);
+            const approvedTotal = getApprovedCountForUser(record.userId);
+            const nextTier = CONFIG.roleTiers.find(t => t.threshold > approvedTotal);
+            const progressLine = nextTier
+                ? `You now have **${approvedTotal}** approved suggestion${approvedTotal === 1 ? '' : 's'}. ${nextTier.threshold - approvedTotal} more until **${nextTier.name}**!`
+                : `You now have **${approvedTotal}** approved suggestions. You've reached the highest tier!`;
+            // They did not send this one in themselves.
+            const byOthers = record.source === 'message' && !savedAnswerRules.isOwn(record);
+            const sourceLine = record.source === 'vision'
+                ? '_(spotted from your screenshot — thanks for sharing!)_\n\n'
+                : byOthers ? '_(from a message of yours that was saved for Arch AI)_\n\n' : '';
+            await contributor.send(
+                `✅ **${byOthers ? 'Arch AI has learned something from you!' : 'Your suggestion was approved!'}**\n\n` +
+                sourceLine +
+                `> ${finalText.substring(0, 300)}\n\n` +
+                `Filed under \`${result.locator}\`. This is now part of the bot's knowledge base and will be used to answer questions.\n\n` +
+                `${progressLine}\n\n` +
+                (byOthers ? 'You don\'t want it to be used? Tell an official, and they take it out.\n\n' : '') +
+                `*Thank you for making the bot smarter for everyone!*`
+            );
+        } catch { /* DMs disabled */ }
+    }
+    return { ok: true, record, locator: result.locator };
+}
+
+function editSuggestion({ id, text, by }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    if (!record.original_text) record.original_text = record.text;
+    record.text = text;
+    record.edited_by = by.username;
+    record.edited_at = new Date().toISOString();
+    return saveSuggestions(all) ? { ok: true, record } : {};
+}
+
+/** `told`: until the member had their private message, or refused it. */
+function rejectSuggestion({ id, reason, by }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    record.status = 'rejected';
+    record.reason = reason;
+    record.reviewed_by = by.username;
+    record.reviewed_at = new Date().toISOString();
+    if (!saveSuggestions(all)) return {};
+    // Whoever did not send it in themselves gets no "no" about it: the bot's message under theirs just goes.
+    const told = !record.userId || (record.source === 'message' && !savedAnswerRules.isOwn(record)) ? null
+        : client.users.fetch(record.userId).then((contributor) => contributor.send(
+            `📝 **Update on your suggestion:**\n\n` +
+            `> ${record.text.substring(0, 300)}\n\n` +
+            `This one wasn't added to the knowledge base.\n` +
+            `**Reason:** ${reason}\n\n` +
+            `Don't be discouraged! You can always send another one with \`!suggest\`. Thank you for helping Arch AI!`
+        )).catch(() => null);                                       // DMs disabled
+    return { ok: true, told };
+}
+
+/**
+ * An official takes out again what came from a suggestion. Returns { ok, found, isShared, comesBack }, { gone: true }, or {} when it could not
+ * be saved. `isShared`: another suggestion brought the same words, so the fact stays. `comesBack`: seeds/ has it too.
+ */
+function takeOutSuggestion({ id, by }) {
+    const all = loadSuggestions(), record = all.find((s) => s.id === id && s.status === 'approved');
+    if (!record) return { gone: true };
+    const fact = factFrom(savedAnswerRules.refOf(record)), comesBack = Boolean(fact) && !fact.isShared && fact.inCode(), putBack = fact && fact.remove();
+    if (fact && !saveKnowledge()) { putBack(); return {}; }
+    if (!saveSuggestions(all.map((s) => (s === record ? savedAnswerRules.takenBack(s, { by, at: new Date().toISOString() }) : s)))) {
+        if (fact) { putBack(); saveKnowledge(); }
+        return {};
+    }
+    return { ok: true, found: Boolean(fact), isShared: Boolean(fact) && fact.isShared, comesBack };
 }
 
 // ── Members who are not counted ─────────────────────────────────────────────
@@ -718,6 +905,44 @@ function thanksTotal(userId) {
     return `**${(user && user.thanked) || 0}**${achievements.isReplayed(achievementState, TRACKS, 'community', 'thanked') ? '' : ' (older ones are still being added)'}`;
 }
 
+/**
+ * The rank card of a member (lib/rank-card.js): { picture, card }. Null when there is none in time, or when the bot may not
+ * send a file into `channel`. A rank is then told in words only, as it was before there were cards.
+ */
+const rankCards = rankCard.createRankCards();
+async function rankCardFor(user, guild, channel) {
+    try {
+        const mine = channel.permissionsFor?.(client.user);
+        if (mine && !mine.has('AttachFiles')) return null;
+        const until = Date.now() + rankCard.LIMITS.ms;                           // for all of it: Discord can be slow to say who this is
+        const member = guild ? await rankCards.before(until, guild.members.fetch(user.id).catch(() => null)) : null, shown = member || user;
+        if (isForgotten(user.id)) return null;
+        const card = rankCard.cardOf({
+            id: user.id, name: shown.displayName || user.username,
+            view: achievements.rankView(achievementState, TRACKS, user.id, { hide: hiddenStats(channel) }),
+            board: achievements.leaderboard(achievementState, TRACKS, 'community', Infinity) || [],
+            month: Boolean(member && member.roles.cache.some((r) => r.name === monthlyAward.AWARD_ROLE)),
+        });
+        const picture = await rankCards.get(user.id, card, shown.displayAvatarURL({ extension: 'webp', forceStatic: true, size: 512 }), until);
+        return isForgotten(user.id) ? null : { picture, card };                 // it can have been typed meanwhile
+    } catch (e) {
+        console.error(`🖼️ No rank card for ${user.username}, so only the words: ${e.message}`);
+        return null;
+    }
+}
+
+/**
+ * Posts `answer`, which can have a card on it, with `post`. When Discord refuses that one: what `words` says. Only after a clear no,
+ * a 4xx. After any other error nobody knows whether the first one is there, so there is no second.
+ */
+async function postCard(post, answer, words, username) {
+    try { return await post(answer); } catch (e) {
+        if (!answer.files || !(e.status >= 400 && e.status < 500)) throw e;
+        console.error(`🖼️ Discord refused the rank card for ${username}, so only the words: ${e.message}`);
+        return post(await words());
+    }
+}
+
 /** What a command run in this channel must not show: anything about thanks where the track config says `quietThanks`, and the quiz until there is one. */
 function hiddenStats(channel) {
     const quietThanks = achievements.quietAboutThanks(TRACKS, { id: channel.id, parentId: threadParentId(channel) });
@@ -769,13 +994,17 @@ async function announceUnlocks(channel, guild, unlocked, thanks = null) {
         const lines = [];
         for (const it of tiers) lines.push(`${it.achievement.emoji} Promoted to **${it.achievement.role}** — ${it.achievement.description} in ${TRACKS[it.trackId].name}`);
         for (const it of badges) lines.push(`${it.achievement.emoji} **${it.achievement.name}** — ${it.achievement.description}${it.achievement.role ? ` · role **${it.achievement.role}**` : ''}`);
+        const posted = !(forThanks && target.id === channel.id);
+        const card = posted && tiers.length && member ? await rankCardFor(member.user, guild, target) : null;
+        if (isForgotten(userId)) continue;                                      // while the card was drawn
         const embed = new EmbedBuilder()
             .setTitle(tiers.length ? '🏆 Rank up!' : '🏆 Achievement unlocked')
             .setDescription(`<@${userId}>\n${lines.join('\n')}${forThanks && thanks.quiet ? '' : origin}`)
             .setColor(tiers.length ? 0xffd700 : 0x5865f2)
             .setFooter({ text: '!rank · !achievements · !leaderboard' });
-        if (!(forThanks && target.id === channel.id)) {
-            try { await target.send({ embeds: [embed] }); }
+        if (posted) {
+            const words = { embeds: [embed] }, withCard = card && { embeds: [EmbedBuilder.from(embed).setImage(`attachment://${rankCard.FILE}`)], files: [rankCard.fileOf(card.picture)] };
+            try { await postCard((post) => target.send(post), withCard || words, () => words, username); }
             catch (e) { console.error(`❌ Achievement announce failed in #${target.name || target.id}: ${e.message}`); }
         }
         // DM mirror for EVERY unlock, badges included — tiers used to be the
@@ -812,7 +1041,8 @@ async function recordMessageActivity(message) {
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
     if (thanks && !thanks.quiet) await announceThanks(message, thanks);
-    await announceUnlocks(message.channel, message.guild, unlocked, thanks);
+    // Not waited for: the picture of a new rank can take seconds, and the message can be a question to the AI.
+    announceUnlocks(message.channel, message.guild, unlocked, thanks).catch((e) => console.error(`❌ Achievement announcement: ${e.message}`));
 }
 
 async function recordAiQuestion(message) {
@@ -2184,6 +2414,15 @@ const client = new Client({
 });
 privateChats.hearReactions(client);
 
+// ── Pings that members pick themselves ──────────────────────────────────────
+// /notifications gives and takes the roles in lib/ping-roles.js, and the posts below ping them. Its buttons have ids with `pr:`, also the one on those posts.
+
+const pings = createPingRoles({
+    client,
+    mentionCommand: (name) => appCommands.mention(name),      // defined further down
+    typeIn: () => postTargets().general,
+});
+
 // ── Hero vote ───────────────────────────────────────────────────────────────
 // lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.
 // Off until the owner types `!herovote on`.
@@ -2194,6 +2433,7 @@ const heroVote = createHeroVote({
     state: stateStore.loadState('hero-vote', {}),
     save: (state) => stateStore.saveState('hero-vote', state),
     report: (text) => sendToAdmin({ content: clip(text) }),
+    pings,
 });
 
 function setupHeroVote() {
@@ -2212,6 +2452,7 @@ const laneReminder = createLaneReminder({
     logId: CONFIG.channels.debugLogs,
     state: stateStore.loadState('lane-reminder', {}),
     save: (state) => stateStore.saveState('lane-reminder', state),
+    pings,
 });
 
 function setupLaneReminder() {
@@ -2278,6 +2519,7 @@ const pictureVote = createPictureVote({
     download: downloadPicture,
     collect: pictureCollect,
     pages: votePages,
+    pings,
 });
 
 function setupPictureVote() {
@@ -2331,6 +2573,7 @@ const quiz = createQuiz({
     officialIds,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     isCounted: (userId) => !isForgotten(userId),
+    pings,
     badges: {
         feedId: CONFIG.channels.achievements,
         counts: () => achievements.quizCounts(achievementState),
@@ -2380,6 +2623,7 @@ const giveaways = createGiveaways({
     save: (state) => stateStore.saveState('giveaway', state),
     report: reportOnVotes,
     mayRun: mayStartVotes,
+    pings,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
 });
 
@@ -2399,16 +2643,8 @@ const gameNightDesk = createGameNight({
     save: (state) => stateStore.saveState('game-night', state),
     tellOfficials: sendToOfficials,
     officialIds,
+    pings,
 });
-
-/**
- * Whoever can open the channel reads the answer to `!help`, so the secret is only in it in the two
- * channels where the owner works on the bot. "Hidden from @everyone" alone is not enough: the
- * channels of the guild are, and all of the guild reads them.
- */
-const helpNamesGameNight = ({ author, guild, channel }) => isOwner(author)
-    && [CONFIG.channels.debugLogs, CONFIG.channels.betaTesting].includes(channel.id)
-    && channel.permissionsFor?.(guild.roles.everyone)?.has('ViewChannel') === false;
 
 function setupGameNight() {
     setInterval(gameNightDesk.tick, 60 * 1000);
@@ -2550,9 +2786,80 @@ function setupOpenRequests() {
     requestDesk.tick();
 }
 
+// ── The menu ────────────────────────────────────────────────────────────────
+// What members look up, behind a tap: the / commands, `!menu`, the buttons that stay in a channel, and the sections of
+// `!help`. lib/menu.js and lib/help.js have the texts, lib/menu-desk.js the Discord half.
+
+/** More lines for `!help`, by section: see lib/help.js. `taps`: more / commands, as [name, what it does]. */
+const HELP_EXTRA = { taps: [['notifications', 'Pick your pings']], members: [], ai: [], contributors: [], officials: [], owner: [] };
+const helpSections = ({ isOwner: owner }) => helpTexts.sections({
+    mention: appCommands.mention, visionRoles: CONFIG.visionTrustedRoleNames, webPages: Boolean(votePages), extra: HELP_EXTRA,
+    secret: owner ? gameNight.text.help() : null,               // for nobody else, see lib/game-night.js
+});
+
+/** The bot answers no command there. */
+const isRecruitChannel = ({ id, name }) => id === CONFIG.channels.guildRecruit || Boolean(name) && name.toLowerCase().includes('recruit');
+const isTrap = ({ id }) => id === CONFIG.channels.trap;
+
+const menu = createMenu({
+    client,
+    state: stateStore.loadState('menu', null),
+    save: (state) => stateStore.saveState('menu', state),
+    answers: { rank: rankAnswer, badges: badgesAnswer, board: leaderboardAnswer, vote: () => pictureVote.overview(), records: () => recordDesk.board() },
+    mayShow: (channel) => [channel, channel.isThread?.() && channel.parent].every((c) => !c || !(isRecruitChannel(c) || isTrap(c))),
+    isOwner,
+    postCard,
+    help: helpSections,
+    overview: () => helpTexts.overview({ all: helpSections({ isOwner: false }), mention: appCommands.mention, legalUrl: LEGAL_URL, more: HELP_EXTRA.taps }),
+    aiUrl: `https://discord.com/channels/${home.id}/${CONFIG.channels.archAi}`,
+    notify: pings,
+});
+
+// "Save for Arch AI" under "Apps", the buttons of the officials under a new suggestion, and what Arch AI could not answer.
+// The rules and texts are in lib/saved-answers.js and lib/open-questions.js, the Discord half in the files with `-desk`. lib/kept-posts.js keeps the posts.
+/** Where everybody can read. The closed ones are named as well, so that opening one for a day changes nothing. */
+function mayBeSavedFrom(channel) {
+    const closed = [...CONFIG.guildHallChannelIds, CONFIG.channels.guildRecruit, CONFIG.channels.leadership, CONFIG.channels.debugLogs, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.trap];
+    if (!channel.guild || channel.type === 12 || closed.includes(channel.id) || closed.includes(channel.parentId)) return false;
+    return Boolean(channel.permissionsFor(channel.guild.roles.everyone)?.has('ViewChannel'));
+}
+const savedAnswers = createSavedAnswers({
+    client,
+    state: stateStore.loadState('saved-answers', null),
+    save: (state) => stateStore.saveState('saved-answers', state),
+    questions: { state: stateStore.loadState('open-questions', null), save: (state) => stateStore.saveState('open-questions', state) },
+    ledger: { load: loadSuggestions, save: saveSuggestions, nextId: nextSuggestionId },
+    server: () => home.of(client)?.id || home.id,
+    officialIds,
+    toOfficials: sendToOfficials,
+    access: hasAIAccess,
+    roleName: CONFIG.roleTiers[0].name,
+    askChannelId: CONFIG.channels.archAi,
+    limit: canSuggest,
+    countOne: recordSuggestion,
+    isOpen: mayBeSavedFrom,
+    isHere: (userId) => home.of(client).members.fetch(userId).then(() => true, (e) => { if (e.code === 10007 || e.code === 10013) return false; throw e; }),
+    isForgotten,
+    categories: () => [...KNOWLEDGE_CATEGORIES],
+    mayDecide: isModerator,
+    // The line for the log is sent first, and Discord waits only 3 seconds for an answer.
+    deny: async (i, cmd) => { await i.deferReply(whisper({})); return denyAndLog({ author: i.user, channel: { id: i.channelId }, reply: (p) => i.editReply(p) }, cmd, MOD_ROLES_TEXT); },
+    approve: approveSuggestion,
+    edit: editSuggestion,
+    reject: rejectSuggestion,
+    takeOut: takeOutSuggestion,
+    factOf: (ref) => factFrom(ref),
+});
+followSuggestions = savedAnswers.changed;
+
+function setupSavedAnswers() {
+    setInterval(savedAnswers.tick, 60 * 1000);
+    savedAnswers.tick();
+}
+
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
-// The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
-// (`pc:`) are heard by the picture vote, which passes them on.
+// The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
+// The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
 
 const DESKS = {
     'pv:': pictureVote,
@@ -2561,8 +2868,15 @@ const DESKS = {
     'tc:': trapChannel,
     'qz:': quiz,
     'gw:': giveaways,
+    'mn:': menu,
+    'pr:': pings,
+    'sa:': savedAnswers,
 };
-client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
+
+// Discord's own commands (lib/app-commands.js). Each feature brings its own list.
+const appCommands = createAppCommands({ commands: [...menu.commands, ...pings.commands, savedAnswers.command] });
+
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => (appCommands.handles(i) ? appCommands.run(i) : DESKS[String(i.customId).slice(0, 3)]?.interaction(i))));
 
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
@@ -2690,6 +3004,7 @@ const newcomers = createNewcomers({
     emoji: CONFIG.reactionRole.emoji,
     generalId: () => postTargets().general,
     crossServerId: () => postTargets().crossServer,
+    under: menuTexts.welcomeRow(),
     onPost: trackReactionRoleMessage,
     onDm: saveWelcomeDm,
     isCaught: (userId) => trapChannel.isCaught(userId),
@@ -2803,7 +3118,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2819,11 +3134,12 @@ const forgetDesk = createForgetDesk({
         'trap-channel': trapChannel.replace,
         quiz: quiz.replace,
         giveaway: giveaways.replace,
+        'open-questions': savedAnswers.questions.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
     saveState: stateStore.saveState,
-    memory: [conversationHistory, visionCooldown, suggestCooldown],
+    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept, menu.shown],
     seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
     people: () => parseContributors(process.env.CONTRIBUTORS).people,
     ownerId: configuredOwnerId,
@@ -2838,6 +3154,90 @@ const forgetDesk = createForgetDesk({
     dropRequests,
     isBusy: () => monthlyAwardRunning,
 });
+
+// ── What members look up ────────────────────────────────────────────────────
+// The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
+// When a / command does what a text sends members to, name that one, with appCommands.mention(): one tap, and only they see the answer.
+
+/** `!rank`, for anybody: the card, and in words what is not on it. Without a card everything in words. It can take 4 seconds. Post it with postCard(). */
+async function rankAnswer(targetUser, channel, { card = true } = {}) {
+    const shown = card && await rankCardFor(targetUser, channel.guild || home.of(client), channel);
+    const hide = hiddenStats(channel);
+    const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
+    const community = view.tracks.find((t) => t.id === 'community');
+    const ladder = community.ladder;
+    const tierName = ladder.current ? ladder.current.role : 'ArchAddict';
+    const progress = ladder.next
+        ? `${ladder.bar} ${ladder.pts}/${ladder.next.threshold} → next: **${ladder.next.role}** (${ladder.next.threshold - ladder.pts} to go)`
+        : '██████████ MAX — the highest community rank';
+    // Contribution tier is a SEPARATE ladder (approved suggestions) — show it so
+    // "everyone is ArchAddict" can never again be read as "Scholar/Sage are broken".
+    const approved = approvedCountFor(loadSuggestions(), targetUser.id);
+    const contribTier = [...CONFIG.roleTiers].reverse().find((t) => approved >= t.threshold && t.name !== 'AI Enabled');
+    const others = view.tracks.filter((t) => t.id !== 'community' && t.user).map((t) => {
+        const u = t.user;
+        const bits = [];
+        if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
+        else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
+        else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
+        else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
+        else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
+        return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
+    });
+    const perks = achievementTracks.perksFor(achievementState, targetUser.id).map((p) => `${p.emoji} \`${p.usage}\``);
+    if (shown) return rankCard.answer(shown.picture, shown.card, { userId: targetUser.id, lines: [
+        `🎓 Contribution rank: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})`,
+        hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}`,
+        perks.length ? `🔓 Perks: ${perks.join(' ')}` : null,
+        `-# You get points for writing in our channels, one a minute at most. See your badges: ${appCommands.mention('badges')}`,
+    ] });
+    const rankEmbed = new EmbedBuilder()
+        .setTitle(`🏅 ${targetUser.username} — ${tierName}`)
+        .setDescription(
+            `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
+            `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
+            (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
+            (others.length ? others.join('\n') + '\n' : '') +
+            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}**. See yours: ${appCommands.mention('badges')}` +
+            (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
+        )
+        .setColor(ladder.current ? 0xffd700 : 0x808080)
+        .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+        .setTimestamp()
+        .setFooter({ text: 'XYIAN Bot — points come from talking anywhere in the server' });
+    return { embeds: [rankEmbed] };
+}
+
+/** `!leaderboard`: 'community' or 'cross-server'. */
+function leaderboardAnswer(trackId) {
+    const rows = achievements.leaderboard(achievementState, TRACKS, trackId, 10);
+    if (!rows || !rows.length) return { content: 'No activity recorded yet — it starts counting from the first message.' };
+    const medals = ['🥇', '🥈', '🥉'];
+    const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
+    const lbEmbed = new EmbedBuilder()
+        .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
+        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.*\nYour own rank: ${appCommands.mention('rank')}\n${trackId === 'community' ? '#cross-server has its own: pick it in' : 'The one for everybody:'} ${appCommands.mention('leaderboard')}`)
+        .setColor(0x00FFFF)
+        .setTimestamp()
+        .setFooter({ text: 'XYIAN Bot' });
+    return { embeds: [lbEmbed] };
+}
+
+/** `!achievements`, for anybody. */
+function badgesAnswer(targetUser, channel) {
+    const hide = hiddenStats(channel);
+    const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
+    const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
+    const embed = new EmbedBuilder()
+        .setTitle(`🏆 ${targetUser.username}'s achievements`)
+        .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
+        .addFields(achievements.achievementFields(view))
+        .addFields({ name: '🔑 Perks', value: perks.join('\n') })
+        .setColor(0x5865f2)
+        .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+        .setFooter({ text: 'Badges unlock on the spot; perks unlock commands' });
+    return { embeds: [embed] };
+}
 
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (trapChannel.message(message)) return;                  // first: what is written there counts for nothing and gets no answer
@@ -2854,10 +3254,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     const isAIChannel = message.channel.id === CONFIG.channels.archAi;
 
     // Ignore recruit channels entirely
-    if (message.channel.id === CONFIG.channels.guildRecruit) return;
-    if (message.channel.name && message.channel.name.toLowerCase().includes('recruit')) return;
+    if (isRecruitChannel(message.channel)) return;
 
-    // General chat: only !help and !menu
+    // General chat: only these commands
     if (isGeneralChat(message.channel)) {
         const GENERAL_OK = ['help', 'menu', 'ping', 'rank', 'level', 'lb', 'leaderboard', 'achievements', 'badges', 'cheer', 'spotlight', 'invite-ai', 'motm', 'herovote', 'picvote', 'picturevote', 'lanes', 'quiz', 'record', 'records', 'giveaway', 'giveaways'];
         const word = isCommand ? message.content.slice(1).split(/\s+/)[0].toLowerCase() : '';
@@ -2887,89 +3286,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 return message.reply(`🏓 Pong! v${BOT_VERSION} — ${countFacts()} facts loaded`);
 
             case 'help':
-            case 'menu': {
-                const embed = new EmbedBuilder()
-                    .setTitle('🤖 XYIAN Bot — Commands')
-                    .setDescription(
-                        '**Everyone:**\n' +
-                        '`!ping` — Bot status\n' +
-                        '`!help` / `!menu` — This message\n' +
-                        '`!contributors` — Leaderboard of top contributors\n' +
-                        '`!contributions` — Approved contributions + each member\'s tier\n' +
-                        '`!rank` / `!level` — Your community rank, contribution tier, badges and perks\n' +
-                        '`!leaderboard` / `!lb` — Top 10 by community points (`!lb cross` for #cross-server)\n' +
-                        '`!achievements` / `!badges` — Your badges, and the next ones to aim for\n' +
-                        '`!record <type> <result>` — Send a server record, with your screenshot attached (`!record` lists the types)\n' +
-                        '`!records` — Who holds each server record (`!records <type>` for past holders)\n' +
-                        '`!motm` — Member of the Month: past winners and how it works\n' +
-                        '`!herovote` — Best PvP and PvE hero: the open vote or the last result\n' +
-                        '`!picvote` — The open picture vote, or the last result (older ones: `!picvote history`)\n' +
-                        '`!quiz` — The open quiz, or the last result\n' +
-                        '`!cheer @user` · `!spotlight @user` · `!invite-ai @user` — Perks you unlock by earning badges\n' +
-                        '🛡️ Leaders: every member you verify or grant access to counts toward Leadership badges (Door Opener → … → Marshal)\n\n' +
-                        '**🤖 AI Enabled or Guild Verified** (in **#arch-ai**):\n' +
-                        'Just ask about Archero 2. No access? Type 🤖 in #community-ai-discussion\n' +
-                        '📸 *Screenshot Q&A:* limited to **' + CONFIG.visionTrustedRoleNames.join(' · ') + '** (cooldown applies). Everyone else, ask in text.\n' +
-                        '`!suggest <text>` — Suggest a correction or new info\n\n' +
-                        '**🎓 Arch Scholar** (5 approved suggestions):\n' +
-                        '`!addfact <text>` — Add a fact to the knowledge base\n' +
-                        '`!opinion <text>` — Share a gameplay opinion or theory\n' +
-                        '`!faq` — View knowledge categories\n' +
-                        '`!listfacts` — Browse custom facts\n' +
-                        '`!listopinions` — Browse community opinions\n\n' +
-                        '**🧙 Arch Sage** (15 approved suggestions):\n' +
-                        '`!removefact <number>` — Remove a custom fact\n' +
-                        '`!removeopinion <number>` — Remove an opinion\n\n' +
-                        '**Moderator+** (Moderator, XYIAN OFFICIAL, ProjectXY Official, Admin):\n' +
-                        '`!suggestions` — Review pending suggestions (📸 = vision-extracted)\n' +
-                        '`!edit <#> <text>` — Fix the text before approval\n' +
-                        '`!approve <#> [category] [key] [| override]` — Approve into the right knowledge category\n' +
-                        '`!reject <#> [reason]` — Reject a suggestion\n' +
-                        '`!records pending` · `!approve R<#>` · `!reject R<#> [reason]` — Check server records\n' +
-                        '`!waiting` — Who waits to be verified (`!waiting @user` adds somebody)\n' +
-                        '`!grant @user` — Give AI access (the AI Enabled role)\n' +
-                        '`!verify @user xy|pxy` · `!newxy @user` · `!newpxy @user` — Give the Guild Verified role (xy: XYIAN, pxy: ProjectXY)\n' +
-                        '`!reconcile [dry]` — Re-apply earned contributor roles from the ledger\n' +
-                        '`!role @user add|remove <role>` — Add or remove a role\n' +
-                        '`!timeout @user <30m|2h|7d> [reason]` — Temporarily mute a member\n' +
-                        '`!untimeout @user [reason]` — Lift a timeout early\n' +
-                        '`!picvote hide @user` — Take a typed idea off picture votes, open and past\n' +
-                        '`!usage [days]` — What the AI has cost (default 7 days)\n\n' +
-                        '**XYIAN OFFICIAL / ProjectXY Official / Admin:**\n' +
-                        '`!kick @user [reason]` — Remove a member (they can rejoin)\n' +
-                        '`!ban @user [reason]` — Ban a member\n' +
-                        '`!unban <user id> [reason]` — Lift a ban\n' +
-                        '`!removerecord R<#> [reason]` — Take back a wrong server record\n' +
-                        '`!setupreaction` — Post a reaction-role message\n' +
-                        '`!recruit` — Send guild recruitment now\n' +
-                        '`!post-guild-requirements` — Post guild requirements embed\n' +
-                        '`!reset` — Send daily reset now\n' +
-                        '`!herovote preview` / `start` / `cancel` — See the text, post it now, or remove the open vote\n' +
-                        '`!lanes` — The next lane reminder (`!lanes preview` shows the post)\n' +
-                        '`!picvote new` + pictures — Set up a picture vote (can show who voted)\n' +
-                        '`!picvote start <question> | <choice> | …` + pictures — Post one right away (also `preview`, `test`, `close`, `cancel`)' + (votePages ? '. Its pictures can be on a public web page' : '') + '\n' +
-                        '`!picvote edit` — New words or more days for the open vote\n' +
-                        (votePages ? '`!picvote page` — Make its web page again (`page remove` takes it down)\n' : '') +
-                        '`!picvote collect <question>` — Let members send in the pictures\n' +
-                        '`!quiz test` / `start` / `close real` — Run the quiz\n' +
-                        '`!giveaway` — Run a giveaway (type just this to see how)'
-                    )
-                    // A section of its own: the text above may have 4096 characters, and new commands go in there.
-                    .addFields({ name: 'Owner only', value:
-                        '`!ai status` / `!ai on` / `!ai off` — Master kill switch for the OpenAI Q&A in #arch-ai\n' +
-                        '`!post-changelog [x.y.z]` — Post a changelog entry to #changelog (or the current one)\n' +
-                        '`!achievements rebuild [dry]` — Recompute every badge and rank from channel history\n' +
-                        '`!achievements recalibrate [dry]` — After raising a tier threshold: demote members below it\n' +
-                        '`!motm preview` — This month so far, sent to #debug-logs\n' +
-                        '`!herovote on` / `off` — The automatic hero vote\n' +
-                        '`!lanes on` / `off` — The lane reminder on Thursdays\n' +
-                        '`!quiz on` / `off` — The weekly quiz\n' +
-                        '`!events` — The game\'s events in the server\'s event list (also `preview`, `on`, `off`)' +
-                        (helpNamesGameNight(message) ? `\n${gameNight.text.help()}` : '') })
-                    .addFields({ name: '🔒 Your data', value: `[What the bot saves about you](${LEGAL_URL}/xy-elder-privacy.md) · [Terms](${LEGAL_URL}/xy-elder-terms.md)\nOwner: \`!forget @user\` shows what is saved about somebody, \`!forget @user real\` deletes it` })
-                    .setColor(0x9b59b6).setTimestamp().setFooter({ text: 'XYIAN Bot' });
-                return message.reply({ embeds: [embed] });
-            }
+                return menu.helpCommand(message);
+
+            case 'menu':
+                if (menu.needs(argText) && !mayStartVotes({ user: message.author, member: message.member })) return denyAndLog(message, `menu ${menuTexts.actionOf(argText)}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
+                return menu.command(message, argText);
 
             case 'faq': {
                 if (!canMemberDo(message.member, 'canListFacts') && !isDM) {
@@ -3011,61 +3332,12 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
 
             case 'rank':
             case 'level': {
-                const targetUser = message.mentions.users.first() || message.author;
-                const hide = hiddenStats(message.channel);
-                const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
-                const community = view.tracks.find((t) => t.id === 'community');
-                const ladder = community.ladder;
-                const tierName = ladder.current ? ladder.current.role : 'ArchAddict';
-                const progress = ladder.next
-                    ? `${ladder.bar} ${ladder.pts}/${ladder.next.threshold} → next: **${ladder.next.role}** (${ladder.next.threshold - ladder.pts} to go)`
-                    : '██████████ MAX — the highest community rank';
-                // Contribution tier is a SEPARATE ladder (approved suggestions) — show it so
-                // "everyone is ArchAddict" can never again be read as "Scholar/Sage are broken".
-                const approved = approvedCountFor(loadSuggestions(), targetUser.id);
-                const contribTier = [...CONFIG.roleTiers].reverse().find((t) => approved >= t.threshold && t.name !== 'AI Enabled');
-                const others = view.tracks.filter((t) => t.id !== 'community' && t.user).map((t) => {
-                    const u = t.user;
-                    const bits = [];
-                    if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
-                    else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
-                    else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
-                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
-                    else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
-                    return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
-                });
-                const perks = achievementTracks.perksFor(achievementState, targetUser.id).map((p) => `${p.emoji} \`${p.usage}\``);
-                const rankEmbed = new EmbedBuilder()
-                    .setTitle(`🏅 ${targetUser.username} — ${tierName}`)
-                    .setDescription(
-                        `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
-                        `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
-                        (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
-                        (others.length ? others.join('\n') + '\n' : '') +
-                        `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
-                        (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
-                    )
-                    .setColor(ladder.current ? 0xffd700 : 0x808080)
-                    .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
-                    .setTimestamp()
-                    .setFooter({ text: 'XYIAN Bot — points come from talking anywhere in the server' });
-                return message.reply({ embeds: [rankEmbed] });
+                const who = message.mentions.users.first() || message.author;
+                return postCard((answer) => message.reply(answer), await rankAnswer(who, message.channel), () => rankAnswer(who, message.channel, { card: false }), who.username);
             }
             case 'leaderboard':
-            case 'lb': {
-                const trackId = /cross/i.test(argText) ? 'cross-server' : 'community';
-                const rows = achievements.leaderboard(achievementState, TRACKS, trackId, 10);
-                if (!rows || !rows.length) return message.reply('No activity recorded yet — it starts counting from the first message.');
-                const medals = ['🥇', '🥈', '🥉'];
-                const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
-                const lbEmbed = new EmbedBuilder()
-                    .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
-                    .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.* ${trackId === 'community' ? '`!lb cross` for #cross-server' : '`!lb` for the community board'}`)
-                    .setColor(0x00FFFF)
-                    .setTimestamp()
-                    .setFooter({ text: 'XYIAN Bot — !rank to check your own progress' });
-                return message.reply({ embeds: [lbEmbed] });
-            }
+            case 'lb':
+                return message.reply(leaderboardAnswer(/cross/i.test(argText) ? 'cross-server' : 'community'));
             case 'achievements':
             case 'badges': {
                 const sub = argText.trim().toLowerCase();
@@ -3103,19 +3375,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         .catch((e) => { console.error(`❌ Achievements rebuild failed: ${e.message}`); message.reply(`❌ Rebuild failed: ${e.message}`); });
                     return;
                 }
-                const targetUser = message.mentions.users.first() || message.author;
-                const hide = hiddenStats(message.channel);
-                const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
-                const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
-                const embed = new EmbedBuilder()
-                    .setTitle(`🏆 ${targetUser.username}'s achievements`)
-                    .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
-                    .addFields(achievements.achievementFields(view))
-                    .addFields({ name: '🔑 Perks', value: perks.join('\n') })
-                    .setColor(0x5865f2)
-                    .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
-                    .setFooter({ text: 'Badges unlock on the spot; perks unlock commands' });
-                return message.reply({ embeds: [embed] });
+                return message.reply(badgesAnswer(message.mentions.users.first() || message.author, message.channel));
             }
             case 'motm': {
                 if (/^preview/i.test(argText.trim())) {
@@ -3267,7 +3527,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     return message.reply(`Usage: \`!removefact <number>\` (1–${facts.length}). Use \`!listfacts\` to see them.`);
                 }
                 const removed = facts.splice(idx - 1, 1)[0];
-                saveKnowledge();
+                if (!saveKnowledge()) { facts.splice(idx - 1, 0, removed); return message.reply(NOT_SAVED); }
+                // From a message that somebody saved: the bot still says under it that Arch AI knows this.
+                const isFrom = (s) => s.status === 'approved' && s.source === 'message' && (removed.from || []).includes(savedAnswerRules.refOf(s)), all = loadSuggestions();
+                if (all.some(isFrom)) saveSuggestions(all.map((s) => (isFrom(s) ? savedAnswerRules.takenBack(s, { by: message.author, at: new Date().toISOString() }) : s)));
                 return message.reply(`🗑️ Removed fact #${idx}: "${removed.text.substring(0, 80)}..."\n**${countFacts()}** facts remaining.`);
             }
 
@@ -3611,17 +3874,19 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const check = canSuggest(message.author.id);
                 if (!check.ok) return message.reply(`⏳ ${check.reason}`);
                 const suggestions = loadSuggestions();
-                suggestions.push({
-                    id: nextSuggestionId(suggestions),
+                const suggestionId = nextSuggestionId(suggestions);
+                const suggestion = {
+                    id: suggestionId,
                     text: argText,
                     by: message.author.username,
                     userId: message.author.id,
                     at: new Date().toISOString(),
                     status: 'pending',
-                });
+                };
+                suggestions.push(suggestion);
                 if (!saveSuggestions(suggestions)) return message.reply('❌ Could not save your suggestion — nothing was recorded. Try again in a minute, or tell an admin (it is logged).');
                 recordSuggestion(message.author.id);
-                await sendToOfficials({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
+                await savedAnswers.ask([suggestion]);
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
 
@@ -3656,6 +3921,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const list = pending.slice(-15).map(s => {
                     const badges = [];
                     if (s.source === 'vision') badges.push('📸');
+                    if (s.source === 'message') badges.push('💾');
+                    if (s.source === 'question') badges.push('🙋');
                     if (s.confidence) badges.push(s.confidence);
                     if (s.proposed_category) badges.push(`→ ${s.proposed_category}${s.proposed_key ? '.' + s.proposed_key : ''}`);
                     if (s.edited_by) badges.push(`✏️ edited by ${s.edited_by}`);
@@ -3679,14 +3946,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!editId || !newText || newText.length < 10) {
                     return message.reply('Usage: `!edit <#> <new text>` — replaces the suggestion text in place (min 10 chars). Useful for fixing OCR errors before approval.');
                 }
-                const editSugs = loadSuggestions();
-                const editTarget = editSugs.find(s => s.id === editId && s.status === 'pending');
-                if (!editTarget) return message.reply(`❌ No pending suggestion #${editId}. Use \`!suggestions\` to see the queue.`);
-                if (!editTarget.original_text) editTarget.original_text = editTarget.text;
-                editTarget.text = newText;
-                editTarget.edited_by = message.author.username;
-                editTarget.edited_at = new Date().toISOString();
-                if (!saveSuggestions(editSugs)) return message.reply(NOT_SAVED);
+                const edited = editSuggestion({ id: editId, text: newText, by: message.author });
+                if (edited.gone) return message.reply(`❌ No pending suggestion #${editId}. Use \`!suggestions\` to see the queue.`);
+                if (!edited.ok) return message.reply(NOT_SAVED);
+                const editTarget = edited.record;
                 return message.reply(
                     `✏️ Suggestion #${editId} updated.\n` +
                     `**Was:** ${editTarget.original_text.substring(0, 180)}\n` +
@@ -3704,82 +3967,15 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!args.id || Number.isNaN(args.id)) {
                     return message.reply('Usage: `!approve <#> [category] [key] [| override text]`\nExamples:\n`!approve 5` — files into custom_facts\n`!approve 5 runes frostshard_rune` — files into knowledge.runes.frostshard_rune\n`!approve 5 weapons | Cleaned up text` — categorize + override the text in one shot');
                 }
-                const suggestions = loadSuggestions();
-                const target = suggestions.find(s => s.id === args.id && s.status === 'pending');
-                if (!target) return message.reply(`❌ No pending suggestion #${args.id}. Use \`!suggestions\` to see the queue.`);
-
-                const finalText = args.overrideText || target.text;
-                const finalCategory = args.category || target.proposed_category || 'custom_facts';
-                const finalKey = args.key || target.proposed_key || null;
-
-                const result = applyApprovedToKnowledge({
-                    category: finalCategory,
-                    key: finalKey,
-                    text: finalText,
-                    by: target.by,
-                    suggestionId: target.id,
-                    source: target.source || 'suggestion',
-                });
-                if (!result.ok) {
-                    return message.reply(`❌ ${result.error}`);
-                }
-
-                target.status = 'approved';
-                target.reviewed_by = message.author.username;
-                target.reviewed_at = new Date().toISOString();
-                // Durable approver attribution (id + name), matching the
-                // backfill so every approval records contributor AND approver.
-                target.approvedBy = message.author.id;
-                target.approvedByName = message.author.username;
-                target.approved_category = finalCategory;
-                target.approved_locator = result.locator;
-                if (args.overrideText) {
-                    if (!target.original_text) target.original_text = target.text;
-                    target.text = finalText;
-                    target.edited_by = message.author.username + ' (at approval)';
-                    target.edited_at = target.reviewed_at;
-                }
-
-                saveKnowledge();
-                if (!saveSuggestions(suggestions)) await message.reply('⚠️ The knowledge entry was saved, but the suggestions ledger write failed — the contributor credit may be missing. Do NOT re-approve; an admin should check the data volume and run `!reconcile`. It is logged.');
-
-                // Check if the contributor earned a tier upgrade. Reconcile
-                // afterwards as a safety net: if the grant above failed for any
-                // reason, this catches it instead of losing the rank silently.
-                if (target.userId && message.guild) {
-                    await checkTierUpgrade(message.guild, target.userId, target.by);
-                    reconcileContributorRoles(message.guild, { reason: 'post-approval' })
-                        .catch(e => console.error(`❌ Post-approval reconcile failed: ${e.message}`));
-                }
-
-                // DM the contributor
-                if (target.userId) {
-                    try {
-                        const contributor = await client.users.fetch(target.userId);
-                        const approvedTotal = getApprovedCountForUser(target.userId);
-                        const nextTier = CONFIG.roleTiers.find(t => t.threshold > approvedTotal);
-                        const progressLine = nextTier
-                            ? `You now have **${approvedTotal}** approved suggestion${approvedTotal === 1 ? '' : 's'}. ${nextTier.threshold - approvedTotal} more until **${nextTier.name}**!`
-                            : `You now have **${approvedTotal}** approved suggestions. You've reached the highest tier!`;
-                        const sourceLine = target.source === 'vision'
-                            ? '_(spotted from your screenshot — thanks for sharing!)_\n\n'
-                            : '';
-                        await contributor.send(
-                            `✅ **Your suggestion was approved!**\n\n` +
-                            sourceLine +
-                            `> ${finalText.substring(0, 300)}\n\n` +
-                            `Filed under \`${result.locator}\`. This is now part of the bot's knowledge base and will be used to answer questions.\n\n` +
-                            `${progressLine}\n\n` +
-                            `*Thank you for making the bot smarter for everyone!*`
-                        );
-                    } catch { /* DMs disabled */ }
-                }
-
+                const approved = await approveSuggestion({ ...args, by: message.author, guild: message.guild });
+                if (approved.gone) return message.reply(`❌ No pending suggestion #${args.id}. Use \`!suggestions\` to see the queue.`);
+                if (!approved.ok) return message.reply(approved.error ? `❌ ${approved.error}` : NOT_SAVED);
+                const { record: target, locator } = approved;
                 const approvedCount = getApprovedCountForUser(target.userId);
                 const overrideNote = args.overrideText ? ' *(text overridden at approval)*' : '';
                 return message.reply(
-                    `✅ Suggestion #${args.id} approved and filed under \`${result.locator}\`!${overrideNote}\n` +
-                    `> ${finalText.substring(0, 200)}\n` +
+                    `✅ Suggestion #${args.id} approved and filed under \`${locator}\`!${overrideNote}\n` +
+                    `> ${target.text.substring(0, 200)}\n` +
                     `**${countFacts()}** facts total. (${target.by} now has ${approvedCount} approved)`
                 );
             }
@@ -3787,33 +3983,19 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             case 'reject': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
                 if (recordDesk.isRecordId(argText)) return recordDesk.reject(message, argText);
-                const rejSuggestions = loadSuggestions();
                 const parts = argText.split(/\s+/);
                 const rejectId = parseInt(parts[0], 10);
-                const reason = parts.slice(1).join(' ') || 'No reason given';
-                const rejTarget = rejSuggestions.find(s => s.id === rejectId && s.status === 'pending');
-                if (!rejTarget) return message.reply(`❌ No pending suggestion #${rejectId}. Use \`!suggestions\` to see the queue.`);
-                rejTarget.status = 'rejected';
-                rejTarget.reason = reason;
-                rejTarget.reviewed_by = message.author.username;
-                rejTarget.reviewed_at = new Date().toISOString();
-                if (!saveSuggestions(rejSuggestions)) return message.reply(NOT_SAVED);
-
-                // DM the contributor about the rejection
-                if (rejTarget.userId) {
-                    try {
-                        const contributor = await client.users.fetch(rejTarget.userId);
-                        await contributor.send(
-                            `📝 **Update on your suggestion:**\n\n` +
-                            `> ${rejTarget.text.substring(0, 300)}\n\n` +
-                            `This one wasn't added to the knowledge base.\n` +
-                            `**Reason:** ${reason}\n\n` +
-                            `Don't be discouraged — your contributions matter! Feel free to submit again with \`!suggest\`.`
-                        );
-                    } catch { /* DMs disabled */ }
-                }
-
+                const reason = parts.slice(1).join(' ') || savedAnswerRules.NO_REASON;
+                const rejected = rejectSuggestion({ id: rejectId, reason, by: message.author });
+                if (rejected.gone) return message.reply(`❌ No pending suggestion #${rejectId}. Use \`!suggestions\` to see the queue.`);
+                if (!rejected.ok) return message.reply(NOT_SAVED);
+                await rejected.told;
                 return message.reply(`🗑️ Suggestion #${rejectId} rejected. Reason: ${reason}`);
+            }
+
+            case 'questions': {
+                if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                return savedAnswers.questions.command(message, argText);
             }
 
             case 'verify':
@@ -4115,16 +4297,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     answer +
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
-                // Tell the officials that the queue grew.
-                const adminLines = queuedCandidates.map(c =>
-                    `  • #${c.id} [${c.confidence}] ${c.proposed_category ? `→ \`${c.proposed_category}.${c.proposed_key || 'auto'}\` ` : ''}${c.text.slice(0, 200)}`
-                ).join('\n');
-                await sendToOfficials({
-                    content:
-                        `📸 **New vision candidates** from ${message.author.username} (screenshot review queue):\n` +
-                        adminLines +
-                        `\nUse \`!suggestions\`, \`!edit <#> <text>\`, \`!approve <#> [category] [key]\`, or \`!reject <#>\`.`,
-                });
+                // Tell the officials that the queue grew. A post has room for the buttons of five.
+                const { atOnce } = savedAnswerRules.LIMITS;
+                for (let k = 0; k < queuedCandidates.length; k += atOnce) await savedAnswers.ask(queuedCandidates.slice(k, k + atOnce));
             }
         }
 
@@ -4140,6 +4315,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             .setFooter({ text: footerText });
 
         const reply = await message.reply({ embeds: [embed] });
+
+        // An answer that says "I don't know" puts the question on the list for the officials. Without who asked, and only words: a question about a picture means nothing without it.
+        if (!archAiIntake.extractImageUrls(message).length && !isForgotten(message.author.id)) savedAnswers.questions.answered(message.content, answer);
 
         // Add feedback reactions
         await reply.react('👍');
@@ -4231,12 +4409,8 @@ client.once('clientReady', async () => {
         try {
             const changelogChannel = await client.channels.fetch(CONFIG.channels.changelog);
             if (changelogChannel) {
-                const recent = await changelogChannel.messages.fetch({ limit: 1 });
-                const lastPost = recent.first();
-                const lastTitle = lastPost?.embeds?.[0]?.title || '';
-                const alreadyPosted = lastTitle.includes(`v${BOT_VERSION}`);
-
-                if (alreadyPosted) {
+                const recent = await changelogChannel.messages.fetch({ limit: 100 });
+                if (changelog.isPosted([...recent.values()], { version: BOT_VERSION, botId: client.user.id })) {
                     changelogStatus = `⏭️ v${BOT_VERSION} already posted — skipped`;
                     console.log(`📋 Changelog v${BOT_VERSION} already posted — skipping`);
                 } else {
@@ -4250,6 +4424,9 @@ client.once('clientReady', async () => {
             console.log(`⚠️  Could not post to changelog: ${e.message}`);
         }
     }
+
+    if (home.of(client)) appCommands.register(home.of(client));                 // not waited for: the bot works without them
+    pings.check();
 
     const listProblem = forgetDesk.listProblem();                                // here, because nothing gets into #debug-logs before this
     if (listProblem) console.error(listProblem);
@@ -4296,6 +4473,8 @@ client.once('clientReady', async () => {
     setupOpenRequests();
     trapChannel.start();
     setupGiveaways();
+    menu.start();
+    setupSavedAnswers();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

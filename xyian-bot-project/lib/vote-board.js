@@ -6,16 +6,13 @@
 // right of each. A single picture is shown whole on both.
 //
 // `layout()` is pure and says what goes where. `makeBoard()` has the picture drawn by
-// lib/vote-board-draw.js, in a process of its own:
-//   - the bot goes on working meanwhile, and its memory is free again afterwards
-//   - a picture made to break or to fill up the library that reads it cannot take the bot with it
-//   - whatever takes too long is really over
+// lib/vote-board-draw.js, in a process of its own: lib/draw-apart.js says why.
 //
 // It is WebP: see-through like PNG, but about a sixth of the size. Every Discord app
 // shows it, because Discord turns the pictures in its posts into WebP itself.
 
 const path = require('path');
-const { execFile } = require('child_process');
+const { drawApart, inTurn } = require('./draw-apart');
 
 const DRAW = path.join(__dirname, 'vote-board-draw.js');
 const LIMITS = {
@@ -31,8 +28,6 @@ const LIMITS = {
 const CORNER = 0.045;
 /** How flat a place may be made for one long strip, or how narrow: beside it, a square still gets a third of the width of a place. */
 const FLATTEST = 1 / 3;
-/** All the drawing process gets from the environment. It has no business with the token of the bot. */
-const ENVIRONMENT = ['PATH', 'LD_LIBRARY_PATH', 'HOME', 'TMPDIR', 'TEMP', 'SystemRoot'];
 
 /**
  * What goes where: { width, height, radius, places: [{ left, top, width, height }] }, in the order of `sizes`.
@@ -63,30 +58,6 @@ function layout(sizes, { hasTile = false } = {}) {
     return { width, height: rows * (high + gap) + gap, radius: Math.round(Math.min(wide, high) * CORNER), places };
 }
 
-/** What the drawing process says went wrong, in a few words. */
-function reasonOf(error, said, ms) {
-    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'it comes out too large';
-    if (error.killed) return `it took longer than ${ms / 1000} seconds`;
-    if (error.signal) return `the program that draws it stopped (${error.signal})`;
-    return String(said).trim().split('\n').at(-1).slice(0, 200) || 'the program that draws it did not start';
-}
-
-const drawApart = ({ pictures, hasTile, maxBytes, ms, script }) => new Promise((done, failed) => {
-    const env = Object.fromEntries(ENVIRONMENT.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]));
-    const task = JSON.stringify({ sizes: pictures.map((p) => p.length), tile: hasTile, maxBytes });
-    const child = execFile(process.execPath, [script, task], { encoding: 'buffer', env, timeout: ms, killSignal: 'SIGKILL', maxBuffer: maxBytes, windowsHide: true }, (error, board, said) => {
-        if (error) failed(new Error(reasonOf(error, said, ms)));
-        else done(board);
-    });
-    if (!child.stdin) return;                                                   // it could not even start, and the callback hears that
-    child.stdin.on('error', () => {});                                          // it ended before it had read everything, and it says why itself
-    for (const picture of pictures) child.stdin.write(picture);
-    child.stdin.end();
-});
-
-/** One at a time: six large pictures need a good part of what the server has. */
-let turn = Promise.resolve();
-
 /**
  * The board, as a WebP. Throws with a reason in plain words when it cannot be made.
  * @param {Buffer[]} pictures      in the order of the choices
@@ -99,9 +70,8 @@ async function makeBoard(pictures, { tile, maxBytes = LIMITS.bytes, ms = LIMITS.
     if (pictures.length < LIMITS.min || pictures.length > LIMITS.max) throw new Error(`a board has ${LIMITS.min} to ${LIMITS.max} pictures`);
     const most = Math.min(maxBytes, LIMITS.bytes);
     if (most <= 0) throw new Error('there is no room left for it in the post');
-    const run = turn.then(() => drawApart({ pictures: tile ? [...pictures, tile] : pictures, hasTile: Boolean(tile), maxBytes: most, ms, script }));
-    turn = run.catch(() => {});
-    return run;
+    const all = tile ? [...pictures, tile] : pictures;
+    return inTurn(() => drawApart({ script, task: { sizes: all.map((p) => p.length), tile: Boolean(tile), maxBytes: most }, inputs: all, maxBytes: most, ms }));
 }
 
 module.exports = { LIMITS, layout, makeBoard };

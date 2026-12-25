@@ -11,6 +11,7 @@ const H = require('../lib/hero-vote');
 const CONFIG = require('../lib/hero-vote-config');
 const { buildDailyReset } = require('../lib/daily-reset');
 const knowledge = require('../data/knowledge.json');
+const { ringer, ONLY, POLL_LINE, POLL_HINT } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -19,8 +20,8 @@ const HOUR = 3600e3, DAY = 24 * HOUR, MINUTE = 60e3;
 const WEEKLY = { ...CONFIG, every: 'week' };
 const TYPED_ON = T('2026-12-23T20:00:00Z'), JAN_1 = T('2027-01-01T18:00:00Z');   // 10 AM PST
 
-function world({ at = TYPED_ON, cfg = CONFIG } = {}) {
-    const w = { now: at, disk: '{}', messages: [], sends: 0, reports: [], votes: {}, final: true, dropResults: false, onSend: null, saveWorks: true, exists: new Set(['chat']) };
+function world({ at = TYPED_ON, cfg = CONFIG, pings = null } = {}) {
+    const w = { pings, now: at, disk: '{}', messages: [], sends: 0, reports: [], votes: {}, final: true, dropResults: false, onSend: null, saveWorks: true, exists: new Set(['chat']) };
     let seq = 0;
     const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008 });
     const raw = (m) => {
@@ -59,7 +60,7 @@ function world({ at = TYPED_ON, cfg = CONFIG } = {}) {
         } },
     };
     w.restart = (channelId = 'chat') => {
-        w.vote = H.createHeroVote({ client, channelId, cfg, now: () => w.now, state: JSON.parse(w.disk),
+        w.vote = H.createHeroVote({ client, channelId, cfg, pings: w.pings, now: () => w.now, state: JSON.parse(w.disk),
             save: (s) => { if (w.saveWorks) w.disk = JSON.stringify(s); return w.saveWorks; }, report: async (t) => { w.reports.push(t); } });
         return w;
     };
@@ -512,6 +513,44 @@ test('weekly with 7 days open: every Monday the ranking comes first, then the ne
     await w.run(T('2027-01-19T00:00:00Z'), MINUTE * 10);
     assert.deepStrictEqual(w.messages.map((m) => (m.poll ? 'poll' : 'ranking')), ['poll', 'poll', 'ranking', 'poll', 'poll', 'ranking', 'poll', 'poll', 'ranking', 'poll', 'poll']);
     assert.match(w.polls().at(-1).poll.question.text, /^Week of January 18, 2027: /);
+});
+
+// ── The ping ────────────────────────────────────────────────────────────────
+
+test('one ping for both polls, above the first one. The ranking and a preview ping nobody', async () => {
+    const w = await january({ pings: ringer() });
+    const [first, second] = w.polls();
+    assert.strictEqual(first.content, `🗳️ **Hero vote: January 2027.** One pick in each poll.\n${POLL_LINE}`);
+    assert.deepStrictEqual([first.allowedMentions, second.content, second.allowedMentions, w.pings.asked], [ONLY, undefined, { parse: [] }, ['vote']]);
+    await w.say('preview');
+    await w.run(JAN_1 + 8 * DAY);
+    assert.deepStrictEqual([w.messages.length, w.messages[2].allowedMentions, w.pings.asked.length], [3, { parse: [] }, 1]);
+});
+test('nobody has the role: how to get it, without a ping. Without a role the polls are as they were', async () => {
+    const hint = (await january({ pings: ringer({ role: null }) })).polls()[0];
+    assert.deepStrictEqual([hint.content.split('\n')[1], hint.allowedMentions], [POLL_HINT, { parse: [] }]);
+    const sent = (w) => w.messages.map(({ id, ...m }) => m);
+    assert.deepStrictEqual(sent(await january({ pings: { bell: async () => null } })), sent(await january()));
+    assert.ok(!('content' in (await january()).polls()[0]));
+    assert.deepStrictEqual(sent(await january({ pings: ringer({ role: null, command: '`/notifications`' }) })), sent(await january()), 'nobody to ping, and no command yet: nothing to say');
+});
+test('nobody can change the line above the poll later, so it is still true when the vote is over', async () => {
+    const w = await january({ pings: ringer() }), [first] = w.polls();
+    await w.run(JAN_1 + 8 * DAY);
+    assert.strictEqual(w.messages.length, 3, 'the ranking is there');
+    assert.doesNotMatch(first.content, /\b(open|now|today|please|until|closes)\b/i, first.content);
+    const say = (label, cfg) => H.announcement({ pollLine: 'x', allowedMentions: {} }, label, cfg).content.split('\n')[0];
+    assert.deepStrictEqual([say('week of January 4, 2027', CONFIG), say('January 2027', { polls: [1] })], ['🗳️ **Hero vote: week of January 4, 2027.** One pick in each poll.', '🗳️ **Hero vote: January 2027.** One pick each.']);
+});
+test('a lost answer: the poll with the ping is found by its question, and pings once', async () => {
+    const w = world({ pings: ringer() });
+    await w.say('on');
+    w.now = JAN_1;
+    w.onSend = (phase) => { if (phase === 'after') throw new Error('socket hang up'); };
+    await quietly(() => w.vote.tick());
+    w.onSend = null; w.now += 40 * MINUTE; w.restart();
+    await w.run(w.now + 2 * HOUR);
+    assert.deepStrictEqual([w.polls().length, w.polls().filter((m) => m.content).length], [2, 1]);
 });
 
 (async () => {

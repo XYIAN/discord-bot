@@ -15,6 +15,7 @@ const { QUESTIONS } = require('../lib/quiz-questions');
 const CONFIG = require('../lib/quiz-config');
 const A = require('../lib/achievements');
 const { buildTracks } = require('../lib/achievement-tracks');
+const { ringer, ONLY, TAG_LINE, BUTTON, rows, hasButton } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -26,8 +27,8 @@ const CHECKED = QUESTIONS.map((q) => ({ ...q, checked: true }));
 /** Numbers in a fixed order that look random, so a failing test fails again. */
 function dice(seed = 1) { let s = seed; return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; }
 
-function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
-    const w = { now: at, disk: 'null', badgeDisk: JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' }), messages: [], reports: [], saveWorks: true, exists: new Set(['chat', 'lab', 'main', 'feed', 'officials', 'debug']), onStep: null, answersLost: false, refuses: {}, questions, seen: {}, notCounted: new Set() };
+function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG, pings = null } = {}) {
+    const w = { pings, now: at, disk: 'null', badgeDisk: JSON.stringify({ ...A.emptyState(), rebuiltAt: '2026-12-22T00:00:00Z' }), messages: [], reports: [], saveWorks: true, exists: new Set(['chat', 'lab', 'main', 'feed', 'officials', 'debug']), onStep: null, answersLost: false, refuses: {}, questions, seen: {}, notCounted: new Set() };
     let seq = 0;
     const step = (what) => { if (w.onStep) w.onStep(what); };
     const error = (message, code, status) => Object.assign(new Error(message), { code, status });
@@ -36,7 +37,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
     const channelOf = (id) => ({
         id, guildId: 'g',
         async send(payload) {
-            assert.deepStrictEqual(payload.allowedMentions, { parse: [] });
+            if (!w.pings) assert.deepStrictEqual(payload.allowedMentions, { parse: [] });
             step('before send');
             if (w.refuses[id]) throw error('refused', ...w.refuses[id]);
             const known = w.messages.find((m) => m.nonce === payload.nonce && w.now - m.at < 3 * MINUTE);
@@ -71,7 +72,7 @@ function world({ at = WEDNESDAY, questions = CHECKED, cfg = CONFIG } = {}) {
     w.restart = () => {
         let badges = JSON.parse(w.badgeDisk);
         w.quiz = createQuiz({
-            client, channelId: 'chat', cfg, questions: w.questions, now: () => w.now, random: w.random, state: JSON.parse(w.disk),
+            client, channelId: 'chat', cfg, pings: w.pings, questions: w.questions, now: () => w.now, random: w.random, state: JSON.parse(w.disk),
             save: save('disk'),
             // Like reportOnVotes() in bot.js: never throws, and null when it did not go out or the answer got lost.
             report: async (line, options = {}) => {
@@ -1143,6 +1144,51 @@ test('only the quiz track counts the quiz, without a role, and no release has to
     before.rebuiltTracks = Object.keys(TRACKS).filter((id) => id !== 'quiz');
     before.rebuiltStats = A.STATS.filter((s) => !A.QUIZ_STATS.includes(s));
     assert.deepStrictEqual(A.waitingForRebuild(before, TRACKS), []);
+});
+
+// ── The ping ────────────────────────────────────────────────────────────────
+
+test('a new quiz pings the role and nobody else, and has the button beside Play. No edit pings, and both stay until it closes', async () => {
+    const w = await friday({ pings: ringer() });
+    const [post] = w.posts();
+    assert.deepStrictEqual([post.body.allowed_mentions, w.pings.asked], [ONLY, ['quiz']]);
+    assert.ok(words(post).endsWith(`\n${TAG_LINE}`), words(post));
+    assert.deepStrictEqual([rows(post.body.components), hasButton(post.body)], [[[`qz:${w.round().id}:play`, BUTTON]], true]);
+    assert.ok(!words(post).includes('notifications'), 'members cannot write there');
+    await play(w, 'ana', 4); w.restart(); await w.run(FRIDAY + DAY, HOUR);
+    assert.ok(post.edits > 0);
+    assert.deepStrictEqual([post.body.allowed_mentions, words(post).endsWith(`\n${TAG_LINE}`), hasButton(post.body)], [{ parse: [] }, true, true]);
+    await w.run(FRIDAY + 7 * DAY - HOUR, HOUR);
+    assert.strictEqual(w.results().length, 1);
+    assert.deepStrictEqual([words(post).includes('🔔'), rows(post.body.components)], [false, []], 'closed');
+    for (const m of w.messages) assert.deepStrictEqual(m.body.allowed_mentions, { parse: [] });
+    assert.deepStrictEqual(w.pings.asked, ['quiz']);
+});
+test('a test never pings and does not ask. Nobody has the role: only the button. Without a role everything is as it was', async () => {
+    const w = world({ pings: ringer() });
+    await w.say('test');
+    const [post] = w.posts('lab');
+    assert.deepStrictEqual([post.body.allowed_mentions, words(post).includes('🔔'), w.pings.asked, 'bell' in w.round(true), hasButton(post.body)], [{ parse: [] }, false, [], false, false]);
+    const [hint] = (await friday({ pings: ringer({ role: null }) })).posts();
+    assert.deepStrictEqual([hint.body.allowed_mentions, words(hint).includes('🔔'), hasButton(hint.body)], [{ parse: [] }, false, true]);
+    const none = await friday({ pings: { bell: async () => null } }), before = await friday();
+    const like = (x) => JSON.stringify([x.messages, x.state()]).replaceAll(x.round().id, 'ID');
+    assert.strictEqual(like(none), like(before));
+});
+test('a quiz with a ping whose answer got lost is found by its button. One from before there were pings gets no line and no button', async () => {
+    const w = world({ pings: ringer() });
+    await w.say('on');
+    w.now = FRIDAY;
+    w.onStep = (what) => { if (what === 'after send' || what === 'look') throw new Error('socket hang up'); };
+    await quietly(() => w.quiz.tick());
+    w.onStep = null; w.now += 10 * MINUTE; w.restart(); await w.quiz.tick();
+    assert.deepStrictEqual([w.posts().length, w.round().messageId, w.round().bell], [1, w.posts()[0].id, { role: '77' }]);
+
+    const old = await friday();
+    old.pings = ringer(); old.restart(); await play(old, 'ana', 4); await old.run(FRIDAY + DAY, HOUR);
+    assert.ok(old.posts()[0].edits > 0 && !words(old.posts()[0]).includes('🔔') && !hasButton(old.posts()[0].body));
+    await old.run(FRIDAY + 7 * DAY - HOUR, HOUR);
+    assert.strictEqual(old.results().length, 1);
 });
 
 (async () => {

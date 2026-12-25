@@ -55,8 +55,8 @@ const some = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const length = (hours) => (hours % 24 ? some(hours, 'hour') : some(hours / 24, 'day'));
 const votes = (n) => some(n, 'vote');
 
-/** The post, from what is saved about it. The same words every time: a post whose answer got lost is found by its question. */
-function post({ evenings: list, hours, preview }) {
+/** The post, from what is saved about it. The same words every time: a post whose answer got lost is found by its question. `bell`: what it gets because of the pings, see lib/ping-roles.js. */
+function post({ evenings: list, hours, preview }, bell) {
     return {
         content: [
             ...(preview ? ['🧪 **Preview, only a test.** This poll plans nothing.', ''] : []),
@@ -70,6 +70,7 @@ function post({ evenings: list, hours, preview }) {
             ...list.map((at, i) => `${NUMBERS[i]} ${stamp(at, 'F')}`),
             '',
             `Pick every evening that works for you. The poll is open for ${length(hours)}.`,
+            ...(bell && bell.pollLine ? [bell.pollLine] : []),
         ].join('\n'),
         poll: {
             question: { text: `${preview ? 'Preview: which' : 'Which'} evening suits you for a game night?` },
@@ -77,7 +78,7 @@ function post({ evenings: list, hours, preview }) {
             duration: hours,
             allowMultiselect: true,
         },
-        allowedMentions: NO_PINGS,
+        allowedMentions: bell ? bell.allowedMentions : NO_PINGS,
     };
 }
 

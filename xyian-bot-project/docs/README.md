@@ -23,6 +23,7 @@ the work on Discord itself. Each one points back at the doc here that owns the d
 | Doc | Read it when |
 |---|---|
 | [ACHIEVEMENTS.md](ACHIEVEMENTS.md) | You are adding or retuning a badge, rank, or track |
+| [ONE-TAP.md](ONE-TAP.md) | You are changing the menu, the rank card, the pings, the suggestions or the list of open questions |
 | [PERSONA.md](PERSONA.md) | You are writing anything in Arch AI's voice |
 | [recruitment/](recruitment/) | You need the recruitment copy and its images |
 | [brainstorms/dab-corner-gamification.md](brainstorms/dab-corner-gamification.md) | You want the reasoning behind the #dab-corner rules |

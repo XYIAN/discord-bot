@@ -127,6 +127,9 @@ xyian-bot-project/data/quiz.json
 xyian-bot-project/data/picture-collect.json
 xyian-bot-project/data/event-list.json
 xyian-bot-project/data/giveaway.json
+xyian-bot-project/data/menu.json
+xyian-bot-project/data/saved-answers.json
+xyian-bot-project/data/open-questions.json
 xyian-bot-project/data/activity.json
 xyian-bot-project/data/access-notices.json
 xyian-bot-project/data/newcomers.json

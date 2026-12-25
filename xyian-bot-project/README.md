@@ -35,6 +35,10 @@ Discord bot for the Arch 2 Addicts server and XYIAN OFFICIAL guild (ID: 213797).
 - **Member of the Month** — One rotating role for the most appreciated posts, announced in #achievements on the first
 - **Monthly hero vote** — Two polls in #community-votes on the 1st, best hero for PvP and for PvE, then a ranking when they close
 - **Picture votes** — Officials start a vote with pictures (`!picvote`). The bot puts them together into one large picture, so that a phone cuts nothing off. Members press a button under it, or "Other" to type their own idea, which shows on the vote with their name. One vote each, changeable until it closes. Officials can set a vote up with buttons and menus, pick its color, leave out Other, hide the numbers until it closes or let voters see who voted for what, and `!picvote edit` fixes the words of an open vote or adds days. 12 hours before a vote of 2 days or more closes, #general gets one line about it, which turns into the result. When pictures tie, officials can start a run-off with one button. `!picvote history` looks back at past votes. Whoever votes gets a private message with their vote, which changes along with it, and one with the result; a button under both switches them off for good. The pictures can come from members too: `!picvote collect` posts a button, members send one in through a pop-up, and officials look at every one before it can get into a vote. A real vote also gets a web page to share with people outside Discord: its pictures, and in the end the winner and the numbers, never who voted or what somebody typed
+- **Everything on one tap** — `/menu` has a button for a member's rank, badges, the leaderboard, the game's events, the picture vote and the server records. Only the member sees the answers. New members find the same button under their welcome
+- **Rank card** — `/rank` draws a card with the member's picture, rank, points, badges and place. Each rank has a look of its own
+- **Pings that members pick** — `/notifications` turns them on and off, one role for each kind of news
+- **Arch AI learns from what members write** — Hold a message, **Apps**, **Save for Arch AI**: an official checks it, and the author is told and can say no. Questions it could not answer go to the officials once a week, without a name
 - **Weekly quiz** — 5 questions about Archero 2 in #community-votes, open for 3 days. Only the member who plays sees the questions, and reads after each answer whether it was right and why. The result names everybody who played. Off until the owner types `!quiz on`; only questions an official has checked are asked (`lib/quiz-questions.js`)
 - **Giveaways** — Officials type `!giveaway`, look at a preview and press Start. Members enter with one button, and can take their entry back. A giveaway can be for everyone or only for members of one or both guilds, by their Guild Verified role. When the time is up the bot draws the winners evenly, exactly once, also if it was off at that moment, and pings only them
 - **Game night poll** — The owner can ask in #community-votes which of three evenings suits everybody, with one of Discord's own polls. When it ends, the officials get one line with the evening that won
@@ -105,9 +109,17 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | Command | Who | What |
 |---------|-----|------|
 | `!ping` | Everyone | Bot status |
-| `!help` / `!menu` | Everyone | Command list |
+| `/menu` | Everyone | Everything on buttons, and only you see the answers |
+| `/rank [member]` · `/badges [member]` · `/leaderboard [board]` | Everyone | Your rank card, your badges, the top 10. **Show everyone** posts it in the channel |
+| `/events` | Everyone | The game's events: on now, started, new and coming up |
+| `/vote` · `/records` | Everyone | The open picture vote or the last result, and who holds each server record |
+| `/notifications` | Everyone | Pick what you want a ping for. The button **Pings** on a vote, a quiz or a giveaway opens the same |
+| **Save for Arch AI** (hold a message, then **Apps**) | 🤖 AI Enabled+ | Save what somebody explained as a suggestion. Whoever wrote it gets the credit, and can take it back |
+| `!help` | Everyone | A short overview, with a menu to pick a section |
+| `!menu` | Everyone | The buttons of `/menu`, for everybody in the channel |
+| `!menu post` / `remove` | Officials / Admin | Leave the buttons standing in this channel, or take them away |
 | `!contributors` | Everyone | Leaderboard of top contributors |
-| `!rank` / `!level` | Everyone | Community rank + progress bar, contribution tier, thank-you points, per-track stats, badge count, unlocked perks |
+| `!rank` / `!level [@user]` | Everyone | The rank card for everybody to see: rank, points to the next one, badges and place, with contribution tier, thank-you points and perks under it |
 | `!leaderboard` / `!lb [cross]` | Everyone | Top 10 by community points; `!lb cross` for the #cross-server board |
 | `!achievements` / `!badges [@user]` | Everyone | Your badges in every track, the next ones to aim for, your thank-you points and your perks |
 | `!motm` | Everyone | Member of the Month: past winners and how it works |
@@ -131,7 +143,8 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!suggestions` | Moderator+ | Review pending suggestions (📸 = vision-extracted, 🖼️ = has screenshot) |
 | `!edit <#> <text>` | Moderator+ | Replace a pending suggestion's text in place (preserves original) |
 | `!approve <#> [category] [key] [\| override]` | Moderator+ | Approve into the right knowledge category (no args → custom_facts) |
-| `!reject <#> [reason]` | Moderator+ | Reject suggestion, DMs user with reason |
+| `!reject <#> [reason]` | Moderator+ | Reject suggestion, DMs user with reason. Every new suggestion also has buttons for all three: **Add it**, **Change the words**, **No** |
+| `!questions` / `!questions remove <#>` | Moderator+ | What Arch AI could not answer, with a button to answer it. The same list comes on Mondays |
 | `!records pending` | Moderator+ | Server records waiting for a check |
 | `!approve R<#>` / `!reject R<#> [reason]` | Moderator+ | Approve or reject a server record |
 | `!grant @user` | Moderator+ | Give AI access (the AI Enabled role), DMs user |
@@ -347,6 +360,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 | [`docs/KNOWLEDGE-DROP-PLAYBOOK.md`](docs/KNOWLEDGE-DROP-PLAYBOOK.md) | Folding a game update (patch notes, screenshots of runes / characters / events) into the knowledge base and releasing it — the step-by-step procedure, entry shapes, review lenses; `docs/prompts/knowledge-drop-agent.md` is the copy-paste prompt and `docs/workflows/knowledge-drop.workflow.js` the orchestration |
 | [`docs/PERSONA.md`](docs/PERSONA.md) | Arch AI's voice, tone, humor style, and inspiration references |
 | [`docs/ENV-AND-CHANNELS.md`](docs/ENV-AND-CHANNELS.md) | Environment variables and Discord channel IDs |
+| [`docs/ONE-TAP.md`](docs/ONE-TAP.md) | The menu, the rank card, pings that members pick, saved answers and open questions: how they work and why |
 | [`docs/ACHIEVEMENTS.md`](docs/ACHIEVEMENTS.md) | The badge and rank system: design rules, calibration, how to add one |
 | [`docs/README.md`](docs/README.md) | Index of every doc |
 | [`docs/RESTART-PLAN.md`](docs/RESTART-PLAN.md) | Original restart plan from the rebuild (historical) |

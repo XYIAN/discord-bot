@@ -28,8 +28,11 @@
 const RARITIES = new Set(['rare', 'epic', 'legendary']);
 const PLAIN_KEY = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 const SAYS_UNKNOWN = /\bnot (documented|shown)\b/i;
-/** What !approve writes as `source`. !addfact and patch notes name heroes in passing, so they do not count. */
-const ANSWER_SOURCES = new Set(['suggestion', 'vision']);
+/**
+ * What approveSuggestion() writes as `source`: `!suggest`, a screenshot, "Save for Arch AI" and "I know this". !addfact and patch
+ * notes name heroes in passing, so they do not count. test/saved-answers.bot.test.js approves one of each.
+ */
+const ANSWER_SOURCES = new Set(['suggestion', 'vision', 'message', 'question']);
 
 const MISSING = Object.freeze({
     everything: 'the rarity, the skill and the star-up stat',

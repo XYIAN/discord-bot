@@ -28,6 +28,7 @@ let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
 require('../lib/home-server').id = 'g';                 // the server these tests play in
+require('../lib/draw-apart').drawApart = async () => { throw new Error('nothing is drawn in this test'); };     // so `!rank` answers in words. With its card: rank-card.bot.test.js
 require('../bot.js');
 for (const k of ['log', 'warn']) console[k] = quiet[k];
 
@@ -64,6 +65,7 @@ function build({ from, text, replied = null, mentions = [], channel = GENERAL, a
 async function deliver(m) {
     sent.length = 0;
     for (const fn of client.listeners('messageCreate')) await fn(m);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));      // the bot does not wait for the post about a new badge
     return sent.slice();
 }
 const say = (what) => deliver(build(what));

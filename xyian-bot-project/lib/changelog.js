@@ -112,4 +112,14 @@ function linesForVersion(md, targetVersion) {
     return linesFromSection(section);
 }
 
-module.exports = { parseChangelog, linesForVersion, linesFromSection };
+/**
+ * Are the notes of this version in the channel already? `messages`: the last ones there. Not only the newest: with
+ * `!post-changelog` an older version can stand under it (issue #88). The number has to be the same one, not
+ * the beginning of it: 3.6.1 is not 3.6.10.
+ */
+function isPosted(messages, { version, botId }) {
+    return messages.some((m) => m.author?.id === botId
+        && (m.embeds || []).some((e) => /\bv(\d+\.\d+\.\d+)/.exec(e.title || '')?.[1] === version));
+}
+
+module.exports = { parseChangelog, linesForVersion, linesFromSection, isPosted };

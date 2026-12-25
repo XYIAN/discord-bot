@@ -55,6 +55,7 @@ Client.prototype.login = async function () { client = this; return 'test'; };
 require('../lib/home-server').id = SERVER;                 // the server these tests play in
 // `!forget` reads real files, so test/forget-member.bot.test.js has the command itself. Here it is the desk of the running bot that it asks.
 const deskModule = require('../lib/open-requests-desk'), { createRequestDesk } = deskModule;
+const { helpAbout } = require('./fixtures/help');
 let desk;
 deskModule.createRequestDesk = (deps) => (desk = createRequestDesk(deps));
 const real = {}; for (const k of ['log', 'warn', 'error']) real[k] = console[k];
@@ -1221,12 +1222,10 @@ test('!waiting is for officials', async () => {
     assert.match(replies()[0], /`!waiting` needs \*\*Moderator\*\*/);
     assert.strictEqual(theList().id, id);
 });
-test('!help names it, and still fits in an embed', async () => {
-    await fresh();
-    await say(AMY, '!help', CROSS);
-    const help = inChannel(CROSS).at(-1).embeds[0].description;
-    assert.match(help, /`!waiting` — .*`!waiting @user`/);
-    assert.ok(help.length <= 4096, `${help.length} characters`);
+test('!help names it, for officials', () => {
+    const lines = helpAbout(/!waiting/);
+    assert.deepStrictEqual(Object.keys(lines), ['officials']);
+    assert.match(lines.officials[0], /^`!waiting`: .*`!waiting @user`/);
 });
 test('the picture votes still get their presses through the one listener', async () => {
     await fresh();
