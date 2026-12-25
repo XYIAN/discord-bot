@@ -3547,7 +3547,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         // knowledge.json guild.requirements.
                         { name: '💪 Power Level', value: guildReqs.powerField(), inline: false },
                         { name: `⚔️ Daily Monster Invasion (${guildReqs.SHARED.monsterInvasionAlias})`, value: `**${guildReqs.SHARED.monsterInvasion} per day**\n• The guild boss battle\n• Required for active status`, inline: false },
-                        { name: '💰 Guild Donations', value: `**${guildReqs.SHARED.donations} per day minimum**\n• The first donation of the day is free, which is why the minimum is ${guildReqs.SHARED.donations}\n• You may donate up to 5; the next 4 cost 20 → 40 → 60 → 80 gems (200 total if all 5)`, inline: false },
+                        { name: '💰 Guild Donations', value: `**${guildReqs.SHARED.donations} per day minimum**\n• You donate in Guild Research\n• The first donation of the day is free, which is why the minimum is ${guildReqs.SHARED.donations}\n• You may donate up to 5; the next 4 cost 20 → 40 → 60 → 80 gems (200 total if all 5)`, inline: false },
                         { name: '📊 Activity', value: '**Daily participation in Discord**\n• Inactive players may be removed\n• Exceptions for valid reasons', inline: false }
                     )
                     .setColor(0xFFD700)

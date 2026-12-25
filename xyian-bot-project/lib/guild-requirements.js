@@ -50,6 +50,8 @@ const GUILDS = Object.freeze({
  *
  * `donations` is 2/day rather than 1 because the first donation of the day is
  * free — asking for one costs a member nothing and measures nothing.
+ * Donating IS guild research (Kyle, 24 December 2026): since April 2026 the game takes donations in
+ * Guild Research. The ad asked for both, which read like four a day.
  * `monsterInvasion` is the guild boss battle, called MI in chat; the alias is
  * recorded so the knowledge base and the bot answer to both names.
  */
@@ -66,7 +68,6 @@ const SHARED = Object.freeze({
     donations: 2,
     monsterInvasion: 2,
     monsterInvasionAlias: 'MI',
-    research: true,
     discordActive: true,
 });
 
@@ -101,8 +102,8 @@ function recruitmentBullets() {
     return [
         `• 💪 Power: ${powerSummary()}`,
         `• ⭐ ${SHARED.powerException}`,
-        `• Daily Monster Invasion (${SHARED.monsterInvasionAlias}) & research — ${SHARED.monsterInvasion}x minimum`,
-        `• Daily guild donations — ${SHARED.donations}x minimum`,
+        `• Daily Monster Invasion (${SHARED.monsterInvasionAlias}) — ${SHARED.monsterInvasion}x minimum`,
+        `• Daily donations in Guild Research — ${SHARED.donations}x minimum`,
         '• Active in Discord',
     ].join('\n');
 }

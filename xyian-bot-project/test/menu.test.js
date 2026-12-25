@@ -364,6 +364,14 @@ test('show everyone: twice at the same moment is one post', async () => {
     await Promise.all([1, 2, 3].map(() => desk.interaction(press(w, showOn(message), { message }))));
     assert.strictEqual(w.inChannel().length, 1);
 });
+test('whose rank was shown to everybody is only in memory, and `!forget` finds it there and takes it out', async () => {
+    const w = world(), desk = w.desk();
+    for (const customId of ['mn:rank', 'mn:board']) { const message = await answered(w, desk, customId); await desk.interaction(press(w, showOn(message), { message })); }
+    const who = /^mn:show:rank:(.+)$/.exec(showOn(await answered(w, desk, 'mn:rank')))[1];
+    assert.deepStrictEqual([desk.shown.has(who), desk.shown.has('1')], [true, false]);
+    desk.shown.delete(who);
+    assert.deepStrictEqual([desk.shown.has(who), desk.shown.has('community')], [false, true], 'and nothing else');
+});
 test('show everyone on the leaderboard: the button to the other one stays, and that one can be shown as well', async () => {
     const w = world(), desk = w.desk(), message = await answered(w, desk, 'mn:board'), i = press(w, showOn(message), { message });
     await desk.interaction(i);

@@ -65,6 +65,7 @@ function build({ from, text, replied = null, mentions = [], channel = GENERAL, a
 async function deliver(m) {
     sent.length = 0;
     for (const fn of client.listeners('messageCreate')) await fn(m);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));      // the bot does not wait for the post about a new badge
     return sent.slice();
 }
 const say = (what) => deliver(build(what));

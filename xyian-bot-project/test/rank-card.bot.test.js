@@ -75,7 +75,7 @@ let lookup = 0;
 const guild = { id: 'g', channels: { cache: new Collection(), fetch: async () => null }, members: { fetch: async (id) => { if (lookup) await new Promise((done) => setTimeout(done, lookup)); if (!members[id]) throw new Error('Unknown Member'); return members[id]; } }, roles: { cache: roles } };
 client.guilds.cache.set('g', guild);
 let t = Date.parse('2026-12-24T20:00:00Z'), id = 1;
-async function say(from, text, { channel = GENERAL, tagged = [] } = {}) {
+async function say(from, text, { channel = GENERAL, tagged = [], wait = true } = {}) {
     sent.length = drawn.length = said.length = 0;
     t += 61000;
     const message = {
@@ -85,6 +85,7 @@ async function say(from, text, { channel = GENERAL, tagged = [] } = {}) {
         reply: async (p) => { mayPost(p); sent.push({ to: channel, reply: true, ...payload(p) }); return { id: 'r', react: async () => {} }; },
     };
     for (const fn of client.listeners('messageCreate')) await fn(message);
+    if (wait) for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));       // the bot does not wait for the post about a new rank
     return sent.slice();
 }
 const replyOf = (posts) => { const mine = posts.filter((p) => p.reply); assert.strictEqual(mine.length, 1, JSON.stringify(posts)); return mine[0]; };
@@ -236,6 +237,15 @@ test('a new rank: the post in #achievements has the new card, the private messag
     assert.ok(members.eve.roles.cache.has('Arch Tactician'));
     const dm = posts.find((p) => p.to === 'dm:eve');
     assert.ok(dm && !dm.files && !dm.embeds[0].toJSON().image);
+});
+test('the bot goes on with the message while the new card is drawn: it can be a question to the AI', async () => {
+    member('kim', 'Kim', { msgs: 99 });
+    let finish; drawing = () => new Promise((done) => { finish = () => done(Buffer.from('late')); });
+    const posts = await say('kim', 'one hundred', { wait: false });              // comes back although nothing is drawn yet
+    assert.deepStrictEqual(posts.filter((p) => p.to === FEED), []);
+    for (let i = 0; i < 200 && !finish; i++) await new Promise((r) => setTimeout(r, 1));
+    finish(); await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(sent.filter((p) => p.to === FEED).length, 1, 'and then it is there');
 });
 test('a badge without a rank has no card', async () => {
     member('fay', 'Fay'); delete community.fay;

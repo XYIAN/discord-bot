@@ -44,10 +44,9 @@ console.log('knowledge-gaps');
 
 test('against the real knowledge base, only real heroes are named', () => {
     // Written out here on purpose, not computed the way the module does it: a
-    // hero has a rarity, and Demeter is the one hero known by name only.
+    // hero has a rarity. (Demeter had none until the official posts named it.)
     const heroes = new Set(Object.entries(knowledge.characters)
         .filter(([, v]) => v && typeof v === 'object' && v.rarity).map(([k]) => label(k)));
-    heroes.add('Demeter');
     for (const gap of findKnowledgeGaps(knowledge)) {
         assert.ok(heroes.has(gap.hero), `"${gap.hero}" is not a hero`);
         assert.ok(gap.missing && !/undefined|null/.test(gap.missing), `no gap named for ${gap.hero}`);
@@ -56,7 +55,7 @@ test('against the real knowledge base, only real heroes are named', () => {
 
 test('THE BUG: no question names a helper key, an empty label or a leading space', () => {
     const helpers = Object.entries(knowledge.characters)
-        .filter(([k, v]) => typeof v === 'string' && k !== 'demeter').map(([k]) => k);
+        .filter(([k, v]) => typeof v === 'string').map(([k]) => k);
     assert.ok(helpers.includes('_coverage'), 'the key that caused the bug has moved; check this test still covers it');
     for (const day of DAYS) {
         const q = dailyQuestion(knowledge, day, '1');

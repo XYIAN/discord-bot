@@ -248,8 +248,8 @@ Two observed Collectible Stats progressions (per Griffin gear piece equipped):
 
 ### Where skins are acquired
 
-- **Hero Skin Shop** — primary skin acquisition
-- **Reforger Shop** — alternative source/exchange
+- **Reforger Shop** — the tab with the weapon skins (corrected 24 December 2026 from an official post; until then the Hero Skin Shop stood here as the main source)
+- **Hero Skin Shop** — the tab with the character skins
 - The skin tooltip header reads "Skin Exchange Shop" — likely related to either of the above
 
 ### Griffin weapon skin examples observed
