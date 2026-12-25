@@ -102,12 +102,11 @@ function createSavedAnswers({
      * (`out` on the post, without saying who), and whoever has no message with the button any more gets a new one before the officials do.
      */
     function catchUp() {
-        // Its fact is in already: the bot was stopped between the two saves, or an older ledger was put back over the yes. Not when another one
-        // on the list brought the same words: nobody gets the credit twice.
-        const waits = (r) => r && S.isWaiting(r), isCounted = (r) => records().some((x) => x && x.status === 'approved' && x.userId === r.userId && x.text === r.text);
+        // An official said yes, because its fact is in: the bot was stopped between the two saves, or an older ledger was put back.
+        const waits = (r) => r && S.isWaiting(r);
         for (const r of records().filter(waits)) {
-            const locator = factOf(r);
-            if (locator && !isCounted(r)) ledger.save(ledger.load().map((x) => (waits(x) && S.refOf(x) === S.refOf(r) ? { ...x, status: 'approved', approved_locator: locator, reviewed_at: stamp() } : x)));
+            const { locator } = factOf(S.refOf(r)) || {};
+            if (locator && !(hasPost('note', r) || {}).out) ledger.save(ledger.load().map((x) => (waits(x) && S.refOf(x) === S.refOf(r) ? { ...x, status: 'approved', approved_locator: locator, reviewed_at: stamp() } : x)));
         }
         for (const r of records()) {
             const sentAt = Date.parse((r && r.at) || '');
@@ -147,7 +146,7 @@ function createSavedAnswers({
         read = null;                                               // a backup can have been put back
         if (!loaded && !state.posts.length) save(state);           // `since` has to be the one of the very first start
         catchUp();
-        questions.reopen(isLost);
+        if (records().length) questions.reopen(isLost);            // an empty list can be a file that cannot be read right now
         questions.tick();
         const work = posts.followAll();
         forgetPosts();
@@ -242,11 +241,11 @@ function createSavedAnswers({
         if (!r) { changed(); return i.reply(whisper(what === 'undo' || what === 'gone' ? S.text.lookYourself() : S.text.unknown() + S.text.keep(typed))); }
         const { id } = r;
         const tooLate = () => { changed(); return whisper(S.text.tooLate(S.byRef(ledger.load(), ref) || r) + S.text.keep(typed)); };
-        if (what === 'undo') return i.reply(r.status === 'approved' ? whisper(S.takeOutSure(r)) : tooLate());
+        if (what === 'undo') return i.reply(r.status === 'approved' ? whisper(S.takeOutSure(r, (factOf(ref) || {}).text)) : tooLate());
         if (what === 'gone') {
             const done = takeOut({ id, by: i.user });
             if (!done.ok) return i.reply(done.gone ? tooLate() : whisper(S.text.notSaved()));
-            return i.update({ content: S.text[!done.found ? 'notFound' : done.comesBack ? 'comesBack' : 'takenOut'](), components: [] });
+            return i.update({ content: S.text[!done.found ? 'notFound' : done.isShared ? 'stillUsed' : done.comesBack ? 'comesBack' : 'takenOut'](), components: [] });
         }
         if (!S.isWaiting(r)) return i.reply(tooLate());
 

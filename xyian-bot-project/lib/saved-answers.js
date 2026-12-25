@@ -96,6 +96,7 @@ function byRef(records, ref) {
 const isChanged = (record) => Boolean(record.original_text) && record.original_text !== record.text;
 /** The words are the same, with only a question in front of them: `asked` is saved with it, because the words alone cannot show that. */
 const hasQuestion = (record) => Boolean(record.asked) && !record.edited_by && isChanged(record);
+const isAsked = (words, original) => words !== original && words.endsWith(` ${original}`) && words.slice(0, -original.length).trimEnd().endsWith('?');
 const isWaiting = (record) => record.status === 'pending';
 /** Did the author save it themselves? */
 const isOwn = (record) => Boolean(record.savedBy) && record.savedBy === record.userId;
@@ -104,14 +105,14 @@ const isOwn = (record) => Boolean(record.savedBy) && record.savedBy === record.u
 function takenBack(record, { by, at }) {
     const { id, by: author, userId, source, saved_from: from } = record, own = Boolean(by) && by.id === userId;
     return {
-        id, text: '', by: author, userId, at: record.at, status: 'rejected', reason: own ? 'taken back by the author' : by ? 'taken back by an official' : BEFORE,
+        id, text: '', by: author, userId, at: record.at, status: 'rejected', reason: own ? 'taken back by the author' : by ? 'taken back by somebody else' : BEFORE,
         withdrawn: true, ...(source ? { source } : {}), ...(from ? { saved_from: from } : {}), ...(own || !by ? {} : { reviewed_by: by.username }), reviewed_at: at,
     };
 }
 /** The record of a message that is saved. `saver`: who does it, null when they are on the list of `!forget`. */
 const fromMessage = ({ message, words, saver, original, asked, at }) => ({
     text: words, by: message.author.username, userId: message.author.id, at, status: 'pending', source: 'message', saved_from: keyOf(message),
-    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { original_text: original, ...(asked ? { asked } : {}) }),
+    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { original_text: original, ...(asked && isAsked(words, original) ? { asked } : {}) }),
 });
 /** Who took it back is in the copy of the list that is not there any more. */
 const BEFORE = 'taken back before';
@@ -191,8 +192,8 @@ function review(records, server) {
     const how = waiting.length ? `\n-# ${TO_TOPIC}: \`!approve ${waiting[0].id} <topic>\`` : '';
     return { content: (one ? reviewOne(records[0], server) : reviewMany(records)) + how, components: rows(records, one), allowedMentions: NO_PINGS };
 }
-/** A second press before the words are gone. */
-const takeOutSure = (r) => ({ content: `Take suggestion #${r.id} out of Arch AI again? The words are deleted, and the credit for it goes too:\n${quoted(fitted(r.text, LIMITS.shown).text)}`, components: [row(button(refOf(r), 'gone', 'Yes, take it out', 4))] });
+/** A second press before the words are gone. `words`: what Arch AI has now, somebody can have corrected it. */
+const takeOutSure = (r, words) => ({ content: `Take suggestion #${r.id} out of Arch AI again? The words are deleted, and the credit for it goes too:\n${quoted(fitted(words || r.text || '(no words left)', LIMITS.shown).text)}`, components: [row(button(refOf(r), 'gone', 'Yes, take it out', 4))] });
 /** What officials can do with each of them. `one`: it is the only one on the post. */
 const rows = (records, one) => records.filter((r) => isWaiting(r) || r.status === 'approved').map((r) => row(...(isWaiting(r) ? [
     button(refOf(r), 'add', one ? 'Add it' : `Add #${r.id}`, 3), button(refOf(r), 'edit', one ? 'Change the words' : `Change #${r.id}`, 2), button(refOf(r), 'no', one ? 'No' : `No to #${r.id}`, 4),
@@ -311,11 +312,12 @@ const text = {
     notUsed: () => 'Arch AI does not use this one.',
 
     takenOut: () => '🗑️ Done. Arch AI does not use it any more.',
-    notFound: () => '🗑️ It is off the list. But I did not find these words in what Arch AI knows, maybe somebody has changed them. Please look with `!listfacts`.',
+    notFound: () => '🗑️ It is off the list. But Arch AI did not have it any more, or somebody has changed it since. If it still says so, please tell the owner.',
+    stillUsed: () => '🗑️ It is off the list. But Arch AI goes on using these words, because another suggestion has brought them too.',
     comesBack: () => '🗑️ Done for now. But it is also in the code of the bot, so it is back at the next start. Please tell the owner.',
 
     unknown: () => 'This suggestion is not on the list any more.',
-    lookYourself: () => 'This suggestion is not on the list any more. If Arch AI still uses it, `!listfacts` shows its number, and `!removefact` takes it out.',
+    lookYourself: () => 'This suggestion is not on the list any more. If Arch AI still uses it, please tell the owner.',
     tooLate: (record) => `This one is decided already.\n${outcome(record)}`,
     newerWords: () => 'Somebody has changed the words meanwhile, so yours were not saved. Press **Change the words** again to see the new ones.',
     whichTopic: (id) => `Where does suggestion #${id} belong? The topic it came with does not exist.`,

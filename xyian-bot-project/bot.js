@@ -621,40 +621,53 @@ function autoKey(text, fallbackId) {
 //     addfact). Pre-existing curated entries (objects with skill_levels etc.)
 //     remain valid — knowledgeAsText() prefers .text when present and falls
 //     back to JSON-serializing the structured shape.
-function creditOf(by) { return `${by} (via suggestion)`; }
-/** The fact that came from this suggestion, wherever it was put: { locator, remove }, or null. remove() returns what puts it back. */
-function factFrom({ text, by, approved_locator: at }) {
-    if (!text) return null;
-    const isIt = (e) => Boolean(e) && e.text === text && e.added_by === creditOf(by);
-    const [topic, own] = (at || '').split('.');                 // the words of one with a key can have been corrected since
+/**
+ * The fact that came from this suggestion, wherever it was put: { locator, text, isShared, inCode, remove }, or null. Only by `from` in the fact,
+ * the refOf() of every suggestion that brought these words: words and names alone would hit the fact of somebody else.
+ * remove() takes the suggestion off, and the fact goes when it was the only one. It returns what puts it back.
+ */
+function factFrom(ref) {
+    const isIt = (e) => Boolean(e) && Array.isArray(e.from) && e.from.includes(ref);
     for (const [category, all] of Object.entries(knowledge)) {
-        if (Array.isArray(all)) {
-            const n = all.findIndex(isIt);
-            if (n >= 0) return { locator: category, remove: () => { const [fact] = all.splice(n, 1); return () => all.splice(n, 0, fact); } };
-        } else if (all && typeof all === 'object') {
-            const key = own && topic === category && all[own]?.added_by === creditOf(by) ? own : Object.keys(all).find((k) => isIt(all[k]));
-            if (key) return { locator: `${category}.${key}`, remove: () => { const fact = all[key]; delete all[key]; return () => { all[key] = fact; }; } };
-        }
+        if (!all || typeof all !== 'object') continue;
+        const key = Object.keys(all).find((k) => isIt(all[k]));
+        if (key === undefined) continue;
+        const fact = all[key], { from, text } = fact, isList = Array.isArray(all), isShared = from.length > 1;
+        const remove = () => {
+            if (isShared) { fact.from = from.filter((x) => x !== ref); return () => { fact.from = from; }; }
+            if (isList) { all.splice(Number(key), 1); return () => all.splice(Number(key), 0, fact); }
+            delete all[key];
+            return () => { all[key] = fact; };
+        };
+        // What a start would bring back: seeds/ is merged into the knowledge base, facts of their own by their words and the rest by their place.
+        const inCode = () => { try { const seed = JSON.parse(fs.readFileSync(path.join(SEEDS_DIR, 'knowledge.json'), 'utf8'))[category] || {}; return isList ? Object.values(seed).some((e) => e && e.text === text) : Object.hasOwn(seed, key); } catch { return false; } };
+        return { locator: isList ? category : `${category}.${key}`, text, isShared, inCode, remove };
     }
     return null;
 }
-function applyApprovedToKnowledge({ category, key, text, by, suggestionId, source }) {
+function applyApprovedToKnowledge({ category, key, text, by, suggestionId, ref, source }) {
     const today = new Date().toISOString().split('T')[0];
-    const credit = creditOf(by);
+    const credit = `${by} (via suggestion)`;
     const entrySource = source || 'suggestion';
+    const from = ref ? { from: [ref] } : {};
+    // The same words by the same member are there once, and know both suggestions. 'before': from a time when nobody noted that.
     const isIt = (e) => Boolean(e) && e.text === text && e.added_by === credit;
-    const asBefore = (locator) => ({ ok: true, locator, undo: () => {} });
+    const together = (e, locator) => {
+        const before = e.from;
+        if (ref) e.from = [...(before || ['before']), ref];
+        return { ok: true, locator, undo: () => { if (before) e.from = before; else delete e.from; } };
+    };
 
     if (!category || category === 'custom_facts') {
         if (!knowledge.custom_facts) knowledge.custom_facts = [];
-        if (knowledge.custom_facts.some(isIt)) return asBefore('custom_facts');
-        knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource });
+        if (knowledge.custom_facts.some(isIt)) return together(knowledge.custom_facts.find(isIt), 'custom_facts');
+        knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource, ...from });
         return { ok: true, locator: 'custom_facts', undo: () => knowledge.custom_facts.pop() };
     }
     if (category === 'opinions') {
         if (!knowledge.opinions) knowledge.opinions = [];
-        if (knowledge.opinions.some(isIt)) return asBefore('opinions');
-        knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource });
+        if (knowledge.opinions.some(isIt)) return together(knowledge.opinions.find(isIt), 'opinions');
+        knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource, ...from });
         return { ok: true, locator: 'opinions', undo: () => knowledge.opinions.pop() };
     }
     if (!KNOWLEDGE_CATEGORIES.has(category)) {
@@ -664,7 +677,7 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
         knowledge[category] = {};
     }
     const there = Object.keys(knowledge[category]).find((k) => isIt(knowledge[category][k]));
-    if (there) return asBefore(`${category}.${there}`);
+    if (there) return together(knowledge[category][there], `${category}.${there}`);
     let finalKey = key || autoKey(text, suggestionId);
     if (Object.prototype.hasOwnProperty.call(knowledge[category], finalKey)) {
         // Collision: append a numeric suffix until free.
@@ -676,6 +689,7 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
         text,
         added_by: credit,
         added_at: today,
+        ...from,
         source: entrySource,
     };
     return { ok: true, locator: `${category}.${finalKey}`, undo: () => { delete knowledge[category][finalKey]; } };
@@ -697,15 +711,19 @@ async function approveSuggestion({ id, category, key, overrideText, by, guild })
     if (!record) return { gone: true };
     const finalText = overrideText || record.text;
     const finalCategory = category || record.proposed_category || 'custom_facts';
+    // In already: the bot was stopped between the two saves below. It goes to where this official wants it.
+    const ref = savedAnswerRules.refOf(record), there = factFrom(ref), putBack = there ? there.remove() : () => {};
     const result = applyApprovedToKnowledge({
         category: finalCategory,
         key: key || record.proposed_key || null,
         text: finalText,
         by: record.by,
         suggestionId: record.id,
+        ref,
         source: record.source || 'suggestion',
     });
-    if (!result.ok) return { error: result.error };
+    if (!result.ok) { putBack(); return { error: result.error }; }
+    const undo = () => { result.undo(); putBack(); };
 
     record.status = 'approved';
     record.reviewed_by = by.username;
@@ -723,10 +741,10 @@ async function approveSuggestion({ id, category, key, overrideText, by, guild })
         record.edited_at = record.reviewed_at;
     }
 
-    // The fact first. If the bot is stopped between the two, the suggestion still waits, and the next press finds the fact (isIt). The other
+    // The fact first. If the bot is stopped between the two, the suggestion still waits, and the next look finds the fact (catchUp). The other
     // way round it said "added" about a fact that nobody has.
-    if (!saveKnowledge()) { result.undo(); return {}; }
-    if (!saveSuggestions(all)) { result.undo(); saveKnowledge(); return {}; }
+    if (!saveKnowledge()) { undo(); return {}; }
+    if (!saveSuggestions(all)) { undo(); saveKnowledge(); return {}; }
 
     // Check if the contributor earned a tier upgrade. Reconcile
     // afterwards as a safety net: if the grant above failed for any
@@ -797,21 +815,19 @@ function rejectSuggestion({ id, reason, by }) {
 }
 
 /**
- * An official takes out again what came from a suggestion. Returns { ok, found, comesBack }, { gone: true }, or {} when it could not be saved.
- * `comesBack`: seeds/knowledge.json has it too, and a start adds what is in there.
+ * An official takes out again what came from a suggestion. Returns { ok, found, isShared, comesBack }, { gone: true }, or {} when it could not
+ * be saved. `isShared`: another suggestion brought the same words, so the fact stays. `comesBack`: seeds/ has it too.
  */
 function takeOutSuggestion({ id, by }) {
     const all = loadSuggestions(), record = all.find((s) => s.id === id && s.status === 'approved');
     if (!record) return { gone: true };
-    const fact = factFrom(record), putBack = fact && fact.remove();
+    const fact = factFrom(savedAnswerRules.refOf(record)), comesBack = Boolean(fact) && !fact.isShared && fact.inCode(), putBack = fact && fact.remove();
     if (fact && !saveKnowledge()) { putBack(); return {}; }
     if (!saveSuggestions(all.map((s) => (s === record ? savedAnswerRules.takenBack(s, { by, at: new Date().toISOString() }) : s)))) {
         if (fact) { putBack(); saveKnowledge(); }
         return {};
     }
-    let inCode = false;
-    try { inCode = fs.readFileSync(path.join(SEEDS_DIR, 'knowledge.json'), 'utf8').includes(JSON.stringify(record.text)); } catch { /* then nothing comes back either */ }
-    return { ok: true, found: Boolean(fact), comesBack: inCode };
+    return { ok: true, found: Boolean(fact), isShared: Boolean(fact) && fact.isShared, comesBack };
 }
 
 // ── Members who are not counted ─────────────────────────────────────────────
@@ -2832,7 +2848,7 @@ const savedAnswers = createSavedAnswers({
     edit: editSuggestion,
     reject: rejectSuggestion,
     takeOut: takeOutSuggestion,
-    factOf: (record) => factFrom(record)?.locator,
+    factOf: (ref) => factFrom(ref),
 });
 followSuggestions = savedAnswers.changed;
 
@@ -3511,10 +3527,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     return message.reply(`Usage: \`!removefact <number>\` (1–${facts.length}). Use \`!listfacts\` to see them.`);
                 }
                 const removed = facts.splice(idx - 1, 1)[0];
-                saveKnowledge();
+                if (!saveKnowledge()) { facts.splice(idx - 1, 0, removed); return message.reply(NOT_SAVED); }
                 // From a message that somebody saved: the bot still says under it that Arch AI knows this.
-                const from = loadSuggestions().find((s) => s.status === 'approved' && s.source === 'message' && s.text === removed.text && creditOf(s.by) === removed.added_by);
-                if (from) saveSuggestions(loadSuggestions().map((s) => (s.id === from.id ? savedAnswerRules.takenBack(s, { by: message.author, at: new Date().toISOString() }) : s)));
+                const isFrom = (s) => s.status === 'approved' && s.source === 'message' && (removed.from || []).includes(savedAnswerRules.refOf(s)), all = loadSuggestions();
+                if (all.some(isFrom)) saveSuggestions(all.map((s) => (isFrom(s) ? savedAnswerRules.takenBack(s, { by: message.author, at: new Date().toISOString() }) : s)));
                 return message.reply(`🗑️ Removed fact #${idx}: "${removed.text.substring(0, 80)}..."\n**${countFacts()}** facts remaining.`);
             }
 

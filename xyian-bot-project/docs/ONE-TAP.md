@@ -63,11 +63,13 @@ is the truth and the posts follow it.** `saveSuggestions()` ends in `savedAnswer
 `savedAnswers.ask([record])`; it does not build a post of its own. `!approve`, `!edit`, `!reject` and the buttons go through
 `approveSuggestion()`, `editSuggestion()` and `rejectSuggestion()` in bot.js: keep them without an `await` between reading the ledger and
 saving it, that is why two officials get one outcome. **The knowledge base is saved before the ledger:** a bot that is stopped between the two has the fact, the suggestion still
-waits, and the next look finds the fact and marks it (`factFrom()` in bot.js, `catchUp()`), so nobody has to press again. If one of the two cannot be saved, the fact is taken out
+waits, and the next look finds the fact and marks it (`catchUp()`), so nobody has to press again. If one of the two cannot be saved, the fact is taken out
 again (`undo()`), nothing was changed, and a second press is harmless.
 **What was added has the button "Take it out again"** (`takeOutSuggestion()`), because the author is told that an official can do that. It is the only way
-for a fact under a topic: `!removefact` only knows facts of their own. It finds the fact by its words and its credit, or by its place under a topic when somebody has corrected the
-words since. It says so when there is nothing to find, or when the fact is in `seeds/knowledge.json` too and would be back at the next start.
+for a fact under a topic: `!removefact` only knows facts of their own. **It deletes from the live knowledge base, so it knows a fact only by `from`** (`factFrom()`): the refOf() of
+every suggestion that brought these words. Never go back to looking for words, names or places: the same member can have sent the same words twice, and then the fact of the other
+suggestion went. The same words by the same member are there once, with both numbers, and the fact stays until both are taken out. 'before' in that list is an approval from
+before 3.62.0. The official hears it when there is nothing to find, when the words stay, or when `seeds/knowledge.json` has the fact too and would bring it back at the next start.
  A saved message is told to its author FIRST (`kind: 'note'`), and only when that
 is up do the officials get it; when Discord refuses this very first one, the record is emptied (`undone()`) and nothing was saved. A refused second one empties nothing, because the author knows already. Taken back by the author, a record keeps `saved_from`
 without the words, or the next member would save it again. Such a record has the usual fields plus `source: 'message'`, `saved_from`,

@@ -25,7 +25,7 @@ const DAYS = Array.from({ length: 400 }, (_, i) => 20811 + i); // 24 December 20
 /** A copy of `base` after the real !approve code in bot.js has filed one answer. */
 function approve(base, answer) {
     const bot = fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8');
-    const code = ['autoKey', 'creditOf', 'applyApprovedToKnowledge'].map((name) => {
+    const code = ['autoKey', 'applyApprovedToKnowledge'].map((name) => {
         const from = bot.indexOf(`function ${name}(`);
         assert.ok(from > -1, `bot.js no longer has ${name}()`);
         return bot.slice(from, bot.indexOf('\n}\n', from) + 3);

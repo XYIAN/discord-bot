@@ -555,7 +555,8 @@ async function twice(command, act) {
         await say(ANA, `!suggest ${FACT}`, ARCH_AI);
         if (how === 'command') await say(AMY, command, ROUNDTABLE); else await act(review());
         const { reviewed_at: _, edited_at: __, at: ___, ...record } = last();
-        out.push({ record, facts: facts().custom_facts.at(-1), dms: toMember(ANA), post: review().content, labels: labels(review()) });
+        const { from = [], ...fact } = facts().custom_facts.at(-1);
+        out.push({ record, facts: { ...fact, from: from.length }, dms: toMember(ANA), post: review().content, labels: labels(review()) });
     }
     return out;
 }
@@ -563,7 +564,7 @@ test('"Add it" does exactly what !approve does', async () => {
     const [byCommand, byButton] = await twice('!approve 1', async (post) => { press(AMY, post, 'Add it'); await quiet(); });
     assert.deepStrictEqual(byButton, byCommand);
     assert.strictEqual(byButton.record.approvedBy, AMY);
-    assert.deepStrictEqual([byButton.facts.text, byButton.facts.added_by], [FACT, `m_${ANA} (via suggestion)`]);
+    assert.deepStrictEqual([byButton.facts.text, byButton.facts.added_by, byButton.facts.from], [FACT, `m_${ANA} (via suggestion)`, 1]);
     assert.match(byButton.dms[0], /Your suggestion was approved![\s\S]*Thank you/);
     assert.deepStrictEqual(byButton.labels, ['Take it out again']);
     assert.match(byButton.post, new RegExp(`✅ \\*\\*m\\\\_${AMY}\\*\\* added it to \`custom_facts\`\\.$`));
@@ -956,10 +957,11 @@ async function added(topic = '') {
     return m;
 }
 const has = (words = FACT) => JSON.stringify(facts()).split(words).length - 1;
-async function takeOut(who = AMY) {
-    press(who, review(), 'Take it out again'); await quiet();
+async function takeOut(who = AMY, id = 1, words = FACT) {
+    const post = reviews().find((m) => new RegExp(`#${id}\\*\\*`).test(m.content));
+    press(who, post, 'Take it out again'); await quiet();
     const { data } = answersTo(who).at(-1);
-    assert.match(data.content, new RegExp(`^Take suggestion #1 out of Arch AI again\\? [^\\n]*\\n> ${FACT}$`));
+    assert.match(data.content, new RegExp(`^Take suggestion #${id} out of Arch AI again\\? [^\\n]*\\n> ${words}$`));
     press(who, { id: messageId(), channel_id: ROUNDTABLE, author: { id: ELDER, username: 'elder' }, content: 'x', components: data.components, flags: 64 }, 'Yes, take it out'); await quiet();
 }
 for (const topic of ['', ' runes', ' opinions']) test(`an official takes it out again${topic && `, from${topic}`}: the fact goes, the words go, and the message of the bot goes`, async () => {
@@ -995,15 +997,60 @@ test('taking it out: a member cannot, two officials at once are no problem, and 
     assert.deepStrictEqual([has(), facts().custom_facts.length, last().reviewed_by], [0, n - 1, `m_${AMY}`]);
     assert.match(whisper(BOB), /^This one is decided already\./);
 });
-test('taking it out when somebody has corrected the fact since: under a topic it still goes, and otherwise the official hears that it was not found', async () => {
+test('taking it out when somebody has corrected the fact since: the official sees the words of today, and it goes', async () => {
     const other = 'Frost runes do not slow the boss';
-    for (const [topic, left, says] of [[' runes', 0, /^🗑️ Done\. Arch AI does not/], ['', 1, /I did not find these words/]]) {
+    for (const topic of [' runes', '', ' opinions']) {
         await added(topic);
         files[KNOWLEDGE] = files[KNOWLEDGE].replace(FACT, other); await restart();
-        await takeOut();
-        assert.deepStrictEqual([has(other), last().withdrawn], [left, true]);
-        assert.match(whisper(AMY), says);
+        await takeOut(AMY, 1, other);
+        assert.deepStrictEqual([has(other), last().withdrawn], [0, true], topic);
+        assert.match(whisper(AMY), /^🗑️ Done\. Arch AI does not/);
     }
+});
+test('taking it out when the fact is gone already: the official hears it, and no other fact goes', async () => {
+    await added();
+    const all = facts().custom_facts.filter((f) => f.text !== FACT);
+    files[KNOWLEDGE] = JSON.stringify({ ...facts(), custom_facts: all }); await restart();
+    await takeOut();
+    assert.match(whisper(AMY), /did not have it any more/);
+    assert.deepStrictEqual([facts().custom_facts.length, last().withdrawn], [all.length, true]);
+});
+test('the same words by the same member twice are one fact, and it stays until both are taken out', async () => {
+    for (const [first, second, n] of [['', '', 1], [' runes frost', '', 2], ['', ' runes frost', 2]]) {
+        await fresh();
+        const [m1, m2] = [await say(ANA, FACT), await say(ANA, FACT)];
+        await save(BEN, m1); await save(CAT, m2);
+        await say(AMY, `!approve 1${first}`, ROUNDTABLE); await say(AMY, `!approve 2${second}`, ROUNDTABLE);
+        assert.strictEqual(has(), n);
+        await takeOut(AMY, 2);
+        assert.match(whisper(AMY), n === 1 ? /another suggestion has brought them too/ : /^🗑️ Done/);
+        assert.deepStrictEqual([has(), ledger().map((r) => r.status), under(m1).length, under(m2).length], [1, ['approved', 'rejected'], 1, 0]);
+        if (first) assert.strictEqual(facts().runes.frost.text, FACT, 'the one of the other suggestion');
+        await takeOut(AMY, 1);
+        assert.deepStrictEqual([has(), under(m1).length], [0, 0]);
+    }
+});
+test('words that Arch AI has from before this version: a second suggestion does not own them', async () => {
+    await fresh();
+    files[KNOWLEDGE] = JSON.stringify({ ...facts(), custom_facts: [...facts().custom_facts, { text: FACT, added_by: `m_${ANA} (via suggestion)`, added_at: '2026-05-01' }] }); await restart();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI); await minute(3);
+    assert.strictEqual(last().status, 'pending', 'and nobody is given a credit without a yes');
+    press(AMY, review(), 'Add it'); await quiet();
+    assert.strictEqual(has(), 1);
+    await takeOut();
+    assert.deepStrictEqual([has(), last().withdrawn], [1, true]);
+});
+test('two topics with names that look alike, and a name that is used again: only the right one goes', async () => {
+    await fresh();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI); later(2 * 60000); await say(ANA, '!suggest Volcano bosses hate ice', ARCH_AI);
+    await say(AMY, '!approve 1 runes frost', ROUNDTABLE); await say(AMY, '!approve 2 runes frost.v1', ROUNDTABLE);
+    await takeOut(AMY, 2, 'Volcano bosses hate ice');
+    assert.deepStrictEqual([facts().runes.frost?.text, has('Volcano bosses hate ice')], [FACT, 0]);
+    // An older knowledge base without the first fact is put back, and another one gets its name.
+    const { frost: _, ...runes } = facts().runes; files[KNOWLEDGE] = JSON.stringify({ ...facts(), runes }); await restart();
+    later(2 * 60000); await say(ANA, '!suggest Volcano bosses hate ice', ARCH_AI); await say(AMY, '!approve 3 runes frost', ROUNDTABLE);
+    await takeOut(AMY, 1);
+    assert.strictEqual(facts().runes.frost?.text, 'Volcano bosses hate ice');
 });
 test('taking it out when the fact is in the code of the bot too: the official hears that it comes back', async () => {
     await added();
@@ -1011,6 +1058,17 @@ test('taking it out when the fact is in the code of the bot too: the official he
     files[seed] = JSON.stringify({ custom_facts: [{ text: FACT, added_by: `m_${ANA} (via suggestion)` }] });
     await takeOut();
     assert.match(whisper(AMY), /back at the next start\. Please tell the owner/);
+    // Under a topic the place says it, because the words there can be corrected ones.
+    await added(' runes frost');
+    files[seed] = JSON.stringify({ runes: { frost: { text: 'Frost runes do not slow the boss' } } });
+    await takeOut();
+    assert.match(whisper(AMY), /back at the next start\. Please tell the owner/);
+});
+test('a fact that came back, and its author sends in the same words again: that waits for a yes', async () => {
+    await added(); await takeOut();
+    files[KNOWLEDGE] = JSON.stringify({ ...facts(), custom_facts: [...facts().custom_facts, { text: FACT, added_by: `m_${ANA} (via suggestion)`, from: [refOf(last())] }] }); await restart();
+    later(2 * 60000); await say(ANA, `!suggest ${FACT}`, ARCH_AI); await minute(3);
+    assert.deepStrictEqual(ledger().map((r) => r.status), ['rejected', 'pending']);
 });
 test('!removefact with a fact that came from a saved message: the bot does not say any more that Arch AI knows it', async () => {
     const m = await added();
@@ -1020,6 +1078,14 @@ test('!removefact with a fact that came from a saved message: the bot does not s
     assert.match(replies().at(-1), /Removed fact/);
     await minute();
     assert.deepStrictEqual([has(), under(m), ledger()[0].withdrawn, ledger()[1].status], [0, [], true, 'pending']);
+    // It cannot be saved: nothing changes, also not in the ledger.
+    const m2 = await added(), n = facts().custom_facts.findIndex((f) => f.text === FACT) + 1, write = fs.writeFileSync;
+    fs.writeFileSync = (file, data) => { if (file === KNOWLEDGE) throw new Error('no space left'); write(file, data); };
+    await say(AMY, `!removefact ${n}`, ROUNDTABLE);
+    fs.writeFileSync = write;
+    assert.match(replies().at(-1), /Could not save that, so nothing was changed/);
+    await say(AMY, '!addfact Volcano bosses hate ice', ROUNDTABLE);
+    assert.deepStrictEqual([has(), last().status, under(m2).length], [1, 'approved', 1]);
 });
 
 // ── What the last look found ────────────────────────────────────────────────
@@ -1219,7 +1285,9 @@ test('two answers to one question: it only waits again when both are gone, also 
     const isDone = () => 'done' in list().find((q) => q.id === 3);
     await say(AMY, '!approve 2', ROUNDTABLE); await say(AMY, '!reject 1 worse', ROUNDTABLE); await minute(3);
     assert.deepStrictEqual([ledger().map((r) => r.status), isDone()], [['rejected', 'approved'], true]);
-    files[LEDGER] = '[]'; await minute(3);
+    files[LEDGER] = '{broken'; await minute(3);
+    assert.strictEqual(isDone(), true, 'a file that cannot be read right now says nothing');
+    files[LEDGER] = JSON.stringify([{ id: 1, text: 'an old one', by: `m_${ANA}`, userId: ANA, at: '2026-05-01T00:00:00.000Z', status: 'approved' }]); await minute(3);
     assert.strictEqual(isDone(), false);
 });
 test('"Not needed": off the list, and a member cannot press either of them', async () => {
