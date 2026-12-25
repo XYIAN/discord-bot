@@ -46,6 +46,7 @@ It also keeps small helper lists, for example who switched off vote messages, wh
 Some things you can do yourself or get done faster:
 
 - **Vote messages:** press "No more vote messages" under one.
+- **Pings:** type `/notifications` and pick what you want. The bot does not save this. Each ping is a role, so Discord keeps it until you turn it off, and others can see it on your profile.
 - **A giveaway:** press **Enter** again while it is open, and take your entry back.
 - **Vote ideas, pictures for a vote, single facts, opinions or records:** ask an official. Some facts need the bot's owner. The suggestion behind a fact and the bot's note of a removed record stay. An official can also take down the web page of a vote, and the bot's owner that of a vote from before the last 200 votes. People who saw it before can have a copy, and other apps keep the preview they made.
 

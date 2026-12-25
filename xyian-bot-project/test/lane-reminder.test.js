@@ -11,6 +11,7 @@ const path = require('path');
 const knowledge = require('../data/knowledge.json');
 const { EVENTS } = require('../lib/event-calendar');
 const { createLaneReminder, knownLocks, fridayOf, reminder, noRoundLine, missedLine } = require('../lib/lane-reminder');
+const { ringer, TAG, COMMAND, ONLY } = require('./fixtures/pings');
 
 const at = (iso) => Date.parse(iso);
 const MIN = 60000, HOUR = 60 * MIN;
@@ -73,7 +74,7 @@ function world({ now = at('2026-12-23T20:00Z'), disk = null } = {}) {
             if (hit) { life.dead = true; w.crash = null; return false; }
             return true;
         };
-        w.bot = createLaneReminder({ client, channelIds: [XY, PXY], logId: LOG, state: w.disk ? JSON.parse(w.disk) : {}, save, now: () => w.now, ...(locks ? { locks } : {}) });
+        w.bot = createLaneReminder({ client, channelIds: [XY, PXY], logId: LOG, state: w.disk ? JSON.parse(w.disk) : {}, save, pings: w.pings, now: () => w.now, ...(locks ? { locks } : {}) });
         return w.bot;
     };
     /** Tick every `every` until `until`. `restart` gives a fresh bot before each tick. */
@@ -389,6 +390,61 @@ test('a switch that cannot be saved is not switched', async () => {
 });
 test('what it saves is ignored by git', () => {
     assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '.gitignore'), 'utf8'), /^xyian-bot-project\/data\/lane-reminder\.json$/m);
+});
+
+// ── The ping ────────────────────────────────────────────────────────────────
+
+/** On since before the season, and there is a role to ping. */
+async function ringing(pings, options = { now: DUE }) { const w = world(options); w.pings = pings; w.boot(); await w.bot.command('on'); return w; }
+
+test('the post pings the role and nobody else, and says how to get it', async () => {
+    const w = await ringing(ringer());
+    await w.bot.tick();
+    assert.deepStrictEqual(w.pings.asked, ['war', 'war']);
+    for (const p of w.sent) {
+        assert.deepStrictEqual([p.content, p.allowedMentions], [`⚔️ Lanes lock soon! ${TAG}`, ONLY]);
+        assert.ok(p.embeds[0].description.endsWith(`\n-# 🔔 Want a ping next time? ${COMMAND}`));
+    }
+    await w.run(w.now + HOUR); w.boot(); await w.run(w.now + HOUR);
+    assert.deepStrictEqual([w.sent.length, w.pings.asked.length], [2, 2], 'once');
+});
+test('nobody has the role: no ping and no empty line, only how to get it. Without a role everything is as it was', async () => {
+    const w = await ringing(ringer({ role: null }));
+    await w.bot.tick();
+    for (const p of w.sent) assert.deepStrictEqual([p.content, p.allowedMentions, p.embeds[0].description.includes(COMMAND)], [undefined, { parse: [] }, true]);
+    const none = await ringing({ bell: async () => null }), before = await ringing(null);
+    await none.bot.tick(); await before.bot.tick();
+    assert.deepStrictEqual(none.sent, before.sent);
+    assert.deepStrictEqual(none.sent.map(({ to, nonce, ...p }) => p), [XY, PXY].map(() => ({ ...reminder(FIRST), allowedMentions: { parse: [] }, enforceNonce: true })));
+});
+test('a post with a ping is found again after a lost answer, and one from before there were pings too', async () => {
+    const w = await ringing(ringer());
+    w.loseAnswer = 2; await w.bot.tick();
+    w.now += 6 * MIN; await w.bot.tick();
+    assert.deepStrictEqual([w.ours(XY).length, w.ours(PXY).length], [1, 1]);
+
+    const old = await ringing(null);
+    old.loseAnswer = 2; await old.bot.tick();
+    old.pings = ringer(); old.now += 6 * MIN; old.boot(); await old.bot.tick();
+    assert.deepStrictEqual([old.ours(XY).length, old.ours(PXY).length], [1, 1]);
+});
+test('a preview pings nobody, and is not taken for the post', async () => {
+    const w = await ringing(ringer());
+    const { content, embeds } = await w.bot.command('preview');
+    assert.ok(!content.includes('<@&') && w.pings.asked.length === 0);
+    w.put(XY, { author: { id: 'elder' }, content, embeds });
+    w.crash = { step: 1, after: true }; w.steps = 0;
+    await w.bot.tick();
+    w.now += MIN; w.boot(); await w.bot.tick();
+    assert.deepStrictEqual(w.ours(XY).map((m) => m.content.startsWith('⚔️')), [false, true]);
+});
+test('last week\'s post goes as before, with or without a ping, and what the log gets pings nobody', async () => {
+    const w = await ringing(ringer());
+    await w.run(FIRST + 7 * 24 * HOUR, { every: 6 * HOUR });
+    assert.deepStrictEqual([w.ours(XY).map(about), w.ours(PXY).map(about)], [[FIRST + 7 * 24 * HOUR], [FIRST + 7 * 24 * HOUR]]);
+    const quiet = await ringing(ringer(), { now: at('2026-12-24T18:00Z') });      // no round that week
+    await quiet.bot.tick();
+    assert.deepStrictEqual(quiet.sent.map((p) => [p.to, p.allowedMentions]), [[LOG, { parse: [] }]]);
 });
 
 (async () => {

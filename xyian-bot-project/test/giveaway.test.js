@@ -15,6 +15,7 @@ const home = require('../lib/home-server');
 const { GUILDS } = require('../lib/guild-verify');
 const G = require('../lib/giveaway');
 const { createGiveaways } = require('../lib/giveaway-desk');
+const { ringer, ONLY, LINE, HINT } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -195,8 +196,8 @@ const GONE = () => error('Unknown Message', { code: 10008, status: 404 }), NO_CH
 const FORBIDDEN = () => error('Missing Permissions', { code: 50013, status: 403 }), LEFT = () => error('Unknown Member', { code: 10007, status: 404 }), DOWN = () => error('socket hang up');
 const STOPPED = 'the bot was stopped';
 
-function world() {
-    const w = { now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], names: new Map(), trouble: {}, ops: [], stop: null, takes: 0, full: false, lostChannels: new Set() };
+function world(bells = null) {
+    const w = { bells, now: T0, disk: null, messages: [], reports: [], timers: [], members: new Map(), roles: [XY, PXY, 'Moderator'], logs: [], names: new Map(), trouble: {}, ops: [], stop: null, takes: 0, full: false, lostChannels: new Set() };
     let seq = 0;
     const snowflake = () => String(((BigInt(w.now) - 1420070400000n) << 22n) + BigInt(++seq));
     /** What happens the next times the desk does `what`: 'lost' = it happened, but the answer never came. 'late' = the same, and it only happens when w.arrive() is called; the error comes after `w.takes`. Or an error: it did not happen. */
@@ -250,7 +251,7 @@ function world() {
         };
         w.alive = alive;
         w.desk = createGiveaways({
-            client, state: w.disk ? JSON.parse(w.disk) : null,
+            client, pings: w.bells, state: w.disk ? JSON.parse(w.disk) : null,
             save: (state) => {
                 if (!alive.yes) return false;
                 const k = w.ops.push('save') - 1, stop = w.stop && w.stop.at === k ? w.stop : null;
@@ -1267,6 +1268,54 @@ test('20 winners with the longest names: what the officials read still fits, and
         assert.ok(t.length <= 2000, `${t.length} characters`);
         for (const id of ids) assert.ok(t.includes(`<@${id}>`) && t.includes(nameOf(id)[0]), id);
     }
+});
+
+// ── The ping ────────────────────────────────────────────────────────────────
+
+test('a giveaway for everyone pings the role and nobody else. No edit, no draw and no preview does', async () => {
+    const w = world(ringer()); w.join([], '1', '2', '3');
+    await w.type(BOSS, 'Skin | 1 | 1 day');
+    assert.ok(!said(w.previews()[0].body).includes('🔔') && w.bells.asked.length === 0);
+    await w.press(BOSS, `gw:${w.state().drafts[0].id}:start`);
+    const [post] = w.posts();
+    assert.deepStrictEqual([post.body.allowed_mentions, w.bells.asked], [ONLY, ['giveaway']]);
+    assert.ok(said(post.body).endsWith(`\n${LINE}`), said(post.body));
+    await w.enter(w.one(), '1', '2'); await w.pass(HOUR);
+    assert.ok(post.edits > 0);
+    assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).endsWith(`\n${LINE}`)], [{ parse: [] }, true]);
+    await w.pass(DAY);
+    assert.strictEqual(w.results().length, 1);
+    assert.ok(!said(post.body).includes('🔔'), 'over');
+    for (const m of w.messages) assert.ok(!m.body.allowed_mentions?.roles?.length);
+    assert.deepStrictEqual(w.bells.asked, ['giveaway']);
+});
+test('one for a guild, and a test: no ping and no line, because not everybody with the role could win it', async () => {
+    for (const typed of ['Skin | 1 | 1 day | xyian', 'Skin | 1 | 1 day | pxy', 'Skin | 1 | 1 day | both', 'test Skin | 1 | 1 day']) {
+        const w = world(ringer());
+        await w.open(typed);
+        const [post] = w.posts();
+        assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).includes('🔔'), w.bells.asked, 'bell' in w.one()], [{ parse: [] }, false, [], false], typed);
+    }
+});
+test('nobody has the role: how to get it. Without a role everything is as it was', async () => {
+    const w = world(ringer({ role: null })); await w.open();
+    assert.deepStrictEqual([w.posts()[0].body.allowed_mentions, said(w.posts()[0].body).endsWith(`\n${HINT}`)], [{ parse: [] }, true]);
+    const none = world({ bell: async () => null }), before = world(); await none.open(); await before.open();
+    const like = (x) => JSON.stringify([x.messages, x.state()]).replaceAll(x.one().id, 'ID');
+    assert.strictEqual(like(none), like(before));
+});
+test('one with a ping whose answer got lost is found by its button, and one from before there were pings ends as before', async () => {
+    const w = world(ringer()); w.join([], '1');
+    await w.type(BOSS, 'Skin | 1 | 1 day');
+    w.next('send', 'lost');
+    await w.press(BOSS, `gw:${w.state().drafts[0].id}:start`); await w.pass(5 * MINUTE);
+    assert.deepStrictEqual([w.posts().length, w.one().messageId, w.one().bell], [1, w.posts()[0].id, LINE]);
+    await w.enter(w.one(), '1'); await w.pass(HOUR);
+    assert.ok(said(w.posts()[0].body).endsWith(`\n${LINE}`));
+
+    const old = world(); old.join([], '1'); await old.open('Skin | 1 | 1 day');
+    old.bells = ringer(); await old.restart(); await old.enter(old.one(), '1'); await old.pass(2 * DAY);
+    assert.deepStrictEqual([old.results().length, old.posts().length, said(old.posts()[0].body).includes('🔔')], [1, 1, false]);
 });
 
 (async () => {

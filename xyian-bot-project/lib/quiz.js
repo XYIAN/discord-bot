@@ -125,12 +125,13 @@ function mixed({ id, level, text, right, wrong, why }, random) {
     return { id, level, text, answers, right: answers.indexOf(right), why };
 }
 
-function createRound({ id, test, now, guildId, channelId, pool, used, cfg, random }) {
+/** `bell`: the line about the pings on its post (lib/ping-roles.js). It stays there with every edit, so it is kept with the round. */
+function createRound({ id, test, now, guildId, channelId, pool, used, cfg, random, bell }) {
     return {
         id, test: Boolean(test), guildId, channelId, startedAt: now,
         closesAt: test ? now + cfg.testHours * HOUR_MS : awayFromReset(now + cfg.openDays * DAY_MS, cfg),
         questions: pick({ pool, used, cfg, random }).map((q) => mixed(q, random)),
-        players: {},
+        players: {}, ...(bell ? { bell } : {}),
     };
 }
 
@@ -254,7 +255,7 @@ function post(round, { closed = false } = {}) {
         words(`## 🎯 Archero quiz\nHow well do you know Archero 2? ${round.questions.length} questions, ${LIMITS.answers} answers each.${round.test ? `\n-# ${TEST_NOTE}` : ''}`),
         ...(closed ? [] : [words('• Press **Play**. Only you see your questions and your answers.\n• Take your time. Speed gives no points.\n• Everybody can play once.')]),
         { type: TYPE.separator },
-        words(`${ends}${closed ? '' : '\n-# The result shows the names of everybody who played, and how many they had right.'}`),
+        words(`${ends}${closed ? '' : '\n-# The result shows the names of everybody who played, and how many they had right.'}${closed || !round.bell ? '' : `\n${round.bell}`}`),
         ...(closed ? [] : [row(button(`qz:${round.id}:play`, 'Play', STYLE.green, { emoji: { name: '🎯' } }))]),
     ]);
 }

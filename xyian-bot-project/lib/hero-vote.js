@@ -120,6 +120,9 @@ function change(row, before) {
     return old.place > row.place ? ` · up ${old.place - row.place}` : ` · down ${row.place - old.place}`;
 }
 
+/** Above the first poll of a vote: one ping for all of them. A poll can never be edited, so this is never written again. */
+const announcement = (bell, cfg) => ({ content: `🗳️ **The hero vote is open!** Please vote${cfg.polls.length > 1 ? ' in each poll' : ''}.\n${bell.line}`, allowedMentions: bell.allowedMentions });
+
 const votes = (n) => `${n} vote${n === 1 ? '' : 's'}`;
 
 function resultSection(poll, result, before, cfg) {
@@ -176,15 +179,16 @@ const NEEDS = { on: 'owner', off: 'owner', preview: 'admin', start: 'admin', can
  * @param {object} deps.state          as loaded: { enabledAt, open, past }
  * @param {(state: object) => boolean} deps.save
  * @param {(text: string) => Promise<*>} deps.report   one line to #debug-logs
+ * @param {object} [deps.pings]        who gets a ping, see lib/ping-roles-desk.js
  */
-function createHeroVote({ client, channelId, state, save, report, now = Date.now, cfg = CONFIG }) {
+function createHeroVote({ client, channelId, state, save, report, pings = null, now = Date.now, cfg = CONFIG }) {
     if (!state || typeof state !== 'object') state = {};
     state.enabledAt ||= null;
     state.open ||= null;
     state.past ||= [];
 
     const mustSave = () => { if (!save(state)) throw new Error('could not save data/hero-vote.json'); };
-    const send = async (round, payload, nonce) => (await client.channels.fetch(round.channelId)).send({ ...payload, nonce, enforceNonce: true, allowedMentions: { parse: [] } });
+    const send = async (round, payload, nonce) => (await client.channels.fetch(round.channelId)).send({ allowedMentions: { parse: [] }, ...payload, nonce, enforceNonce: true });
 
     /** Our own message matching `match`, sent since `since`. Raw REST, like readPoll(): the cached copy can hold old vote counts. */
     async function findSent(round, since, match) {
@@ -227,8 +231,9 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
         for (const { poll, slot } of slots(round)) {
             if (slot.messageId) continue;
             const text = question(poll, round.label, cfg);
+            const bell = pings && poll === cfg.polls[0] ? await pings.bell('vote') : null;
             const message = await postOnce(round, slot, {
-                payload: pollPayload(poll, round.label, slot.heroes, cfg),
+                payload: { ...(bell ? announcement(bell, cfg) : {}), ...pollPayload(poll, round.label, slot.heroes, cfg) },
                 nonce: `hv-${round.id.toString(36)}-${poll.id}`,
                 match: (m) => m.poll && m.poll.question.text === text,
             });
@@ -407,5 +412,5 @@ function createHeroVote({ client, channelId, state, save, report, now = Date.now
 
 module.exports = {
     createHeroVote, pacificTime, scheduled, periodLabel, dueStart, nextStart,
-    ballot, question, pollPayload, rank, countVotes, resultEmbed, idAt,
+    ballot, question, announcement, pollPayload, rank, countVotes, resultEmbed, idAt,
 };

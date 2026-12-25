@@ -14,6 +14,7 @@ const G = require('../lib/game-night');
 const { createGameNight } = require('../lib/game-night-desk');
 const { idAt } = require('../lib/hero-vote');
 const { STORES, NO_MEMBER_DATA } = require('../lib/forget-member');
+const { ringer, ONLY, LINE, HINT } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -25,8 +26,8 @@ const NO = { status: 403, code: 50013 }, GONE = { status: 404, code: 10008 };
 /** Whoever types the command. */
 const TYPIST = { id: '4'.repeat(18), username: 'typist_name' };
 
-function world({ at = START } = {}) {
-    const w = { now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, nonces: false, onSend: null, onRead: null, errors: [], files: [], routes: [] };
+function world({ at = START, pings = null } = {}) {
+    const w = { pings, now: at, disk: 'null', posts: [], sends: 0, votes: [], final: true, dropResults: false, saves: true, nonces: false, onSend: null, onRead: null, errors: [], files: [], routes: [] };
     let seq = 0;
     const raw = (m) => ({
         id: m.id, author: { id: m.by || 'elder' }, content: m.content,
@@ -62,7 +63,7 @@ function world({ at = START } = {}) {
     };
     w.restart = () => {
         w.desk = createGameNight({
-            client, channelId: 'votes', now: () => w.now, state: JSON.parse(w.disk), officialIds: () => ['officials', 'log'],
+            client, channelId: 'votes', pings: w.pings, now: () => w.now, state: JSON.parse(w.disk), officialIds: () => ['officials', 'log'],
             save: (s) => { if (w.saves) w.files.push(w.disk = JSON.stringify(s)); return w.saves; },
             tellOfficials: async (p) => { for (const id of ['officials', 'log']) { try { return await channel(id).send(p); } catch { /* the next one, as sendToOfficials does */ } } return null; },
         });
@@ -584,6 +585,36 @@ test('!forget has nothing to do here: the file never says who typed or who voted
     for (const text of w.files) assert.ok(!text.includes(TYPIST.id) && !text.includes(TYPIST.username), text);
     assert.ok(w.routes.length > 3 && w.routes.every((r) => /^\/channels\/[^/]+\/messages(\/\d+)?$/.test(r)), 'not the list of who voted');
     assert.ok(Object.hasOwn(NO_MEMBER_DATA, 'game-night') && !STORES.includes('game-night'));
+});
+test('the poll pings the role and nobody else. A preview, the result and the log do not', async () => {
+    const w = await open({ pings: ringer() });
+    const [poll] = w.polls();
+    assert.ok(poll.content.endsWith(`\n${LINE}`), poll.content);
+    assert.deepStrictEqual([poll.allowedMentions, w.pings.asked], [ONLY, ['game']]);
+    await w.say('preview');
+    const [preview] = w.polls('beta');
+    assert.ok(preview && !preview.content.includes('🔔'));
+    w.votes = [2, 1];
+    await w.run(START + 4 * DAY, HOUR);
+    for (const m of w.posts.filter((x) => x !== poll)) assert.deepStrictEqual(m.allowedMentions, { parse: [] }, m.content);
+    assert.deepStrictEqual(w.pings.asked, ['game']);
+    assert.ok(!w.files.some((f) => f.includes('🔔')), 'a poll cannot be edited, so nothing has to remember the line');
+});
+test('nobody has the role: how to get it. Without a role the poll is as it was. Always within 2,000 characters', async () => {
+    const w = await open({ pings: ringer({ role: null }) }), [poll] = w.polls();
+    assert.deepStrictEqual([poll.content.split('\n').at(-1), poll.allowedMentions], [HINT, { parse: [] }]);
+    const sent = (x) => x.polls().map(({ id, ...m }) => m);
+    assert.deepStrictEqual(sent(await open({ pings: { bell: async () => null } })), sent(await open()));
+    assert.ok(poll.content.length < 1500, `${poll.content.length}`);
+});
+test('a poll with a ping whose answer got lost is found again, and pings once', async () => {
+    const w = world({ pings: ringer() });
+    await w.say('on');
+    w.onSend = (phase) => { if (phase === 'after') { w.onRead = () => { throw failure('Service Unavailable', { status: 503 }); }; throw failure('socket hang up'); } };
+    await w.say();
+    up(w); w.now += 10 * MINUTE; w.restart();
+    await w.run(w.now + HOUR);
+    assert.deepStrictEqual([w.polls().length, w.saved().real.messageId], [1, w.polls()[0].id]);
 });
 test('the state file is ignored by git, because it only lives on the volume', () => {
     assert.strictEqual(spawnSync('git', ['check-ignore', '-q', 'data/game-night.json'], { cwd: path.join(__dirname, '..') }).status, 0);

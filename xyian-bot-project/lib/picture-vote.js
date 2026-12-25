@@ -224,7 +224,8 @@ const boardOf = ({ board }) => ({ type: TYPE.gallery, items: [{ media: { url: `a
 
 /**
  * `board`: the name of the one that was made for it, or nothing. `messageId` stays null until the bot knows that its post is there, and
- * `lostAt` is only in there while nobody knows: when Discord answered the post with an error.
+ * `lostAt` is only in there while nobody knows: when Discord answered the post with an error. `bell`, which the desk adds: the line about the
+ * pings (lib/ping-roles.js), as the post was sent with it. Every edit draws it again from there, or it would be gone after the first vote.
  */
 function createVote({ id, question, choices, days, images, board, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
     const options = optionsOf(more);
@@ -447,7 +448,7 @@ function render(vote, { state, buttons: withButtons = true, page, goesPublic = f
             type: TYPE.container,
             accent_color: accent,
             components: [
-                text(`## 🖼️ ${vote.question}${state === 'preview' ? `\n-# 👀 Preview. Nothing is posted yet.${goesPublic ? `\n-# ${GOES_PUBLIC}` : ''}` : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}`),
+                text(`## 🖼️ ${vote.question}${state === 'preview' ? `\n-# 👀 Preview. Nothing is posted yet.${goesPublic ? `\n-# ${GOES_PUBLIC}` : ''}` : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}${vote.bell && !closed ? `\n${vote.bell}` : ''}`),
                 ...(vote.board ? [boardOf(vote)] : !own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
                 ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),
@@ -834,6 +835,7 @@ function changesOf(before, after) {
 //   { …, messageId, text }        it is there, and that is what it says
 //   { …, over: true }             somebody deleted it, so it is not touched any more
 //   { …, missed: true }           it never got through in time
+//   { …, bell }                   the line about the pings it was sent with, see lib/ping-roles.js. It stays there when the words change
 
 const getsCall = (vote) => !vote.test && vote.lastCall !== false && Boolean(vote.messageId) && vote.closesAt - vote.startedAt >= CALL.minOpen;
 const hasCall = ({ call }) => Boolean(call && call.messageId);
@@ -845,7 +847,7 @@ const callMissed = (vote, now) => Boolean(getsCall(vote) && !hasCall(vote) && vo
 /** Other words than the daily reset has, which can stand right above it. */
 const callText = (vote, url, page) => (vote.call.for < vote.closesAt
     ? `⏰ **More time:** “${vote.question}” stays open until ${stamp(vote.closesAt, 'F')}. [Go to the vote](${url})`
-    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`) + (page ? ` · 🔗 [web page to share](${page})` : '');
+    : `⏰ **Last call!** “${vote.question}” closes ${stamp(vote.closesAt, 'R')}. One press is enough: [go to the vote](${url})`) + (page ? ` · 🔗 [web page to share](${page})` : '') + (vote.call.bell ? `\n${vote.call.bell}` : '');
 const callMessage = (vote, url, page) => ({ content: callText(vote, url, page), flags: NO_EMBEDS, allowedMentions: NO_PINGS });
 /** Whether a message, as Discord's API returns it, is that line. The bot's answers to commands can have the same link in them. */
 const isCallOf = ({ content }, url) => /^⏰ \*\*/.test(content) && content.includes(`](${url})`);

@@ -62,11 +62,12 @@ const nonceOf = (...parts) => crypto.createHash('sha256').update(parts.join(':')
  * @param {string} deps.badges.feedId                  where new badges are announced
  * @param {() => object} deps.badges.counts            the counts as the file with the badges has them, in the shape of counts() below
  * @param {(counts: object, note: (unlocked: object[]) => void) => void} deps.badges.sync   sets them there. Calls `note` with the new badges first, and changes nothing when that or its own save fails: then it throws
+ * @param {object} [deps.pings]                        who gets a ping, see lib/ping-roles-desk.js
  * @param {object[]} [deps.questions]
  * @param {() => number} [deps.now]
  * @param {() => number} [deps.random]
  */
-function createQuiz({ client, channelId, state, save, report, officialIds, isGeneral, isCounted = () => true, badges, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
+function createQuiz({ client, channelId, state, save, report, officialIds, isGeneral, isCounted = () => true, badges, pings = null, questions = QUESTIONS, cfg = CONFIG, now = Date.now, random = Math.random }) {
     // A missing file is not a quiz that nobody has played. Not saved before there is something to save, so a broken file is still there to look at.
     const lost = !(state && Array.isArray(state.open) && Array.isArray(state.past));
     state = { ...Q.emptyState(), ...(lost ? { players: Q.playersFrom(badges.counts()) } : state) };
@@ -127,12 +128,12 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
     }
 
     async function open({ test, where, pool }) {
-        const channel = await client.channels.fetch(where);
-        const round = Q.createRound({ id: newId(), test, now: now(), guildId: channel.guildId, channelId: where, pool, used: test ? [] : state.used, cfg, random });
+        const channel = await client.channels.fetch(where), bell = pings && !test ? await pings.bell('quiz') : null;
+        const round = Q.createRound({ id: newId(), test, now: now(), guildId: channel.guildId, channelId: where, pool, used: test ? [] : state.used, cfg, random, bell: bell?.line });
         mustCommit({ ...state, open: [...state.open, round] });
         let there = null;
         try {
-            there = posted(round.id, (await send(round, Q.post(round), `qz-${round.id}`)).id);
+            there = posted(round.id, (await send(round, { ...Q.post(round), ...(bell ? { allowedMentions: bell.allowedMentions } : {}) }, `qz-${round.id}`)).id);
         } catch (e) {
             // Still unknown after settle() itself fails: tick() asks again.
             there = find(round.id) && await settle(round.id).catch(() => null);

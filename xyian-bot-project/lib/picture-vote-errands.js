@@ -42,9 +42,10 @@ const P = require('./picture-vote');
  * @param {() => (string|null)[]} [deps.officialIds]  where the officials are asked: the first channel, or the next one if Discord says no to it.
  *                                                    The order of sendToOfficials(), which cannot be used: it does not tell a no from a lost answer
  * @param {(id: string) => string|undefined} [deps.pageOf]   the link to the web page of a vote, see lib/vote-page-desk.js
+ * @param {object} [deps.pings]              who gets a ping with the last call, see lib/ping-roles-desk.js
  * @param {() => number} deps.now
  */
-function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], pageOf = () => undefined, now }) {
+function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tell, inTurn, inUse, isGone, isClosedOff, isNo, generalId = () => null, officialIds = () => [], pageOf = () => undefined, pings = null, now }) {
     const list = (key) => (Array.isArray(state()[key]) ? state()[key].filter((x) => x && Number.isFinite(x.at)) : []);
     const offers = () => list('offers');
     const fixes = () => list('fixes');
@@ -137,11 +138,12 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
 
     async function sendCall(id) {
         if (await callIsThere(id)) return;
+        const bell = pings && await pings.bell('vote');
         const vote = openVote(id), channelId = generalId();                     // only now: it can have ended, or have more days
         if (!vote || !P.callDue(vote, now())) return;
-        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined });   // with more days it can be missed a second time
+        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined, bell: bell?.line });   // with more days it can be missed a second time
         const payload = P.callMessage(openVote(id), urlOf(vote), pageOf(id));
-        const sent = await (await client.channels.fetch(channelId)).send({ ...payload, nonce: `pv-${id}-c`, enforceNonce: true });
+        const sent = await (await client.channels.fetch(channelId)).send({ ...payload, ...(bell ? { allowedMentions: bell.allowedMentions } : {}), nonce: `pv-${id}-c`, enforceNonce: true });
         if (openVote(id)) return setCall(id, { messageId: sent.id, text: payload.content });
         // The vote ended while this was on its way, and what the line has to say now is waiting for it.
         mustCommit({ ...state(), fixes: fixes().map((f) => (f.id === `call-${id}` ? { ...f, messageId: sent.id } : f)) });
