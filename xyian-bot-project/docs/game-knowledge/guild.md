@@ -79,7 +79,7 @@ A grid of unlockable nodes, each with 5 levels (Lv 1–5). Each node grants a bu
 
 - **Personal contribution shown** — "Your Weekly Contribution: 2,500"
 - **Personal weekly ranking** — "Your Weekly Ranking: 13"
-- **Guild Rankings** button — global guild leaderboards
+- **Guild Rankings** button — guild leaderboards. The guild power ranking covers your server range (not global: corrected 24 December 2026 from the official posts)
 - Currencies shown: 2.37M (gold) + 22.97K (gems)
 
 #### How research nodes work

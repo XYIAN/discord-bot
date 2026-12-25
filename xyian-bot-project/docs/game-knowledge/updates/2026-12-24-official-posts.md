@@ -11,9 +11,10 @@ the same thing: they came later and show what was really shipped. Many posts are
 update. They are used only where nothing newer says something else. Where a post writes "N", the
 number was never given, and the bot says that it is not documented.*
 
-Also used: two answers of the developers in
+Also used: answers of the developers in
 [#devs-feedback](https://discord.com/channels/1268830572743102505/1351173174792032306), of 25
-November and 15 December 2026. They are promises for a version that is not out yet.
+November and 15 December 2026. They are promises for a version that is not out yet. Their exact words
+are under "Airship Trade" below.
 
 **What is worked out or read by us, and not printed anywhere:**
 
@@ -21,11 +22,17 @@ November and 15 December 2026. They are promises for a version that is not out y
   and that the Plant build theme ends on 28 December 2026.
 - That Guild Expedition of October 2026 is Season 5, counted in steps of 12 weeks.
 - That a run of Island Treasure Hunt starts on 2 January 2027, counted in steps of 4 weeks.
-- That "Gem Treasure Rush" is the Treasure Rush that opens on 26 December 2026.
+- That "Gem Treasure Rush" is the Treasure Rush that opens on 26 December 2026. The event list in the
+  game and the patch note of Version 1.2.0 both say "Treasure Rush"; only the post of 13 November 2026 with
+  the rules of Priority Draw says "Gem Treasure Rush". The bot tells the rules plainly, adds for which name
+  Habby wrote them, and calls it our reading.
 - That the skin Scarlet Sandstorm is Phynx's and Empowered Curse is Mymu's. The post names three
   heroes and three skins, and only one of each has the same rarity.
 - That the Codex of the Mystlings and their Collect button are one collection.
 - That the maximum guild level is 13: 11 in our record of February 2026, plus the 2 of March 2026.
+
+*An independent check on the same day compared every changed text with the posts and found 12 things. They
+are fixed in this record, the fragment and `scripts/answer-check.js`.*
 
 ## Events and shops
 
@@ -67,11 +74,15 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   ([9 October 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1557963932709159034)) → `trade_raids`
 - **Lineups, the Trade Channel and the bounty** of 24 hours. ([9 October 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1557964401284227153))
   → `escort_and_wanted`, `trade_world`
-- **When the ships come back:** no post names a date, not for an end and not for a return. Promised in
-  #devs-feedback for the version at the end of December 2026: a VIP can be appointed directly, 7
-  players in the regular cabins, more free vouchers, pre-registration, and filling empty cabins by
-  choice. Not changed for now: the limits on repeated plunder, showing the chances of being picked, the
-  refresh minimum, and the sharing of the rewards.
+- **When the ships come back:** no post names a date, not for an end and not for a return. In
+  #devs-feedback the developers only announced improvements, word for word:
+  - 25 November 2026: "An experience optimization for this activity is planned for the end of December."
+  - 15 December 2026: "In the end-of-December version, we will add several Airship improvements: direct VIP
+    appointment, expanding regular cabins to 7 players, increasing free trade vouchers from daily activity,
+    pre-registration for the next flight, and voluntary empty-cabin fill-in. The limits on repeated plunder,
+    displaying selection weights, and the refresh minimum will not be adjusted at this time."
+  - Also 15 December 2026: "Equal reward sharing among all members will not be adjusted at this time."
+
   → `when_do_the_ships_come_back`, and `what_is_not_documented` is shorter now
 
 ## Guild
@@ -84,8 +95,12 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
 - **Server ranges** decide the recruitment, the cross-server chat and two rankings.
   ([16 December 2025](https://discord.com/channels/1268830572743102505/1268897602645000235/1450327577515266214), [22 December 2025](https://discord.com/channels/1268830572743102505/1268897602645000235/1452550349453004911)) So the Monster Invasion ranking is not global. The last
   merge was on 3 August 2026. ([29 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1531961374521954345), servers in [23 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1529745476973236305))
-  → `guild.server_ranges`, `guild.monster_invasion.guild_ranking`
+  The guild power ranking is one of the two, so the bot no longer calls the guild leaderboards global.
+  → `guild.server_ranges`, `guild.monster_invasion.guild_ranking`, `guild.guild_research.contribution_tracking`
 - **Guild Research** took the place of the old donation entry. ([13 April 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1493155818382688317))
+  The numbers stay as they were: 5 a day, the first free, then 20, 40, 60 and 80 gems. No post has them; they
+  are from the guild owner XYIAN, 24 August 2026, four months after Guild Research came
+  (`update-2026-08-24-clarifications.json`).
   → `guild.donations`, `guild.guild_merchant.bargain_vs_donation`
 - **The guild level cap** went up by 2. ([11 March 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1481247811210051717)) → `guild.max_level`
 - **Guild Banquet**: any top-up hosts one, and it turns into gifts on Monday. ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521809920368836748))
@@ -95,19 +110,23 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   daily chest, and the shop goes by the highest tier ever reached. ([21 October 2025](https://discord.com/channels/1268830572743102505/1268897602645000235/1430075100769816606)) Stats of
   each member. ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510921456299540562)) Every Etched rune is in the shop since 13 July 2026.
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521810006436085821))
-  → `guild.guild_expedition.*`, `guild.guild_expedition_shop.items`
+  Which rarity they have is not said. The post of [21 October 2025](https://discord.com/channels/1268830572743102505/1268897602645000235/1430075100769816606) names four Epic ones: Sprite
+  Assist, Swordstrike Aerie, Potion Spring and Elemental Crit.
+  → `guild.guild_expedition.*`, `guild.guild_expedition_shop.items`, `runes.how_to_get_etched_runes`
 
 ## Arena
 
 - **All-Star Cup** every 14 days ([4 February 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1468489856463409152)); a themed season is 6 cups, and how the qualifiers
-  work ([13 April 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1493155780730290196)); Sprite was the theme from 13 July to 5 October 2026
+  work, ranked by total clear time ([13 April 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1493155780730290196)); Sprite was the theme from 13 July to 5 October 2026
   ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510920633817763960)); Star Elite Badges ([13 May 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1503943842288766977)); three new things in its shop
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521810006436085821)).
   → `game_modes.arena.all_star_cup*`
 - **Mega All-Star Cup**: the top 16 of every 2 seasons, and guessing without risk.
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521809978443305041), [3 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1522510882398011393))
   → `mega_all_star_cup`, `super_all_star_cup_naming`
-- **Rumble Ladder**: the rules of Football Rumble and the days of Season 3 ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510921132386291762));
+- **Rumble Ladder**: the rules of Football Rumble and the days of Season 3 ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510921132386291762)),
+  which together were the whole week. The bot says that only about Season 3: the Notice of Version 1.1.9 gives
+  hours and names no days, and the days of the season of 21 December 2026 are not known;
   unlocks after Campaign Chapter 15 ([15 January 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1461361911403647078)).
   → `football_rumble`, `rumble_modes`, `rumble_schedule`, `rumble_tiers`, `rumble_map`,
   `rumble_ladder`, `rumble_ladder_mechanics`
@@ -181,9 +200,6 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
 - **The new values of the Dragoon Set and the Meteor build.** They are in Habby's balance sheet, in the tab
   "Dragoon_Meteor (Sep, 2026)", which has not been transcribed. The bot still says that they are
   not documented.
-- **The donation numbers in Guild Research.** Our 5 a day with the first one free are from before April 2026,
-  and no post says if they still hold. The bot gives them with that note. The daily reset and the guild rules
-  say "the first is free" too: a look at the guild screen would settle it.
 - Old or small things that nobody has asked about: auto-battle options, chat and officer tools, King Fisher
   shards, experience after the level cap, "Gather Your Party", Auto Fishing, the power requirement for
   guild applications, the level caps of March 2026, Practice Mode of the cups, and the Mystling Carrot
