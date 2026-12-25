@@ -244,7 +244,14 @@ function add(state, typed, now) {
 
 /** Deleted at once, for example because a member's name is in it. */
 const remove = (state, id) => ({ ...state, questions: state.questions.filter((q) => q.id !== id) });
-const setDone = (state, id, done) => ({ ...state, questions: state.questions.map((q) => (q.id === id ? { ...q, done } : q)) });
+/** `answer`: which suggestion answers it (refOf in lib/saved-answers.js). */
+const setDone = (state, id, done, answer) => ({ ...state, questions: state.questions.map((q) => (q.id === id ? { ...q, done, ...(answer ? { answer } : {}) } : q)) });
+/** Its answer was turned down or deleted, so it waits again. Otherwise nobody would hear of it any more, however often it is asked. `isLost(answer)`. */
+function reopen(state, isLost) {
+    const back = state.questions.filter((q) => q.answer && isLost(q.answer));
+    if (!back.length) return state;
+    return { ...state, questions: state.questions.map((q) => { if (!back.includes(q)) return q; const { done: _, answer: __, ...rest } = q; return rest; }) };
+}
 
 // ── Once a week ─────────────────────────────────────────────────────────────
 
@@ -320,5 +327,5 @@ const words = {
 
 module.exports = {
     LIMITS, emptyState, isUsable, saysItDoesNotKnow, cleanQuestion, isRealQuestion, keyOf,
-    find, open, add, setDone, remove, cleanUp, weekOf, dueWeek, render, signOf, isEmpty, buttonsOn, text: words,
+    find, open, add, setDone, reopen, remove, cleanUp, weekOf, dueWeek, render, signOf, isEmpty, buttonsOn, text: words,
 };

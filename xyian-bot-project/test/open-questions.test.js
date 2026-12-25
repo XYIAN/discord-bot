@@ -160,6 +160,15 @@ test('one that is done stays off the list, also when it is asked again', () => {
     const s = Q.add(Q.setDone(filled(['What does Frost do?']), 1, 'answered'), 'What does Frost do?', NOW + HOUR);
     assert.deepStrictEqual([Q.open(s), s.questions.length], [[], 1]);
 });
+test('its answer was turned down or deleted: it waits again, also when it is old. One without an answer on the list, and one that is not needed, stay done', () => {
+    let s = filled(['What does Frost do?'], ['What does Fire do?'], ['What does Storm do?'], ['What does Water do?']);
+    s = Q.setDone(Q.setDone(Q.setDone(s, 1, 'answered', '7-abc'), 2, 'answered', '8-abc'), 3, 'dropped');
+    assert.strictEqual(Q.reopen(s, () => false), s, 'nothing changed, so nothing is saved');
+    const back = Q.reopen(s, (answer) => answer === '7-abc');
+    assert.deepStrictEqual(Q.open(back).map((q) => q.id).sort(), [1, 4]);
+    assert.deepStrictEqual(Object.keys(Q.find(back, 1)).sort(), ['at', 'count', 'id', 'last', 'text']);
+    assert.deepStrictEqual(Q.open(Q.reopen(Q.setDone(s, 4, 'answered'), () => true)).map((q) => q.id).sort(), [1, 2], 'from before there was a number');
+});
 
 // ── Once a week ─────────────────────────────────────────────────────────────
 

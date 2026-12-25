@@ -85,6 +85,9 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
     /** Answers that everybody has seen: the message with it, and what it was. */
     const shown = new Set();
     const keyOf = (i, what, of) => `${i.message?.id}:${what}:${of}`;
+    /** For `!forget`: whose rank or badges they were. */
+    const about = (id) => [...shown].filter((key) => key.endsWith(`:${id}`));
+    const shownAbout = { has: (id) => about(id).length > 0, delete: (id) => about(id).forEach((key) => shown.delete(key)) };
 
     /** The answer for the one who asked, with the button to show it to everybody. */
     async function withShow(i, what, of, how) {
@@ -317,7 +320,7 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
     /** `!help` */
     const helpCommand = (message) => message.reply({ ...overview(), allowedMentions: { ...M.NO_PINGS, repliedUser: true } });
 
-    return { commands, interaction, command, helpCommand, needs: (argText) => (M.actionOf(argText) ? 'admin' : null), start: () => checkAll(), state: () => state };
+    return { commands, interaction, command, helpCommand, needs: (argText) => (M.actionOf(argText) ? 'admin' : null), start: () => checkAll(), state: () => state, shown: shownAbout };
 }
 
 module.exports = { createMenu };

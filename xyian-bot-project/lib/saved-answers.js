@@ -94,6 +94,11 @@ function byRef(records, ref) {
 }
 /** Not the words of the author any more. */
 const isChanged = (record) => Boolean(record.original_text) && record.original_text !== record.text;
+/** The words are the same, with only a question in front of them (compose()). */
+function hasQuestion(record) {
+    const { text, original_text: words } = record;
+    return isChanged(record) && text.endsWith(` ${words}`) && text.slice(0, -words.length).trimEnd().endsWith('?');
+}
 const isWaiting = (record) => record.status === 'pending';
 /** Did the author save it themselves? */
 const isOwn = (record) => Boolean(record.savedBy) && record.savedBy === record.userId;
@@ -199,19 +204,19 @@ function outdated({ content, components }, lost, there) {
     if (!idsOn({ components }, 'add').length) return null;
     const numbers = lost.map((id) => `#${id}`), many = numbers.length > 1;
     const which = numbers.length + there.length === 1 ? 'this suggestion' : `${many ? `${numbers.slice(0, -1).join(', ')} and ` : ''}${numbers.at(-1)} from this post`;
-    const line = `-# ⚠️ An older copy of the list was put back, and ${which} ${many ? 'are' : 'is'} not on it. Still useful? Then please send ${many ? 'them' : 'it'} in again with \`!suggest\`.`;
+    const line = `-# ⚠️ An older copy of the list was put back, and ${which} ${many ? 'are' : 'is'} not on it. Still useful? ${content.startsWith('💾') ? 'Then open the message and save it again, so that the author gets the credit.' : `Then please ask for ${many ? 'them' : 'it'} again, so that the credit goes to the same member.`}`;
     const kept = content.split('\n').filter((l) => ![MORE, TO_TOPIC, '⚠️'].some((start) => l.startsWith(`-# ${start}`))).join('\n');
     return { content: `${kept.slice(0, 1999 - line.length)}\n${line}`, components: there.filter(isWaiting).map((r) => choices(r, false)), allowedMentions: NO_PINGS };
 }
 
 /** What the bot says under the message it saved, or null when there is nothing to say any more. Then it goes: a public "no" helps nobody. */
 function note(record) {
-    const changed = isChanged(record);
-    if (record.status === 'approved') return { content: `💾 An official added this to Arch AI${changed ? ', with changed words' : ''}. Thank you!`, components: [], allowedMentions: { ...NO_PINGS, repliedUser: false } };
+    const changed = isChanged(record), asked = hasQuestion(record);
+    if (record.status === 'approved') return { content: `💾 An official added this to Arch AI${asked ? ', with a question in front of it' : changed ? ', with changed words' : ''}. Thank you!${isOwn(record) ? '' : "\n-# You don't want that? Tell an official, and they take it out."}`, components: [], allowedMentions: { ...NO_PINGS, repliedUser: false } };
     if (!isWaiting(record)) return null;
     const own = isOwn(record);
     return {
-        content: `💾 Saved for Arch AI${own ? '. ' : `, thank you <@${record.userId}>! `}${changed ? 'The words were changed. An official checks it first and sees both versions.' : 'An official checks it first.'}`,
+        content: `💾 Saved for Arch AI${own ? '. ' : `, thank you <@${record.userId}>! `}${changed ? `${asked ? 'A question was put in front of it.' : 'The words were changed.'} An official checks it first and sees both versions.` : 'An official checks it first.'}`,
         components: [row(button(refOf(record), 'out', "Please don't use it", 2))],
         // The only one who is told. Not by the reply itself: whether that pings depends on what they set.
         allowedMentions: { ...NO_PINGS, ...(own ? {} : { users: [record.userId] }), repliedUser: false },

@@ -43,7 +43,7 @@ for the next one. The `create-*` scripts skip what already exists.
 | Script | What it made |
 |--------|--------------|
 | `create-achievements-channel.js` | #achievements |
-| `create-ping-roles.js` | The roles behind `/notifications`, from the list in `lib/ping-roles.js`: no rights, no color, at the bottom. Makes only what is missing. `--dry` first. `--without game` leaves out the one for the game night, which is a surprise until its first poll. Ends with an error when a role is not as it should be |
+| `create-ping-roles.js` | The roles behind `/notifications`, from the list in `lib/ping-roles.js`: no rights, no color, at the bottom. Makes only what is missing. `--dry` first. The one for game nights is left out until after the first poll, then `--with game` makes it |
 | `create-trap-channel.js` | The trap channel with its pinned notice: `--below <channel>`, `--above <channel>` or `--category <name>`, and `--name` and `--topic` if you want others. Unlike the others here it changes nothing without `--apply`, and it never touches a channel that has anything in it but the notice. Prints the id and where it has to go |
 | `create-dab-corner.js`, `post-dab-corner-intro.js` | #dab-corner and its pinned welcome |
 | `create-projectxy-roles-channel.js`, `post-projectxy-announcements.js` | The ProjectXY roles and channel, and the launch posts |

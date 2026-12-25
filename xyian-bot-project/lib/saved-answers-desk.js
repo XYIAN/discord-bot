@@ -52,6 +52,7 @@ function createSavedAnswers({
                 if (all.includes(null) && messageId) return outdated(ids, all);
                 if (all.includes(null)) return null;
                 if (all.includes(undefined)) return undefined;                                  // not in the ledger: something is wrong with that, not with the post
+                if (all.some((r) => S.isWaiting(r) && !isTold(r))) return undefined;             // first its author, see catchUp()
                 if (!messageId && !all.some(S.isWaiting)) return null;                          // somebody was faster with a command: there is nothing to ask any more
                 return of(S.review(all, server()), all);
             },
@@ -79,23 +80,32 @@ function createSavedAnswers({
     }
 
     const hasPost = (kind, r) => state.posts.find((p) => p.kind === kind && p.ids.includes(S.refOf(r)));
+    /** Does the author have a message with the button to say no? One without a post at all is from before this file. */
+    const isTold = (r) => { const note = r.source === 'message' && hasPost('note', r); return !note || Boolean(note.messageId && !note.over && !note.out); };
     /** One post to the officials about these suggestions. Resolves when it is up, or when Discord has a problem: then the bot tries again by itself. */
     function ask(about, more = {}) {
         const ids = about.map(S.refOf);
         return posts.add({ key: `r${ids[0]}`, kind: 'review', ids, where: null, ...more });
     }
+    const placeOf = (r) => { const [where, replyTo] = r.saved_from.split('/'); return { where, replyTo }; };
     function tellAuthor(r, more = {}) {
-        const [where, replyTo] = r.saved_from.split('/'), ref = S.refOf(r);
-        return posts.add({ key: `n${ref}`, kind: 'note', ids: [ref], where, replyTo, ...more });
+        const ref = S.refOf(r);
+        return posts.add({ key: `n${ref}`, kind: 'note', ids: [ref], ...placeOf(r), ...more });
     }
 
-    /** What the bot had begun when it stopped: a suggestion without its post. It looks for that first, from when it was saved. */
+    /**
+     * What the bot had begun when it stopped: a suggestion without its post. It looks for that first, from when it was saved.
+     * And what waits again because an older copy of the ledger was put back: whoever took theirs back does not have to do it twice
+     * (`out` on the post, without saying who), and whoever has no message with the button any more gets a new one before the officials do.
+     */
     function catchUp() {
         for (const r of records()) {
             const sentAt = Date.parse((r && r.at) || '');
             if (!r || !S.isWaiting(r) || !(sentAt >= state.since)) continue;
             const note = r.source === 'message' && r.saved_from ? hasPost('note', r) : { messageId: true };
             if (!note) tellAuthor(r, { sentAt });
+            else if (note.out) ledger.save(ledger.load().map((x) => (x && S.refOf(x) === S.refOf(r) ? S.takenBack(x, { by: { id: x.userId }, at: stamp() }) : x)));
+            else if (note.over) posts.again(note, placeOf(r));
             else if (note.messageId && !hasPost('review', r)) ask([r], { sentAt });
         }
     }
@@ -108,6 +118,8 @@ function createSavedAnswers({
         if (kept.length < state.posts.length) savePosts(kept);
     }
 
+    /** null: another suggestion has that number by now, see S.byRef(). */
+    const isLost = (ref) => { const r = record(ref); return r === null || r?.status === 'rejected'; };
     /** The ledger was saved. */
     function changed() {
         read = null;
@@ -117,6 +129,7 @@ function createSavedAnswers({
         read = null;                                               // a backup can have been put back
         if (!loaded && !state.posts.length) save(state);           // `since` has to be the one of the very first start
         catchUp();
+        questions.reopen(isLost);
         questions.tick();
         const work = posts.followAll();
         forgetPosts();
@@ -193,6 +206,8 @@ function createSavedAnswers({
         }
         const all = ledger.load();
         if (!ledger.save(all.map((x) => (x && x.id === r.id ? S.takenBack(x, { by: i.user, at: stamp() }) : x)))) return i.reply(whisper(S.text.notSaved()));
+        const note = hasPost('note', r);
+        if (note) posts.set(note.key, { out: true });
         return i.reply(whisper(own ? S.text.takenBack() : S.text.takenBackFor()));
     }
 
@@ -210,7 +225,7 @@ function createSavedAnswers({
         const typed = what === 'words' ? i.fields.getTextInputValue('text') : '';
         if (!r) { changed(); return i.reply(whisper(S.text.unknown() + S.text.keep(typed))); }
         const { id } = r;
-        const tooLate = () => { changed(); return whisper(S.text.tooLate(S.byRef(ledger.load(), ref) || r)); };
+        const tooLate = () => { changed(); return whisper(S.text.tooLate(S.byRef(ledger.load(), ref) || r) + S.text.keep(typed)); };
         if (!S.isWaiting(r)) return i.reply(tooLate());
 
         if (what === 'edit') return i.showModal(S.wordsModal(r));
@@ -248,7 +263,7 @@ function createSavedAnswers({
             const all = ledger.load();
             const r = { id: ledger.nextId(all), text, by: i.user.username, userId: i.user.id, at: stamp(), status: 'pending', source: 'question' };
             if (!ledger.save([...all, r])) return i.reply(whisper(S.text.notSaved() + S.text.keep(typed)));
-            if (q) questions.setDone(id, 'answered');
+            if (q) questions.setDone(id, 'answered', S.refOf(r));
             const asked = ask([r]);
             await i.reply(whisper(S.text.answered()));
             return asked;

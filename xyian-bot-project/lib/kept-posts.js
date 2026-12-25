@@ -4,9 +4,10 @@
  * Posts of the bot that follow what is saved. Nobody "changes a post": whoever changes the data calls follow(), and every
  * post that shows something else now is written again, also after a restart or when Discord did not answer.
  *
- * A post is { key, kind, ids, where, replyTo, messageId, at, sentAt, shown, over }. `where` is its channel, null for "ask the
+ * A post is { key, kind, ids, where, replyTo, messageId, at, sentAt, shown, over, round }. `where` is its channel, null for "ask the
  * officials". `sentAt` is saved BEFORE Discord is asked, so with it and without `messageId` the post may be there already, and the bot looks
- * for it first. `over`: it is gone, or closed to us, and nothing more is done with it. `replyTo` is the number of a message by a
+ * for it first. `shown` is emptied in the same way before a post is changed: whatever Discord made of it, it is written again. `round`: how often it was
+ * sent anew, see again(). `over`: it is gone, or closed to us, and nothing more is done with it. `replyTo` is the number of a message by a
  * member. It is only needed to answer it, so it goes as soon as that is done: `!forget` does not look into these files.
  *
  *   show(post)     { mark, payload }: what it has to show. null: it has to go. undefined: nobody can say right now, so it stays as it is.
@@ -111,7 +112,7 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
 
     async function send(post, { mark, payload }) {
         if (!post.sentAt) set(post.key, { sentAt: now() });
-        const body = { ...payload, nonce: `sa-${post.key}`, enforceNonce: true };
+        const body = { ...payload, nonce: `sa-${post.key}${post.round ? `-${post.round}` : ''}`, enforceNonce: true };
         let sent;
         if (post.where) {
             try {
@@ -132,6 +133,7 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
     async function change(post, want) {
         try {
             const { messages } = await client.channels.fetch(post.where);
+            if (post.shown) set(post.key, { shown: null });
             const payload = want && (typeof want.payload === 'function' ? want.payload(await messages.fetch({ message: post.messageId, force: true })) : want.payload);
             if (!want) await messages.delete(post.messageId);
             else if (payload) await messages.edit(post.messageId, payload);
@@ -151,6 +153,12 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
         return follow(post.key);
     }
 
+    /** A post that is gone has to be there once more, as a new message. */
+    function again(post, more) {
+        set(post.key, { ...more, over: false, messageId: null, sentAt: null, shown: null, round: (post.round || 0) + 1 });
+        return follow(post.key);
+    }
+
     /** Somebody pressed a button on this message, so it is there. That can be news: its answer got lost, or it is from before the file was. */
     function seen(message, post) {
         const known = all().find((p) => p.messageId === message.id);
@@ -161,7 +169,7 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
         else save([...all(), { at: message.createdTimestamp ?? now(), shown: null, ...post, key: find(post.key) ? `${post.key}-${message.id}` : post.key, ...place }]);
     }
 
-    return { all, find, set, add, seen, follow, followAll };
+    return { all, find, set, add, again, seen, follow, followAll };
 }
 
 module.exports = { createKeptPosts, isNo, isGone };

@@ -75,7 +75,9 @@ function createQuestionDesk({ state: loaded, save, posts, now = Date.now }) {
         return !q ? { why: Q.text.gone() } : q.done ? { why: Q.text.alreadyDone(q) } : { q };
     }
     const boxFor = (q) => answerModal(q);
-    const setDone = (id, done) => commit(Q.setDone(state, id, done));
+    const setDone = (id, done, answer) => commit(Q.setDone(state, id, done, answer));
+    /** The ledger changed. */
+    const reopen = (isLost) => commit(Q.reopen(state, isLost));
 
     function seen(message) {
         const { ids, key } = Q.buttonsOn(message);
@@ -83,7 +85,7 @@ function createQuestionDesk({ state: loaded, save, posts, now = Date.now }) {
     }
 
     return {
-        answered, tick, command, show, isIt, waiting, boxFor, setDone, seen,
+        answered, tick, command, show, isIt, waiting, boxFor, setDone, reopen, seen,
         state: () => state,
         /** For `!forget`. */
         replace: (next) => commit(next),

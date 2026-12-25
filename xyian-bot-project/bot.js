@@ -445,8 +445,10 @@ function recordApiUsage(model, usage, promptChars) {
 function saveKnowledge() {
     try {
         fs.writeFileSync(KNOWLEDGE_PATH, JSON.stringify(knowledge, null, 2));
+        return true;
     } catch (e) {
         console.error('❌ Failed to save knowledge.json:', e.message);
+        return false;
     }
 }
 
@@ -608,7 +610,7 @@ function autoKey(text, fallbackId) {
 
 // Apply an approved suggestion to the knowledge base in the right category.
 // Returns { ok: true, locator, undo } on success, { ok: false, error } on failure. It is only in memory until saveKnowledge(),
-// and undo() takes it out again.
+// and undo() takes it out again. When it is in there already, because the bot stopped before the suggestion was marked, that one counts.
 //
 // Shape rules:
 //   - custom_facts / opinions stay arrays of { text, added_by, added_at }.
@@ -623,14 +625,18 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     const today = new Date().toISOString().split('T')[0];
     const credit = `${by} (via suggestion)`;
     const entrySource = source || 'suggestion';
+    const isIt = (e) => Boolean(e) && e.text === text && e.added_by === credit;
+    const asBefore = (locator) => ({ ok: true, locator, undo: () => {} });
 
     if (!category || category === 'custom_facts') {
         if (!knowledge.custom_facts) knowledge.custom_facts = [];
+        if (knowledge.custom_facts.some(isIt)) return asBefore('custom_facts');
         knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource });
         return { ok: true, locator: 'custom_facts', undo: () => knowledge.custom_facts.pop() };
     }
     if (category === 'opinions') {
         if (!knowledge.opinions) knowledge.opinions = [];
+        if (knowledge.opinions.some(isIt)) return asBefore('opinions');
         knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource });
         return { ok: true, locator: 'opinions', undo: () => knowledge.opinions.pop() };
     }
@@ -640,6 +646,8 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     if (!knowledge[category] || typeof knowledge[category] !== 'object' || Array.isArray(knowledge[category])) {
         knowledge[category] = {};
     }
+    const there = Object.keys(knowledge[category]).find((k) => isIt(knowledge[category][k]));
+    if (there) return asBefore(`${category}.${there}`);
     let finalKey = key || autoKey(text, suggestionId);
     if (Object.prototype.hasOwnProperty.call(knowledge[category], finalKey)) {
         // Collision: append a numeric suffix until free.
@@ -698,9 +706,10 @@ async function approveSuggestion({ id, category, key, overrideText, by, guild })
         record.edited_at = record.reviewed_at;
     }
 
-    // The ledger first. The other way round the fact was in while the suggestion still waited, and the next press added it again.
-    if (!saveSuggestions(all)) { result.undo(); return {}; }
-    saveKnowledge();
+    // The fact first. If the bot is stopped between the two, the suggestion still waits, and the next press finds the fact (isIt). The other
+    // way round it said "added" about a fact that nobody has.
+    if (!saveKnowledge()) { result.undo(); return {}; }
+    if (!saveSuggestions(all)) { result.undo(); saveKnowledge(); return {}; }
 
     // Check if the contributor earned a tier upgrade. Reconcile
     // afterwards as a safety net: if the grant above failed for any
@@ -731,6 +740,7 @@ async function approveSuggestion({ id, category, key, overrideText, by, guild })
                 `> ${finalText.substring(0, 300)}\n\n` +
                 `Filed under \`${result.locator}\`. This is now part of the bot's knowledge base and will be used to answer questions.\n\n` +
                 `${progressLine}\n\n` +
+                (byOthers ? 'You don\'t want it to be used? Tell an official, and they take it out.\n\n' : '') +
                 `*Thank you for making the bot smarter for everyone!*`
             );
         } catch { /* DMs disabled */ }
@@ -980,7 +990,8 @@ async function recordMessageActivity(message) {
     const { unlocked, changed, thanks } = achievements.applyMessage(achievementState, TRACKS, evt);
     if (changed) saveAchievements();
     if (thanks && !thanks.quiet) await announceThanks(message, thanks);
-    await announceUnlocks(message.channel, message.guild, unlocked, thanks);
+    // Not waited for: the picture of a new rank can take seconds, and the message can be a question to the AI.
+    announceUnlocks(message.channel, message.guild, unlocked, thanks).catch((e) => console.error(`❌ Achievement announcement: ${e.message}`));
 }
 
 async function recordAiQuestion(message) {
@@ -3075,7 +3086,7 @@ const forgetDesk = createForgetDesk({
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
     saveState: stateStore.saveState,
-    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept],
+    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept, menu.shown],
     seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
     people: () => parseContributors(process.env.CONTRIBUTORS).people,
     ownerId: configuredOwnerId,

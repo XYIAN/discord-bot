@@ -6,7 +6,8 @@ const assert = require('assert');
 const { KINDS } = require('../lib/ping-roles');
 const { create } = require('../scripts/create-ping-roles');
 
-const SERVER = '10', BOT = '900', NAMES = KINDS.map((k) => k.role);
+/** The one that waits is only made with `--with game`. */
+const SERVER = '10', BOT = '900', NAMES = KINDS.filter((k) => k.id !== 'game').map((k) => k.role), WAITING = 'Game Night Pings';
 /** What the real Discord gives a new role that was asked for without a word about rights: those of everybody. */
 const LIKE_EVERYONE = '1024';
 const plain = { permissions: '0', color: 0, hoist: false, mentionable: false, managed: false };
@@ -58,14 +59,16 @@ test('only what is missing is made', async () => {
     await d.run();
     assert.strictEqual(d.made(), NAMES.length - 1);
 });
-test('--without leaves one out, says so, and does not call that a mistake. A wrong name stops it before anything is made', async () => {
+test('the one for the surprise is left out, that is said and is no mistake, and it is made when somebody asks for it. A wrong word stops it before anything is made', async () => {
     const d = discord();
-    await d.run('--without', 'game');
+    await d.run('--dry'); await d.run();
     assert.deepStrictEqual(d.roles.filter((r) => / Pings$/.test(r.name)).map((r) => r.name).sort(), ['Giveaway Pings', 'Guild War Pings', 'Quiz Pings', 'Vote Pings']);
-    assert.ok(d.lines.some((l) => /Game Night Pings is left out/.test(l)) && /without game/.test(d.lines.at(-1)), d.lines.join('\n'));
-    await d.run();
-    assert.ok(d.roles.some((r) => r.name === 'Game Night Pings'), 'later it is made like the others');
-    for (const wrong of [['--without', 'gaem'], ['--without'], ['game']]) { const e = discord(); await assert.rejects(e.run(...wrong), /is not understood/); assert.ok(!e.roles.some((r) => / Pings$/.test(r.name))); }
+    assert.ok(d.lines.some((l) => /Game Night Pings is left out\. It is made with --with game/.test(l)) && /without game/.test(d.lines.at(-1)), d.lines.join('\n'));
+    await d.run('--with', 'game', '--dry'); assert.ok(!d.roles.some((r) => r.name === WAITING));
+    await d.run('--with', 'game');
+    assert.ok(d.roles.some((r) => r.name === WAITING), 'later it is made like the others');
+    d.lines.length = 0; await d.run(); assert.ok(d.lines.includes(`✓ ${WAITING} is there`), 'and then it stays');
+    for (const wrong of [['--with', 'gaem'], ['--with'], ['game'], ['--without', 'game'], ['--with', 'vote']]) { const e = discord(); await assert.rejects(e.run(...wrong), /is not understood/); assert.ok(!e.roles.some((r) => / Pings$/.test(r.name))); }
 });
 test('a role that is not as it should be is left alone and reported, also in a dry run', async () => {
     for (const [change, words] of [

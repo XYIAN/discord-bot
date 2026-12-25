@@ -46,6 +46,24 @@ test('something else has to be shown while the message is on its way: it is writ
     await w.kept.add(NOTE);
     assert.deepStrictEqual([w.calls, w.there.get('1').content], [['send', 'edit'], 'b']);
 });
+test('the answer to a change got lost, and then it has to show what it showed before: it is written again', async () => {
+    const w = world(); await w.kept.add(NOTE);
+    w.want = { mark: 'b', payload: { content: 'b' } };
+    w.after = (what) => { if (what === 'edit') throw new Error('socket hang up'); };
+    await w.kept.follow('n1');
+    assert.deepStrictEqual([w.there.get('1').content, w.posts[0].shown], ['b', null]);
+    w.after = () => {}; w.want = { mark: 'a', payload: { content: 'a' } };
+    await w.pass(2 * MINUTE);
+    assert.deepStrictEqual([w.there.get('1').content, w.posts[0].shown], ['a', 'a']);
+});
+test('one that is gone has to be there once more: a new message, with a nonce of its own', async () => {
+    const w = world();
+    await w.kept.add(NOTE); w.there.clear(); w.want = { mark: 'b', payload: { content: 'b' } };
+    await w.kept.follow('n1');
+    assert.strictEqual(w.posts[0].over, true);
+    await w.kept.again(w.posts[0], { where: 'c', replyTo: '5' });
+    assert.deepStrictEqual([w.there.size, w.posts[0].over, w.posts[0].round, 'replyTo' in w.posts[0], [...w.there.values()][0].nonce], [1, false, 1, false, 'sa-n1-1']);
+});
 test('it is not needed any more while it is on its way: it goes right after', async () => {
     const w = world();
     w.after = (what) => { if (what === 'send') w.want = null; };

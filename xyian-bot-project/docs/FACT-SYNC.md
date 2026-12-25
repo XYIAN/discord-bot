@@ -164,7 +164,8 @@ since the last fact sync, so do not delete them. The rules are in
    Suggestions from after the backup are not in it, and the next new ones get their numbers.
    The posts about them in #leadership-roundtable still have the words. As soon as such a number is
    used again, the post says that it is not on the list any more, and its buttons go. Whatever is
-   still useful has to be sent in again.
+   still useful has to be sent in again. The other way round, whatever was decided after the backup waits
+   for a decision again, with its buttons. Only what its author took back stays taken back.
    **The knowledge base:** restart the service at once. The bot holds this file in memory,
    and its next save would write the old content back.
 

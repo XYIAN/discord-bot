@@ -69,8 +69,14 @@ test('under the message: who is thanked and pinged, and when it goes away', () =
 test('under the message: that the words were changed, but never the words, because somebody else can have written them', () => {
     assert.strictEqual(S.note(states['other words']).content, '💾 Saved for Arch AI, thank you <@31>! The words were changed. An official checks it first and sees both versions.');
     assert.strictEqual(S.note(states['changed by an official']).content, S.note(states['other words']).content);
-    assert.strictEqual(S.note(states['approved, other words']).content, '💾 An official added this to Arch AI, with changed words. Thank you!');
+    assert.strictEqual(S.note(states['approved, other words']).content, "💾 An official added this to Arch AI, with changed words. Thank you!\n-# You don't want that? Tell an official, and they take it out.");
     assert.strictEqual(S.note(waiting({ savedBy: '31', original_text: 'x' })).content, '💾 Saved for Arch AI. The words were changed. An official checks it first and sees both versions.');
+    // Only a question in front: the words of the author are the same, so nobody says that they were changed.
+    const asked = waiting({ original_text: 'Frost runes slow the boss.', text: 'What slows the boss? Frost runes slow the boss.' });
+    assert.strictEqual(S.note(asked).content, '💾 Saved for Arch AI, thank you <@31>! A question was put in front of it. An official checks it first and sees both versions.');
+    assert.match(S.note({ ...asked, status: 'approved' }).content, /^💾 An official added this to Arch AI, with a question in front of it\. Thank you!\n/);
+    for (const text of ['This is a lie. Frost runes slow the boss.', 'What slows the boss? Frost runes slow the boss']) assert.match(S.note({ ...asked, text }).content, /The words were changed\./, text);
+    assert.strictEqual(S.note(waiting({ savedBy: '31', status: 'approved' })).content, '💾 An official added this to Arch AI. Thank you!', 'whoever saved it themselves knows what they did');
     for (const [state, r] of Object.entries(states)) assert.doesNotMatch(JSON.stringify(S.note(r)), /[Ff]rost/, state);
     assert.doesNotMatch(S.note(waiting({ original_text: waiting().text, edited_by: 'amy', edited_at: AT })).content, /changed/, 'an official put the first words back');
 });
@@ -138,7 +144,7 @@ test('a suggestion is known by its number and its time, whatever happens to it, 
 });
 test('the post about one that is gone keeps its words, says why, and has no button any more', () => {
     const { content, components } = S.review([states['other words']], '10'), out = S.outdated({ content, components }, [12], []);
-    assert.match(out.content, /\n> Frost runes slow the boss\.\n[^\n]*The first version:\n> frost is ok i guess\n-# ⚠️ An older copy of the list was put back, and this suggestion is not on it\. Still useful\? Then please send it in again with `!suggest`\.$/);
+    assert.match(out.content, /\n> Frost runes slow the boss\.\n[^\n]*The first version:\n> frost is ok i guess\n-# ⚠️ An older copy of the list was put back, and this suggestion is not on it\. Still useful\? Then open the message and save it again, so that the author gets the credit\.$/);
     assert.deepStrictEqual(out.components, []);
     assert.strictEqual(S.outdated(S.review([states.approved], '10'), [12], []), null, 'it was decided, and that stays true');
     const three = [1, 2, 3].map((id) => waiting({ id, source: 'vision', text: 'x'.repeat(900) })), some = S.outdated(S.review(three, '10'), [2, 3], [three[0]]);

@@ -42,6 +42,8 @@ and `already posted — skipped`.
    MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
    node --env-file="$MAIN/xyian-bot-project/.env" xyian-bot-project/scripts/create-achievement-roles.js --dry
    ```
+   A new kind of ping in `lib/ping-roles.js`? The same with `create-ping-roles.js`: without its
+   role nobody can switch it on, and #changelog has told them to.
 
 ## 2. Ask Kyle once
 

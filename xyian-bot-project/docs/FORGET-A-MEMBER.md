@@ -78,7 +78,8 @@ only then are the files cleaned. Typing it again in the meantime does no harm.
 
 **Posts about suggestions** follow the file too, but the command does not wait for them and does not count them: they
 are written again within a few seconds, and when Discord does not take that, the bot tries for a day. It knows the ones that still wait
-and the newest 300 that are decided. Older ones, and all from before the version with the buttons, stay as they are.
+and the newest 300 that are decided. Older ones, and all from before the version with the buttons, stay as they are. So do posts about suggestions that are not in the file any
+more because an older copy was put back: delete those by hand in #leadership-roundtable.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
 own ⚔️, a step of their welcome, what the bot still does about a case in the trap channel that is over, the result of a
@@ -86,7 +87,7 @@ quiz, the post about a new quiz badge, a giveaway that is being posted or drawn,
 with somebody else's request or case, also with `!untimeout`. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
-What is only in memory (the last questions to the AI, when somebody may ask again, their rank card of the last 5 minutes) goes
+What is only in memory (the last questions to the AI, when somebody may ask again, their rank card of the last 5 minutes, that somebody showed their rank to everybody) goes
 too, except the notes about private messages of an open vote, which go when it closes, and who wrote
 which message during the last hour, which goes with the hour: the trap channel deletes spam by it. The
 other files hold nothing about a member; `NO_MEMBER_DATA` in

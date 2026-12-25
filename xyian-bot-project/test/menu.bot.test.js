@@ -226,6 +226,8 @@ test('!help: short, the same for everybody, and a menu that whispers the section
     const [help] = await say(ANA, '!help'), message = messageWith(help.components, { ephemeral: false });
     assert.match(said(help), /What I can do[^]*`\/rank`[^]*No access\? Type 🤖/);
     assert.deepStrictEqual((await say(OWNER, '!help'))[0], help);
+    for (const name of [...M.COMMANDS.map((c) => c.name).filter((n) => n !== 'menu'), 'notifications']) assert.ok(said(help).includes(`/${name}`), name);
+    assert.strictEqual(menu.deps.aiUrl, `https://discord.com/channels/${SERVER}/${idIn('archAi')}`);
     for (const [key, words] of Object.entries({ members: /`!lb cross`/, ai: /`!suggest <text>`/, contributors: /`!addfact <text>`/, officials: /`!syncreport`/ })) {
         const a = await press(ANA, 'mn:help', { message, values: [key] });
         assert.ok(a.private && a.last.kind === 4, key);

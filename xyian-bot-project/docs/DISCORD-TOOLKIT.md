@@ -136,7 +136,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
 | leave the menu buttons standing in a channel | `!menu post` there, `!menu remove` takes them away |
 | see how many members want a ping | `GET /guilds/{id}/roles/member-counts` with the bot's token |
-| make the roles for the pings | `node xyian-bot-project/scripts/create-ping-roles.js --dry`, then without it. Needs Kyle's yes |
+| make the roles for the pings | `node xyian-bot-project/scripts/create-ping-roles.js --dry`, then without it. Needs Kyle's yes. It leaves out one role on purpose and says which |
 | see what Arch AI could not answer | `!questions`. The officials also get it on Mondays at 9 AM Pacific |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |

@@ -19,13 +19,14 @@ const path = require('path');
 const { Client, Status } = require('discord.js');
 const OpenAI = require('openai');
 const stateStore = require('../lib/state-store');
-const { refOf } = require('../lib/saved-answers');
+const S = require('../lib/saved-answers');
+const { refOf } = S;
 const { findKnowledgeGaps } = require('../lib/knowledge-gaps');
 
 const SERVER = '10', ELDER = '900', AMY = '71', BOB = '72';                  // Amy and Bob are officials
 const ANA = '31', BEN = '32', CAT = '33', EVE = '34', ZOE = '35';           // Zoe has no AI role, Eve may send pictures
-const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', ARCH_AI = '1424322391160393790', WIKI = '1421930658737164531', GUILD = '1424140203152375989', TRAP = '1585748042173259980', SECRET = '55', THREAD = '56', CLOSED_THREAD = '57', GUILD_THREAD = '58';
-const MOD = '30', AI = '40', LEGEND = '41', TOP = '90';
+const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', ARCH_AI = '1424322391160393790', WIKI = '1421930658737164531', GUILD = '1424140203152375989', TRAP = '1585748042173259980', SECRET = '55', RECRUIT = '1419944464608268410', THREAD = '56', CLOSED_THREAD = '57', GUILD_THREAD = '58';
+const MOD = '30', AI = '40', LEGEND = '41', SCHOLAR = '42', TOP = '90';
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const VIEW = '1024';
 
@@ -89,7 +90,7 @@ const answered = new Set();
 const memberData = (id) => ({ nick: null, user: { id, username: `m_${id}`, discriminator: '0', bot: id === ELDER || id === '666' }, roles: people[id] || [], joined_at: '2026-01-01T00:00:00Z' });
 const closedTo = [{ id: SERVER, type: 0, allow: '0', deny: VIEW }];
 const channel = (id, name, overwrites = []) => ({ id, name, type: 0, guild_id: SERVER, permission_overwrites: overwrites });
-const CHANNELS = [channel(ROUNDTABLE, 'leadership-roundtable', closedTo), channel(DEBUG, 'debug-logs', closedTo), channel(ARCH_AI, 'arch-ai'), channel(WIKI, 'arch2-wiki'), channel(GUILD, 'official-xyian-guild'), channel(TRAP, 'do-not-post-here'), channel(SECRET, 'secret', closedTo)];
+const CHANNELS = [channel(ROUNDTABLE, 'leadership-roundtable', closedTo), channel(DEBUG, 'debug-logs', closedTo), channel(ARCH_AI, 'arch-ai'), channel(WIKI, 'arch2-wiki'), channel(GUILD, 'official-xyian-guild'), channel(TRAP, 'do-not-post-here'), channel(SECRET, 'secret', closedTo), channel(RECRUIT, 'guild-recruit-chat')];
 const THREADS = [[THREAD, 11, WIKI], [CLOSED_THREAD, 12, WIKI], [GUILD_THREAD, 11, GUILD]].map(([id, type, parent]) => ({ id, type, name: 'a thread', guild_id: SERVER, parent_id: parent, owner_id: ANA, thread_metadata: { archived: false, auto_archive_duration: 60, archive_timestamp: '2026-01-01T00:00:00Z', locked: false }, message_count: 1, member_count: 1 }));
 
 async function request({ method, fullRoute, body, query }) {
@@ -165,7 +166,7 @@ async function restart() {
     client.rest.request = request;
     send('READY', { user: { id: ELDER, username: 'elder', bot: true }, guilds: [], application: { id: ELDER } });
     send('GUILD_CREATE', { id: SERVER, name: 'ours', member_count: 5, members: [memberData(ELDER)], threads: THREADS, channels: CHANNELS,
-        roles: [[SERVER, '@everyone', 0, VIEW], [AI, 'AI Enabled', 3, '0'], [LEGEND, 'Arch Legend', 4, '0'], [MOD, 'Moderator', 50, '0'], [TOP, 'elder', 80, '8']].map(([id, name, position, permissions]) => ({ id, name, position, permissions })) });
+        roles: [[SERVER, '@everyone', 0, VIEW], [AI, 'AI Enabled', 3, '0'], [LEGEND, 'Arch Legend', 4, '0'], [SCHOLAR, 'Arch Scholar', 5, '0'], [MOD, 'Moderator', 50, '0'], [TOP, 'elder', 80, '8']].map(([id, name, position, permissions]) => ({ id, name, position, permissions })) });
     client.ws.status = Status.Ready;
     client.emit('clientReady', client);
     await quiet();
@@ -242,6 +243,7 @@ const debug = () => inChannel(DEBUG).map(words);
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const FACT = 'Frost runes also slow the boss in Sky Tower';
+const OUT = "\n-# You don't want that? Tell an official, and they take it out.";
 
 // ── "Save for Arch AI" ──────────────────────────────────────────────────────
 
@@ -265,7 +267,7 @@ test('a saved message is a suggestion of its author, who hears about it under th
     assert.deepStrictEqual(record, { id: 1, text: `Do frost runes work on bosses? ${FACT}`, by: `m_${ANA}`, userId: ANA, status: 'pending', source: 'message', saved_from: `${WIKI}/${m.id}`, savedBy: BEN, savedByName: `m_${BEN}`, original_text: FACT });
     assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60000);
     const [note] = under(m);
-    assert.strictEqual(note.content, `💾 Saved for Arch AI, thank you <@${ANA}>! The words were changed. An official checks it first and sees both versions.`);
+    assert.strictEqual(note.content, `💾 Saved for Arch AI, thank you <@${ANA}>! A question was put in front of it. An official checks it first and sees both versions.`);
     assert.deepStrictEqual(labels(note), ["Please don't use it"]);
     assert.deepStrictEqual(note.allowed_mentions, { parse: [], users: [ANA], replied_user: false }, 'only the author is pinged, and once');
     assert.strictEqual(review().content, `💾 **New suggestion #1** from **m\\_${ANA}**, saved from [a message](https://discord.com/channels/${SERVER}/${WIKI}/${m.id}) by **m\\_${BEN}**:\n> Do frost runes work on bosses? ${FACT}\n-# ✏️ Words changed by **m\\_${BEN}**. The first version:\n> ${FACT}\n-# To put it under a topic: \`!approve 1 <topic>\``);
@@ -297,6 +299,7 @@ test('what cannot be saved says why, opens no box and saves nothing', async () =
         [BEN, { ...hi, webhook_id: '5' }, /Only messages from members/],
         [BEN, await say(ANA, FACT, GUILD), /channels that everybody can read/],
         [BEN, await say(ANA, FACT, SECRET), /channels that everybody can read/],
+        [BEN, { ...hi, channel_id: RECRUIT }, /channels that everybody can read/],
         [AMY, await say(ANA, FACT, ROUNDTABLE), /channels that everybody can read/],
         [BEN, { ...hi, channel_id: TRAP }, /channels that everybody can read/],
         [BEN, { ...hi, channel_id: CLOSED_THREAD }, /channels that everybody can read/],
@@ -469,7 +472,7 @@ test('other words than the author\'s: in public it only says so, whoever changed
     submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { text: 'Frost runes slow every boss' }, review()); await quiet();
     assert.ok(review().content.includes(`> Frost runes slow every boss\n-# ✏️ Words changed by **m\\_${AMY}**. The first version:\n> ${FACT}\n`), review().content);
     press(AMY, review(), 'Add it'); await quiet();
-    assert.strictEqual(under(m)[0].content, '💾 An official added this to Arch AI, with changed words. Thank you!');
+    assert.strictEqual(under(m)[0].content, `💾 An official added this to Arch AI, with changed words. Thank you!${OUT}`);
     assert.ok(!isPublic().includes('idiot') && !isPublic().includes('every boss'));
 });
 test('the bot does not keep the number of the message it answered', async () => {
@@ -523,7 +526,7 @@ test('when it was added already the button is too late, and says what to do', as
     await save(BEN, m);
     const note = copy(under(m)[0]);
     press(AMY, review(), 'Add it'); await quiet();
-    assert.strictEqual(under(m)[0].content, '💾 An official added this to Arch AI. Thank you!');
+    assert.strictEqual(under(m)[0].content, `💾 An official added this to Arch AI. Thank you!${OUT}`);
     assert.deepStrictEqual(under(m)[0].components, []);
     press(ANA, note, "Please don't use it"); await quiet();
     assert.match(whisper(ANA), /added to Arch AI already, so the button is too late\. Please ask an official/);
@@ -623,13 +626,23 @@ test('a message that somebody else saved: "yes" tells the author where it comes 
     const m = await say(ANA, FACT), other = await say(CAT, 'Volcano bosses hate ice');
     await save(BEN, m);
     press(AMY, review(), 'Add it'); await quiet();
-    assert.match(toMember(ANA)[0], /Arch AI has learned something from you![\s\S]*from a message of yours that was saved[\s\S]*Thank you/);
+    assert.match(toMember(ANA)[0], /Arch AI has learned something from you![\s\S]*from a message of yours that was saved[\s\S]*You don't want it to be used\? Tell an official[\s\S]*Thank you/);
     later(2 * 60000);
     await save(BEN, other);
     const post = reviews().at(-1);
     press(AMY, post, 'No'); await quiet();
     submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { reason: 'wrong' }, post); await quiet();
     assert.deepStrictEqual([toMember(CAT), under(other), last().status], [[], [], 'rejected']);
+});
+test('a screenshot with seven things in it: no post has more than five, because a message has five rows, and each is there once', async () => {
+    await fresh();
+    aiSays = `A nice build.\n=== CANDIDATES ===\n${JSON.stringify(['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((n) => ({ text: `Rune number ${n} does something`, category: 'runes', key: n, confidence: 'high' })))}`;
+    await say(EVE, 'what do you think of this?', ARCH_AI, { attachments: [{ id: '1', filename: 'a.png', url: 'https://example.com/a.png', proxy_url: 'https://example.com/a.png', size: 1, content_type: 'image/png' }] });
+    aiSays = 'Fine.';
+    assert.ok(reviews().every((m) => m.components.length <= 5));
+    const count = ledger().length;
+    assert.ok(count > 5, String(count));
+    assert.deepStrictEqual(reviews().flatMap((m) => S.idsOn(m, 'add')).map((ref) => parseInt(ref, 10)).sort(), ledger().map((r) => r.id));
 });
 test('a screenshot with three things in it: one post, each has its own buttons, and what is decided shows it', async () => {
     await fresh();
@@ -717,10 +730,47 @@ test('the ledger cannot be saved while it is added: no fact, no private message,
     for (const who of [AMY, BOB]) { press(who, review(), 'Add it'); await quiet(); assert.match(whisper(who), /^❌ Could not save that\. Please try again/); }
     for (const topic of ['', ' runes', ' opinions']) { await say(AMY, `!approve 1${topic}`, ROUNDTABLE); assert.match(replies().at(-1), /Could not save that, so nothing was changed/); }
     assert.deepStrictEqual([last().status, labels(review()).length, toMember(ANA)], ['pending', 3, []]);
+    assert.deepStrictEqual(count(), n, 'and nothing of it is in the file');
     broken = [];
     press(BOB, review(), 'Add it'); await quiet();
     assert.deepStrictEqual(count(), { ...n, facts: n.facts + 1 }, 'nothing of the tries before is in the file');
     assert.deepStrictEqual([last().status, labels(review()), toMember(ANA).length], ['approved', [], 1]);
+});
+test('the fact is saved before the suggestion is marked: a bot that is stopped between the two loses nothing, and the next press does not add it twice', async () => {
+    for (const topic of ['', ' runes', ' opinions']) {
+        await fresh();
+        await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+        const has = () => JSON.stringify(facts()).split(FACT).length - 1, save = stateStore.saveState, ledgerBefore = files[LEDGER];
+        let first = null;
+        stateStore.saveState = (name, value) => { if (name === 'suggestions') first ??= has(); return save(name, value); };
+        await say(AMY, `!approve 1${topic}`, ROUNDTABLE);
+        stateStore.saveState = save;
+        assert.deepStrictEqual([first, has(), last().status], [1, 1, 'approved'], topic);
+        files[LEDGER] = ledgerBefore; await restart();                          // as if it had been stopped right after the fact
+        assert.deepStrictEqual([has(), last().status], [1, 'pending']);
+        await say(AMY, `!approve 1${topic}`, ROUNDTABLE);
+        assert.deepStrictEqual([has(), last().status], [1, 'approved'], topic);
+    }
+});
+test('the knowledge base cannot be saved: nothing is marked as added, and the official hears it', async () => {
+    await fresh();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (file, data) => { if (file === KNOWLEDGE) throw new Error('no space left'); write(file, data); };
+    press(AMY, review(), 'Add it'); await quiet();
+    fs.writeFileSync = write;
+    assert.match(whisper(AMY), /^❌ Could not save that/);
+    assert.deepStrictEqual([last().status, labels(review()).length, toMember(ANA)], ['pending', 3, []]);
+    press(AMY, review(), 'Add it'); await quiet();
+    assert.deepStrictEqual([last().status, JSON.stringify(facts()).split(FACT).length - 1], ['approved', 1]);
+});
+test('the fifth one that is added with the button brings the rank', async () => {
+    const at = '2026-12-01T00:00:00.000Z';
+    await fresh({ records: [1, 2, 3, 4].map((id) => ({ id, text: `an old fact with number ${id}`, by: `m_${ANA}`, userId: ANA, at, status: 'approved', reviewed_by: 'x' })) });
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    assert.ok(!people[ANA].includes(SCHOLAR));
+    press(AMY, review(), 'Add it'); await quiet();
+    assert.ok(people[ANA].includes(SCHOLAR));
 });
 test('"Change the words" to nothing: the old words stay, and what was typed comes back', async () => {
     await fresh();
@@ -815,6 +865,58 @@ test('an older copy of the ledger is put back, with one of three from a screensh
     assert.deepStrictEqual(labels(reviews()[0]), ['Add #1', 'Change #1', 'No to #1']);
     press(AMY, reviews()[0], 'Add #1'); await quiet();
     assert.deepStrictEqual([ledger().map((r) => r.status), labels(reviews()[0])], [['approved', 'pending'], []]);
+});
+for (const [how, next] of [['', async () => {}], [', and the bot starts again', restart]]) test(`an older copy of the ledger is put back${how}: whoever took theirs back does not have to do it twice`, async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    const sunday = files[LEDGER], old = copy(review());
+    press(ANA, under(m)[0], "Please don't use it"); await quiet();
+    const { out, ...note } = saved['saved-answers'].posts.find((p) => p.kind === 'note');
+    assert.deepStrictEqual([out, Object.values(note).flat().map(String).includes(ANA)], [true, false], 'that it was taken back, not by whom');
+    later(3 * 24 * 60 * 60000); files[LEDGER] = sunday;
+    await next(); await minute(3);
+    assert.deepStrictEqual([last().status, last().withdrawn, last().text, under(m), labels(review())], ['rejected', true, '', [], []]);
+    asked.length = 0; press(AMY, old, 'Add it'); await quiet();
+    assert.deepStrictEqual([last().status, whisper(AMY).split('\n')[0]], ['rejected', 'This one is decided already.'], 'and nobody can add it');
+});
+for (const [how, next] of [['', async () => {}], [', and the bot starts again', restart]]) test(`an older copy of the ledger is put back${how}: one that was refused waits again, and its author is told before the officials can press anything`, async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    const sunday = files[LEDGER];
+    press(AMY, review(), 'No'); await quiet(); submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { reason: '' }, review()); await quiet();
+    assert.deepStrictEqual([last().status, under(m), labels(review())], ['rejected', [], []]);
+    later(3 * 24 * 60 * 60000); files[LEDGER] = sunday;
+    // Discord does not take the message to the author yet.
+    before = (call) => { if (call === `POST /channels/${WIKI}/messages`) throw no(0, 'down', 503); };
+    await next(); await minute(1);
+    assert.deepStrictEqual([last().status, under(m), labels(review())], ['pending', [], []], 'no buttons as long as the author cannot say no');
+    before = () => {};
+    await minute(3);
+    assert.deepStrictEqual([labels(under(m)[0]), labels(review()), reviews().length], [["Please don't use it"], ['Add it', 'Change the words', 'No'], 1]);
+    press(ANA, under(m)[0], "Please don't use it"); await quiet();
+    assert.deepStrictEqual([last().withdrawn, under(m), labels(review())], [true, [], []]);
+});
+test('the message under the one of the author was deleted by hand: once the words change, the author gets a new one, with the button', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    delete channels[WIKI][under(m)[0].id];
+    press(AMY, review(), 'Change the words'); await quiet();
+    submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { text: 'Frost runes slow bosses in Sky Tower' }, review()); await quiet(); await minute(3);
+    assert.deepStrictEqual([under(m).length, labels(under(m)[0]), last().text], [1, ["Please don't use it"], 'Frost runes slow bosses in Sky Tower']);
+    assert.match(review().content, /Frost runes slow bosses in Sky Tower/);
+});
+test('it was decided while an official had the text box open: what they typed comes back to them', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    press(BOB, review(), 'Change the words'); await quiet();
+    const id = box(BOB).data.custom_id;
+    press(ANA, under(m)[0], "Please don't use it"); await quiet();
+    submit(BOB, ROUNDTABLE, id, { text: 'better words for frost' }, review()); await quiet();
+    assert.match(whisper(BOB), /^This one is decided already\.[\s\S]*Your words, so that they are not lost:\n> better words for frost$/);
 });
 test('the author is forgotten while it waits: the message of the bot goes, and the officials see no name and no words', async () => {
     await fresh();
@@ -939,6 +1041,20 @@ test('"I know this": the answer is a suggestion of whoever knew it, and the ques
     await askAI(ANA, 'What does the Solitary Trial do?');
     moveTo('2027-01-04T17:00:00Z'); await minute();
     assert.ok(!words(weekly()[0]).includes('Solitary'), 'it does not come back next week');
+});
+for (const [how, end] of [['turned down', async () => { press(BOB, review(), 'No'); await quiet(); submit(BOB, ROUNDTABLE, box(BOB).data.custom_id, { reason: 'wrong' }, review()); await quiet(); }],
+    ['turned down with the command', async () => { await say(BOB, '!reject 1 wrong', ROUNDTABLE); }],
+    ['deleted, because its author is forgotten', async () => { const F = require('../lib/forget-member'); files[LEDGER] = JSON.stringify(F.clean('suggestions', ledger(), { id: AMY, names: [`m_${AMY}`] })); await minute(); }],
+]) test(`"I know this", and then the answer is ${how}: the question waits again`, async () => {
+    await monday();
+    pressId(AMY, weekly()[0], buttons(weekly()[0])[0].custom_id); await quiet();
+    submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { question: 'What does the Solitary Trial do?', text: 'It is a mode for one player.' }, weekly()[0]); await quiet();
+    assert.deepStrictEqual([list().find((q) => q.id === 3).done, labels(weekly()[0]).length], ['answered', 8]);
+    assert.ok(!JSON.stringify(list()).includes(`m_${AMY}`));
+    await end(); await minute();
+    assert.deepStrictEqual(['done' in list().find((q) => q.id === 3), labels(weekly()[0]).length], [false, 10], 'with its buttons, on the post that is up');
+    moveTo('2027-01-04T17:00:00Z'); await minute();
+    assert.match(words(weekly()[0]), /Solitary/, 'and next week');
 });
 test('"Not needed": off the list, and a member cannot press either of them', async () => {
     await monday();

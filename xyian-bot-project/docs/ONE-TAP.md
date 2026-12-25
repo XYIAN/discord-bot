@@ -52,7 +52,7 @@ messages about a badge. A / command of the server cannot be used in a private me
 Tests, previews and a giveaway for one guild get no ping and no button, because not everybody with the role could win that one. The lane reminder has its tag as text above the embed, because a tag in an embed pings nobody: `isPost()` knows its own post by no text or by the words `⚔️ Lanes lock soon! <@&`, so keep those. Going back to an older version: that one does not know the button, so a press on it fails until the next edit of that post takes it away. It does not know a lane post with a ping either, but only looks for one whose answer got lost.
 
 **The role "Game Night Pings" is not made before the owner's first game night poll.** Its switch would tell everybody about the
-surprise. `scripts/create-ping-roles.js --without game` leaves it out; without the option it is made like the others.
+surprise. `scripts/create-ping-roles.js` leaves it out by itself and says so (`WAITS` in the script). After the first poll, run it with `--with game`.
 
 ## Saved answers and suggestions by one tap
 
@@ -62,16 +62,19 @@ is the truth and the posts follow it.** `saveSuggestions()` ends in `savedAnswer
 `data/suggestions.json` past it, and never edit one of these posts by hand. A new way to send in a suggestion pushes a record, saves, and calls
 `savedAnswers.ask([record])`; it does not build a post of its own. `!approve`, `!edit`, `!reject` and the buttons go through
 `approveSuggestion()`, `editSuggestion()` and `rejectSuggestion()` in bot.js: keep them without an `await` between reading the ledger and
-saving it, that is why two officials get one outcome. **The ledger is saved before the knowledge base:** if it cannot be saved, the fact is taken out of
-the memory again (`undo()`), nothing was changed, and a second press is harmless. A saved message is told to its author FIRST (`kind: 'note'`), and only when that
+saving it, that is why two officials get one outcome. **The knowledge base is saved before the ledger:** a bot that is stopped between the two has the fact, the suggestion still
+waits, and the next press finds the fact (`isIt()` in `applyApprovedToKnowledge()`) and does not add it twice. If one of the two cannot be saved, the fact is taken out
+again (`undo()`), nothing was changed, and a second press is harmless. A saved message is told to its author FIRST (`kind: 'note'`), and only when that
 is up do the officials get it; when Discord refuses it, the record is emptied (`undone()`) and nothing was saved. Taken back by the author, a record keeps `saved_from`
 without the words, or the next member would save it again. Such a record has the usual fields plus `source: 'message'`, `saved_from`,
 `savedBy`, `savedByName`, and `original_text` when the saver changed the words; an answer to an open question has `source: 'question'`. Both are in
 `ANSWER_SOURCES` of `lib/knowledge-gaps.js`: a new source has to go there too, or the daily reset goes on asking for what the bot knows. **The words are never repeated
-under the message, only that they were changed:** whoever saves can write anything into the box, and it would stand there in the bot's name under somebody else's.
+under the message, only that they were changed, or that a question was put in front (`hasQuestion()`):** whoever saves can write anything into the box, and it would stand there in the bot's name under somebody else's.
 The officials see both versions. `channelName()` only knows channels that everybody can see. **A post and a button know a suggestion by `refOf()`, its number AND the time it was made,
 never by the number alone:** after an older ledger is put back, the next suggestion gets a number that is still on old posts. `S.byRef()` gives `undefined` when nobody has the
-number and `null` when another one has it. The bot finds a lost post by its buttons (`sa:<ref>:out` under the message, `sa:<ref>:add` for the officials), so keep those
+number and `null` when another one has it. **What was decided after that backup waits again.** So a message about a suggestion that its author took back has `out` in
+`data/saved-answers.json`, without a word about who, and `catchUp()` takes it back once more. The author of any other one gets a new message with the button first (`posts.again()`),
+and until it is up the post to the officials stays as it is (`isTold()`). The bot finds a lost post by its buttons (`sa:<ref>:out` under the message, `sa:<ref>:add` for the officials), so keep those
 ids. `since` in `data/saved-answers.json` is when that file was made: suggestions from before are not told again. The number of the message a post answers (`replyTo`) is only
 in there until the post is up, because `!forget` does not look into that file. A post shows a new state only when a field in `SHOWN` changed, so a field that is new on a post has to be added there.
 
@@ -82,7 +85,8 @@ in there until the post is up, because `!forget` does not look into that file. A
 with the logs of `answer-check.js`: `test/open-questions.test.js` has 35 real answers and 55 made-up ones. In doubt it is an answer: one that was answered on the list is worse than one that is missing.
 `isRealQuestion()` also takes questions without a question mark, but not without a subject. Never save who asked or where.
 The post on Mondays and the list from `!questions` are replaced by the next one, and both lose a question after 30 days. A question that
-is done stays in the file until then, or the same one would be back the next morning.
+is done stays in the file until then, or the same one would be back the next morning. One that was answered has the suggestion with the answer in `answer` (refOf()): when
+that one is turned down or deleted, the question waits again (`reopen()`).
 
 ### How well it finds what was not answered
 
@@ -114,7 +118,11 @@ The logs only have the words the model uses today, so there are made-up ones as 
 | 2, first try | 18 of 30 | 18 of 30 | 3 of 30 | 0 of 30 |
 | 3, first try, after set 2 was used too | 14 of 20 | 15 of 20 | 6 of 20 | 1 of 20 |
 
-So for words nobody thought of, expect 6 to 7 of 10 to be found. Today sets 2 and 3 are at 30 of 30 and 18 of 20, without a false alarm.
+Today sets 2 and 3 are at 30 of 30 and 18 of 20, without a false alarm.
+
+**For words nobody thought of it finds far fewer.** An independent check wrote 20 more ways to say "I don't know", and only 5 were found. With the words the model really uses it
+is much better: of the 232 answers before v3.61.2 it put 18 on the list, all of them right, and missed one that did not say what was asked ("Where do I find Airship Trade on the home screen?").
+So **one week after the release**, read the answers in #arch-ai next to `!questions`, and add the words that were missed to the test and then to the rules.
 
 Questions without a question mark: 15 of the 16 of the check count now (4 before). "For my build, which rune is better" stays out on purpose: nobody can answer it without seeing the build. Of 963 real messages from our channels 136 counted as a question before and 147 now. A message only gets on the list when the bot then also says that it does not know.
 In the real #arch-ai transcript the one that was dropped ("Life surge the etched rune, what does it do") is on the list now.

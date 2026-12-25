@@ -7,7 +7,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 ## [3.62.0] - 2026-12-24
 ### Everything is one tap away now
 - 👆 **Type `/menu` and tap what you want:** your rank, your badges, the leaderboard, events in the game, the picture vote or the server records. Only you see the answer.
-- ⌨️ **There are commands with a slash now:** `/rank`, `/badges`, `/leaderboard`, `/events`, `/vote` and `/records`. You can also look up another member. Do you want to show it to everybody? There is a button for that.
+- ⌨️ **There are commands with a slash now:** `/rank`, `/badges`, `/leaderboard`, `/events`, `/vote` and `/records`. With `/rank` and `/badges` you can also look up another member. Do you want to show your rank, your badges or the leaderboard to everybody? Tap **Show everyone** under it.
 - 📅 **`/events` is new.** It shows what is on in the game, what has started and what comes next, in your own time.
 - 📖 **`!help` is short now.** Pick a section to see all commands.
 
@@ -21,7 +21,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 ### Help Arch AI to get better
 - 💾 **Did somebody explain something well?** Hold their message (on a computer: right click), tap **Apps**, then **Save for Arch AI**. An official checks it first, and whoever wrote it gets the credit.
-- 🙋 **It is your message, so you decide.** The bot tells you when somebody saves something you wrote. Tap **Please don't use it**, and it is off the list.
+- 🙋 **It is your message, so you decide.** The bot tells you when somebody saves something you wrote. Tap **Please don't use it** before an official has added it, and it is off the list. Is it added already? Ask an official to take it out.
 - ❓ **Arch AI remembers what it could not answer.** The officials get those questions once a week and can add the answer. Nobody sees who asked.
 - 🛡️ **Officials:** every new suggestion has the buttons **Add it**, **Change the words** and **No**. `!questions` shows what Arch AI could not answer, and `!menu post` leaves the menu standing in a channel.
 

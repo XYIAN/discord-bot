@@ -74,10 +74,27 @@ test('a text names a command so that it can be tapped, as soon as its id is know
     assert.strictEqual(d.mention('rank'), '</rank:9>', 'also when there was nothing to send');
 }));
 test('when Discord says no, there is a line about it and the start goes on', () => quiet(async (lines) => {
-    const broken = async () => { throw new Error('Missing Access'); };
+    const broken = async () => { throw Object.assign(new Error('Missing Access'), { status: 403 }); };
     assert.strictEqual(await createAppCommands({ commands: [command(chat('rank'))] }).register(guild([], { set: broken })), false);
     assert.strictEqual(await createAppCommands({ commands: [command(chat('rank'))] }).register(guild([], { fetch: broken })), false);
     assert.ok(lines.length === 2 && lines.every((l) => l.startsWith('❌') && l.includes('Missing Access')));
+}));
+test('Discord has a problem for a moment: the bot tries again by itself, and says so in the log once', () => quiet(async (lines) => {
+    const real = console.warn, small = []; console.warn = (l) => small.push(l);
+    try {
+        for (const [bad, wait] of [[4, [1, 2, 4, 8]], [99, [1, 2, 4, 8, 15, 30, 60, 60, 60]]]) {
+            lines.length = small.length = 0;
+            const waiting = [], g = guild(); let n = 0;
+            g.commands.fetch = async () => { if (n++ < bad) throw Object.assign(new Error('Service Unavailable'), n % 2 ? { status: 503 } : {}); return new Map(); };
+            const c = createAppCommands({ commands: [command(chat('rank'))], later: (fn, ms) => waiting.push([fn, ms / 60000]) });
+            assert.strictEqual(await c.register(g), false);
+            const waited = [];
+            while (waiting.length) { const [fn, minutes] = waiting.shift(); waited.push(minutes); await fn(); }
+            assert.deepStrictEqual([waited, g.sets.length], [wait, bad === 4 ? 1 : 0]);
+            assert.deepStrictEqual(lines.map((l) => l.slice(0, 2)), (bad === 4 ? ['⚠️', '⌨️'] : ['⚠️', '❌']).map((l) => l.padEnd(2).slice(0, 2)), 'only these get into #debug-logs');
+            assert.strictEqual(small.length, bad === 4 ? 3 : 8);
+        }
+    } finally { console.warn = real; }
 }));
 test('whoever uses a command that breaks hears it, whatever was said before', () => quiet(async (lines) => {
     const c = createAppCommands({ commands: [command(chat('rank'), async () => { throw new Error('oh'); }), command(chat('late'), async (i) => { i.deferred = true; throw new Error('oh'); })] });

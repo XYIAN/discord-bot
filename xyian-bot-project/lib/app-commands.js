@@ -48,7 +48,10 @@ const whisper = (payload) => {
     return { allowedMentions: { parse: [] }, ...p, flags: (p.flags || 0) | MessageFlags.Ephemeral };
 };
 
-function createAppCommands({ commands }) {
+/** Discord did not answer properly: once more after so many minutes. */
+const AGAIN = [1, 2, 4, 8, 15, 30, 60, 60, 60];
+
+function createAppCommands({ commands, later = (fn, ms) => setTimeout(fn, ms).unref() }) {
     const byKey = new Map();
     const ids = new Map();                                 // what Discord calls them, for mention()
     const learn = (there) => { for (const c of there) if (c.id) ids.set(keyOf(c), c.id); };
@@ -76,8 +79,9 @@ function createAppCommands({ commands }) {
     /**
      * Tell Discord which commands there are. Only when something is different: a server may get 200 new ones a day, and
      * we start often. Returns whether they are right now. Never throws, because without them the rest of the bot works.
+     * A no from Discord (4xx) stays a no. After anything else it is asked again by itself: #changelog may have told everybody about them already.
      */
-    async function register(guild) {
+    async function register(guild, tries = 0) {
         const wanted = commands.map((c) => c.data);
         try {
             const there = [...(await guild.commands.fetch()).values()];
@@ -87,7 +91,12 @@ function createAppCommands({ commands }) {
             console.log(`⌨️ Told Discord about ${wanted.length} command(s): ${wanted.map((c) => (c.type && c.type !== CHAT ? c.name : `/${c.name}`)).join(', ') || 'none'}`);
             return true;
         } catch (e) {
-            console.error(`❌ Discord did not take the / commands: ${e.message}. The ones from before are still there.`);
+            const again = e.status >= 400 && e.status < 500 ? undefined : AGAIN[tries];
+            if (again) later(() => register(guild, tries + 1), again * 60 * 1000);
+            const line = `Discord did not take the / commands: ${e.message}`;
+            if (!again) console.error(`❌ ${line}. The bot does not try again before its next start`);
+            else if (tries === 2) console.error(`⚠️ ${line}. The bot goes on trying by itself`);
+            else console.warn(`⚠️ ${line}. The next try is in ${again} minute(s)`);
             return false;
         }
     }
