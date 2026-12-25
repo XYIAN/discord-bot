@@ -185,6 +185,7 @@ The fact sync interacts with the role tier system:
 
 ### Live (handled by the bot automatically)
 - **`!suggest`** — Any AI Enabled user can submit a suggestion
+- **"Save for Arch AI"** (hold a message, then Apps) — the same people. It becomes the same kind of record, for the author of the message
 - **`!approve`** — Admin approves → fact added to live knowledge.json → DM sent to contributor with progress → `checkTierUpgrade()` runs automatically:
   - **5 approved** → Auto-promote to **Arch Scholar** + DM + debug notification
   - **15 approved** → Auto-promote to **Arch Sage** + DM + debug notification
@@ -203,7 +204,7 @@ When a moderator approves a suggestion that came from a screenshot (`source: 'vi
 
 - `flattenTexts()` reads the `.text` field from object entries so duplicate detection covers both curated and contributed entries.
 - `applyApprovedToKnowledge()` in [`scripts/sync-facts.js`](../scripts/sync-facts.js) mirrors the bot's logic: when an approved suggestion has `approved_category` and `approved_key`, the script files it under that locator using the unified `{ text, added_by, added_at, source }` shape.
-- Vision-sourced approvals show `source: 'vision'` in the synced entry; text-sourced approvals show `source: 'suggestion'`; bulk-credited `!addfact` rows show `source: 'addfact'`.
+- Vision-sourced approvals show `source: 'vision'` in the synced entry; text-sourced approvals show `source: 'suggestion'`; a message that somebody saved for Arch AI shows `source: 'message'` and is credited to its author; an answer to a question that Arch AI could not answer shows `source: 'question'`; bulk-credited `!addfact` rows show `source: 'addfact'`.
 - Approvals without a category (`!approve <#>` only) still land in `custom_facts` — the legacy path is fully preserved.
 
 If the script encounters an `approved_category` it doesn't recognize, it falls back to `custom_facts` with a warning rather than crashing. The bot's `KNOWLEDGE_CATEGORIES` whitelist is the strict gate at approval time.

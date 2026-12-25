@@ -102,7 +102,7 @@ const test = (name, fn) => tests.push([name, fn]);
 
 test('!suggest asks the officials in #leadership-roundtable, once, and pings nobody', async () => {
     const posts = await say('ana', '!suggest @everyone Griffin Amulet caps at level 5', { channel: ARCH_AI });
-    assert.deepStrictEqual(to(posts, ROUNDTABLE), ['💡 **New suggestion** from ana_name:\n> @everyone Griffin Amulet caps at level 5']);
+    assert.deepStrictEqual(to(posts, ROUNDTABLE), ['💡 **New suggestion #1** from **ana\\_name**:\n> \\@everyone Griffin Amulet caps at level 5\n-# To put it under a topic: `!approve 1 <topic>`']);
     assert.deepStrictEqual(posts.find((p) => p.to === ROUNDTABLE).allowedMentions, { parse: [] }, 'members type this text');
     assert.deepStrictEqual(about(posts, DEBUG, /suggestion/i), []);
     assert.match(answer(posts), /submitted for admin review/);
@@ -110,9 +110,9 @@ test('!suggest asks the officials in #leadership-roundtable, once, and pings nob
 test('a fact read from a screenshot asks in the same place, and pings nobody', async () => {
     const posts = await say('eve', 'what do you think?', { channel: ARCH_AI, image: true });
     const [ask] = to(posts, ROUNDTABLE);
-    assert.match(ask || '', new RegExp(`New vision candidates\\*\\* from eve_name[\\s\\S]*${FACT}[\\s\\S]*!approve <#>`));
+    assert.match(ask || '', new RegExp(`New suggestion #2\\*\\* from \\*\\*eve.*screenshot for \`runes\\.frostbite\`[\\s\\S]*${FACT}[\\s\\S]*!approve 2 <topic>`));
     assert.deepStrictEqual(posts.find((p) => p.to === ROUNDTABLE).allowedMentions, { parse: [] });
-    assert.deepStrictEqual(about(posts, DEBUG, /candidates/i), []);
+    assert.deepStrictEqual(about(posts, DEBUG, /suggestion/i), []);
     assert.strictEqual(queue().at(-1).source, 'vision');
 });
 test('a new server record asks in the same place', async () => {
