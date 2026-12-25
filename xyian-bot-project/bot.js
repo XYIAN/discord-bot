@@ -2626,6 +2626,7 @@ const menu = createMenu({
     answers: { rank: rankAnswer, badges: badgesAnswer, board: leaderboardAnswer, vote: () => pictureVote.overview(), records: () => recordDesk.board() },
     mayShow: (channel) => [channel, channel.isThread?.() && channel.parent].every((c) => !c || !(isRecruitChannel(c) || isTrap(c))),
     isOwner,
+    postCard,
     help: helpSections,
     overview: () => helpTexts.overview({ all: helpSections({ isOwner: false }), mention: appCommands.mention, legalUrl: LEGAL_URL, more: HELP_EXTRA.taps }),
     aiUrl: `https://discord.com/channels/${home.id}/${CONFIG.channels.archAi}`,
@@ -2962,7 +2963,7 @@ async function rankAnswer(targetUser, channel, { card = true } = {}) {
         `🎓 Contribution rank: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})`,
         hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}`,
         perks.length ? `🔓 Perks: ${perks.join(' ')}` : null,
-        '-# You get points for writing in our channels, one a minute at most. `!achievements` shows the badges.',
+        `-# You get points for writing in our channels, one a minute at most. See your badges: ${appCommands.mention('badges')}`,
     ] });
     const rankEmbed = new EmbedBuilder()
         .setTitle(`🏅 ${targetUser.username} — ${tierName}`)

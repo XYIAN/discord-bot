@@ -110,7 +110,7 @@ test('!rank, drawn for real: one picture, then who it is and only what is not on
     assert.strictEqual(post.flags, V2);
     assert.deepStrictEqual(post.components.map((c) => c.type), [12, 10]);
     assert.deepStrictEqual(post.components[0], { type: 12, items: [{ media: { url: `attachment://${FILE}` } }] });
-    assert.strictEqual(wordsOf(post), '🏅 <@ana> is **Arch Veteran**\n🎓 Contribution rank: **none yet** (0 approved suggestions)\n🙏 Thank-you points: **0**\n🔓 Perks: 🎉 `!cheer @user [why]` 🔦 `!spotlight @user` 🤖 `!invite-ai @user`\n-# You get points for writing in our channels, one a minute at most. `!achievements` shows the badges.');
+    assert.strictEqual(wordsOf(post), '🏅 <@ana> is **Arch Veteran**\n🎓 Contribution rank: **none yet** (0 approved suggestions)\n🙏 Thank-you points: **0**\n🔓 Perks: 🎉 `!cheer @user [why]` 🔦 `!spotlight @user` 🤖 `!invite-ai @user`\n-# You get points for writing in our channels, one a minute at most. See your badges: `/badges`');
     assert.deepStrictEqual(post.allowedMentions, { parse: [] });
     assert.deepStrictEqual(loaded, [`${AVATAR}?of=ana&here&size=512&kind=webp&still=true`], 'the one they have in this server, small and without movement');
     const { card } = drawn[0], { width, height, format } = await sharp(post.files[0].attachment).metadata();

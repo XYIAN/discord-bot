@@ -19,6 +19,14 @@ const { Client, Collection, Message, MessagePayload, Options, PermissionsBitFiel
 const stateStore = require('../lib/state-store');
 const M = require('../lib/menu');
 const secret = require('../lib/game-night').text.help();
+const apart = require('../lib/draw-apart');
+
+/** The card behind `/rank`. Without this the answer is in words, as when it cannot be drawn. */
+let drawing = null;
+/** What Discord says to a message with a file. */
+let refuses = null;
+apart.drawApart = async () => { if (!drawing) throw new Error('nothing is drawn in this test'); return drawing; };
+const mayPost = (files) => { if (refuses && files?.length) throw Object.assign(new Error('refused'), refuses); };
 
 const SERVER = '1600000000000000009', APP = '1600000000000000006';
 const DEBUG = '1424329611969433703', CHANGELOG = '1424784471395274803', LOUNGE = '1600000000000000001', GENERAL = '1600000000000000002', ADS = '1600000000000000003', ADS_THREAD = '1600000000000000004';
@@ -62,8 +70,8 @@ const gone = (code) => Object.assign(new Error('Unknown'), { code, status: 404 }
 const elder = { id: APP, username: 'elder', discriminator: '0', avatar: null, bot: true };
 const channelNamed = (cid, name, more = {}) => {
     channels[cid] = {
-        id: cid, name, type: 0, guildId: SERVER, guild: { id: SERVER }, isThread: () => false, isTextBased: () => true, permissionsFor: () => null, sendTyping: async () => {},
-        send: async (p) => { const m = { id: snowflake(), to: cid, author: elder, body: body(p) }; posted.push(m); return { id: m.id, channelId: cid, guildId: SERVER, react: async () => {} }; },
+        id: cid, name, type: 0, guildId: SERVER, guild: { id: SERVER, members: { fetch: async () => { throw gone(10007); } } }, isThread: () => false, isTextBased: () => true, permissionsFor: () => null, sendTyping: async () => {},
+        send: async (p) => { mayPost(p.files); const m = { id: snowflake(), to: cid, author: elder, body: body(p) }; posted.push(m); return { id: m.id, channelId: cid, guildId: SERVER, react: async () => {} }; },
         messages: {
             cache: new Collection(), _add: (data) => new Message(client, data),
             fetch: async ({ limit } = {}) => new Collection(posted.filter((m) => m.to === cid).reverse().slice(0, limit).map((m) => [m.id, { id: m.id, author: m.author, embeds: m.body.embeds || [] }])),
@@ -92,7 +100,7 @@ client.rest.get = async (route) => {
     return asSent(m);
 };
 const reply = (token) => ({ id: snowflake(), channel_id: LOUNGE, author: elder, content: '', embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], type: 0, timestamp: new Date().toISOString(), edited_timestamp: null, flags: 0, token });
-const answer = (method) => async (route, options = {}) => { wire.push({ method, route, body: options.body, files: options.files }); return route.startsWith('/webhooks/') ? reply() : undefined; };
+const answer = (method) => async (route, options = {}) => { mayPost(options.files); wire.push({ method, route, body: options.body, files: options.files }); return route.startsWith('/webhooks/') ? reply() : undefined; };
 client.rest.post = answer('post'); client.rest.patch = answer('patch');
 /** Discord gives every / command an id. The bot sends them at a start. */
 const COMMAND_ID = { badges: id(501), rank: id(502), leaderboard: id(503) };
@@ -292,6 +300,40 @@ test('the answers send members to the / commands, in a form that can be tapped, 
         assert.doesNotMatch(JSON.stringify(a), /!(?:rank|level|badges|achievements|leaderboard|lb|menu|vote|picvote|records)\b/, what);
         assert.doesNotMatch(a.embeds[0].footer.text, /<\/|`/, 'nothing can be tapped in a footer');
     }
+});
+test('with a card: /rank and "Show everyone" show it, and its line sends everybody to their own badges', async () => {
+    drawing = Buffer.from('a card');
+    try {
+        const a = await slash(ANA, 'rank', { member: BEN }), sent = a.mine.at(-1);
+        assert.deepStrictEqual([sent.files.map((f) => f.name), sent.body.flags], [['rank-card.webp'], 32768], 'the new kind of post, and "only you" was said before');
+        assert.ok(a.private && !a.last.embeds && !a.last.content);
+        assert.match(said(a.last), new RegExp(`See your badges: </badges:${COMMAND_ID.badges}>`));
+        assert.deepStrictEqual(idsOf(a.last), [`mn:show:rank:${BEN}`]);
+        posted.length = 0;
+        const shown = await press(ANA, `mn:show:rank:${BEN}`, { message: messageWith(a.last.components) });
+        const [post, ...more] = inChannel(LOUNGE);
+        assert.deepStrictEqual([more.length, post.body.flags, post.body.components[0].content, post.body.allowed_mentions], [0, 32768, M.text.sharedBy(ANA), { parse: [] }]);
+        assert.deepStrictEqual(idsOf(shown.last), [], 'the button is gone from the answer');
+    } finally { drawing = null; }
+});
+test('Discord refuses the card: the same answer in words. After any other error nobody knows, so there is no second one', async () => {
+    drawing = Buffer.from('a card');
+    const whole = await slash(ANA, 'rank');
+    try {
+        refuses = { status: 413 };
+        const a = await slash(ANA, 'rank');
+        assert.match(said(a.last), /community points/); assert.ok(a.private && a.last.embeds.length === 1 && !a.mine.at(-1).files?.length);
+        assert.deepStrictEqual(idsOf(a.last), [`mn:show:rank:${ANA}`], 'and it can still be shown to everybody');
+        posted.length = 0;
+        const shown = await press(ANA, `mn:show:rank:${ANA}`, { message: messageWith(whole.last.components) });
+        assert.deepStrictEqual(inChannel(LOUNGE).map((m) => [m.body.embeds.length, m.body.content]), [[1, M.text.sharedBy(ANA)]]);
+        assert.ok(!shown.answers.some((b) => said(b).includes(M.text.refused())), 'nobody reads that the bot may not post here');
+        refuses = { status: 500 };
+        posted.length = 0;
+        const lost = await press(ANA, `mn:show:rank:${ANA}`, { message: messageWith(whole.last.components) });
+        assert.deepStrictEqual(inChannel(LOUNGE), []);
+        assert.ok(lost.answers.some((b) => said(b).includes(M.text.notSure())), 'and the member hears that nobody knows');
+    } finally { drawing = refuses = null; }
 });
 test('the line about badges is true for everybody who reads it: under the rank of somebody else, and under one that is shown to all', async () => {
     const other = await slash(ANA, 'rank', { member: BEN });

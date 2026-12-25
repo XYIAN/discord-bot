@@ -53,7 +53,7 @@ const isNo = (e) => e.status >= 400 && e.status < 500;
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createMenu({ client, state: saved, save, answers, mayShow, isOwner, help, overview, aiUrl, notify = null, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createMenu({ client, state: saved, save, answers, mayShow, isOwner, help, overview, aiUrl, notify = null, postCard = (post, answer) => post(answer), now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     let state = M.readState(saved);
     /** Memory follows the disk: when the write fails, nothing has happened. */
     function commit(next) {
@@ -69,7 +69,7 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
 
     const channelOf = (i) => i.channel || { id: i.channelId };                 // a thread the bot has not seen yet is not there
     const make = {
-        rank: async (i, userId) => answers.rank(await userOf(i, userId), channelOf(i)),
+        rank: async (i, userId, how) => answers.rank(await userOf(i, userId), channelOf(i), how),
         badges: async (i, userId) => answers.badges(await userOf(i, userId), channelOf(i)),
         board: (i, board) => answers.board(board),
     };
@@ -87,16 +87,16 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
     const keyOf = (i, what, of) => `${i.message?.id}:${what}:${of}`;
 
     /** The answer for the one who asked, with the button to show it to everybody. */
-    async function withShow(i, what, of) {
-        const payload = await make[what](i, of);
+    async function withShow(i, what, of, how) {
+        const payload = await make[what](i, of, how);
         const buttons = [...(what === 'board' ? [M.otherBoard(of)] : []), ...(canShow(i) && !(i.message && shown.has(keyOf(i, what, of))) ? [M.showButton(what, of)] : [])];
         return M.withButtons(payload, ...buttons);
     }
     /** The rank can take longer than the 3 seconds that Discord waits, because of its picture. */
     async function slowly(i, what, of) {
         await i.deferReply({ flags: M.EPHEMERAL });
-        const { flags = 0, ...payload } = await withShow(i, what, of);
-        await i.editReply({ allowedMentions: M.NO_PINGS, ...payload, ...(flags & ~M.EPHEMERAL ? { flags: flags & ~M.EPHEMERAL } : {}) });
+        const put = ({ flags = 0, ...payload }) => i.editReply({ allowedMentions: M.NO_PINGS, ...payload, ...(flags & ~M.EPHEMERAL ? { flags: flags & ~M.EPHEMERAL } : {}) });
+        await postCard(put, await withShow(i, what, of), () => withShow(i, what, of, { card: false }), i.user.username);
     }
     const quickly = async (i, answer) => i.reply(whisper(await answer));
 
@@ -138,9 +138,10 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
         let sending = false;
         try {
             await i.editReply({ components: M.withoutShow(before) }).catch(() => null);       // it can stay: `shown` keeps a second press away
-            const payload = M.withLine(await make[what](i, of), M.text.sharedBy(i.user.id));
+            const payload = await make[what](i, of);
             sending = true;
-            await sendOnce(i.channel, { ...payload, allowedMentions: M.NO_PINGS, nonce: `mn-${i.id}`, enforceNonce: true });
+            const put = (p) => sendOnce(i.channel, { ...M.withLine(p, M.text.sharedBy(i.user.id)), allowedMentions: M.NO_PINGS, nonce: `mn-${i.id}`, enforceNonce: true });
+            await postCard(put, payload, () => make[what](i, of, { card: false }), i.user.username);
         } catch (e) {
             const nothingSent = !sending || isNo(e);
             console.error(`❌ Menu: could not show the ${what} in #${i.channel.name || i.channelId}: ${e.message}`);
