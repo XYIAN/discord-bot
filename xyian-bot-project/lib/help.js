@@ -10,6 +10,8 @@
  * test/help.test.js compares these lines with the list of commands in bot.js: it fails for a command that is in no
  * section, and for a line about one that does not exist.
  *
+ * A command for members that is not in GENERAL_OK of bot.js gets no answer in #general, so its line says "(not in #general)".
+ *
  * Everybody may read the sections for contributors and officials. "Owner" only opens for the owner: that is the one
  * place for the owner's secret line, see lib/game-night.js.
  */
@@ -66,8 +68,8 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
                         '`!picvote`: The picture vote, or the last result (`!picvote history` for older ones)',
                         '`!herovote`: Best PvP and PvE hero, the open vote or the last result',
                         '`!quiz`: The open quiz, or the last result',
-                        '`!contributors`: Who had the most suggestions approved',
-                        '`!contributions`: The first 15 of them, with the role each one has',
+                        '`!contributors`: Who had the most suggestions approved (not in #general)',
+                        '`!contributions`: The first 15 of them, with the role each one has (not in #general)',
                     ],
                 },
                 {
@@ -88,7 +90,7 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
                         `Ask about Archero 2 in ${channel('archAi')}. You don't need a command.`,
                         `No access? Type 🤖 in ${channel('communityAi')}. Members with a Guild Verified role have it already.`,
                         `📸 Only ${visionRoles.map((r) => `**${r}**`).join(', ')} can ask about a screenshot. Everybody else: please ask with words.`,
-                        '`!suggest <text>`: Suggest a correction, or something new',
+                        '`!suggest <text>`: Suggest a correction, or something new (not in #general)',
                     ],
                 },
                 ...more('ai'),

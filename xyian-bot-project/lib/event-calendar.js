@@ -229,7 +229,7 @@ function calendarLines(now, events = EVENTS) {
     return lines;
 }
 
-/** The last day on which anybody may still say that it is on. */
+/** The last day on which anybody may still name it: its end, or how long an event without one is told as "has started". */
 function lastDay(e) {
     if (e.end !== null) return parseDay(e.end);
     return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
@@ -240,11 +240,18 @@ function notOver(day, events) {
     return events.filter((e) => lastDay(e) >= day && (!e.round || (!next.has(e.name) && next.add(e.name))));
 }
 
-/** For the list that members can open: { on, next }, each the first one first. A change that stays is only news for as long as an event without an end. */
+/**
+ * For the list that members can open, each part with the first one first. `on` is only what has a known end: without one, nobody
+ * can say that it still runs, only that it has `started`. `changed`: a change that stays. It is news for as long as those.
+ */
 function nowAndNext(now, events = EVENTS) {
-    const day = Math.floor(now / DAY_MS), old = (e) => e.told === 'always' && parseDay(e.start) + STARTED_DAYS < day;
+    const day = Math.floor(now / DAY_MS), changes = (e) => e.told === 'always', old = (e) => changes(e) && parseDay(e.start) + STARTED_DAYS < day;
     const shown = notOver(day, events.filter((e) => parseDay(e.start) !== null)).filter((e) => !old(e)).sort((a, b) => a.start.localeCompare(b.start));
-    return { on: shown.filter((e) => parseDay(e.start) <= day), next: shown.filter((e) => parseDay(e.start) > day) };
+    const begun = shown.filter((e) => parseDay(e.start) <= day);
+    return {
+        on: begun.filter((e) => e.end !== null), started: begun.filter((e) => e.end === null && !changes(e)), changed: begun.filter((e) => e.end === null && changes(e)),
+        next: shown.filter((e) => !begun.includes(e)),
+    };
 }
 
 /**

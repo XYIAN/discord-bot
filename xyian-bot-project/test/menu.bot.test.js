@@ -23,7 +23,7 @@ const secret = require('../lib/game-night').text.help();
 const SERVER = '1600000000000000009', APP = '1600000000000000006';
 const DEBUG = '1424329611969433703', CHANGELOG = '1424784471395274803', LOUNGE = '1600000000000000001', GENERAL = '1600000000000000002', ADS = '1600000000000000003', ADS_THREAD = '1600000000000000004';
 const idIn = (name) => fs.readFileSync(path.join(__dirname, '..', 'bot.js'), 'utf8').match(new RegExp(`\\b${name}: '(\\d+)'`))[1];
-const TRAP = idIn('trap'), QUIET = idIn('dabCorner');         // `quietThanks` in lib/achievement-tracks.js
+const TRAP = idIn('trap'), CROSS = idIn('crossServer'), QUIET = idIn('dabCorner');         // `quietThanks` in lib/achievement-tracks.js
 const id = (n) => String(1600000000000001000n + BigInt(n));
 const ANA = id(1), BEN = id(2), MIA = id(3), ROBOT = id(4), GONE = id(5), FORGOTTEN = id(6), OWNER = id(9);
 
@@ -74,9 +74,10 @@ const channelNamed = (cid, name, more = {}) => {
     client.channels.cache.set(cid, channels[cid]);
     return channels[cid];
 };
-for (const [cid, name] of [[DEBUG, 'debug-logs'], [CHANGELOG, 'changelog'], [LOUNGE, 'lounge'], [GENERAL, 'general'], [ADS, 'guild-recruiting'], [TRAP, 'do-not-post-here'], [QUIET, 'quiet']]) channelNamed(cid, name);
+for (const [cid, name] of [[DEBUG, 'debug-logs'], [CHANGELOG, 'changelog'], [LOUNGE, 'lounge'], [GENERAL, 'general'], [ADS, 'guild-recruiting'], [TRAP, 'do-not-post-here'], [CROSS, 'cross-server'], [QUIET, 'quiet']]) channelNamed(cid, name);
 channelNamed(ADS_THREAD, 'a thread', { isThread: () => true, parentId: ADS, parent: channels[ADS] });
 client.user = elder;
+client.application = { id: APP };
 const role = (rid, name) => ({ id: rid, name, permissions: '0' });
 client.guilds._add({ id: SERVER, name: 'server', roles: [role(SERVER, '@everyone')], channels: [], members: [], emojis: [], stickers: [] });
 client.channels.fetch = async (cid) => channels[cid] || channelNamed(cid, `channel-${cid}`);
@@ -84,13 +85,18 @@ client.users.fetch = async (uid) => ({ id: uid, username: `u${uid.slice(-1)}`, b
 client.rest.get = async (route) => {
     const [, , cid, , mid] = route.split('/');
     if (!route.startsWith('/channels/')) return [];
+    const asSent = (m) => ({ id: m.id, author: m.author, components: m.body.components });
+    if (!mid) return posted.filter((x) => x.to === cid).reverse().map(asSent);
     const m = posted.find((x) => x.id === mid && x.to === cid);
     if (!m) throw gone(10008);
-    return { id: m.id, author: m.author, components: m.body.components };
+    return asSent(m);
 };
 const reply = (token) => ({ id: snowflake(), channel_id: LOUNGE, author: elder, content: '', embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], type: 0, timestamp: new Date().toISOString(), edited_timestamp: null, flags: 0, token });
 const answer = (method) => async (route, options = {}) => { wire.push({ method, route, body: options.body, files: options.files }); return route.startsWith('/webhooks/') ? reply() : undefined; };
-client.rest.post = answer('post'); client.rest.patch = answer('patch'); client.rest.put = answer('put');
+client.rest.post = answer('post'); client.rest.patch = answer('patch');
+/** Discord gives every / command an id. The bot sends them at a start. */
+const COMMAND_ID = { badges: id(501), rank: id(502), leaderboard: id(503) };
+client.rest.put = async (route, { body: list }) => (route.endsWith('/commands') ? JSON.parse(JSON.stringify(list)).map((c) => ({ ...c, id: COMMAND_ID[c.name] || id(599), application_id: APP, guild_id: SERVER, version: '1', default_member_permissions: null })) : undefined);
 
 const rest = async () => { for (let k = 0; k < 40; k++) await new Promise((done) => setImmediate(done)); };
 const WRITE = new PermissionsBitField(['ViewChannel', 'SendMessages', 'EmbedLinks', 'SendMessagesInThreads']).bitfield.toString();
@@ -218,6 +224,18 @@ test('!help: short, the same for everybody, and a menu that whispers the section
         assert.match(said(a.last), words, key);
     }
 });
+test('every command that `!help` offers to members answers in #general, or its line says that it does not', async () => {
+    const all = menu.deps.help({ isOwner: false }), silent = [];
+    let said = 0;
+    for (const line of [...all.members.blocks, ...all.ai.blocks].flatMap((b) => b.lines)) for (const [, word] of line.matchAll(/`!([a-z-]+)/g)) {
+        const answers = await say(MIA, `!${word}`, { channel: GENERAL });
+        assert.ok((await say(MIA, `!${word}`)).length, `!${word} answers in another channel`);
+        assert.strictEqual(answers.length === 0, /\(not in #general\)/.test(line), `!${word} in #general: ${answers.length} answers, and the line is "${line}"`);
+        if (answers.length) said++; else silent.push(word);
+    }
+    assert.deepStrictEqual(silent, ['contributors', 'contributions', 'suggest']);
+    assert.ok(said >= 15, String(said));
+});
 test('the section for the owner, and the secret line: in a whisper to the owner, and nowhere else', async () => {
     const [help] = await say(OWNER, '!help'), message = messageWith(help.components, { ephemeral: false }), all = [help];
     const owner = await press(OWNER, 'mn:help', { message, values: ['owner'] });
@@ -256,6 +274,23 @@ test('a start puts the new words on a standing post, and drops one that somebody
     posted.splice(posted.indexOf(inChannel(LOUNGE)[0]), 1);
     await start();
     assert.deepStrictEqual([saved.menu.posts, inChannel(LOUNGE)], [[], []]);
+});
+test('the answers send members to the / commands, in a form that can be tapped, also under a `!` command', async () => {
+    const tap = (name) => `</${name}:${COMMAND_ID[name]}>`;
+    for (const channel of [LOUNGE, CROSS]) assert.deepStrictEqual(await say(ANA, 'hello', { channel }), []);      // or the leaderboards are empty
+    const answers = {
+        rank: [(await slash(ANA, 'rank')).last, (await say(ANA, '!rank'))[0], (await press(ANA, 'mn:rank')).last],
+        badges: [(await slash(ANA, 'badges')).last, (await say(ANA, '!badges'))[0]],
+        community: [(await slash(ANA, 'leaderboard')).last, (await say(ANA, '!lb'))[0], (await press(ANA, 'mn:to:community')).last],
+        cross: [(await slash(ANA, 'leaderboard', { board: 'cross-server' })).last, (await say(ANA, '!lb cross'))[0]],
+    };
+    const names = { rank: ['badges'], badges: [], community: ['rank', 'leaderboard'], cross: ['rank', 'leaderboard'] };
+    for (const [what, all] of Object.entries(answers)) for (const a of all) {
+        assert.ok(a.embeds.length === 1, `${what}: this is the real answer, not "nobody yet"`);
+        for (const name of names[what]) assert.ok(said(a).includes(tap(name)), `${what} names ${name}: ${said(a)}`);
+        assert.doesNotMatch(JSON.stringify(a), /!(?:rank|level|badges|achievements|leaderboard|lb|menu|vote|picvote|records)\b/, what);
+        assert.doesNotMatch(a.embeds[0].footer.text, /<\/|`/, 'nothing can be tapped in a footer');
+    }
 });
 test('#88: an older version was posted by hand under the notes of this one: a start posts nothing', async () => {
     posted.length = 0;

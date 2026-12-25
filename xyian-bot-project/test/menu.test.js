@@ -37,7 +37,7 @@ test('"Notifications" is only there when something opens for it', () => {
 test('the buttons of a standing post have its code, and no other post is taken for it', () => {
     const p = M.panel({ mark: 'abc', aiUrl: AI, notify: true });
     assert.ok(idsOf(p).every((id) => id.endsWith(':abc')));
-    assert.deepStrictEqual([M.isPost(p, 'abc'), M.isPost(p, 'ab'), M.isPost(M.panel({ aiUrl: AI }), 'abc'), M.isPost({ components: [M.welcomeRow()] }, 'abc')], [true, false, false, false]);
+    assert.deepStrictEqual([p, M.panel({ aiUrl: AI }), { components: [M.welcomeRow()] }, { components: [{ type: 1, components: [M.showButton('rank', '5')] }] }, {}].map(M.codeOf), ['abc', undefined, undefined, undefined, undefined]);
 });
 test('what Discord adds or leaves out is no difference; a new word, button, link, emoji or color is', () => {
     const p = M.panel({ mark: 'a', aiUrl: AI }).components, there = copy(p);
@@ -82,25 +82,54 @@ const EVENTS = [
     { name: 'Over', start: '2026-12-01', end: '2026-12-23' }, { name: 'Forgotten', start: '2026-11-01', end: null },
 ];
 const day = (iso, hour = 0) => Date.parse(`${iso}T00:00:00Z`) / 1000 + hour * 3600;
-test('events: what is on, with its last day only when one is known, and what comes next', () => {
+test('events: what is on, what has started, what is new, and what comes next, with the hour', () => {
     const lines = wordsOf(M.events(T0, AI, EVENTS)).split('\n');
     assert.deepStrictEqual(lines, [
         '## 📅 Events in the game',
         '**On now**',
         `- **Long Event** (last day <t:${day('2026-12-26', 12)}:D>)`,
-        `- New since <t:${day('2026-12-18')}:D>: **New Hero**`,
-        `- Since <t:${day('2026-12-20')}:D>: **Open One**, **Open Two** (a season lasts 12 weeks)`,
-        '-# The game does not say when these end.',
+        '',
+        '**Started**',
+        `- <t:${day('2026-12-20')}:D>: **Open One**, **Open Two** (a season lasts 12 weeks)`,
+        '-# The game does not say when these end, so some may be over already.',
+        '',
+        '**New in the game**',
+        `- Since <t:${day('2026-12-18')}:D>: **New Hero**`,
         '',
         '**Coming up**',
-        `- <t:${day('2026-12-28')}:D> (<t:${day('2026-12-28')}:R>): **Next A**, **Next B** (last day <t:${day('2027-01-02', 12)}:D>)`,
-        `- <t:${day('2026-12-29')}:D> (<t:${day('2026-12-29')}:R>): **Weekly** (last day <t:${day('2026-12-30', 12)}:D>)`,
+        `- <t:${day('2026-12-28')}:f> (<t:${day('2026-12-28')}:R>): **Next A**, **Next B** (last day <t:${day('2027-01-02', 12)}:D>)`,
+        `- <t:${day('2026-12-29')}:f> (<t:${day('2026-12-29')}:R>): **Weekly** (last day <t:${day('2026-12-30', 12)}:D>)`,
     ]);
+});
+/** { [heading]: the lines under it } */
+const underHeadings = (text) => Object.fromEntries(text.split('\n\n').map((part) => part.replace(/^## .*\n/, '')).map((part) => [/^\*\*(.+)\*\*\n/.exec(part)?.[1], part]));
+test('events: what has no known end is never "On now", on every day for a year, and nothing that has started is left out', () => {
+    const { EVENTS: real, nowAndNext } = require('../lib/event-calendar'), seen = new Set();
+    for (let t = Date.parse('2026-12-01'); t < Date.parse('2027-12-01'); t += 24 * HOUR) for (const list of [real, EVENTS]) {
+        const parts = underHeadings(wordsOf(M.events(t, AI, list))), has = (heading, e) => (parts[heading] || '').includes(`**${e.name}**`), begun = (e) => Date.parse(e.start) <= t;
+        for (const e of list.filter((x) => x.end === null)) {
+            assert.ok(!has('On now', e), `${e.name} on ${new Date(t).toISOString()}`);
+            assert.ok(!has(e.told === 'always' ? 'Started' : 'New in the game', e), `${e.name} is under the wrong heading`);
+            for (const heading of ['Started', 'New in the game']) if (has(heading, e)) { seen.add(heading); assert.ok(begun(e), e.name); }
+        }
+        const { on, started, changed, next } = nowAndNext(t, list);
+        assert.ok(next.every((e) => !begun(e)));
+        for (const [heading, some] of Object.entries({ 'On now': on, Started: started, 'New in the game': changed })) assert.ok(some.every((e) => has(heading, e)), heading);
+        assert.strictEqual(Boolean(parts.Started), Boolean(started.length));
+        assert.strictEqual(/may be over already/.test(parts.Started || ''), Boolean(started.length));
+    }
+    assert.strictEqual(seen.size, 2, 'both headings were there on some day, or this proves nothing');
+});
+test('events: the hour stands at what is still to come. Without it, that is the day before for members in America', () => {
+    const text = wordsOf(M.events(Date.parse('2026-12-24T00:00:00Z'), AI)), coming = underHeadings(text)['Coming up'], at = /<t:(\d+):f>[^\n]*Treasure Rush/.exec(coming);
+    assert.ok(at, coming);
+    assert.strictEqual(new Date(at[1] * 1000).toLocaleString('en-US', { timeZone: 'America/Los_Angeles', dateStyle: 'long', timeStyle: 'short' }).replace(/\s/g, ' '), 'December 25, 2026 at 4:00 PM');
+    for (const line of coming.split('\n').slice(1)) assert.match(line, /^- <t:\d+:f> \(<t:\d+:R>\): /);
 });
 test('events: without a last day no text names one, whatever the day', () => {
     const open = [{ name: 'Open One', start: '2026-12-20', end: null }, { name: 'New Hero', start: '2026-12-25', end: null, told: 'always' }];
     for (let t = Date.parse('2026-12-10T12:00:00Z'); t < Date.parse('2027-03-01'); t += 24 * HOUR) assert.doesNotMatch(wordsOf(M.events(t, AI, open)), /last day|until|ends (?:on|<)/i);
-    assert.match(wordsOf(M.events(T0, AI, open)), /The game does not say when this one ends/);
+    assert.match(wordsOf(M.events(T0, AI, open)), /The game does not say when this one ends, so it may be over already\./);
 });
 test('events: on its last day it is still on, the day after it is gone', () => {
     const one = [{ name: 'Short', start: '2026-12-24', end: '2026-12-26' }], at = (iso) => wordsOf(M.events(Date.parse(iso), AI, one));
@@ -390,7 +419,7 @@ test('!menu post: saved before it is sent, then with its place; a second time th
     const reply = await type(w, desk, 'post');
     const [post] = w.inChannel(), [entry] = w.saved.posts;
     assert.deepStrictEqual([before.posts.length, before.posts[0].messageId, entry.messageId], [1, null, post.id]);
-    assert.ok(M.isPost(post, entry.id) && post.nonce.length <= 25 && post.enforceNonce);
+    assert.ok(M.codeOf(post) === entry.id && post.nonce.length <= 25 && post.enforceNonce);
     assert.ok(reply.content.includes(`https://discord.com/channels/1/${LOUNGE}/${post.id}`));
     assert.match((await type(w, desk, 'post')).content, /in this channel already/);
     assert.strictEqual(w.inChannel().length, 1);
@@ -438,18 +467,105 @@ test('the answer is lost, and the post appears later: no second one until then, 
     await w.pass(40 * 1000);
     assert.deepStrictEqual([w.posts.length, w.saved.posts[0].messageId], [1, w.posts[0].id]);
 });
-test('the answer is lost, and it never appears: after a minute it can be posted again', async () => {
+/** The answer to `!menu post` was lost. Returns the function that makes the post appear. */
+async function lostPost(w, desk) { let arrive; w.fail.send.push((put) => { arrive = put; throw lost(); }); await quietly(() => type(w, desk, 'post')); return arrive; }
+/** The bot looks again as often as it wants to, until this much time is over. */
+async function until(w, ms) { const end = w.now + ms; while (w.now < end) { const due = Math.min(end - w.now, ...w.later.map((x) => x.ms)); w.now += due; const now = w.later.filter((x) => x.ms <= due); w.later = w.later.filter((x) => x.ms > due).map((x) => ({ ...x, ms: x.ms - due })); for (const { fn } of now) await fn(); } }
+
+test('the answer is lost, and the post appears after 90 seconds or 9 minutes: it is found, there is one, and it can be taken away', async () => {
+    for (const late of [90 * 1000, 9 * MIN]) for (const restart of [false, true]) {
+        const w = world(); let desk = w.desk();
+        const arrive = await lostPost(w, desk);
+        await until(w, late);
+        assert.strictEqual(w.saved.posts.length, 1, 'still looking');
+        assert.match((await type(w, desk, 'post')).content, /do not know yet/);
+        arrive();
+        if (restart) { w.later.length = 0; desk = w.desk(); await desk.start(); } else await until(w, 5 * MIN);
+        assert.strictEqual(w.saved.posts[0].messageId, w.posts[0].id, `after ${late} ms, restart: ${restart}`);
+        assert.match((await type(w, desk, 'post')).content, /in this channel already/);
+        assert.strictEqual(w.posts.length, 1);
+        assert.match((await type(w, desk, 'remove')).content, /are gone from this channel/);
+        assert.deepStrictEqual([w.posts, w.saved.posts], [[], []]);
+    }
+});
+test('the answer is lost, and it never appears: the bot looks for 10 minutes, not all the time, and then it can be posted again', async () => {
     const w = world(), desk = w.desk();
-    w.fail.send.push(() => { throw lost(); });
-    await quietly(() => type(w, desk, 'post'));
-    await w.pass(60 * 1000);
-    assert.deepStrictEqual(w.saved.posts, []);
+    await lostPost(w, desk);
+    await type(w, desk, 'post'); await type(w, desk, 'post');
+    assert.strictEqual(w.later.length, 1, 'typing it again starts no second round of looking');
+    w.calls.length = 0;
+    await until(w, 10 * MIN - 1);
+    assert.strictEqual(w.saved.posts.length, 1);
+    await until(w, 6000);
+    assert.deepStrictEqual([w.saved.posts, w.later], [[], []]);
+    assert.ok(w.calls.length < 15, `${w.calls.length} looks`);
     assert.match((await type(w, desk, 'post')).content, /The buttons are up/);
     assert.strictEqual(w.posts.length, 1);
 });
+test('the text while nobody knows says how long the bot keeps looking', () => assert.match(M.text.postNotSure(), /which can take 10 minutes/));
+test('A POST THAT COMES AFTER THE BOT STOPPED LOOKING is in no file: `!menu post` takes it over, `!menu remove` takes it away', async () => {
+    for (const restart of [false, true]) for (const word of ['post', 'remove']) {
+        const w = world(); let desk = w.desk();
+        const arrive = await lostPost(w, desk);
+        await until(w, 11 * MIN);
+        assert.deepStrictEqual(w.saved.posts, []);
+        arrive();
+        if (restart) desk = w.desk();
+        const { content } = await type(w, desk, word);
+        if (word === 'post') {
+            assert.ok(/in this channel already/.test(content) && content.includes(w.posts[0].id), content);
+            assert.deepStrictEqual(w.saved.posts.map((p) => [p.id, p.guildId, p.channelId, p.messageId]), [[M.codeOf(w.posts[0]), '1', LOUNGE, w.posts[0].id]]);
+            assert.strictEqual(w.posts.length, 1);
+            nodes(w.posts[0].components).find((c) => c.type === 10).content = 'old words';
+            await quietly(() => w.desk().start());
+            assert.match(wordsOf(w.posts[0]), /What do you want to do/, 'and a start looks after it again');
+        } else {
+            assert.match(content, /are gone from this channel/);
+            assert.deepStrictEqual([w.posts, w.saved.posts], [[], []]);
+        }
+    }
+});
+test('it comes after a new one was posted: `!menu remove` takes both away', async () => {
+    const w = world(), desk = w.desk(), arrive = await lostPost(w, desk);
+    await until(w, 11 * MIN);
+    await type(w, desk, 'post'); arrive();
+    assert.strictEqual(w.posts.length, 2);
+    assert.match((await type(w, desk, 'remove')).content, /are gone from this channel/);
+    assert.deepStrictEqual([w.posts, w.saved.posts], [[], []]);
+});
+test('only posts of the bot with a code are taken over: not an open `!menu`, and not what somebody else posted', async () => {
+    const w = world(), desk = w.desk();
+    await w.channels[LOUNGE].send({ ...M.panel({ aiUrl: AI }), nonce: 'x' });
+    await w.channels[LOUNGE].send({ ...M.panel({ mark: 'theirs', aiUrl: AI }), nonce: 'y' });
+    w.posts[1].author = { id: 'another bot' };
+    assert.match((await type(w, desk, 'remove')).content, /no buttons of mine/);
+    assert.match((await type(w, desk, 'post')).content, /The buttons are up/);
+    assert.deepStrictEqual([w.posts.length, w.saved.posts.length], [3, 1]);
+});
+test('the channel cannot be read: nothing is posted, because there could be one. What is in the file can still be taken away', async () => {
+    const w = world(), desk = w.desk();
+    w.fail.list.push(() => { throw lost(); });
+    await quietly(async () => assert.match((await type(w, desk, 'post')).content, /did not work/));
+    assert.deepStrictEqual([w.posts, w.saved], [[], null]);
+    await type(w, desk, 'post');
+    w.fail.list.push(() => { throw refused(50001); });
+    assert.match((await type(w, desk, 'remove')).content, /are gone from this channel/);
+    assert.deepStrictEqual(w.posts, []);
+    w.fail.list.push(() => { throw lost(); });
+    await quietly(async () => assert.match((await type(w, desk, 'remove')).content, /did not work/, 'not "there are none": nobody knows'));
+});
+test('!menu remove while nobody knows if it is up: it goes as soon as it appears, and `!menu post` meanwhile keeps it', async () => {
+    for (const again of [false, true]) {
+        const w = world(), desk = w.desk(), arrive = await lostPost(w, desk);
+        assert.match((await type(w, desk, 'remove')).content, /keep trying/);
+        if (again) assert.match((await type(w, desk, 'post')).content, /do not know yet/);
+        await until(w, 90 * 1000); arrive(); await until(w, 5 * MIN);
+        assert.deepStrictEqual([w.posts.length, w.saved.posts.length], again ? [1, 1] : [0, 0]);
+    }
+});
 test('THE BOT STOPS between saving and sending, or before it saves the place: the next start knows what happened', async () => {
     const w = world(), entry = { id: 'abc', guildId: '1', channelId: LOUNGE, messageId: null, at: T0 };
-    w.now += 5 * MIN;
+    w.now += 11 * MIN;
     await w.desk({ posts: [entry] }).start();
     assert.deepStrictEqual(w.saved.posts, [], 'it was never sent');
     await w.channels[LOUNGE].send({ ...M.panel({ mark: 'abc', aiUrl: AI }), nonce: 'x' });
@@ -459,7 +575,7 @@ test('THE BOT STOPS between saving and sending, or before it saves the place: th
 test('a `!menu` that is open for everybody is not taken for a lost standing post', async () => {
     const w = world();
     await w.channels[LOUNGE].send({ ...M.panel({ aiUrl: AI }), nonce: 'x' });
-    w.now += 5 * MIN;
+    w.now += 11 * MIN;
     await w.desk({ posts: [{ id: 'abc', guildId: '1', channelId: LOUNGE, messageId: null, at: T0 }] }).start();
     assert.deepStrictEqual(w.saved.posts, []);
 });
@@ -517,7 +633,7 @@ test('!menu remove: the post is gone, and without one the answer says where the 
     assert.match((await type(w, desk, 'remove', 'other')).content, new RegExp(`no buttons of mine[^]*${LOUNGE}`));
     assert.match((await type(w, desk, 'remove')).content, /are gone from this channel/);
     assert.deepStrictEqual([w.posts, w.saved.posts], [[], []]);
-    assert.doesNotMatch((await type(w, desk, 'remove')).content, /They are here/);
+    assert.doesNotMatch((await type(w, desk, 'remove')).content, /are here/);
 });
 test('!menu remove when it was deleted by hand already: that is fine too', async () => {
     const w = await standing(); w.posts.length = 0;

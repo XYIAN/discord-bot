@@ -2870,6 +2870,7 @@ const forgetDesk = createForgetDesk({
 
 // ── What members look up ────────────────────────────────────────────────────
 // The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
+// When a / command does what a text sends members to, name that one, with appCommands.mention(): one tap, and only they see the answer.
 
 /** `!rank`, for anybody. */
 async function rankAnswer(targetUser, channel) {
@@ -2903,7 +2904,7 @@ async function rankAnswer(targetUser, channel) {
             `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
             (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
             (others.length ? others.join('\n') + '\n' : '') +
-            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
+            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}**. The list: ${appCommands.mention('badges')}` +
             (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
         )
         .setColor(ladder.current ? 0xffd700 : 0x808080)
@@ -2921,10 +2922,10 @@ function leaderboardAnswer(trackId) {
     const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
     const lbEmbed = new EmbedBuilder()
         .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
-        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.* ${trackId === 'community' ? '`!lb cross` for #cross-server' : '`!lb` for the community board'}`)
+        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.*\nYour own rank: ${appCommands.mention('rank')}\n${trackId === 'community' ? '#cross-server has its own: pick it in' : 'The one for everybody:'} ${appCommands.mention('leaderboard')}`)
         .setColor(0x00FFFF)
         .setTimestamp()
-        .setFooter({ text: 'XYIAN Bot — !rank to check your own progress' });
+        .setFooter({ text: 'XYIAN Bot' });
     return { embeds: [lbEmbed] };
 }
 

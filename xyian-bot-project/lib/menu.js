@@ -18,6 +18,7 @@
 //   triedAt: when Discord answered it with an error. removing: somebody typed `!menu remove`
 
 const { nowAndNext, parseDay } = require('./event-calendar');
+const { LATE } = require('./picture-vote');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const COMPONENTS_V2 = 1 << 15, EPHEMERAL = 1 << 6;
@@ -58,8 +59,8 @@ function panel({ mark, notify, aiUrl }) {
 const welcomeRow = () => row(button('menu', 'What can I do here?', '👋', STYLE.blue));
 
 function* nodes(components) { for (const c of components || []) { yield c; yield* nodes(c.components); } }
-/** Is this message, as Discord's API returns it, the standing post with this code? */
-const isPost = (message, id) => [...nodes(message.components)].some((c) => c.custom_id === `mn:rank:${id}`);
+/** The code of the standing post that this message is, as Discord's API returns it. Of any other message it is undefined. */
+const codeOf = (message) => [...nodes(message.components)].map((c) => /^mn:rank:(.+)$/.exec(c.custom_id)?.[1]).find(Boolean);
 
 /** Discord adds fields of its own to what it was sent, and can leave out the invisible sign after some emojis. So only what somebody sees or taps is compared. */
 function look(components) {
@@ -100,25 +101,22 @@ const BOARDS = { community: { label: 'Everybody', emoji: '🏘️' }, 'cross-ser
 const otherBoard = (id) => { const [other] = Object.keys(BOARDS).filter((key) => key !== id); return button(`to:${other}`, BOARDS[other].label, BOARDS[other].emoji); };
 
 /**
- * What is on in the game, and what comes next. A start is midnight UTC of its day, and everybody reads it in their own time.
+ * What is on in the game, what has started, and what comes next. A start is midnight UTC of its day, and everybody reads it in
+ * their own time. In America that is the day before, so for what is still to come the hour stands there as well.
  * Of an end only the day is known, so no hour stands there: noon of that day is the same date almost everywhere.
- * Without a printed end there is none here either.
+ * Without a printed end nobody can say that something is still on, so it has a heading of its own.
  */
 function events(now, aiUrl, list) {
-    const { on, next } = nowAndNext(now, list);
+    const { on, started, changed, next } = nowAndNext(now, list);
     const startOf = (e) => parseDay(e.start) * DAY_MS, last = (e) => stamp((parseDay(e.end) + 0.5) * DAY_MS, 'D');
     const byStart = (all, heading, nameOf) => [...new Set(all.map(startOf))].map((at) => `- ${heading(at)}: ${all.filter((e) => startOf(e) === at).map(nameOf).join(', ')}`);
     const named = (e) => `**${e.name}**${e.lasts ? ` (${e.lasts[0].toLowerCase()}${e.lasts.slice(1).replace(/\.$/, '')})` : ''}`;
-    const known = on.filter((e) => e.end !== null), open = on.filter((e) => e.end === null && e.told !== 'always'), stays = on.filter((e) => e.told === 'always');
     const parts = [
-        ...(on.length ? ['**On now**',
-            ...known.map((e) => `- **${e.name}** (last day ${last(e)})`),
-            ...byStart(stays, (at) => `New since ${stamp(at, 'D')}`, named),
-            ...byStart(open, (at) => `Since ${stamp(at, 'D')}`, named),
-            ...(open.length ? [`-# The game does not say when ${open.length > 1 ? 'these end' : 'this one ends'}.`] : [])] : []),
-        ...(next.length ? [`${on.length ? '\n' : ''}**Coming up**`,
-            ...byStart(next, (at) => `${stamp(at, 'D')} (${stamp(at, 'R')})`, (e) => `${named(e)}${e.end === null ? '' : ` (last day ${last(e)})`}`)] : []),
-    ];
+        ['On now', on.map((e) => `- **${e.name}** (last day ${last(e)})`)],
+        ['Started', byStart(started, (at) => stamp(at, 'D'), named), `-# The game does not say when ${started.length > 1 ? 'these end, so some' : 'this one ends, so it'} may be over already.`],
+        ['New in the game', byStart(changed, (at) => `Since ${stamp(at, 'D')}`, named)],
+        ['Coming up', byStart(next, (at) => `${stamp(at, 'f')} (${stamp(at, 'R')})`, (e) => `${named(e)}${e.end === null ? '' : ` (last day ${last(e)})`}`)],
+    ].filter(([, lines]) => lines.length).flatMap(([heading, lines, note], i) => [`${i ? '\n' : ''}**${heading}**`, ...lines, ...(note ? [note] : [])]);
     const none = 'I have no dates of events right now. When the game announces new ones, they come here.';
     let content = '## 📅 Events in the game\n';
     if (!parts.length) content += none;
@@ -164,9 +162,9 @@ const text = {
     posted: (url) => `✅ The buttons are up: ${url}\nThey stay there, also when I start again. \`!menu remove\` in this channel takes them away.`,
     already: (url) => `The buttons are in this channel already: ${url}\nTo move them down, type \`!menu remove\` and then \`!menu post\`.`,
     postRefused: (reason) => `❌ Nothing was posted: ${reason}`,
-    postNotSure: () => '⏳ Discord did not answer me, so I do not know yet if the buttons are up. I look again in a minute. Please wait two minutes, and type `!menu post` again only if they are not there.',
+    postNotSure: () => `⏳ Discord did not answer me, so I do not know yet if the buttons are up. I keep looking for them, which can take ${LATE.ms / 60000} minutes. If they are not there after that, type \`!menu post\` again.`,
     removed: () => '🗑️ The buttons are gone from this channel.',
-    noneHere: (urls) => `There are no buttons of mine in this channel that stay.${urls.length ? ` They are here:\n${urls.join('\n')}` : ''}`,
+    noneHere: (urls) => `I found no buttons of mine in this channel that stay.${urls.length ? ` Others are here:\n${urls.join('\n')}` : ''}`,
     removeLater: () => '⏳ Discord did not answer me. I keep trying to take the buttons away.',
     removeRefused: (reason) => `❌ I could not take them away: ${reason}`,
     failed: (reason) => `❌ That did not work: ${reason}`,
@@ -174,7 +172,7 @@ const text = {
 
 module.exports = {
     COMPONENTS_V2, EPHEMERAL, NO_PINGS, BOARDS, COMMANDS,
-    panel, welcomeRow, isPost, look, nodes,
+    panel, welcomeRow, codeOf, look, nodes,
     instead, withLine, withButtons, showButton, asSent, withoutShow, otherBoard, link, events,
     readState, actionOf, text,
 };
