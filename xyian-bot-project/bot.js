@@ -2904,7 +2904,7 @@ async function rankAnswer(targetUser, channel) {
             `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
             (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
             (others.length ? others.join('\n') + '\n' : '') +
-            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}**. The list: ${appCommands.mention('badges')}` +
+            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}**. See yours: ${appCommands.mention('badges')}` +
             (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
         )
         .setColor(ladder.current ? 0xffd700 : 0x808080)

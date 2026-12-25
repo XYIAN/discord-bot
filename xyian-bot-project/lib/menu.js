@@ -104,19 +104,22 @@ const otherBoard = (id) => { const [other] = Object.keys(BOARDS).filter((key) =>
  * What is on in the game, what has started, and what comes next. A start is midnight UTC of its day, and everybody reads it in
  * their own time. In America that is the day before, so for what is still to come the hour stands there as well.
  * Of an end only the day is known, so no hour stands there: noon of that day is the same date almost everywhere.
- * Without a printed end nobody can say that something is still on, so it has a heading of its own.
+ * Without a printed end nobody can say that something is still on, so it has a heading of its own. With a known length (`lasts`)
+ * the calendar takes it away when it is over, so the note that it may be over already is not about that one.
  */
 function events(now, aiUrl, list) {
     const { on, started, changed, next } = nowAndNext(now, list);
+    const open = started.filter((e) => !e.lasts), [one, some] = open.length < started.length ? ['the other one', 'the others'] : ['this one', 'these'];
+    const note = open.length && `-# The game does not say when ${open.length > 1 ? `${some} end, so some` : `${one} ends, so it`} may be over already.`;
     const startOf = (e) => parseDay(e.start) * DAY_MS, last = (e) => stamp((parseDay(e.end) + 0.5) * DAY_MS, 'D');
     const byStart = (all, heading, nameOf) => [...new Set(all.map(startOf))].map((at) => `- ${heading(at)}: ${all.filter((e) => startOf(e) === at).map(nameOf).join(', ')}`);
     const named = (e) => `**${e.name}**${e.lasts ? ` (${e.lasts[0].toLowerCase()}${e.lasts.slice(1).replace(/\.$/, '')})` : ''}`;
     const parts = [
         ['On now', on.map((e) => `- **${e.name}** (last day ${last(e)})`)],
-        ['Started', byStart(started, (at) => stamp(at, 'D'), named), `-# The game does not say when ${started.length > 1 ? 'these end, so some' : 'this one ends, so it'} may be over already.`],
+        ['Started', byStart(started, (at) => stamp(at, 'D'), named), note],
         ['New in the game', byStart(changed, (at) => `Since ${stamp(at, 'D')}`, named)],
         ['Coming up', byStart(next, (at) => `${stamp(at, 'f')} (${stamp(at, 'R')})`, (e) => `${named(e)}${e.end === null ? '' : ` (last day ${last(e)})`}`)],
-    ].filter(([, lines]) => lines.length).flatMap(([heading, lines, note], i) => [`${i ? '\n' : ''}**${heading}**`, ...lines, ...(note ? [note] : [])]);
+    ].filter(([, lines]) => lines.length).flatMap(([heading, lines, under], i) => [`${i ? '\n' : ''}**${heading}**`, ...lines, ...(under ? [under] : [])]);
     const none = 'I have no dates of events right now. When the game announces new ones, they come here.';
     let content = '## 📅 Events in the game\n';
     if (!parts.length) content += none;
@@ -160,7 +163,7 @@ const text = {
 
     // For officials.
     posted: (url) => `✅ The buttons are up: ${url}\nThey stay there, also when I start again. \`!menu remove\` in this channel takes them away.`,
-    already: (url) => `The buttons are in this channel already: ${url}\nTo move them down, type \`!menu remove\` and then \`!menu post\`.`,
+    already: (...urls) => `The buttons are in this channel already: ${urls.join(' ')}\nTo move them down, type \`!menu remove\` and then \`!menu post\`.`,
     postRefused: (reason) => `❌ Nothing was posted: ${reason}`,
     postNotSure: () => `⏳ Discord did not answer me, so I do not know yet if the buttons are up. I keep looking for them, which can take ${LATE.ms / 60000} minutes. If they are not there after that, type \`!menu post\` again.`,
     removed: () => '🗑️ The buttons are gone from this channel.',

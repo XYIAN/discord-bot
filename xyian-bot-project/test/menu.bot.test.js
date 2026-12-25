@@ -292,6 +292,13 @@ test('the answers send members to the / commands, in a form that can be tapped, 
         assert.doesNotMatch(a.embeds[0].footer.text, /<\/|`/, 'nothing can be tapped in a footer');
     }
 });
+test('the line about badges is true for everybody who reads it: under the rank of somebody else, and under one that is shown to all', async () => {
+    const other = await slash(ANA, 'rank', { member: BEN });
+    await press(ANA, `mn:show:rank:${BEN}`, { message: messageWith(other.last.components) });
+    const all = [other.last, posted.pop().body, (await slash(ANA, 'rank')).last, (await say(ANA, '!rank'))[0]];
+    for (const a of all) assert.match(said(a), new RegExp(`Badges: \\*\\*\\d+/\\d+\\*\\*\\. See yours: </badges:${COMMAND_ID.badges}>`));
+    assert.match(said((await slash(ANA, 'badges')).last), /a_member's achievements/, 'because that is what it answers');
+});
 test('#88: an older version was posted by hand under the notes of this one: a start posts nothing', async () => {
     posted.length = 0;
     note(VERSION); note('3.12.0'); note('3.17.0');

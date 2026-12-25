@@ -23,7 +23,7 @@
  *   told       optional, only with `end: null`: the last day on which the AI is told "has started". Without it that is
  *              four weeks, because after that nobody can say whether it still runs. 'always' for a change that stays.
  *   lasts      optional, only with `end: null`: one sentence with the length, when a source prints that but no end. The event
- *              list says it instead of "The game does not say when it ends".
+ *              list and /events say it instead of "The game does not say when it ends". `told` is then its last day.
  * Old entries drop out of the post by themselves and can be deleted any time.
  *
  * The same entries are the events in Discord's own event list (lib/event-list.js), once `!events on` was typed. There a

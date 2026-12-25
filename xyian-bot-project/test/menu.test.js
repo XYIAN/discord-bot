@@ -91,7 +91,7 @@ test('events: what is on, what has started, what is new, and what comes next, wi
         '',
         '**Started**',
         `- <t:${day('2026-12-20')}:D>: **Open One**, **Open Two** (a season lasts 12 weeks)`,
-        '-# The game does not say when these end, so some may be over already.',
+        '-# The game does not say when the other one ends, so it may be over already.',
         '',
         '**New in the game**',
         `- Since <t:${day('2026-12-18')}:D>: **New Hero**`,
@@ -116,9 +116,25 @@ test('events: what has no known end is never "On now", on every day for a year, 
         assert.ok(next.every((e) => !begun(e)));
         for (const [heading, some] of Object.entries({ 'On now': on, Started: started, 'New in the game': changed })) assert.ok(some.every((e) => has(heading, e)), heading);
         assert.strictEqual(Boolean(parts.Started), Boolean(started.length));
-        assert.strictEqual(/may be over already/.test(parts.Started || ''), Boolean(started.length));
+        const noLength = started.filter((e) => !e.lasts), when = `${new Date(t).toISOString()}: ${parts.Started}`;
+        assert.strictEqual(/may be over already/.test(parts.Started || ''), Boolean(noLength.length), when);
+        assert.strictEqual(/when the others? /.test(parts.Started || ''), Boolean(noLength.length) && noLength.length < started.length, when);
     }
     assert.strictEqual(seen.size, 2, 'both headings were there on some day, or this proves nothing');
+});
+test('events: "it may be over already" is only said of what has no known length', () => {
+    const open = (n) => ({ name: `Open ${n}`, start: '2026-12-20', end: null }), season = { name: 'Season', start: '2026-12-21', end: null, lasts: 'A season lasts 12 weeks.' };
+    const note = (...list) => wordsOf(M.events(T0, AI, list)).split('\n').filter((l) => l.startsWith('-# '));
+    assert.deepStrictEqual(note(open(1)), ['-# The game does not say when this one ends, so it may be over already.']);
+    assert.deepStrictEqual(note(open(1), open(2)), ['-# The game does not say when these end, so some may be over already.']);
+    assert.deepStrictEqual(note(open(1), season), ['-# The game does not say when the other one ends, so it may be over already.']);
+    assert.deepStrictEqual(note(open(1), open(2), season), ['-# The game does not say when the others end, so some may be over already.']);
+    assert.deepStrictEqual(note(season), []);
+});
+test('events: on a sign-up day in the middle of Season 6, nothing says that the season may be over', () => {
+    const text = wordsOf(M.events(Date.parse('2027-01-20T12:00:00Z'), AI));
+    assert.match(text, /\*\*Started\*\*\n- <t:\d+:D>: \*\*Guild Expedition Season 6\*\* \(a season lasts 12 weeks\)/);
+    assert.doesNotMatch(text, /may be over|does not say/);
 });
 test('events: the hour stands at what is still to come. Without it, that is the day before for members in America', () => {
     const text = wordsOf(M.events(Date.parse('2026-12-24T00:00:00Z'), AI)), coming = underHeadings(text)['Coming up'], at = /<t:(\d+):f>[^\n]*Treasure Rush/.exec(coming);
@@ -152,15 +168,16 @@ test('events: a very long calendar is cut at the end, not in a line, and says so
 
 const ELDER = 'elder', LOUNGE = 'c-lounge', TRAP = 'c-trap';
 let seq = 0;
-/** One channel with its messages. `fail`: what the next send, edit, delete or look does instead, one after the other. */
-function world({ state = null, notify = null, saves = () => true } = {}) {
+/** One channel with its messages. `fail`: what the next send, edit, delete or look does instead, one after the other. `clock`: how far Discord's clock is from ours. */
+function world({ state = null, notify = null, saves = () => true, clock = 0 } = {}) {
+    const newId = () => String(((BigInt(w.now + clock) - 1420070400000n) << 22n) + BigInt(++seq));      // as Discord makes them: by time
     const w = { now: T0, posts: [], fail: { send: [], edit: [], delete: [], get: [], list: [] }, later: [], saved: copy(state), calls: [], nonces: new Map(), errors: [] };
     const step = (what) => { w.calls.push(what); const f = w.fail[what].shift(); if (f) return f(); };
     const channel = (id, more = {}) => ({
         id, name: id, isThread: () => false,
         async send(p) {
             const there = w.nonces.get(p.nonce);
-            const put = () => { if (there) return there; const m = { id: `m${++seq}`, channelId: id, author: { id: ELDER }, ...copy({ ...p, files: undefined }) }; w.posts.push(m); w.nonces.set(p.nonce, m); return m; };
+            const put = () => { if (there) return there; const m = { id: newId(), channelId: id, author: { id: ELDER }, ...copy({ ...p, files: undefined }) }; w.posts.push(m); w.nonces.set(p.nonce, m); return m; };
             const f = w.fail.send.shift(); w.calls.push('send');
             if (f) f(put);
             return put();
@@ -174,10 +191,14 @@ function world({ state = null, notify = null, saves = () => true } = {}) {
     w.client = {
         user: { id: ELDER }, channels: { fetch: async (id) => { if (!w.channels[id]) throw unknown(10003); return w.channels[id]; } },
         users: { fetch: async (id) => { if (id === 'nobody') throw unknown(10013); return { id, username: `u${id}` }; } },
-        rest: { async get(route) {
+        rest: { async get(route, { query } = {}) {
             const [, , cid, , mid] = route.split('/');
             if (!w.channels[cid]) throw unknown(10003);
-            if (!mid) { step('list'); return w.posts.filter((m) => m.channelId === cid).reverse(); }
+            if (!mid) {
+                step('list');
+                const all = w.posts.filter((m) => m.channelId === cid), after = query?.get('after'), most = Number(query?.get('limit') || 50);
+                return (after ? all.filter((m) => BigInt(m.id) > BigInt(after)).slice(0, most) : all.slice(-most)).reverse();       // the newest one first
+            }
             step('get'); const m = w.posts.find((x) => x.id === mid); if (!m) throw unknown(10008); return m;
         } },
     };
@@ -502,6 +523,16 @@ test('the answer is lost, and it never appears: the bot looks for 10 minutes, no
     assert.match((await type(w, desk, 'post')).content, /The buttons are up/);
     assert.strictEqual(w.posts.length, 1);
 });
+test('looking for it: also when our clock is ahead, and the 10 minutes start when the error came', async () => {
+    const w = world({ clock: -50 * 1000 }), desk = w.desk();
+    w.fail.send.push((put) => { put(); throw lost(); });
+    await quietly(async () => assert.match((await type(w, desk, 'post')).content, /The buttons are up/, 'our clock is 50 seconds ahead'));
+    const slow = world(), other = slow.desk();
+    slow.fail.send.push(() => { slow.now += 45 * 1000; throw lost(); });
+    await quietly(() => type(slow, other, 'post'));
+    await until(slow, 10 * MIN - 1);
+    assert.strictEqual(slow.saved.posts.length, 1, 'the error took 45 seconds, and from then on 10 minutes are not over');
+});
 test('the text while nobody knows says how long the bot keeps looking', () => assert.match(M.text.postNotSure(), /which can take 10 minutes/));
 test('A POST THAT COMES AFTER THE BOT STOPPED LOOKING is in no file: `!menu post` takes it over, `!menu remove` takes it away', async () => {
     for (const restart of [false, true]) for (const word of ['post', 'remove']) {
@@ -525,13 +556,58 @@ test('A POST THAT COMES AFTER THE BOT STOPPED LOOKING is in no file: `!menu post
         }
     }
 });
-test('it comes after a new one was posted: `!menu remove` takes both away', async () => {
+test('it is found among 90 newer messages', async () => {
+    const w = world(), desk = w.desk(), arrive = await lostPost(w, desk);
+    await until(w, 11 * MIN); arrive();
+    const [{ id }] = w.posts;
+    for (let k = 0; k < 90; k++) await w.channels[LOUNGE].send({ content: 'hello', nonce: `chat-${k}` });
+    assert.ok((await type(w, desk, 'post')).content.includes(id));
+    assert.strictEqual(w.posts.filter(M.codeOf).length, 1);
+});
+/** Two posts with buttons in one channel: the first one came after the bot had stopped looking, and the second one was posted by then. */
+async function twoPosts() {
     const w = world(), desk = w.desk(), arrive = await lostPost(w, desk);
     await until(w, 11 * MIN);
-    await type(w, desk, 'post'); arrive();
+    await type(w, desk, 'post'); w.now += MIN; arrive();
     assert.strictEqual(w.posts.length, 2);
+    return { w, desk, newest: w.posts[1].id };
+}
+const linksIn = (content) => content.match(/https:\/\/\S+/g).map((url) => url.split('/').at(-1));
+
+test('it comes after a new one was posted: `!menu remove` takes both away', async () => {
+    const { w, desk } = await twoPosts();
     assert.match((await type(w, desk, 'remove')).content, /are gone from this channel/);
     assert.deepStrictEqual([w.posts, w.saved.posts], [[], []]);
+});
+test('it comes after a new one was posted: `!menu post` keeps the newest, and the link is to that one', async () => {
+    const { w, desk, newest } = await twoPosts(), { content } = await type(w, desk, 'post');
+    assert.match(content, /in this channel already/);
+    assert.deepStrictEqual([linksIn(content), w.posts.map((m) => m.id), w.saved.posts.map((p) => p.messageId)], [[newest], [newest], [newest]]);
+});
+test('two posts, and the older one cannot be taken away: tried again when Discord did not answer, and both are named when it said no', async () => {
+    for (const no of [false, true]) {
+        const { w, desk, newest } = await twoPosts(), both = w.posts.map((m) => m.id);
+        w.fail.delete.push(() => { throw no ? refused() : lost(); });
+        const { content } = await type(w, desk, 'post');
+        assert.match(content, /in this channel already/);
+        assert.deepStrictEqual(linksIn(content).sort(), no ? both : [newest]);
+        await until(w, 2 * MIN);
+        assert.deepStrictEqual([w.posts.map((m) => m.id), w.saved.posts.map((p) => p.messageId).sort()], no ? [both, both] : [[newest], [newest]], `no: ${no}`);
+        assert.ok(w.saved.posts.every((p) => !p.removing), 'a start takes none away');
+    }
+});
+test('the second one is lost as well, and both appear: there is one in the end, whichever comes first', async () => {
+    for (const typedBetween of [true, false]) {
+        const w = world(), desk = w.desk(), first = await lostPost(w, desk);
+        await until(w, 11 * MIN);
+        const second = await lostPost(w, desk);
+        first();
+        if (typedBetween) assert.deepStrictEqual(linksIn((await type(w, desk, 'post')).content), [w.posts[0].id]);
+        await until(w, MIN); second(); await until(w, 5 * MIN);
+        assert.strictEqual(w.posts.length, typedBetween ? 1 : 2, 'after "in this channel already" with one link, the other one goes by itself when it appears');
+        const { content } = await type(w, desk, 'post');
+        assert.deepStrictEqual([w.posts.length, w.saved.posts.length, linksIn(content)], [1, 1, [w.posts[0].id]], `typed in between: ${typedBetween}`);
+    }
 });
 test('only posts of the bot with a code are taken over: not an open `!menu`, and not what somebody else posted', async () => {
     const w = world(), desk = w.desk();

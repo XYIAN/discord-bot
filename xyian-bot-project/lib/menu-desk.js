@@ -11,7 +11,8 @@
 // A STANDING POST IS THERE ONCE. Its place is saved before it is sent, and its buttons have a code. After an error that is no
 // clear no, nobody knows whether it arrived: the bot looks for that code, and only after 10 minutes without it there is
 // no post. After a restart start() does the same, and it also puts new words or buttons on the posts that are there.
-// One that comes even later is found by its button at the next `!menu post` or `!menu remove` in that channel.
+// One that comes even later is found by its button at the next `!menu post` or `!menu remove` in that channel. When there are
+// two by then, `!menu post` keeps the newest.
 
 const { Routes } = require('discord.js');
 const M = require('./menu');
@@ -251,6 +252,21 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
         if (again) later(() => checkAll(tries + 1), AGAIN_MS);
     }
 
+    /** Take these posts away. What gets no answer from Discord is tried again later. Returns Discord's no, if there was one: that post stays. */
+    async function takeAway(posts) {
+        let no = null;
+        for (const { id } of posts) {
+            patch(id, { removing: true });
+            try { await check(id); }
+            catch (e) {
+                if (isNo(e)) { patch(id, { removing: undefined }); no = e; } else lookAgain(id, REMOVE_AGAIN_MS);
+            }
+        }
+        return no;
+    }
+    /** The ids of messages go by time. One without an id, because nobody knows yet if it is up, comes last. */
+    const newestFirst = (a, b) => Number(b.messageId || 0) - Number(a.messageId || 0);
+
     const actions = {
         async post(message) {
             const channelId = message.channel.id;
@@ -259,8 +275,12 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
                 if (p.removing && !p.messageId) patch(p.id, { removing: undefined });        // they want it after all
                 await check(p.id);                                             // somebody may have deleted it by hand
             }
-            const here = inChannel(channelId), up = here.find((p) => p.messageId);
-            if (here.length) return up ? M.text.already(urlOf(up)) : M.text.postNotSure();
+            const [up, ...others] = inChannel(channelId).sort(newestFirst);
+            if (up && !up.messageId) return M.text.postNotSure();
+            if (up) {
+                await takeAway(others);                                        // also one that is still on its way
+                return M.text.already(...inChannel(channelId).filter((p) => p.messageId && !p.removing).map(urlOf));
+            }
             const id = newId();
             mustCommit({ posts: [...state.posts, { id, guildId: message.guildId, channelId, messageId: null, at: now() }] });
             try {
@@ -278,14 +298,7 @@ function createMenu({ client, state: saved, save, answers, mayShow, isOwner, hel
             const here = () => inChannel(message.channel.id);
             await takeOver(message).catch((e) => { if (!here().length) throw e; });         // what is in our file can go all the same
             if (!here().length) return M.text.noneHere(state.posts.filter((p) => p.messageId).map(urlOf));
-            let no = null;
-            for (const { id } of here()) {
-                patch(id, { removing: true });
-                try { await check(id); }
-                catch (e) {
-                    if (isNo(e)) { patch(id, { removing: undefined }); no = e; } else lookAgain(id, REMOVE_AGAIN_MS);
-                }
-            }
+            const no = await takeAway(here());
             if (no) return M.text.removeRefused(no.message);
             return here().length ? M.text.removeLater() : M.text.removed();
         },
