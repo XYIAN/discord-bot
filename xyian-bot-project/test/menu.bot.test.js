@@ -149,7 +149,7 @@ test('every / command of the menu answers through the real bot, and only the one
     assert.deepStrictEqual(posted, [], 'nothing in the channel');
 });
 test('the buttons of the panel give the same answers as the commands', async () => {
-    const pairs = { 'mn:rank': 'rank', 'mn:badges': 'badges', 'mn:board': 'leaderboard', 'mn:events': 'events', 'mn:vote': 'vote', 'mn:records': 'records', 'mn:menu': 'menu' };
+    const pairs = { 'mn:rank': 'rank', 'mn:badges': 'badges', 'mn:board': 'leaderboard', 'mn:events': 'events', 'mn:vote': 'vote', 'mn:records': 'records', 'mn:menu': 'menu', 'mn:notify': 'notifications' };
     assert.deepStrictEqual(idsOf((await slash(ANA, 'menu')).last).filter((x) => !(x in pairs)), []);
     for (const [customId, name] of Object.entries(pairs)) {
         const tidy = (a) => JSON.stringify({ ...a.last, kind: 0 }).replace(/"timestamp":"[^"]*"/g, '');
@@ -251,10 +251,11 @@ test('the section for the owner, and the secret line: in a whisper to the owner,
     assert.ok(all.length > 30 && !all.some((b) => JSON.stringify(b).includes(secret) || /secret/i.test(said(b))));
     assert.ok(!logged.some((l) => l.includes(secret)));
 });
-test('the wiring: one listener, "Notifications" is not there yet, and the file is not in the repo', () => {
+test('the wiring: one listener, "Notifications" on the panel, and the file is not in the repo', () => {
     assert.strictEqual(client.listenerCount('interactionCreate'), 1);
     assert.strictEqual(typeof menu.deps.isOwner, 'function');
-    if (!menu.deps.notify) assert.ok(!idsOf(M.panel({ aiUrl: 'x', notify: Boolean(menu.deps.notify) })).includes('mn:notify'));
+    assert.strictEqual(typeof menu.deps.notify.open, 'function');
+    assert.ok(!idsOf(M.panel({ aiUrl: 'x', notify: false })).includes('mn:notify'), 'without it there is no such button');
     const file = 'xyian-bot-project/data/menu.json';
     assert.strictEqual(execFileSync('git', ['check-ignore', file], { cwd: path.join(__dirname, '..', '..'), encoding: 'utf8' }).trim(), file);
 });

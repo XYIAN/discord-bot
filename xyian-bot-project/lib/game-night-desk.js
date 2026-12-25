@@ -41,9 +41,10 @@ const isNo = (e) => e.status >= 400 && e.status < 500;
  * @param {(state: object) => boolean} deps.save   false when the write failed
  * @param {(payload: object) => Promise<object|null>} deps.tellOfficials   sendToOfficials: null when it did not get through
  * @param {() => (string|null)[]} deps.officialIds   the channels where that line can be
+ * @param {object} [deps.pings]                 who gets a ping, see lib/ping-roles-desk.js
  * @param {() => number} [deps.now]
  */
-function createGameNight({ client, channelId, state, save, tellOfficials, officialIds, now = Date.now }) {
+function createGameNight({ client, channelId, state, save, tellOfficials, officialIds, pings = null, now = Date.now }) {
     state = { on: false, real: null, preview: null, ...state };
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -71,10 +72,11 @@ function createGameNight({ client, channelId, state, save, tellOfficials, offici
         let message = state[kind].triedAt ? await findPoll(state[kind]).catch((e) => { if (late) giveUp(e); throw e; }) : undefined;
         if (!message && late) giveUp(new Error('Discord did not take it for a day'));
         if (!message) {
+            const bell = pings && kind === 'real' ? await pings.bell('game') : null;
             commit({ [kind]: { ...state[kind], triedAt: now() } });
             const round = state[kind];
             try {
-                message = await (await channelOf(round)).send({ ...G.post(round), nonce: `gn-${round.id}`, enforceNonce: true });
+                message = await (await channelOf(round)).send({ ...G.post(round, bell), nonce: `gn-${round.id}`, enforceNonce: true });
             } catch (e) {
                 if (isNo(e)) giveUp(e);
                 message = await findPoll(round);

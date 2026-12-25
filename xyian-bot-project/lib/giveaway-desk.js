@@ -53,10 +53,11 @@ const isNo = (e) => e.status >= 400 && e.status < 500;
  * @param {(text: string, options?: { act?: boolean }) => Promise<*>} deps.report   one line for the log; `act`: an official has to do something
  * @param {(who: { user: object, member: object }) => boolean} deps.mayRun   the same people who may type `!giveaway`. Asked again at every press on a preview
  * @param {(channel: object) => boolean} deps.isGeneral
+ * @param {object} [deps.pings]                        who gets a ping, see lib/ping-roles-desk.js
  * @param {() => number} [deps.now]
  * @param {(fn: Function, ms: number) => *} [deps.later]
  */
-function createGiveaways({ client, state, save, report, mayRun, isGeneral, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
+function createGiveaways({ client, state, save, report, mayRun, isGeneral, pings = null, now = Date.now, later = (fn, ms) => setTimeout(fn, ms) }) {
     if (!state || !Array.isArray(state.all) || !Array.isArray(state.drafts)) state = G.emptyState();
 
     /** Memory follows the disk: when the write fails, nothing has happened. */
@@ -157,10 +158,11 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
         return null;
     }
 
-    async function put(g) {
+    /** `allowedMentions`: whom the post pings. An edit of it never pings anybody. */
+    async function put(g, { allowedMentions = NO_PINGS } = {}) {
         mustCommit({ ...state, last: g.n, all: [...state.all, g] });
         try {
-            return posted(g.id, (await send(g, G.post(g, now()), `gw-${g.id}`)).id);
+            return posted(g.id, (await send(g, { ...G.post(g, now()), allowedMentions }, `gw-${g.id}`)).id);
         } catch (e) {
             // Discord said no, so it is not there. After any other error we look, and when it is not there yet or that fails too, tick() looks again.
             if (isNo(e)) commit(without(g.id));
@@ -445,7 +447,8 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, now =
             const draft = draftOf(id);
             if (!draft) return { answer: G.text.previewOver(), done: true };
             if (running().length >= G.LIMITS.running) return { answer: G.text.tooMany() };
-            const g = await put(G.create(draft, { n: state.last + 1, now: now() }));
+            const bell = pings && G.mayPing(draft) ? await pings.bell('giveaway') : null;
+            const g = await put(G.create(draft, { n: state.last + 1, now: now(), bell: bell?.saved }), bell || {});
             await tellOf(g, G.text.log.started(g, urlOf(g)));
             return { answer: G.text.started(g, urlOf(g)), done: true };
         },

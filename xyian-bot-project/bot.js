@@ -80,6 +80,7 @@ const { createAppCommands } = require('./lib/app-commands');
 const menuTexts = require('./lib/menu');
 const { createMenu } = require('./lib/menu-desk');
 const helpTexts = require('./lib/help');
+const { createPingRoles } = require('./lib/ping-roles-desk');
 const privateChats = require('./lib/private-chats');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
@@ -2188,6 +2189,15 @@ const client = new Client({
 });
 privateChats.hearReactions(client);
 
+// ── Pings that members pick themselves ──────────────────────────────────────
+// /notifications gives and takes the roles in lib/ping-roles.js, and the posts below ping them. Its buttons have ids with `pr:`, also the one on those posts.
+
+const pings = createPingRoles({
+    client,
+    mentionCommand: (name) => appCommands.mention(name),      // defined further down
+    typeIn: () => postTargets().general,
+});
+
 // ── Hero vote ───────────────────────────────────────────────────────────────
 // lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.
 // Off until the owner types `!herovote on`.
@@ -2198,6 +2208,7 @@ const heroVote = createHeroVote({
     state: stateStore.loadState('hero-vote', {}),
     save: (state) => stateStore.saveState('hero-vote', state),
     report: (text) => sendToAdmin({ content: clip(text) }),
+    pings,
 });
 
 function setupHeroVote() {
@@ -2216,6 +2227,7 @@ const laneReminder = createLaneReminder({
     logId: CONFIG.channels.debugLogs,
     state: stateStore.loadState('lane-reminder', {}),
     save: (state) => stateStore.saveState('lane-reminder', state),
+    pings,
 });
 
 function setupLaneReminder() {
@@ -2282,6 +2294,7 @@ const pictureVote = createPictureVote({
     download: downloadPicture,
     collect: pictureCollect,
     pages: votePages,
+    pings,
 });
 
 function setupPictureVote() {
@@ -2335,6 +2348,7 @@ const quiz = createQuiz({
     officialIds,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
     isCounted: (userId) => !isForgotten(userId),
+    pings,
     badges: {
         feedId: CONFIG.channels.achievements,
         counts: () => achievements.quizCounts(achievementState),
@@ -2384,6 +2398,7 @@ const giveaways = createGiveaways({
     save: (state) => stateStore.saveState('giveaway', state),
     report: reportOnVotes,
     mayRun: mayStartVotes,
+    pings,
     isGeneral: (channel) => isGeneralChat(channel),          // defined further down
 });
 
@@ -2403,6 +2418,7 @@ const gameNightDesk = createGameNight({
     save: (state) => stateStore.saveState('game-night', state),
     tellOfficials: sendToOfficials,
     officialIds,
+    pings,
 });
 
 function setupGameNight() {
@@ -2550,7 +2566,7 @@ function setupOpenRequests() {
 // `!help`. lib/menu.js and lib/help.js have the texts, lib/menu-desk.js the Discord half.
 
 /** More lines for `!help`, by section: see lib/help.js. `taps`: more / commands, as [name, what it does]. */
-const HELP_EXTRA = { taps: [], members: [], ai: [], contributors: [], officials: [], owner: [] };
+const HELP_EXTRA = { taps: [['notifications', 'Pick your pings']], members: [], ai: [], contributors: [], officials: [], owner: [] };
 const helpSections = ({ isOwner: owner }) => helpTexts.sections({
     mention: appCommands.mention, visionRoles: CONFIG.visionTrustedRoleNames, webPages: Boolean(votePages), extra: HELP_EXTRA,
     secret: owner ? gameNight.text.help() : null,               // for nobody else, see lib/game-night.js
@@ -2570,7 +2586,7 @@ const menu = createMenu({
     help: helpSections,
     overview: () => helpTexts.overview({ all: helpSections({ isOwner: false }), mention: appCommands.mention, legalUrl: LEGAL_URL, more: HELP_EXTRA.taps }),
     aiUrl: `https://discord.com/channels/${home.id}/${CONFIG.channels.archAi}`,
-    notify: null,
+    notify: pings,
 });
 
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
@@ -2585,10 +2601,11 @@ const DESKS = {
     'qz:': quiz,
     'gw:': giveaways,
     'mn:': menu,
+    'pr:': pings,
 };
 
 // Discord's own commands (lib/app-commands.js). Each feature brings its own list.
-const appCommands = createAppCommands({ commands: [...menu.commands] });
+const appCommands = createAppCommands({ commands: [...menu.commands, ...pings.commands] });
 
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => (appCommands.handles(i) ? appCommands.run(i) : DESKS[String(i.customId).slice(0, 3)]?.interaction(i))));
 
@@ -4212,6 +4229,7 @@ client.once('clientReady', async () => {
     }
 
     if (home.of(client)) appCommands.register(home.of(client));                 // not waited for: the bot works without them
+    pings.check();
 
     const listProblem = forgetDesk.listProblem();                                // here, because nothing gets into #debug-logs before this
     if (listProblem) console.error(listProblem);
