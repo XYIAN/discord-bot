@@ -119,7 +119,8 @@ const EVENTS = Object.freeze([
 
     // Week 3
     {
-        // A change to the rewards, not an opening: no source says the event itself is on that day.
+        // A change to the rewards, not an opening. The event starts again every 4 weeks since 25 April 2026, and counted on
+        // from there a run starts on this day too, but no post prints that, so nothing here says so.
         name: 'New Island Treasure Hunt rewards', start: '2027-01-02', end: null, told: 'always',
         why: 'the next time you play it, popular hero shards and Artifacts need fewer points.',
         source: ADVICE, knowledge: 'game_modes.events.island_treasure_hunt',

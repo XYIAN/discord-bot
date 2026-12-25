@@ -52,7 +52,8 @@ test('the recruitment bullets state both power minimums', () => {
         assert.ok(out.includes(g.power), `recruitment post is missing ${g.power}`);
         assert.ok(out.includes(g.name), `recruitment post is missing ${g.name}`);
     }
-    assert.ok(out.includes(`${SHARED.donations}x minimum`), 'missing the donation minimum');
+    assert.ok(out.includes(`Daily donations in Guild Research — ${SHARED.donations}x minimum`), 'missing the donation minimum');
+    assert.strictEqual(out.match(/research/gi).length, 1, 'research is asked for a second time: it is the same as donating');
     assert.ok(out.includes(SHARED.monsterInvasionAlias), 'missing the MI alias');
 });
 test('the short lines in the welcome DM state both power minimums, with guild ids', () => {
@@ -208,6 +209,7 @@ test('the knowledge base states the exception INSIDE each guild power line, not 
 test('the knowledge base states the SAME donation minimum as the code', () => {
     assert.ok(new RegExp(`${SHARED.donations}x minimum`).test(reqs.shared_activity),
         `shared_activity does not state ${SHARED.donations}x donations: ${reqs.shared_activity}`);
+    assert.match(reqs.shared_activity, /research are the same thing/, 'donations and research read like two duties again');
 });
 test('the knowledge base names Monster Invasion and its alias', () => {
     assert.ok(/Monster Invasion/i.test(reqs.shared_activity));

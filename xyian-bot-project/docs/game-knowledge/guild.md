@@ -79,7 +79,7 @@ A grid of unlockable nodes, each with 5 levels (Lv 1–5). Each node grants a bu
 
 - **Personal contribution shown** — "Your Weekly Contribution: 2,500"
 - **Personal weekly ranking** — "Your Weekly Ranking: 13"
-- **Guild Rankings** button — global guild leaderboards
+- **Guild Rankings** button — guild leaderboards. The guild power ranking covers your server range (not global: corrected 24 December 2026 from the official posts)
 - Currencies shown: 2.37M (gold) + 22.97K (gems)
 
 #### How research nodes work
@@ -157,7 +157,7 @@ A **guild-wide boss raid** where members collectively damage a single boss for t
 
 ### Guild Ranking (separate leaderboard)
 
-Monster Invasion has a **global guild ranking** based on total guild damage (sum across all members) for each daily boss rotation. Rewards are sent via mail at the end of each round.
+Monster Invasion has a **guild ranking** against the guilds of your server range (not global: corrected 24 December 2026 from the official posts) based on total guild damage (sum across all members) for each daily boss rotation. Rewards are sent via mail at the end of each round.
 
 #### Snapshot of leaderboard (player's bracket)
 
@@ -453,6 +453,7 @@ Tied directly to the [Camp & Mystlings](camp_mystlings.md) system. The Mystling 
   & research 2x, daily guild donations 2x, active in Discord. *(Historic: 2M+ until
   2026-08-06, then 6M+ for both guilds; the daily requirement was recorded as a bargain
   rather than a donation, which was wrong — those are different systems.)*
+  **Update 2026-12-24:** donations and research are the same thing, 2 a day in all (XYIAN).
   **Update 2026-09-07:** ProjectXY lowered to **4M+** (XYIAN OFFICIAL stays 8M+).
 
 ## Open questions

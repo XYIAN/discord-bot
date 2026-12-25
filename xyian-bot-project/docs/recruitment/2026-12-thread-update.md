@@ -16,6 +16,8 @@ opened 2026-09-07. Power numbers come from `lib/guild-requirements.js`.
 - Title: `XYIAN [XY] - GL-1471 - [Range 1471-1480] - 15M+ Power - ID 213797 - Arch AI Creator`
 - Body, three places: the line under the heading, the first line of
   "The XYIAN Standard", and the last line.
+- The line about daily guild research goes, and the one about donations becomes
+  "**Donations in Guild Research:** 2/day minimum". They are one duty (Kyle, 24 December 2026).
 
 ## 2. One reply
 

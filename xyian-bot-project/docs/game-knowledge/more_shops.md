@@ -130,6 +130,8 @@ All show "Purchases left: 6" — fixed event-cycle limit:
 - Life Essence (Sold Out)
 
 > **Naming note:** These are weapon skin names, not character names. Each skin is tied to a gear set (Griffin / Dragoon / Oracle) — see [gear.md](gear.md) for the skin system mechanics. The Reforger Shop is where you upgrade existing skins into higher-rarity variants.
+>
+> **Corrected 24 December 2026:** the Hero Skin Shop tab has character skins, and the weapon skins are in the Reforger Shop. For Lightning Essence, Abyssal Guide, Illusion Essence, Ice Diva, Seraduckus, Duckoola and Waddla it is not known which of the two they are.
 
 ### Reforger Shop
 
