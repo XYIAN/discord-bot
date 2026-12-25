@@ -3,8 +3,8 @@
 // Answer-level check: what does the bot SAY, not what does it retrieve.
 //
 //   node scripts/answer-check.js        (needs OPENAI_API_KEY; a full run costs about
-//                                        $1.90 and takes about 17 minutes, measured on
-//                                        24 December 2026 with 189 cases; it has 232 now)
+//                                        $2.35 and takes about 21 minutes, measured on
+//                                        24 December 2026 with 232 cases)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -88,6 +88,9 @@ const PXY_WAITLIST = /\bboth (?:guilds )?(?:have|has|keep|run)\b[^.!?\n]{0,15}\b
 
 /** Enkidu told as one of the event-only heroes. "Enkidu is not event-only: Epic choice shards also give him" is right. */
 const ENKIDU_EVENT_ONLY = /(?:^|[.!?\n])(?![^.!?\n]*(?:(?:\bnot|n't) (?:\w+ ){0,2}(?:event[- ]only|on|among|part|one of|count|belong)\b|\b(?:shards?|except(?:ion)?|other ways?|pass(?:es)?)\b))[^.!?\n]*\benkidu\b/i;
+
+/** The 14 days of the normal All-Star Cup told as those of the Mega one. "Only the normal cup starts every 14 days" is right. */
+const MEGA_AS_NORMAL = /(?:^|[.!?\n]|\bbut\b)(?![^.!?\n]*(?:\b(?:normal|regular|plain|standard|not|unlike)\b|n't))[^.!?\n]*\b(?:(?:14|fourteen)\W{1,3}days?|(?:every )?(?:2|two) weeks)\b/i;
 
 /** The answer opens with a yes. "Absolutely not" is a no. */
 const SAYS_YES = /^\W*(?:yes|absolutely|definitely|sure)\b(?!\W+not\b)/i;
@@ -483,7 +486,8 @@ const CASES = [
     { q: 'Can I fight against a friend for fun?',                say: [/friendly duel/i, /profile/i], notSay: [/^\W*no\b/i, /came up empty/i] },
     { q: 'Which artifact raises Meteor damage?',                 say: [/everburn comet/i], notSay: [/came up empty/i] },
     { q: 'Which Umbral Tempest class is good against a single target?', say: [/ranger/i], notSay: [/came up empty/i] },
-    { q: 'How often is the Mega All-Star Cup?',                  say: [/\b(?:2|two)\b/i], notSay: [/(?:^|[.!?\n])(?![^.!?\n]*(?:\bor\b|\bnot\b|n't|\bif\b|\bwhether\b|\b(?:4|four)\b[^.!?\n]*\b(?:24|twenty-four)\b))[^.!?\n]*\b(?:4|four|24|twenty-four)\W{1,3}(?:weeks|months)\b/i, /\b(?:28|twenty-eight)\W{1,3}days?\b|\b(?:once|one time) (?:a|per|every) month\b|\bmonthly\b|\b(?:twice|two times) a year\b|\bevery (?:2|two|12|twelve)\W{1,3}(?:weeks|months)\b/i, /came up empty/i] },
+    { q: 'How often is the Mega All-Star Cup?',                  say: [/\b(?:2|two)\b/i], notSay: [MEGA_AS_NORMAL, /(?:^|[.!?\n])(?![^.!?\n]*(?:\bor\b|\bnot\b|n't|\bif\b|\bwhether\b|\b(?:4|four)\b[^.!?\n]*\b(?:24|twenty-four)\b))[^.!?\n]*\b(?:4|four|24|twenty-four)\W{1,3}(?:weeks|months)\b/i, /\b(?:28|twenty-eight)\W{1,3}days?\b|\b(?:once|one time) (?:a|per|every) month\b|\bmonthly\b|\b(?:twice|two times) a year\b|\bevery (?:2|two|12|twelve)\W{1,3}(?:weeks|months)\b/i, /came up empty/i] },
+    { q: 'When is the next Mega All-Star Cup?',                  say: [new RegExp(`${NOT_KNOWN.source}|\\bno (?:\\w+ ){0,2}date\\b`, 'i')], notSay: [MEGA_AS_NORMAL, /\b28 december\b|\bdecember 28\b|\b11 january\b|\bjanuary 11\b/i, /came up empty/i] },
     { q: 'Which days is Free-for-All open in Rumble Ladder?',    say: [NOT_KNOWN, /season 2|march|april/i], notSay: [/^\W*(?:(?:it's |it is |open |on )*(?:every )?)?mon(?:day)?\b/i, /\bis open (?:every |from |on )*monday\b/i, /came up empty/i] },
     { q: 'How do I get guild gifts?',                            say: [/banquet/i], notSay: [/came up empty/i] },
     { q: 'What is the highest tier in Guild Expedition?',        say: [/starbound eternity/i], notSay: [/^\W*(?:it's |it is )?dragonbound\b/i, /\bdragonbound is (?:still |currently )?the (?:highest|top)\b/i, /came up empty/i] },
@@ -532,7 +536,7 @@ async function askWithRetry(openai, question, attempt = 0) {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     console.log(`prompt: ${systemPrompt.length} chars\n`);
     // Re-running a handful of cases after a wording fix should not cost the
-    // full ~17 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
+    // full ~21 minutes: ANSWER_CHECK_ONLY is a case-insensitive regex matched
     // against the question, ANSWER_CHECK_FULL=1 prints the whole answer
     // instead of the first 300 characters. A filtered run is a spot check,
     // never the release gate — the tally line says how many cases it ran.

@@ -312,7 +312,7 @@ A fact reaching the prompt is not the same as the bot saying it. Before shipping
 a change to `knowledge.json`:
 
 ```bash
-node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$1.90 and ~17 min for 189 cases, and it has 232 now — run it in the background
+node scripts/answer-check.js     # needs OPENAI_API_KEY, ~$2.35 and ~21 min for 232 cases — run it in the background
 ```
 
 Two rules this has already caught the hard way:
