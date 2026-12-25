@@ -229,6 +229,24 @@ function calendarLines(now, events = EVENTS) {
     return lines;
 }
 
+/** The last day on which anybody may still say that it is on. */
+function lastDay(e) {
+    if (e.end !== null) return parseDay(e.end);
+    return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
+}
+/** What is on or still to come. Of a weekly event only the present or next round. */
+function notOver(day, events) {
+    const next = new Set();
+    return events.filter((e) => lastDay(e) >= day && (!e.round || (!next.has(e.name) && next.add(e.name))));
+}
+
+/** For the list that members can open: { on, next }, each the first one first. A change that stays is only news for as long as an event without an end. */
+function nowAndNext(now, events = EVENTS) {
+    const day = Math.floor(now / DAY_MS), old = (e) => e.told === 'always' && parseDay(e.start) + STARTED_DAYS < day;
+    const shown = notOver(day, events.filter((e) => parseDay(e.start) !== null)).filter((e) => !old(e)).sort((a, b) => a.start.localeCompare(b.start));
+    return { on: shown.filter((e) => parseDay(e.start) <= day), next: shown.filter((e) => parseDay(e.start) > day) };
+}
+
 /**
  * The same events for the AI, which cannot be trusted to compare two dates: what has started and what has not is worked
  * out here. Of a weekly event only the present or next round. Returns [] when there is nothing to say.
@@ -236,13 +254,7 @@ function calendarLines(now, events = EVENTS) {
 function eventStatus(now, events = EVENTS) {
     const day = gameDay(now);
     const withYear = (iso) => `${dayLabel(parseDay(iso))} ${iso.slice(0, 4)}`;
-    const lastDay = (e) => {
-        if (e.end !== null) return parseDay(e.end);
-        return e.told === 'always' ? Infinity : e.told ? parseDay(e.told) : parseDay(e.start) + STARTED_DAYS;
-    };
-    const over = (e) => lastDay(e) < day;
-    const next = new Set();
-    const shown = events.filter((e) => !over(e) && (!e.round || (!next.has(e.name) && next.add(e.name))));
+    const shown = notOver(day, events);
     const started = shown.filter((e) => parseDay(e.start) <= day);
     const list = (some, word) => some.map((e) => `${e.name} (${word} ${withYear(e.start)}${e.end ? ` until ${withYear(e.end)}` : e.told === 'always' ? '' : ', end not announced'})`).join(', ');
     const coming = shown.filter((e) => !started.includes(e));
@@ -256,4 +268,4 @@ function sentence(text) {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-module.exports = { EVENTS, calendarLines, eventStatus, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };
+module.exports = { EVENTS, calendarLines, eventStatus, nowAndNext, phaseOf, gameDay, parseDay, dayLabel, longDayLabel, sentence, SOON_DAYS, RECENT_DAYS, STARTED_DAYS };

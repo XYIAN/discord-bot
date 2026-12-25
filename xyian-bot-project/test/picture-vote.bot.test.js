@@ -39,6 +39,7 @@ for (const name of ['https', 'http']) { const mod = require(name); mod.request =
 
 // What bot.js hands to the vote, for the parts that only show hours before a vote closes.
 const desk = require('../lib/picture-vote-desk'), { createPictureVote } = desk;
+const { helpAbout } = require('./fixtures/help');
 let wiring;
 desk.createPictureVote = (deps) => createPictureVote(wiring = deps);
 
@@ -649,13 +650,11 @@ test('the last call goes where the daily reset goes, and the officials are asked
     assert.deepStrictEqual(wiring.officialIds(), [ROUNDTABLE, DEBUG]);
 });
 
-test('!help names it for members and admins, and still fits in an embed', async () => {
-    for (const [who, options] of [['ana', MEMBER], ['mia', MOD], ['ben', ADMIN], ['owner', ADMIN]]) {
-        const help = (await say(who, '!help', options)).reply.embeds[0].data.description;
-        for (const part of ['!picvote history', '!picvote new', '!picvote edit', '!picvote hide']) assert.ok(help.includes(part), `${who}: ${part}`);
-        assert.match(help, /`!picvote start [^`]*` \+ pictures — Post one right away/, `${who}: start is no setup`);
-        assert.ok(help.length <= 4096, `${who}: ${help.length} characters`);
-    }
+test('!help names it for members and officials', () => {
+    const { members, officials } = helpAbout(/!picvote/);
+    assert.ok(members.join().includes('!picvote history'));
+    for (const part of ['!picvote new', '!picvote edit', '!picvote hide']) assert.ok(officials.some((l) => l.includes(part)), part);
+    assert.match(officials.join('\n'), /`!picvote start [^`]*` \+ pictures: Post one right away/, 'start is no setup');
 });
 
 test('the vote only ever writes its own state file, never the knowledge base or the hero vote', () => {

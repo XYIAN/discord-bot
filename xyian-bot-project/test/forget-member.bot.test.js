@@ -15,6 +15,7 @@ const { Client, Collection } = require('discord.js');
 const { ID, ANA, BEN, CAL, SAMPLES } = require('./fixtures/forget-member');
 const { markOf } = require('../lib/forget-member');
 const { NAMELESS } = require('../lib/contributions');
+const { helpAbout } = require('./fixtures/help');
 
 const HOME = path.join(__dirname, '..'), OWNER = ID(8), BOT = ID(7), STRANGER = ID(6), GONE = ID(5);
 Object.assign(process.env, { OPENAI_API_KEY: 'test', DISCORD_TOKEN: 'test', OWNER_ID: OWNER, PORT: '0', CONTRIBUTORS: `c1=${ANA}:ana_name, c2=${BEN}:ben_name` });
@@ -222,14 +223,10 @@ test('a bot, the owner, no member, a wrong word, and Discord not answering: a se
     assert.match(await forget(`<@${ANA}> back`), /counted already/);
     assert.deepStrictEqual(everything(), before);
 });
-test('!help names the command, and is within every limit Discord has for an embed', async () => {
-    const [{ embeds: [embed] }] = await say(OWNER, '!help', { channel: LAB });
-    const { title, description, fields, footer } = embed.toJSON ? embed.toJSON() : embed;
-    assert.match(JSON.stringify(fields), /!forget @user real/);
-    assert.ok(description.length <= 4096, `description: ${description.length}`);
-    for (const { name, value } of fields) assert.ok(value.length <= 1024 && name.length <= 256, `${name}: ${value.length}`);
-    const all = [title, description, footer.text, ...fields.flatMap((f) => [f.name, f.value])].reduce((n, text) => n + text.length, 0);
-    assert.ok(all <= 6000, `all together: ${all}`);
+test('!help names the command, for the owner', () => {
+    const lines = helpAbout(/!forget/);
+    assert.deepStrictEqual(Object.keys(lines), ['owner']);
+    assert.match(lines.owner.join(), /`!forget @user`: .*`!forget @user real` deletes it/);
 });
 test('looking shows every place and changes nothing', async () => {
     const text = await forget(`<@${ANA}>`);

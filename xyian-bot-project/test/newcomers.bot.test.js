@@ -80,6 +80,8 @@ test('a new member: the role, the post with the 🤖, the line in #cross-server,
     const [post, ...more] = sentTo(GENERAL);
     assert.strictEqual(more.length, 0);
     assert.match(post.embeds[0].description, /<@31>/);
+    assert.deepStrictEqual(post.components, [require('../lib/menu').welcomeRow()], 'the button that opens the menu');
+    assert.ok(sentTo(chatOf('31')).every((b) => !b.components?.length), 'and none in the private message');
     const { id } = newestIn(GENERAL);
     assert.ok(robotUnder(GENERAL, id) && saved[TRACKED].includes(id));
     assert.deepStrictEqual(sentTo(CROSS).map((b) => [b.content, b.allowed_mentions]), [[hello('31'), { users: ['31'] }]]);
@@ -107,7 +109,7 @@ test('the message Discord writes when somebody joins is not theirs; the first on
 test('the post got through but the answer was lost: nobody is told it failed, and the 🤖 a member adds there works at once', async () => {
     first = (call, body) => {
         if (call !== `POST /channels/${GENERAL}/messages`) return;
-        messages['7100'] = { id: '7100', channel_id: GENERAL, type: 0, content: '', author: elder, embeds: JSON.parse(JSON.stringify(body.embeds)) };
+        messages['7100'] = { id: '7100', channel_id: GENERAL, type: 0, content: '', author: elder, embeds: JSON.parse(JSON.stringify(body.embeds)), components: JSON.parse(JSON.stringify(body.components)) };
         throw new DOMException('This operation was aborted', 'AbortError');
     };
     await joins('33');
@@ -210,11 +212,9 @@ test('Discord does not let the bot give the role: the member hears whom to ask',
     assert.deepStrictEqual(sentTo(DISCUSSION).map(words), [intake.robotAnswer('failed', 'AI Enabled')]);
     assert.ok(logged.some((l) => /❌ AI role for m50.*Missing Permissions/.test(l)));
 });
-test('!help names a way to get access that always works, and still fits', async () => {
+test('!help names a way to get access that always works', async () => {
     await says('48', '!help');
-    const help = words(sentTo(CROSS)[0]);
-    assert.match(help, /No access\? Type 🤖 in #community-ai-discussion/);
-    assert.ok(help.length <= 4096, `${help.length} characters`);
+    assert.match(JSON.stringify(sentTo(CROSS)[0].components), new RegExp(`No access\\? Type 🤖 in <#${DISCUSSION}>`));
 });
 test('500 newer messages with a 🤖 do not push out the pinned ones', async () => {
     assert.strictEqual(saved[TRACKED].length, 500);

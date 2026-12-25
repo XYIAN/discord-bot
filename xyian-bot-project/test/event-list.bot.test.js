@@ -19,6 +19,7 @@ const { execFileSync } = require('child_process');
 const NEVER_ON = process.argv[2] === 'off';
 const { Client, Collection } = require('discord.js');
 const stateStore = require('../lib/state-store');
+const { helpAbout } = require('./fixtures/help');
 
 const DEBUG = '1424329611969433703', TESTING = '1429497007814479903', GENERAL = 'general-id', US = '7'.repeat(18), ELDER = '9'.repeat(18);
 const saved = {};
@@ -125,17 +126,8 @@ test('on: saved in its own file, brought in line at once, one line in #debug-log
     assert.deepStrictEqual(list.map((e) => e.name), ['Movie night']);
     assert.strictEqual(saved['event-list'].enabledAt, null);
 });
-test('!help: one short line, in the part for the owner and nowhere else, because other new commands need room too', async () => {
-    const { description, fields, title, footer } = (await say('ana', '!help')).reply.embeds[0].data;
-    const owner = fields.find((f) => f.name === 'Owner only');
-    const lines = [description, ...fields.map((f) => f.value)].join('\n').split('\n').filter((l) => /!events|event list/i.test(l));
-    assert.deepStrictEqual(lines, ['`!events` — The game\'s events in the server\'s event list (also `preview`, `on`, `off`)']);
-    assert.ok(owner.value.split('\n').includes(lines[0]));
-    assert.ok(owner.value.length <= 1024, `${owner.value.length} characters`);
-    assert.ok(description.length <= 4096, `${description.length} characters`);
-    const all = [title, description, footer.text, ...fields.flatMap((f) => [f.name, f.value])].join('').length;
-    assert.ok(all <= 6000, `${all} characters`);         // Discord's limit for all of an embed together
-    quiet.log(`    (${owner.value.length} of 1024 characters in the owner's part, ${all} of 6000 in all)`);
+test('!help: one line, for the owner and nowhere else', () => {
+    assert.deepStrictEqual(helpAbout(/!events|event list/i), { owner: ['`!events`: The game\'s events in the server\'s event list (also `preview`, `on`, `off`)'] });
 });
 test('its file is never committed', () => {
     const file = 'xyian-bot-project/data/event-list.json';

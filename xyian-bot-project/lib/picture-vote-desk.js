@@ -873,6 +873,12 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return last ? P.result({ ...last, pictures: [], page: web.linkOf(last.id) }) : P.text.noneYet();
     }
 
+    /** The answer to `!picvote` with a button that leads to the open vote, for /vote. */
+    function overview() {
+        const vote = state.open.find((v) => !v.test && v.messageId && now() < v.closesAt), answer = collect.withLine(status());
+        return vote ? { ...answer, components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Go to the vote', url: urlOf(vote) }] }] } : answer;
+    }
+
     /** Who may use what. `page` is only there when there are pages. */
     const needed = web.on ? { ...NEEDS, page: 'admin' } : NEEDS;
     function split(argText) {
@@ -1147,7 +1153,7 @@ function createPictureVote({ client, channelId, state, save, report, download, i
         return vote ? urlOf(vote) : (state.past.find((p) => p.id === id) || {}).url || null;
     }
 
-    return { tick, command, interaction, voteFrom, needs: (argText) => needed[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
+    return { tick, command, interaction, overview, voteFrom, needs: (argText) => needed[split(argText).action] || null, openVote: () => P.openForReset(state, now()) };
 }
 
 module.exports = { createPictureVote };

@@ -27,6 +27,9 @@ stateStore.loadState = (name, defaults) => defaults;
 let client, desk, later = 0;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const deskModule = require('../lib/game-night-desk'), create = deskModule.createGameNight;
+const menuModule = require('../lib/menu-desk'), { createMenu } = menuModule;
+let menuDeps;
+menuModule.createMenu = (deps) => { menuDeps = deps; return createMenu(deps); };
 deskModule.createGameNight = (deps) => (desk = create({ ...deps, now: () => Date.now() + later }));
 const quiet = {}; for (const k of ['log', 'warn']) { quiet[k] = console[k]; console[k] = () => {}; }
 require('../lib/home-server').id = 'g';                 // the server these tests play in
@@ -83,28 +86,18 @@ test('for everybody else it is a word the bot does not know, in every channel an
     assert.deepStrictEqual(saved['game-night'], { on: true, real: null, preview: null });
     await say('owner', '!executeorder66 off');
 });
-test('!help names it to the owner only, and only in #debug-logs and #beta-testing', async () => {
-    const help = async (who, channel, held = []) => reply(await say(who, '!help', { channel, held })).embeds[0].toJSON();
-    const names = (embed) => JSON.stringify(embed).includes('executeorder66');
-    for (const [who, held] of Object.entries(PEOPLE)) for (const channel of Object.keys(channels)) if (channel !== VOTES) assert.ok(!names(await help(who, channel, held)), who);
-    for (const channel of [GENERAL, ARCH_AI, GUILD, OFFICIALS]) assert.ok(!names(await help('owner', channel)), `${channels[channel].name}: more people than the owner read there`);
-    const embed = await help('owner', BETA);
-    assert.ok(names(embed) && names(await help('owner', DEBUG)));
-    const { permissionsFor } = channels[BETA];
-    channels[BETA].permissionsFor = channels[GENERAL].permissionsFor;
-    assert.ok(!names(await help('owner', BETA)), 'nor there, should it ever be opened for everybody');
-    channels[BETA].permissionsFor = permissionsFor;
-    assert.ok(embed.description.length <= 4096, `${embed.description.length} characters`);
-    assert.ok(embed.fields.every((f) => f.name.length <= 256 && f.value.length <= 1024));
-    assert.ok([embed.title, embed.description, embed.footer.text, ...embed.fields.flatMap((f) => [f.name, f.value])].join('').length <= 6000);
+test('!help names it nowhere, not even for the owner', async () => {
+    const all = [];
+    for (const [who, held] of [...Object.entries(PEOPLE), ['owner', []]]) for (const channel of [BETA, DEBUG, GENERAL, ARCH_AI, GUILD, OFFICIALS]) all.push(JSON.stringify(reply(await say(who, '!help', { channel, held })).components));
+    assert.strictEqual(new Set(all).size, 1, 'the same for everybody, wherever it is typed');
+    assert.ok(!/executeorder66|secret/i.test(all[0]));
 });
-test('in !help it is one short line at the end of the owner\'s commands, and all the rest is what everybody sees', async () => {
-    const help = async (who, channel) => ({ ...reply(await say(who, '!help', { channel })).embeds[0].toJSON(), timestamp: null });
-    const line = text.help(), everybody = await help('ana', BETA);
+test('it is one short line at the end of the owner\'s section, which only opens for the owner, and all the rest is what everybody can read', () => {
+    const line = text.help(), linesOf = (isOwner) => Object.fromEntries(Object.entries(menuDeps.help({ isOwner })).map(([key, { blocks }]) => [key, blocks.flatMap((b) => b.lines)]));
     assert.ok(typeof line === 'string' && !line.includes('\n') && line.length <= 100 && line.includes('executeorder66') && /secret/.test(line), String(line));
-    for (const channel of [GENERAL, ARCH_AI, GUILD, OFFICIALS]) assert.deepStrictEqual(await help('owner', channel), everybody);
-    everybody.fields.find((f) => f.name === 'Owner only').value += `\n${line}`;
-    for (const channel of [BETA, DEBUG]) assert.deepStrictEqual(await help('owner', channel), everybody);
+    const everybody = linesOf(false), owner = linesOf(true);
+    assert.ok(!JSON.stringify(everybody).includes('executeorder66'));
+    assert.deepStrictEqual(owner, { ...everybody, owner: [...everybody.owner, line] });
 });
 test('the owner: off at first, then one poll in #community-votes, and the link the second time', async () => {
     const early = await say('owner', '!executeorder66');

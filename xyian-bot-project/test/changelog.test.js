@@ -8,7 +8,7 @@
 // entries were written as prose. The bug was silent — the deploy log said
 // "no changelog entries" and that read like a statement of fact.
 const assert = require('assert');
-const { parseChangelog, linesForVersion, linesFromSection } = require('../lib/changelog');
+const { parseChangelog, linesForVersion, linesFromSection, isPosted } = require('../lib/changelog');
 
 let passed = 0;
 function test(name, fn) {
@@ -181,6 +181,21 @@ test('ignores a hyphen that is not a list marker', () => {
     // "-5% damage" must not be mistaken for a bullet.
     const r = linesFromSection('## [1.0.0] - x\n\n-5% damage on this build\n');
     assert.deepStrictEqual(r.blocks, [{ kind: 'prose', text: '-5% damage on this build' }]);
+});
+
+console.log('isPosted: are the notes of this version in the channel?');
+const posted = (version, { author = 'elder', title = `📦 XYIAN Bot v${version}` } = {}) => ({ author: { id: author }, embeds: [{ title }] });
+const isThere = (messages, version = '3.6.1') => isPosted(messages, { version, botId: 'elder' });
+test('found under older ones that were posted by hand later (issue #88)', () => {
+    assert.ok(isThere([posted('3.2.0'), posted('3.1.0'), posted('3.6.1'), posted('3.6.0')]));
+    assert.ok(isThere([posted('3.6.1')]));
+});
+test('not there: never posted, only a number that starts the same, somebody else wrote it, or something else', () => {
+    assert.ok(!isThere([]));
+    for (const other of ['3.6.10', '3.6.0', '13.6.1', '3.6.11']) assert.ok(!isThere([posted(other)]), other);
+    assert.ok(!isThere([posted('3.6.1')], '3.6.10'));
+    assert.ok(!isThere([posted('3.6.1', { author: 'a member' })]));
+    assert.ok(!isThere([{ author: { id: 'elder' }, embeds: [] }, { author: { id: 'elder' } }, posted('', { title: undefined }), { author: { id: 'elder' }, embeds: [{ description: 'v3.6.1' }] }]));
 });
 
 console.log('the real CHANGELOG.md');
