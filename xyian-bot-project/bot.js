@@ -621,7 +621,7 @@ function autoKey(text, fallbackId) {
 //     addfact). Pre-existing curated entries (objects with skill_levels etc.)
 //     remain valid — knowledgeAsText() prefers .text when present and falls
 //     back to JSON-serializing the structured shape.
-const creditOf = (by) => `${by} (via suggestion)`;
+function creditOf(by) { return `${by} (via suggestion)`; }
 /** The fact that came from this suggestion, wherever it was put: { locator, remove }, or null. remove() returns what puts it back. */
 function factFrom({ text, by, approved_locator: at }) {
     if (!text) return null;
