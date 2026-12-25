@@ -71,7 +71,7 @@ Put `Closes #<n>` into the pull request that finishes it.
   the service. A red run after a push means production is already running it.
 - `node xyian-bot-project/scripts/answer-check.js` — asks the REAL model the real
   questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$1.90 and ~17
-  minutes for 189 cases (it paces itself under the 2M/min token limit) — run
+  minutes for 189 cases, and it has 224 now (it paces itself under the 2M/min token limit) — run
   it in the background and read the log. **Run it before
   shipping any change to `data/knowledge.json` or to a prompt.** Every other
   test checks what was RENDERED into the prompt; only this checks what the bot

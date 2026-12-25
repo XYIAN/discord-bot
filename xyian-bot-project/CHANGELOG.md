@@ -4,6 +4,13 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.61.2] - 2026-12-24
+### Arch AI has now read every official game update since August 2025
+- 📦 **Treasure Rush opens on 26 December.** Ask how Priority Draw works: it keeps somebody else from taking the last big prize after you have drawn a lot.
+- 🚢 **Ask about the ships (Airship Trade), Guild Raid, Football Rumble and the Mega All-Star Cup.** Until now the bot said that it did not know the rules. No date is announced for when the ships come back.
+- ⭐ **New answers for your heroes and gear:** how many shards each star of a Legendary hero costs, what you need to swap your whole gear set for free, how to undo Godforge, and which skin belongs to which hero.
+- 🔧 **Some old answers were wrong and are fixed.** A new All-Star Cup starts every 14 days. The Dragoon change in September was a buff. The Monster Invasion ranking is only for your server range.
+
 ## [3.61.1] - 2026-12-24
 ### Arch AI has new answers, most of them from players here
 - 🔧 **Four answers were wrong or misleading. They are fixed.** Your gear does not count in Shackled Jungle. The rating there is not your total Power. After the Dragoon Crossbow, Godforge the Amulet if you wear all six Dragoon pieces, or the Helmet in a mixed set. And Enkidu is not only from an event: Epic choice shards work too.

@@ -157,7 +157,7 @@ A **guild-wide boss raid** where members collectively damage a single boss for t
 
 ### Guild Ranking (separate leaderboard)
 
-Monster Invasion has a **global guild ranking** based on total guild damage (sum across all members) for each daily boss rotation. Rewards are sent via mail at the end of each round.
+Monster Invasion has a **guild ranking** against the guilds of your server range (not global: corrected 24 December 2026 from the official posts) based on total guild damage (sum across all members) for each daily boss rotation. Rewards are sent via mail at the end of each round.
 
 #### Snapshot of leaderboard (player's bracket)
 
