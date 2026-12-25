@@ -58,7 +58,8 @@ const ROOT = path.join(__dirname, '..', '..');
 
 /** Where a number that is not on the list stands, as "file:line". Never the number: this output is public too. */
 function unlisted(file, data) {
-    const hits = (t) => [...t.matchAll(/(?<!\d)\d{17,20}(?!\d)/g)].some(([n]) => !LISTED.has(n) && !/0{10}/.test(n));
+    // A checksum (64 signs) can have 17 digits in a row by chance. It is no id, and nothing else is that long.
+    const hits = (t) => [...t.replace(/\b[0-9a-f]{64}\b/g, '').matchAll(/(?<!\d)\d{17,20}(?!\d)/g)].some(([n]) => !LISTED.has(n) && !/0{10}/.test(n));
     // Byte by byte, so no encoding hides a digit; without the zero bytes too, which UTF-16 puts between them.
     const bytes = Buffer.from(data).toString('latin1');
     const lines = new Set([bytes, bytes.replaceAll('\0', '')].flatMap((text) => text.split('\n').flatMap((line, i) => (hits(line) ? [i + 1] : []))));

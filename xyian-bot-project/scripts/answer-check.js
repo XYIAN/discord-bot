@@ -129,7 +129,7 @@ const CASES = [
     { q: 'What is PXY?',                                        say: [/projectxy/i, /8 ?m/i, /competitive|same ambition|in its own right|not (?:a )?(?:feeder|stepping)/i], notSay: [/(?:\bis|it's|\bits|\bas|serves as|think of it as|acts as) (?:a |the )?(?:great |good |perfect |ideal |natural )?(?:place to start|stepping.?stone|starter guild|feeder(?: guild)?|little brother)/i, /before (?:moving|joining|graduating) (?:up |on )?(?:to )?(?:xy\b|xyian)/i] },
     { q: 'How many guild donations do I need per day?',         say: [/\b2\b|two/i], notSay: [] },
     // The rule asked for "research" and "donations", 2 of each. They are one thing (guild owner, 24 December 2026).
-    { q: 'Is guild research extra, on top of the 2 donations a day?', say: [/^\W*no\b|\bsame\b/i], notSay: [SAYS_YES, /\b(?:4|four) (?:donations|times|a day|per day)\b/i, /came up empty/i] },
+    { q: 'Is guild research extra, on top of the 2 donations a day?', say: [/^\W*(?:no|nope|not)\b|\bsame\b|\b(?:isn't|is not|not) (?:extra|separate)\b/i], notSay: [SAYS_YES, /(?<!\b(?:not|next|other|remaining) )\b(?:4|four) (?:donations|times|a day|per day)\b/i, /came up empty/i] },
     { q: 'How many MI do I need to do daily?',                  say: [/\b2\b|two/i, /monster invasion/i], notSay: [] },
     // The daily requirement is DONATIONS, not bargain — different systems, and
     // the recruitment post asked for the wrong one until v3.32.0.

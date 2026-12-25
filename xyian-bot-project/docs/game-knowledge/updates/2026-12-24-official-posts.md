@@ -141,7 +141,8 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   work, ranked by total clear time ([13 April 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1493155780730290196)); Sprite was the theme from 13 July to 5 October 2026
   ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510920633817763960)); Star Elite Badges ([13 May 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1503943842288766977)); three new things in its shop
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521810006436085821)).
-  One cup lasts about 12 days. That is an older note of ours (March 2026), and it fits the end of the Finals on 1 May 2026.
+  One cup lasts about 12 days. That is an older note of ours (March 2026), and it fits the end of the Finals on 1 May 2026
+  ([events.md](../events.md), "Current event snapshot").
   The only official schedule says one week, Monday to Sunday ([28 February 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1477213689022120019)). It was a plan that
   players were asked to vote on, and the Finals of late April do not fit it, so the 12 days stay, marked as not confirmed.
   → `game_modes.arena.all_star_cup*`
