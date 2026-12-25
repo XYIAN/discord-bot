@@ -17,7 +17,7 @@ could hear that something was coming that had already come.
 | Season 4 began on 31 August 2026 | Official patch notes, 28 August 2026 (`update-2026-08-28-official.json`) |
 | A new season with the Plant class begins on 16 November (UTC) | Halloween update notice, captured 3 November 2026 ([transcript](2026-11-03-halloween-update.md)) |
 | Airship Trade opens on 19 October (UTC) | Notice captured 15 October 2026 ([transcript](2026-10-15-airship-trade.md)) |
-| Airship Trade is open | The notice of 3 November adds a feature to its Guild Airships, and XYIAN names airship rewards on 22 December ([event guides](2026-12-22-event-guides.md)) |
+| ~~Airship Trade is open~~ **Wrong, corrected on 24 December:** it is switched off at the moment. See "Airship Trade" in [the record of 24 December](2026-12-24-official-posts.md#airship-trade) | The notice of 3 November adds a feature to its Guild Airships, and XYIAN names airship rewards on 22 December ([event guides](2026-12-22-event-guides.md)). Neither says that the mode was still open |
 | Dragon Gate Koi came with an event that ended on 2 October 2026 | Version 1.1.9 notice, captured 17 September 2026 ([transcript](2026-09-17-version-1.1.9.md)) |
 
 "Began on 16 November" is the announced date, now in the past. No later source describes the season.

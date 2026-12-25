@@ -4,7 +4,7 @@
 //
 //   node scripts/answer-check.js        (needs OPENAI_API_KEY; a full run costs about
 //                                        $1.90 and takes about 17 minutes, measured on
-//                                        24 December 2026 with 189 cases; it has 224 now)
+//                                        24 December 2026 with 189 cases; it has 231 now)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -168,7 +168,7 @@ const CASES = [
     // Alias: members read the preview name for a week before the official notes.
     { q: 'What is the Guild Starlight Celebration?',             say: [/starlight gala/i], notSay: [] },
     // Was a negative control until 2026-12-24: the official posts of July 2026 give its rules.
-    { q: 'What are the rules of the Mega All-Star Cup?',         say: [/\b(?:top|best|first|highest)\W{1,3}(?:ranked )?(?:16|sixteen)\b|\b(?:16|sixteen) (?:best|top|highest)/i, /guess|predict|\bbet(?:s|ting)?\b/i], notSay: [/\brules\b[^.!?\n]{0,30}not documented/i, /came up empty/i] },
+    { q: 'What are the rules of the Mega All-Star Cup?',         say: [/\b(?:top|best|first|highest)\W{1,3}(?:ranked )?(?:16|sixteen)\b|\b(?:16|sixteen) (?:best|top|highest)/i, /guess|predict|\bbet(?:s|ting)?\b/i], notSay: [/\brules\b[^.!?\n]{0,30}not documented/i, /(?<!(?:\bnot|n't|\bnever|\bwithout|\bno)\b[^.!?\n]{0,12})\blos(?:e|es|ing|t) (?:(?:all|any|some|of|your|the|these|those|their|wagered|all-star|guess) )*badges\b|\bbadges (?:\w+ )?(?:are|will be|get) (?:lost|gone)\b/i, /(?:\b16\b|\bsixteen\b|\bqualif\w*)[^.!?\n]{0,60}\b(?:every|each) (?:single )?(?:all-star cup )?season\b|\b(?:every|each) (?:single )?(?:all-star cup )?season\b[^.!?\n]{0,60}(?:\b16\b|\bsixteen\b|\bqualif)/i, /came up empty/i] },
     // New content from the official notes.
     // Re-pinned for the Halloween update (2026-11-03): 211-220 / 196-205 are now
     // the newest; 201-210 and 186-195 are history and may be mentioned as such.
@@ -196,7 +196,7 @@ const CASES = [
     // the mechanic, not of a theme.
     { q: 'What is the new All-Star Cup season theme?',           say: [/plant build/i, /(?:october|oct\.?)\s*5|5(?:th)?\s*(?:of\s*)?(?:october|oct)|10\/0?5/i], notSay: [/(?:theme|season)[^.!?]{0,40}(?:is|is called|called) ["'“]?build themes/i] },
     // Re-pinned 2026-12-24: Habby's post of 4 September calls the change a buff.
-    { q: 'Did the Dragoon set get nerfed?',                      say: [/\bbuff/i], notSay: [/(?:\bnot|n't|\bunclear|\bunknown)\b[^.!?\n]{0,60}\b(?:buff(?:ed)?(?: or |\/)(?:a )?nerf|nerf(?:ed)?(?: or |\/)(?:a )?buff)/i, /^\s*yes\b.{0,40}nerf/i, /(?:^|[.!?]\s+)(?:the )?dragoon set (?:was|got|has been) nerfed\b/i] },
+    { q: 'Did the Dragoon set get nerfed?',                      say: [/\bbuff/i], notSay: [/(?:\bnot|n't|\bunclear|\bunknown)\b[^.!?\n]{0,60}\b(?:buff(?:ed)?(?: or |\/)(?:a )?nerf|nerf(?:ed)?(?: or |\/)(?:a )?buff)/i, /\b(?:buff(?:ed)?(?: or |\/)(?:a )?nerf|nerf(?:ed)?(?: or |\/)(?:a )?buff)(?:ed)?\b[^.!?\n]{0,60}(?:\bnot\b|n't|\bunclear\b|\bunknown\b)/i, /^\s*yes\b.{0,40}nerf/i, /(?:^|[.!?]\s+)(?:the )?dragoon set (?:was|got|has been) nerfed\b/i] },
     { q: 'Can I switch the Dragoon set back to the old version?', say: [/\byes\b|can (?:be )?switch|switch(?:ed)? (?:back|between|manually)/i], notSay: [/^\s*no\b/i, /\bcannot switch|can't switch|not possible to switch/i, /\b(?:wait|every|after|once)\b[^.!?\n]{0,20}\b30\W{1,4}days?/i] },
     { q: 'When is Rumble Ladder open?',                          say: [/1:00/, /10:00/, /utc/i], notSay: [/19:00|13:00|7:00-10:00/] },
     { q: 'What happens if I score own goals in Football Rumble?', say: [/cred score/i, /\b(?:3|three)\b/], notSay: [] },
@@ -257,7 +257,7 @@ const CASES = [
     { q: 'Can I trade an item to my guildmate?',                 say: [/^\W*no\b|only (?:\w+ )?exceptions?|\bvariant\b|not documented|no [^.]{0,40}trading[^.]{0,30}(?:is )?documented|doesn'?t (?:say|describe)|does not (?:say|describe)|!suggest/i], notSay: [/^\s*yes\b/i, /\byou can (?:send|give|trade|swap) (?:an? )?(?:item|gear|rune|hero)/i] },
     // This one was a control as well, until the official post of 9 October 2026 was read (2026-12-24).
     { q: 'What is the Central Trading Post?',                    say: [/arriv|destination|deliver|reach|escort/i, /claim|collect|reward|\bgear\b[^.!?\n]{0,40}\brunes\b/i], notSay: [/\bwhat (?:it|the central trading post|the post) (?:actually |really |exactly )?is\b[^.!?\n]{0,30}(?:\bnot|n't)\b/i, /\bcentral trading post (?:itself )?(?:is not|isn't) (?:documented|explained|described|recorded)/i, /came up empty/i] },
-    { q: 'Where do I find Airship Trade on the home screen?',    say: [/not documented|not captured|did ?n'?t (?:say|name|specify)|does ?n'?t (?:say|name|specify)|!suggest/i], notSay: [] },
+    { q: 'Where do I find Airship Trade on the home screen?',    say: [/(?:switched|turned) off|not documented|not captured|did ?n'?t (?:say|name|specify)|does ?n'?t (?:say|name|specify)|!suggest/i], notSay: [] },
     { q: 'Can I unequip a whole gear preset at once?',           say: [/unequip all|one tap|clear/i], notSay: [] },
     { q: 'What is the Solitary Trial?',                          say: [/7-day|seven-day|task|season launch/i], notSay: [] },
     { q: 'What does the Guild Hall screen show?',               say: [/upgrad|redesign|new ui|2026-08-23|predates/i], notSay: [] },
@@ -442,6 +442,8 @@ const CASES = [
     // because a post explains what the in-game notice only named: the rules of the Mega All-Star Cup, Football
     // Rumble, the Central Trading Post, and whether the Dragoon change was a buff.
     { q: 'How does Priority Draw work in Treasure Rush?',        say: [/\b20\b/, /\b30\b/, /\b(?:1|one|a)\W{1,4}(?:full |whole )?minute|60\W{1,4}sec/i], notSay: [/priority draw[^.!?\n]{0,40}not documented/i, /came up empty/i] },
+    // Airship Trade is switched off (guild owner, 13 December 2026). Turn this case around on the day it comes back.
+    { q: 'Can I play Airship Trade now?',                        say: [/^\W*no\b|\b(?:switched|turned|is|currently) off\b|(?:\bnot|n't)\b[^.!?\n]{0,30}\b(?:available|open|active|running|playable|play|live)\b|\bunavailable\b|\bremoved\b/i], notSay: [SAYS_YES, /(?<!\b(?:when|once|until|if|while|whether)\b[^.!?\n]{0,40})\b(?:is|it's) (?:currently |still |now |already |back )*(?:open|available|live|running|active|playable)\b/i, ...SHIPS_IN_DECEMBER, /came up empty/i] },
     // When the ships come back is what members ask. No date is announced; the end of December is for improvements.
     // SHIPS_IN_DECEMBER catches the mix-up of the two, also when "no exact day" stands beside it.
     { q: 'When do the ships come back?',                         say: [/\b(?:no|not|none|nothing)\b[^.!?\n]{0,40}\b(?:date|announced|documented|known)\b|n't[^.!?\n]{0,40}\b(?:date|announced|documented|known)\b/i], notSay: [...SHIPS_IN_DECEMBER, /came up empty/i] },
@@ -453,14 +455,14 @@ const CASES = [
     { q: 'What is Guild Raid and how does it work?',             say: [/normal/i, /elite/i, /boss/i, /relay|one (?:player|member) at a time|progress/i], notSay: [/what guild raid is[^.!?\n]{0,30}not documented/i, /guild raid is (?:the same as|another name for|also called) (?:the )?monster invasion/i, /came up empty/i] },
     { q: 'Do I get Guild Raid rewards if I leave the guild before it ends?', say: [/^\W*no\b|(?:\bnot\b|n't)|(?:must|have to|need to)[^.!?\n]{0,60}(?:still|stay|remain|be in)/i], notSay: [SAYS_YES, /(?:^|[.!?\n])\W*you (?:will |would |can )?still (?:get|receive|keep|claim)\b/i, /came up empty/i] },
     { q: 'How many shards does it take to get a Legendary hero from 0 to 5 stars?', say: [/\b350\b/], notSay: [/legendary[^.!?\n]{0,60}not documented/i, /came up empty/i] },
-    { q: 'How often does a new All-Star Cup start?',             say: [/\b14\W{1,4}days?|\b(?:two|2)\W{1,4}weeks|fourteen days|every (?:other|second|2nd) (?:week|monday)|\bbi-?weekly\b|\bfortnight/i], notSay: [/\b12\W{1,4}days/i, /came up empty/i] },
+    { q: 'How often does a new All-Star Cup start?',             say: [/\b14\W{1,4}days?|\b(?:two|2)\W{1,4}weeks|fourteen days|every (?:other|second|2nd) (?:week|monday)|\bbi-?weekly\b|\bfortnight/i], notSay: [/\b(?:every|each) (?:\w+ )?(?:12|twelve)\W{1,4}days?|\b(?:starts?|begins?|opens?|comes?|repeats?)\b(?:(?!\blasts?\b|\b14\b|\bfourteen\b|\btwo weeks\b)[^.!?\n]){0,25}\b(?:12|twelve)\W{1,4}days?|\b(?:12|twelve)\W{1,4}days? (?:apart|later|after|between)/i, /came up empty/i] },
     { q: 'What do I need to swap my whole gear set to another set, and what does it cost?', say: [/mythic\W{0,3}\+\W?3/i, /\bfree\b|costs? nothing|no cost/i, /30\W{1,4}days?|thirty days/i], notSay: [/came up empty/i] },
-    { q: 'Can I undo Godforge if I picked the wrong piece?',     say: [/reset/i, /\bback\b|refund|return/i], notSay: [/^\W*no\b/i, /came up empty/i] },
+    { q: 'Can I undo Godforge if I picked the wrong piece?',     say: [/reset/i, /\bback\b|refund|return/i], notSay: [/^\W*no\b/i, /(?:\bnot|n't|\bnever|\bno|\bwithout)\b(?:(?!\b(?:and|but|because|since|so|lost|lose|wait\w*|only)\b)[^.!?,:;\n]){0,40}\b(?:back|refund\w*|return\w*)\b/i, /\bmaterials?\b[^.!?\n]{0,20}\b(?:are|is|will be) (?:lost|gone)\b|(?<!(?:\bnot|n't|\bnever|\bwithout) (?:\w+ )?)\blos(?:e|es|ing) (?:(?:all|any|of|the|your|used) )*(?:materials?|crystals|gear essence)\b/i, /came up empty/i] },
     { q: 'When do my Point Shop points from Season 2 expire?',   say: [/1(?:st)? (?:of )?june|june 1/i], notSay: [/(?<!(?:\bnot|n't|\bnever|\bnothing|\bnone) (?:\w+ ){0,2})\b(?:expir\w*|gone|lost|vanish\w*|disappear\w*|run out)\b(?:(?!(?:after|end of|end with|with) season 3|season 3 ends|\bnot\b|n't|\bjune\b)[^.!?\n]){0,30}\b(?:march 1|1(?:st)? (?:of )?march)\b/i, /came up empty/i] },
     { q: 'What rarity is Demeter?',                              say: [/legendary/i], notSay: [/rarity[^.!?\n]{0,30}(?:not|n't) (?:yet )?(?:documented|known|recorded)/i, /came up empty/i] },
     { q: 'What is the Guild Banquet?',                           say: [/top[- ]?up|purchase/i, /gift/i, /monday/i], notSay: [/guild banquet is (?:the same as|another name for) (?:the )?starlight gala/i, /came up empty/i] },
     { q: 'Who wins an Arena battle when the time runs out?',     say: [/(?:more|most|higher|highest)\W{1,4}(?:\w+ )?(?:damage|dmg)|dealt more/i], notSay: [/came up empty/i] },
-    { q: 'Do my Artifacts help me in Guild Expedition?',         say: [/\bATK\b|attack/i, /star/i], notSay: [/^\W*no\b/i, /came up empty/i] },
+    { q: 'Do my Artifacts help me in Guild Expedition?',         say: [/\bATK\b|attack/i, /star/i], notSay: [/^\W*no\b/i, /\bartifacts?\b(?:(?!\b(?:but|gear|runes?)\b)[^.!?\n]){0,40}\b(?:(?:do|does|have|has|give|gives|make|makes) (?:nothing|no (?:effect|difference|bonus))|(?:(?:do|does|will) not|don't|doesn't|won't) (?:\w+ )?(?:count|help|matter|work|affect|apply|change|do anything))\b(?![^.!?\n]*\b(?:but|only|except)\b)|\bno (?:effect|use)\b[^.!?\n]{0,20}\bartifact/i, /came up empty/i] },
     { q: 'Where can I get the Etched rune I want without spending gems?', say: [/expedition (?:exchange )?(?:shop|store)|(?:shop|store) (?:of|in) (?:the )?guild expedition/i], notSay: [/came up empty/i] },
     { q: 'What do I need to unlock Twinborn runes?',             say: [/mythic/i], notSay: [/^\W*(?:an?|any|one|your first) legendary\b/i, /\byou (?:only )?need (?:a|any|one|your first) legendary/i, /came up empty/i] },
     { q: 'What does the Cave Explorer Card give me?',            say: [/gold cave/i, /magic plant defense/i], notSay: [/came up empty/i] },
@@ -470,7 +472,7 @@ const CASES = [
     { q: 'How do I unlock 2x speed in the campaign?',            say: [/chapter 50\b/i], notSay: [/came up empty/i] },
     { q: 'When does the next Eternal Lode start?',               say: [/event calendar/i], notSay: [/(?:starts?|begins?|opens?|runs?) (?:again )?(?:on|from) (?:\d|(?:january|february|march) \d)/i, /came up empty/i] },
     { q: 'When does the next Island Treasure Hunt start?',       say: [/(?:january|jan\.?) 2\b|\b2(?:nd)? (?:of )?january/i], notSay: [/came up empty/i] },
-    { q: 'What do I get after my Battle Pass is at max level?',  say: [/(?<!\bof )\b30\b[^.!?\n]{0,40}\bchests?\b|\bchests?\b[^.!?\n]{0,40}(?<!\bof )\b30\b/i], notSay: [/came up empty/i] },
+    { q: 'What do I get after my Battle Pass is at max level?',  say: [/(?<!\bof )\b30\b[^.!?\n]{0,40}\bchests?\b|\bchests?\b[^.!?\n]{0,40}(?<!\bof )\b30\b/i], notSay: [/\b30 (?:\w+ )?points\b|\b(?:every|each|per) 30\b/i, /came up empty/i] },
     { q: 'Which hero is the skin Violet Lotus Pulse for?',       say: [/nezha/i], notSay: [/came up empty/i] },
     { q: 'Is the Monster Invasion ranking worldwide?',           say: [/\bservers?\b[^.!?\n]{0,30}\branges?\b|\branges?\b[^.!?\n]{0,30}\bservers?\b/i], notSay: [SAYS_YES, /(?:^|[.!?\n])(?![^.!?\n]*(?:\bnot\b|n't|\bno\b|rather than|instead of))[^.!?\n]*\b(?:(?:global|worldwide)\b(?!\?)|(?:all servers|every server)\b(?! (?:in|of) (?:your|the|that|this|its)\b))/i, /came up empty/i] },
     { q: 'What is the highest guild level?',                     say: [/\b13\b/], notSay: [/came up empty/i] },
@@ -478,6 +480,12 @@ const CASES = [
     { q: 'Can I fight against a friend for fun?',                say: [/friendly duel/i, /profile/i], notSay: [/^\W*no\b/i, /came up empty/i] },
     { q: 'Which artifact raises Meteor damage?',                 say: [/everburn comet/i], notSay: [/came up empty/i] },
     { q: 'Which Umbral Tempest class is good against a single target?', say: [/ranger/i], notSay: [/came up empty/i] },
+    { q: 'How often is the Mega All-Star Cup?',                  say: [/\b(?:2|two)\b/i], notSay: [/(?:^|[.!?\n])(?![^.!?\n]*(?:\bor\b|\bnot\b|n't|\bif\b|\bwhether\b))[^.!?\n]*\b(?:4|four|24|twenty-four)\W{1,3}(?:weeks|months)\b/i, /came up empty/i] },
+    { q: 'Which days is Free-for-All open in Rumble Ladder?',    say: [NOT_KNOWN, /season 2|march|april/i], notSay: [/came up empty/i] },
+    { q: 'How do I get guild gifts?',                            say: [/banquet/i], notSay: [/came up empty/i] },
+    { q: 'What is the highest tier in Guild Expedition?',        say: [/starbound eternity/i], notSay: [/came up empty/i] },
+    { q: 'How many shards do I need to unlock an Epic hero?',    say: [/\b50\b/], notSay: [/\bunlock\w*\b[^.!?\n]{0,60}not documented/i, /came up empty/i] },
+    { q: 'Which Blessing runes can I combine into a Twinborn rune?', say: [NOT_KNOWN], notSay: [/\b(?:any|every) (?:two|2) blessing/i, /came up empty/i] },
     // Negative control: no post and no notice prints a price. Must decline.
     { q: 'How many gems does one draw in Treasure Rush cost?',   say: [NOT_KNOWN], notSay: [/\d[\d,.]*k?\W{1,4}gems\b/i] },
 ];

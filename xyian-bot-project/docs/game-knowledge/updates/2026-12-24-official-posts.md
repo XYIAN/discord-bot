@@ -14,7 +14,7 @@ number was never given, and the bot says that it is not documented.*
 Also used: answers of the developers in
 [#devs-feedback](https://discord.com/channels/1268830572743102505/1351173174792032306), of 25
 November and 15 December 2026. They are promises for a version that is not out yet. Their exact words
-are under "Airship Trade" below.
+are under "Airship Trade" below. That Airship Trade is switched off is from the guild owner and from members, not from a post.
 
 **What is worked out or read by us, and not printed anywhere:**
 
@@ -30,9 +30,18 @@ are under "Airship Trade" below.
   heroes and three skins, and only one of each has the same rarity.
 - That the Codex of the Mystlings and their Collect button are one collection.
 - That the maximum guild level is 13: 11 in our record of February 2026, plus the 2 of March 2026.
+- What "same type and same build" means for Twinborn runes: we read type as the rune category and build as the
+  theme. The post explains neither word, and it is about Enhancement runes. The guild owner's words were "same type and
+  shape" (30 September 2026). Blessing runes have no theme, so for them nobody knows the rule.
+- That Starbound Eternity is the highest tier of Guild Expedition. Habby only writes "make a run at the highest honor!".
+- That the Guild Gifts of the Guild Banquet are the gifts of [Gift List].
+- That the Reforger Shop is the tab with the weapon skins: the post of 16 September 2025 names the "Character Skin &
+  Weapon Reforger Shop", and the weapon skin screens in [gear.md](../gear.md) come from that tab.
 
 *An independent check on the same day compared every changed text with the posts and found 12 things. They
-are fixed in this record, the fragment and `scripts/answer-check.js`.*
+are fixed in this record, the fragment and `scripts/answer-check.js`. A second one, in two halves, found 21 more. 20 of
+them are fixed in the same way. The last one is a question for the guild owner: whether "donations" and "guild
+research" in the activity rule (`guild.requirements.shared_activity`) are the same two donations a day.*
 
 ## Events and shops
 
@@ -62,6 +71,16 @@ are fixed in this record, the fragment and `scripts/answer-check.js`.*
 
 ## Airship Trade
 
+**The mode is switched off at the moment.** The guild owner XYIAN saw it himself and wrote in our server on 13 December
+2026 that the airship had been removed from the game. On 13 and 15 December two experienced members added that
+a notice in the game says Airship Trade is switched off for a while to be reworked. We do not have that notice; a
+screenshot of it would help. So the bot says first that the mode is switched off, and tells everything else as it
+worked while it was open. What the guild owner said on 22 December about shards from Legendary ships is told the same way.
+
+*When it comes back:* search `data/knowledge.json` for "switched off at the moment" and for "while it was open", and turn
+the case "Can I play Airship Trade now?" in `scripts/answer-check.js` around. The two quiz questions about the mode (`airship-bounty`, `airship-cabins`) are
+not checked yet, so nobody is asked them. They should stay that way until then.
+
 The posts of 9 October 2026 explain the rules that the in-game Notice only names. They still say
 that the mode opens on 12 October; the Notice says 19 October, and that is what the bot says.
 
@@ -74,7 +93,7 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   ([9 October 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1557963932709159034)) → `trade_raids`
 - **Lineups, the Trade Channel and the bounty** of 24 hours. ([9 October 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1557964401284227153))
   → `escort_and_wanted`, `trade_world`
-- **When the ships come back:** no post names a date, not for an end and not for a return. In
+- **When the ships come back:** no post names a date for it. In
   #devs-feedback the developers only announced improvements, word for word:
   - 25 November 2026: "An experience optimization for this activity is planned for the end of December."
   - 15 December 2026: "In the end-of-December version, we will add several Airship improvements: direct VIP
@@ -120,13 +139,17 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   work, ranked by total clear time ([13 April 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1493155780730290196)); Sprite was the theme from 13 July to 5 October 2026
   ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510920633817763960)); Star Elite Badges ([13 May 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1503943842288766977)); three new things in its shop
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521810006436085821)).
+  One cup lasts about 12 days. That is an older note of ours (March 2026), and it fits the end of the Finals on 1 May 2026.
   → `game_modes.arena.all_star_cup*`
 - **Mega All-Star Cup**: the top 16 of every 2 seasons, and guessing without risk.
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521809978443305041), [3 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1522510882398011393))
+  Whether "every 2 seasons" means 2 cups (4 weeks) or 2 themed seasons (24 weeks) is not said. The post itself calls a
+  single cup "a special season".
   → `mega_all_star_cup`, `super_all_star_cup_naming`
 - **Rumble Ladder**: the rules of Football Rumble and the days of Season 3 ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510921132386291762)),
   which together were the whole week. The bot says that only about Season 3: the Notice of Version 1.1.9 gives
-  hours and names no days, and the days of the season of 21 December 2026 are not known;
+  hours and names no days, and the days of the season of 21 December 2026 are not known. The posts give
+  Free-for-All days of its own only for Season 2 ([11 March 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1481247763562889216)), so whether it is still there is not known either;
   unlocks after Campaign Chapter 15 ([15 January 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1461361911403647078)).
   → `football_rumble`, `rumble_modes`, `rumble_schedule`, `rumble_tiers`, `rumble_map`,
   `rumble_ladder`, `rumble_ladder_mechanics`
