@@ -201,7 +201,8 @@ test('an avatar that is broken, too large or something else: a reason, and the n
 });
 test('whatever takes too long is ended, a crash is only a reason, and nothing secret goes into that process', async () => {
     const hangs = path.join(folder, 'hangs.js'), crashes = path.join(folder, 'crashes.js'), spy = path.join(folder, 'spy.js');
-    fs.writeFileSync(hangs, 'for (;;);');
+    // It ends by itself after 10 seconds. Killed in the middle, this test could not end it, and one ran on a full core for 20 hours.
+    fs.writeFileSync(hangs, 'const end = Date.now() + 10000; while (Date.now() < end);');
     fs.writeFileSync(crashes, "process.kill(process.pid, 'SIGSEGV'); setTimeout(() => {}, 5000);");
     fs.writeFileSync(spy, 'process.stdout.write(Object.keys(process.env).join());');
     const start = Date.now();

@@ -230,7 +230,8 @@ test('a small file that would unpack to a giant picture is refused by its size, 
 });
 test('whatever takes too long is ended, and the next board is made', async () => {
     const hangs = path.join(folder, 'hangs.js'), good = await png(GREEN);
-    fs.writeFileSync(hangs, `require('fs').writeFileSync(${JSON.stringify(path.join(folder, 'pid'))}, String(process.pid)); for (;;);`);
+    // It ends by itself after 10 seconds. Killed in the middle, this test could not end it, and one ran on a full core for 20 hours.
+    fs.writeFileSync(hangs, `require('fs').writeFileSync(${JSON.stringify(path.join(folder, 'pid'))}, String(process.pid)); const end = Date.now() + 10000; while (Date.now() < end);`);
     const start = Date.now();
     assert.strictEqual(await reason(makeBoard([good, good], { ms: 400, script: hangs })), 'it took longer than 0.4 seconds');
     assert.ok(Date.now() - start < 3000);
