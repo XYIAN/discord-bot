@@ -118,6 +118,33 @@ member to vote in the first poll there.
 [mute]: https://support.discord.com/hc/en-us/articles/215253258
 [perm]: https://docs.discord.com/developers/topics/permissions#permission-hierarchy
 
+## Discord's own welcome tour (Community, Onboarding, Server Guide)
+
+Looked at on 25 December 2026 and **not switched on**. Before anybody does, know this. "App" means it was
+read in the texts and the code of Discord's own app, because no help page says it.
+
+- **A role stops lifting the entry check.** Today whoever has a role may write without a verified phone, and
+  the bot gives everybody one. The app cancels that as soon as a server has EVER had Onboarding on
+  (`GUILD_ONBOARDING_EVER_ENABLED`), for everybody who joined after 2 December 2022, and the mark stays when it
+  is switched off again. The way out is the member flag `BYPASSES_VERIFICATION` (`1 << 2`), which a bot may
+  set: on every member before the switch, and on every new one. Not tried yet.
+- **"Community" comes first.** It needs a rules channel and a closed channel for Discord's notices, both sent in the
+  same request as the feature. A bot with Administrator can do it. Done by hand on a computer, it also turns the
+  default notifications to mentions only, which reaches every member who never chose, and takes some rights
+  from @everyone (app). The server stays invite-only.
+- **Onboarding** needs 7 default channels, 5 of them writable. Members who are here already need not answer and keep
+  their list until they change it. Nothing that gives a Guild Verified role may be an answer: the bot believes that
+  role by its name. The trap channel belongs in no list, answer or task.
+- **The bot greets too early for it.** `lib/newcomers-desk.js` starts at the join and looks neither at `pending` nor at
+  the flags `STARTED_ONBOARDING` and `COMPLETED_ONBOARDING`. A listener needs `Partials.GuildMember`, or it
+  misses whoever joined before the last restart. The 24 hours for a welcome would have to count from the end of the tour.
+- **Server Guide** can be read by a bot and only be set up by hand. Channels used in it can stay locked open
+  ([open report](https://github.com/discord/discord-api-docs/issues/7296)).
+- Insights start above 500 members, Discovery at 1,000. Nobody publishes numbers for a server of our size.
+
+What a newcomer sees is a long list, and most of it is silent. Count that first: messages by people for each public
+channel in 30 days. The order of channels and their categories can change at any time. The bot goes by channel ids.
+
 ## I want to …
 
 Commands with `!` are typed as Kyle, in Chrome on the Mac (skill `official-discord` first,
