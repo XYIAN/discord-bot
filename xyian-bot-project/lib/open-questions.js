@@ -41,36 +41,78 @@ function shown(question, most = LIMITS.text) {
 }
 
 // ── Does this answer say that the bot does not know? ────────────────────────
+// A question that WAS answered on this list is worse than one that is missing: the officials would stop reading it. So
+// in doubt it is an answer.
+
+/** Where the bot has its facts from, as it calls it itself: "my records", "the notice". */
+const SOURCE = '(?:records?|notes?|archives?|sources?|notices?|announcements?|information|info|data|documentation|files|knowledge(?: base)?|memory|library|scrolls|books|tomes|logs)';
+const NOT = "(?:\\bnot|n['’]t)";
+const re = (text) => new RegExp(text, 'i');
 
 /** The template from the prompt and its relatives. They count anywhere in the part that is read. */
 const GIVES_UP = [
-    /\b(?:came|come|coming) up (?:empty|blank)\b|\bsearched every corner\b|\bstumped\b/i,
+    /\b(?:came|come|coming) up (?:empty|blank)\b|\bsearched every corner\b|\bstumped\b|\bdr[ae]wn? a blank\b/i,
     /\bthat['’]s all (?:the|my|that|I)\b|\bonly names? (?:it|them)\b/i,
     /(?:n['’]t|\bnot) explain (?:how (?:it|they)|what (?:it|they))\b/i,
 ];
 
-/** "isn't documented", "hasn't been announced yet", "I can't confirm", "the notice doesn't say". In the first sentence they are about the question. */
+/** "isn't documented", "hasn't been announced yet", "I can't confirm", "my records don't cover it". In the first sentence they are about the question. */
 const GAPS = [
-    /(?:\bnot|n['’]t) (?:[\w-]+ ){0,2}(?:documented|recorded|specified|listed|named(?! (?:for|after))|covered|revealed|announced|confirmed|known|clear)\b/i,
-    /\b(?:neither|no|none)\b[^.]{0,60}\b(?:is|are|was|were) (?:documented|recorded|listed|confirmed|known)\b/i,
-    /\b(?:is|are|remains?) (?:still )?(?:unknown|unclear|undocumented|a mystery)\b/i,
+    re(`${NOT} (?:[\\w-]+ ){0,2}(?:documented|recorded|specified|listed(?! as)|named(?! (?:for|after))|covered(?! by)|revealed|announced|confirmed|known(?! (?:for|as))|clear|published|posted|disclosed|stated|mentioned|explained|described)\\b`),
+    /\b(?:neither|no|none|nothing)\b[^.]{0,60}\b(?:is|are|was|were|has been|have been) (?:[\w-]+ )?(?:documented|recorded|listed|confirmed|known|announced|published|available)\b/i,
+    /\b(?:is|are|remains?) (?:still )?(?:unknown|unclear|undocumented|unconfirmed|unannounced|a mystery)\b/i,
     /\b(?:do|does|did)(?:n['’]t| not) (?:[\w-]+ )?(?:say|explain|specify|mention|document|describe|tell)\b/i,
-    /\bI (?:do not|don['’]t|can ?not|can['’]t|could not|couldn['’]t) (?:[\w-]+ )?(?:have|know|find|see|confirm|say|tell|point|give)\b/i,
-    /\bI(?:['’]ve got| have) no\b|\bI(?:['’]ve)? only (?:got|have)\b|\bI(?:['’]ve got| have)\b[^.]*, but not\b/i,
+    // With these verbs only when it is about the records: "Peak Arena doesn't have free refreshes" is an answer.
+    re(`\\b${SOURCE}(?: [\\w-]+){0,3} (?:do|does|did)(?:n['’]t| not) (?:[\\w-]+ )?(?:have|hold|give|include|cover|contain|list|name|show|state|clarify|reveal)\\b`),
+    re(`${NOT} (?:[\\w-]+ ){0,2}in(?:to)? (?:my|the|our) (?:[\\w-]+ ){0,2}${SOURCE}\\b`),
+    re(`\\b(?:missing|absent) from (?:my|the|our) (?:[\\w-]+ ){0,2}${SOURCE}\\b`),
+    re(`\\b(?:my|the|our) (?:[\\w-]+ )?${SOURCE} (?:is|are|stays?|remains?) (?:[\\w-]+ )?(?:silent|quiet|blank|empty)\\b`),
+    re(`\\b(?:nothing|none)\\b[^.]{0,40}\\b(?:my|the|our) (?:[\\w-]+ )?${SOURCE}\\b|\\bno\\b[^.]{0,60}\\b(?:my|our) (?:[\\w-]+ )?${SOURCE}\\b`),
+    /\bnothing (?:[\w-]+ )?(?:explains|says|describes|mentions|lists|confirms)\b|\bknow (?:only |just )?(?:the|its|his|her) name\b/i,
+    /(?:n['’]t|\bnot) any (?:[\w-]+ )?(?:records?|notes?|details?|information|info|data|mention)\b|\bmissing (?:any |the |some )?(?:details|information|info|data)\b/i,
+    /\bno (?:[\w-]+ )?(?:records?|notes?|details?|information|info|data|mention|word) (?:of|on|about|for|yet)\b/i,
+    /\bno (?:[\w-]+ )?(?:announced|confirmed|documented|recorded|known|listed) (?!best\b)/i,
+    /\bI (?:do not|don['’]t|can ?not|can['’]t|could not|couldn['’]t) (?:[\w-]+ )?(?:have|know|find|see|confirm|verify|say|tell|point|give|rate|judge)\b/i,
+    /\bI (?:have not|haven['’]t|have never) (?:[\w-]+ )?(?:seen|found|got|come across)\b|\bI['’]ve never (?:seen|found|heard|come across)\b/i,
+    /\bI(?:['’]ve got| have) (?:no|nothing)\b|\bI(?:['’]ve)? only (?:got|have)\b|\bI(?:['’]ve got| have)\b[^.]*, but not\b/i,
+    /\bI(?:['’]m| am) (?:not (?:[\w-]+ )?(?:sure|certain)|unsure|unable|not aware)\b|^no (?:idea|clue)\b/i,
+    /(?:\bnot|n['’]t) (?:something|anything) I (?:have|know)\b|\b(?:beyond|outside) (?:what I know|my (?:records|notes|knowledge))\b/i,
+    re(`\\bmy (?:[\\w-]+ )?${SOURCE}\\b[^.]*, but not\\b`),
 ];
 
-/** The second sentence counts when it names what was asked: "What does X do?" and "X is an artifact. Its effect isn't documented." */
+/**
+ * "X is an artifact, but its effect isn't documented" and "You can buy it, but the price isn't documented" look the same. What
+ * is missing says which one is an answer: it is none when that is what was asked. The same goes for the second sentence.
+ */
 const ASKED = [
-    [/\bwhat (?:is|are|do|does)\b/i, /^(?:its|their) (?:(?:exact|full|level \d+|stats(?:,| and| or)) ){0,3}effects?\b|\bwhat (?:it|they|the [\w-]+) (?:\w+ )?do(?:es)?\b/i],
-    [/\bhow much\b/i, /^the exact (?:amount|number|value)\b/i],
+    [/\bwhat (?:is|are|do|does)\b/i, /\b(?:its|their|the) (?:(?:exact|full|level \d+|stats(?:,| and| or)) ){0,3}effects?\b|\bwhat (?:it|they|the [\w-]+) (?:\w+ )?do(?:es)?\b/i],
+    [/\bhow much\b/i, /\bthe exact (?:amount|number|value)\b/i],
     [/\b(?:how|where) (?:do|can|to|could)\b.*\b(?:get|obtain|unlock|buy|find)\b/i, /\bhow to (?:get|obtain|unlock) (?:it|them|him|her)\b/i],
+];
+/** The same in more words, for the part after a "but". The first sentence says it more directly than the second. */
+const ASKED_FIRST = [
+    [/\bwhat (?:is|are)\b/i, /\bhow (?:it|they) works?\b|\bwhat (?:it|they) (?:is|are)\b|\b(?:its|their|the) (?:rules|mechanics)\b/i],
+    [/\b(?:how|where) (?:do|can|to|could)\b.*\b(?:get|obtain|unlock|buy|find)\b/i, /\b(?:source|obtain|acquisition|where (?:it|they|he|she) (?:comes?|drops?)|way to get)\b/i],
 ];
 
 /** "Yes. …" and "Usually, no. …": whatever else is missing, that is an answer. "No item trading is documented" is not. */
 const ANSWERED = /^(?:yes|no|nope|usually|probably|mostly|not really|absolutely|correct)\s*(?:[,.:;!—–-]|$)/i;
+/** What players say is an answer too, also when no notice says it. */
+const PLAYERS_SAY = /\b(?:community|players?)(?:['’]s?)?[- ](?:advice|guides?|recommend|say|report|use|put|prefer|favou?r)|\bcommunity-recommended\b/i;
 const WANTS_A_NUMBER = /\b(?:how (?:many|much|long|often)|when|what (?:time|date|day))\b/i;
-/** A number that can be the answer, not the one in a name. */
-const hasNumber = (s) => /\d/.test(s.replace(/\b(?:Lv\.?|Level|Version|Season|Chapter|Tier)\s*[\d.]+/gi, ''));
+/** A number that can be the answer: not the one in a name, and none from the question. */
+function hasNumber(said, question) {
+    const theirs = question.match(/\d+/g) || [];
+    return (said.replace(/\b(?:Lv\.?|Level|Version|Season|Chapter|Tier)\s*[\d.]+/gi, '').match(/\d+/g) || []).some((n) => !theirs.includes(n));
+}
+/** "It started on 3 December, but its end date hasn't been announced": a number, and still not the one that was asked for. */
+const NO_END = [/\bwhen\b.*\b(?:end|over|finish)/i, /\b(?:its|the) end(?:ing)?(?: date| time| day)?\b/i];
+/** "Good question!", "Ah, the Lava Turtle!" and "Lava Turtle?" */
+const OPENER = /^(?:(?:ah|hmm+|oh|hey|hi|hello|well|sorry|alas|(?:good|great|nice|fair|tough) (?:question|one))\b[^.!?]*[.!?…]+|[^.!?]{1,60}\?)\s+/i;
+/** Where something else begins inside a sentence. */
+const TURN = /,? \b(?:but|though|although|however|while)\b|, (?:and|so)\b| ?[—–] ?|: /gi;
+/** "Good question, but …" is no half of an answer. */
+const NO_CONTENT = /^\W*(?:(?:ah|hmm+|sorry|alas|well)\W+)*(?:(?:that['’]s )?a? ?(?:good|great|nice|fair|tough) (?:question|one))?\W*$/i;
 
 /** The first two sentences. One ends with a full stop, a semicolon or before a list. "Lv. 3" and "1.2.0" are no end. */
 function firstSentences(answer) {
@@ -78,24 +120,63 @@ function firstSentences(answer) {
     return [first, second];
 }
 
-function saysItDoesNotKnow(question, answer) {
-    const read = oneLine(answer).slice(0, LIMITS.read);
-    if (!read || ANSWERED.test(read.replace(/^\*+/, ''))) return false;
-    if (GIVES_UP.some((re) => re.test(read))) return true;
-    const [first, second] = firstSentences(read);
-    const gapIn = (sentence) => Math.min(...GAPS.map((re) => sentence.search(re)).filter((at) => at !== -1));      // Infinity: none
+/** Where a sentence starts to say what is missing. -1: it does not. */
+function gapAt(sentence) {
+    const at = GAPS.map((gap) => sentence.search(gap)).filter((found) => found !== -1);
+    return at.length ? Math.min(...at) : -1;
+}
+const stems = (text) => wordsOf(text).filter((w) => isAbout(w) && w.length > 3).map((w) => w.replace(/(?:s|ed)$/, ''));
+/** "Which event": for such a question it is about the event, whatever else is said. */
+const kindAsked = (question) => stems((/\bwhich ((?:[\w-]+ )?[\w-]+)/i.exec(question) || [])[1] || '');
+
+/** Whether what is missing in the first sentence is what was asked. */
+function isAboutTheQuestion(question, sentence) {
+    const at = gapAt(sentence);
     // "It costs 160 cores, but the scraps aren't documented": the number was asked for, and it is there.
-    const hasIt = (sentence) => WANTS_A_NUMBER.test(question) && hasNumber(sentence);
-    if (gapIn(first) !== Infinity) return !hasIt(first.slice(0, gapIn(first)));
-    return gapIn(second) !== Infinity && !hasIt(first) && ASKED.some(([asks, names]) => asks.test(question) && names.test(second));
+    if (WANTS_A_NUMBER.test(question) && hasNumber(sentence.slice(0, at), question)) return NO_END[0].test(question) && NO_END[1].test(sentence.slice(0, at));
+    const gap = Math.max(...GAPS.map((g) => g.exec(sentence)).filter((m) => m?.index === at).map((m) => at + m[0].length));
+    // "I've got its effect, but not how to get it" has its own "but" in it, so there is no other half to look at.
+    const turn = [...sentence.matchAll(TURN)].filter((m) => m.index < at && wordsOf(sentence.slice(0, m.index)).length > 1 && !NO_CONTENT.test(sentence.slice(0, m.index))).at(-1);
+    if (!turn || gap <= turn.index) return true;
+    const said = new Set(stems(sentence.slice(0, turn.index))), missing = sentence.slice(turn.index), asked = stems(question), left = stems(missing);
+    return left.some((w) => (asked.includes(w) && !said.has(w)) || kindAsked(question).includes(w)) || [...ASKED, ...ASKED_FIRST].some(([asks, names]) => asks.test(question) && names.test(missing));
+}
+
+function saysItDoesNotKnow(question, answer) {
+    let read = oneLine(answer).slice(0, LIMITS.read).replace(/\*\*/g, '').replace(/—([^—.!?]{1,80})—/g, ' ');
+    const opener = OPENER.exec(read);
+    if (opener && gapAt(opener[0]) === -1) read = read.slice(opener[0].length);
+    if (!read || ANSWERED.test(read)) return false;
+    if (GIVES_UP.some((words) => words.test(read))) return true;
+    if (PLAYERS_SAY.test(read)) return false;
+    const [first, second] = firstSentences(read);
+    if (gapAt(first) !== -1) return isAboutTheQuestion(question, first);
+    return gapAt(second) !== -1 && !(WANTS_A_NUMBER.test(question) && hasNumber(first, question)) && ASKED.some(([asks, names]) => asks.test(question) && names.test(second));
 }
 
 // ── Is it a question somebody could answer? ─────────────────────────────────
 
-const STARTS = /^(?:(?:so|and|but|ok|okay|hey|hi|hello|yo|please|pls|arch ai|elder|bot)[,.!]* )*(?:what|whats|what['’]s|which|how|hows|how['’]s|when|where|who|why|is|are|was|can|could|does|do|did|should|will|would|has|any(?:one|body)?|best|tell me|explain)\b/i;
+// People leave the question mark out. A question word at the start says enough, and so do these further on in a sentence:
+// "the etched rune, what does it do", "Tablet of Destiny how do I get it", "I want to know how it works", "in PvP does gear count".
+const HELLO = "(?:so|and|but|ok|okay|hey|hi|hello|yo|please|pls|guys|all|everyone|there|thanks|thank you|thx|arch ai|elder|bot)";
+const STARTS = new RegExp(`^(?:${HELLO}[,.!]* )*(?:what|whats|what['’]s|which|how|hows|how['’]s|when|where|who|why|is|are|was|can|could|does|do|did|should|will|would|has|any(?:one|body)?|best|tell me|explain)\\b`, 'i');
+const HELPERS = 'do|does|did|can|could|should|will|would';
+const ASKS_LATER = [
+    new RegExp(`[,.:;!—–] ?(?:${HELLO} )*(?:whats?|what['’]s|hows?|how['’]s|why|(?:when|where|who|which [\\w-]+) (?:is|are|was|${HELPERS}))\\b`, 'i'),
+    new RegExp(`\\b(?:what (?:${HELPERS})|(?:how|when|where|why|which [\\w-]+) (?:is|are|${HELPERS}))\\b`, 'i'),
+    /\b(?:(?:want(?:ed)?|like|need) to know|wonder(?:ed|ing)?|curious|no idea|find out|figure out|(?:can['’]?t|cannot|do not|don['’]?t) (?:find|figure|know|understand|get))\b[^.!?]{0,40}\b(?:what|which|how|where|when|why|who)\b/i,
+    /\b(?:should|can|could|do) (?:i|we)\b/i,
+    /\bdoes (?!not\b)(?:[\w-]+ ){1,3}(?:apply|carry|change|count|do|drop|give|have|heal|help|last|matter|need|reset|scale|stack|trigger|work)\b/i,
+];
+/** "rumble squad rules": only a few words, and the last one is what they want to know. */
+const TOPIC = /^(?:[^\s.,!?]+ ){1,5}(?:rules|effects?|stats|guide|requirements?|rewards?|costs?|price|drop rates?|release date)[.!]?$/i;
+
 /** Words that say nothing about the subject. What is left when they are gone makes two questions the same one. */
 const FILLER = new Set(('a an the do does did i im we you u it its is are was were be been am can could would will should to of for in on at as my me our your please pls plz tell know '
-    + 'anyone anybody somebody someone there this that these those and or but so with have has had if hey hi hello yo ok okay arch ai elder bot game archero xy just really exactly right now current currently').split(' '));
+    + 'anyone anybody somebody someone there this that these those and or but so with have has had if hey hi hello yo ok okay arch ai elder bot game archero xy just really exactly right now current currently '
+    + 'guys everyone thanks thank thx quick question questions want wanted need help wonder wondered wondering curious idea always').split(' '));
+/** They are part of what is asked, but no subject: "how does it work", "which one is better". */
+const NO_SUBJECT = new Set('work works working mean means better best good worse worst count counts happen happens find figure understand explain thing things same still they them then here many much'.split(' '));
 const ASKS = new Set('what whats which how hows when where who why'.split(' '));
 /** About our own guilds or somebody's own account. The bot answers the first from other places, and nobody else can answer the second. */
 const NOT_THE_GAME = [
@@ -121,10 +202,10 @@ function cleanQuestion(typed) {
 
 /** Needs a subject, because it is read without what was said before: "and in PvP?" means nothing on a list. */
 function isRealQuestion(text) {
-    if (!(text.includes('?') || STARTS.test(text))) return false;
+    if (!(text.includes('?') || STARTS.test(text) || TOPIC.test(text) || ASKS_LATER.some((re) => re.test(text)))) return false;
     if (NOT_THE_GAME.some((re) => re.test(text))) return false;
     if (/^(?:and|but|or)\b|^(?:what|how) about\b/i.test(text)) return false;
-    return wordsOf(text).some((w) => isAbout(w) && w.length > 3);
+    return wordsOf(text).some((w) => isAbout(w) && w.length > 3 && !NO_SUBJECT.has(w));
 }
 
 /** The same for two ways to ask one thing: "How do I get the Royal Soiree skin?" and "how to get royal soiree skins". */

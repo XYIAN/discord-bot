@@ -153,6 +153,8 @@ function namelessRecord(record, who) {
     if (wroteIt(r, who)) {
         // `saved_from` leads to their message, and who saved it is nobody's business once it is from "a member".
         const { userId: _, screenshot_url: __, saved_from: ___, savedBy: ____, savedByName: _____, ...rest } = r;
+        // Theirs were the first words. What was accepted is what somebody made of them, and that stays like any other fact.
+        if (r.source === 'message') delete rest.original_text;
         const { id, at, archiveId } = r;
         r = r.status === 'approved' ? { ...rest, by: NAMELESS }
             : { id, text: '', by: NAMELESS, at, status: 'rejected', ...(archiveId === undefined ? {} : { archiveId }) };
@@ -478,7 +480,7 @@ const NO_MEMBER_DATA = {
     'event-list': 'ids of the bot\'s own events in the event list of the server; who pressed "Interested" is only known to Discord',
     'game-night': 'where the poll is and which evenings it offers; the bot never asks Discord who voted',
     'reaction-role-messages': 'ids of the bot\'s own posts',
-    'saved-answers': 'where the bot\'s own posts about suggestions and questions are, and the numbers of those; who and what is in the ledger',
+    'saved-answers': 'where the bot\'s own posts about suggestions and questions are, and the numbers of those; who and what is in the ledger. The number of a message by a member is there only until the bot has answered it',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',
 };
 

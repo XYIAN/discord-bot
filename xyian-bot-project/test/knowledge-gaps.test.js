@@ -95,6 +95,8 @@ test('THE LOOP: an approved answer ends the question, wherever it was filed', ()
         'another category': { text, category: 'star_system' },
         opinions: { text, category: 'opinions' },
         'a screenshot candidate': { text, source: 'vision' },
+        'a message that was saved for Arch AI': { text, source: 'message' },
+        'an answer to something Arch AI did not know': { text: `What is the star-up stat of Enkidu? ${text}`, source: 'question' },
         'a hero named only by the key': { text: 'Star-up stat is [All] DMG to Bosses +5%', category: 'characters', key: 'enkidu' },
     };
     assert.deepStrictEqual(asked(TWO), ['Demon King Atreus', 'Enkidu']);

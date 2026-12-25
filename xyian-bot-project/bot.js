@@ -602,7 +602,8 @@ function autoKey(text, fallbackId) {
 }
 
 // Apply an approved suggestion to the knowledge base in the right category.
-// Returns { ok: true, locator } on success, { ok: false, error } on failure.
+// Returns { ok: true, locator, undo } on success, { ok: false, error } on failure. It is only in memory until saveKnowledge(),
+// and undo() takes it out again.
 //
 // Shape rules:
 //   - custom_facts / opinions stay arrays of { text, added_by, added_at }.
@@ -621,12 +622,12 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     if (!category || category === 'custom_facts') {
         if (!knowledge.custom_facts) knowledge.custom_facts = [];
         knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'custom_facts' };
+        return { ok: true, locator: 'custom_facts', undo: () => knowledge.custom_facts.pop() };
     }
     if (category === 'opinions') {
         if (!knowledge.opinions) knowledge.opinions = [];
         knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'opinions' };
+        return { ok: true, locator: 'opinions', undo: () => knowledge.opinions.pop() };
     }
     if (!KNOWLEDGE_CATEGORIES.has(category)) {
         return { ok: false, error: `Unknown category \`${category}\`. Valid: ${[...KNOWLEDGE_CATEGORIES, 'custom_facts', 'opinions'].join(', ')}` };
@@ -647,7 +648,7 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
         added_at: today,
         source: entrySource,
     };
-    return { ok: true, locator: `${category}.${finalKey}` };
+    return { ok: true, locator: `${category}.${finalKey}`, undo: () => { delete knowledge[category][finalKey]; } };
 }
 
 // ── What officials do with a suggestion ─────────────────────────────────────
@@ -660,8 +661,8 @@ function pendingSuggestion(id) {
     return { all, record: all.find((s) => s.id === id && s.status === 'pending') };
 }
 
-/** Returns { ok, record, locator }, { gone: true }, or { error }. `onUnsaved` hears when the fact is in, but not the credit. */
-async function approveSuggestion({ id, category, key, overrideText, by, guild, onUnsaved }) {
+/** Returns { ok, record, locator }, { gone: true }, { error }, or {} when it could not be saved. Then nothing was changed, and it can be tried again. */
+async function approveSuggestion({ id, category, key, overrideText, by, guild }) {
     const { all, record } = pendingSuggestion(id);
     if (!record) return { gone: true };
     const finalText = overrideText || record.text;
@@ -692,8 +693,9 @@ async function approveSuggestion({ id, category, key, overrideText, by, guild, o
         record.edited_at = record.reviewed_at;
     }
 
+    // The ledger first. The other way round the fact was in while the suggestion still waited, and the next press added it again.
+    if (!saveSuggestions(all)) { result.undo(); return {}; }
     saveKnowledge();
-    if (!saveSuggestions(all)) await onUnsaved('⚠️ The knowledge entry was saved, but the suggestions ledger write failed — the contributor credit may be missing. Do NOT re-approve; an admin should check the data volume and run `!reconcile`. It is logged.');
 
     // Check if the contributor earned a tier upgrade. Reconcile
     // afterwards as a safety net: if the grant above failed for any
@@ -3791,17 +3793,18 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!check.ok) return message.reply(`⏳ ${check.reason}`);
                 const suggestions = loadSuggestions();
                 const suggestionId = nextSuggestionId(suggestions);
-                suggestions.push({
+                const suggestion = {
                     id: suggestionId,
                     text: argText,
                     by: message.author.username,
                     userId: message.author.id,
                     at: new Date().toISOString(),
                     status: 'pending',
-                });
+                };
+                suggestions.push(suggestion);
                 if (!saveSuggestions(suggestions)) return message.reply('❌ Could not save your suggestion — nothing was recorded. Try again in a minute, or tell an admin (it is logged).');
                 recordSuggestion(message.author.id);
-                await savedAnswers.ask([suggestionId]);
+                await savedAnswers.ask([suggestion]);
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
 
@@ -3882,9 +3885,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!args.id || Number.isNaN(args.id)) {
                     return message.reply('Usage: `!approve <#> [category] [key] [| override text]`\nExamples:\n`!approve 5` — files into custom_facts\n`!approve 5 runes frostshard_rune` — files into knowledge.runes.frostshard_rune\n`!approve 5 weapons | Cleaned up text` — categorize + override the text in one shot');
                 }
-                const approved = await approveSuggestion({ ...args, by: message.author, guild: message.guild, onUnsaved: (text) => message.reply(text) });
+                const approved = await approveSuggestion({ ...args, by: message.author, guild: message.guild });
                 if (approved.gone) return message.reply(`❌ No pending suggestion #${args.id}. Use \`!suggestions\` to see the queue.`);
-                if (!approved.ok) return message.reply(`❌ ${approved.error}`);
+                if (!approved.ok) return message.reply(approved.error ? `❌ ${approved.error}` : NOT_SAVED);
                 const { record: target, locator } = approved;
                 const approvedCount = getApprovedCountForUser(target.userId);
                 const overrideNote = args.overrideText ? ' *(text overridden at approval)*' : '';
@@ -4213,8 +4216,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
                 // Tell the officials that the queue grew. A post has room for the buttons of five.
-                const ids = queuedCandidates.map((c) => c.id), { atOnce } = savedAnswerRules.LIMITS;
-                for (let k = 0; k < ids.length; k += atOnce) await savedAnswers.ask(ids.slice(k, k + atOnce));
+                const { atOnce } = savedAnswerRules.LIMITS;
+                for (let k = 0; k < queuedCandidates.length; k += atOnce) await savedAnswers.ask(queuedCandidates.slice(k, k + atOnce));
             }
         }
 

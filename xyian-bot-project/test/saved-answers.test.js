@@ -39,34 +39,48 @@ test('the record is the one of !suggest with some fields more, and the credit is
     const base = { message: message(), words: message().content, original: message().content, at: AT };
     assert.deepStrictEqual(S.fromMessage({ ...base, saver: { id: '32', username: 'ben_name' } }), { text: 'Frost runes slow the boss.', by: 'ana_name', userId: '31', at: AT, status: 'pending', source: 'message', saved_from: '5/601', savedBy: '32', savedByName: 'ben_name' });
     const other = S.fromMessage({ ...base, words: 'Frost slows.', saver: null });
-    assert.deepStrictEqual([other.reworded, 'savedBy' in other, 'savedByName' in other], [true, false, false]);
+    assert.deepStrictEqual([other.text, other.original_text, 'savedBy' in other, 'savedByName' in other], ['Frost slows.', 'Frost runes slow the boss.', false, false]);
 });
 test('taken back: no words are left, but the message is known, so that nobody saves it again', () => {
-    const r = waiting({ original_text: 'first words', edited_by: 'amy', reworded: true });
+    const r = waiting({ original_text: 'first words', edited_by: 'amy' });
     const own = S.takenBack(r, { by: { id: '31', username: 'ana_name' }, at: AT }), official = S.takenBack(r, { by: { id: '71', username: 'amy' }, at: AT });
     assert.deepStrictEqual(own, { id: 12, text: '', by: 'ana_name', userId: '31', at: AT, status: 'rejected', reason: 'taken back by the author', withdrawn: true, source: 'message', saved_from: '5/601', reviewed_at: AT });
     assert.strictEqual(official.reviewed_by, 'amy');
     assert.ok(S.isFrom(own, '5', '601') && !S.isFrom(own, '5', '60'));
 });
 test('the author could not be told: nothing about anybody is left, and the message can be saved again', () => {
-    const r = S.undone(waiting());
+    const r = S.undone(waiting({ original_text: 'Frost, in the words of ana' }));
     assert.ok(S.isUndone(r) && !/ana|ben|31|32|601|Frost/.test(JSON.stringify(r)), JSON.stringify(r));
 });
 
 // ── Posts ───────────────────────────────────────────────────────────────────
 
 const states = {
-    pending: waiting(), 'pending, own': waiting({ savedBy: '31' }), 'pending, saver not known': waiting({ savedBy: undefined, savedByName: undefined }), 'other words': waiting({ reworded: true }), 'changed by an official': waiting({ edited_by: 'amy_official', edited_at: AT }),
-    approved: waiting({ status: 'approved', reviewed_by: 'amy_official', approved_locator: 'runes.frost' }), rejected: waiting({ status: 'rejected', reviewed_by: 'amy_official', reason: 'not true' }), 'rejected, no reason': waiting({ status: 'rejected', reviewed_by: 'amy_official', reason: S.NO_REASON }),
+    pending: waiting(), 'pending, own': waiting({ savedBy: '31' }), 'pending, saver not known': waiting({ savedBy: undefined, savedByName: undefined }), 'other words': waiting({ original_text: 'frost is ok i guess' }), 'changed by an official': waiting({ original_text: 'frost is ok i guess', edited_by: 'amy_official', edited_at: AT }),
+    approved: waiting({ status: 'approved', reviewed_by: 'amy_official', approved_locator: 'runes.frost' }), 'approved, other words': waiting({ original_text: 'frost is ok i guess', status: 'approved', reviewed_by: 'amy_official', approved_locator: 'runes.frost' }), rejected: waiting({ status: 'rejected', reviewed_by: 'amy_official', reason: 'not true' }), 'rejected, no reason': waiting({ status: 'rejected', reviewed_by: 'amy_official', reason: S.NO_REASON }),
     'taken back': S.takenBack(waiting(), { by: { id: '31' }, at: AT }), 'taken back by an official': S.takenBack(waiting(), { by: { id: '71', username: 'amy_official' }, at: AT }), undone: S.undone(waiting()), forgotten: { id: 12, text: '', by: 'a member', at: AT, status: 'rejected' },
 };
 test('under the message: who is thanked and pinged, and when it goes away', () => {
     assert.deepStrictEqual(S.note(states.pending).allowedMentions, { parse: [], users: ['31'], repliedUser: false });
     assert.deepStrictEqual(S.note(states['pending, own']).allowedMentions, { parse: [], repliedUser: false });
-    assert.match(S.note(states['other words']).content, /Saved like this:\n> Frost runes slow the boss\.$/);
-    assert.match(S.note(states['changed by an official']).content, /Saved like this:/);
     assert.deepStrictEqual(S.note(states.approved).components, []);
     for (const gone of ['rejected', 'rejected, no reason', 'taken back', 'taken back by an official', 'undone', 'forgotten']) assert.strictEqual(S.note(states[gone]), null, gone);
+});
+test('under the message: that the words were changed, but never the words, because somebody else can have written them', () => {
+    assert.strictEqual(S.note(states['other words']).content, '💾 Saved for Arch AI, thank you <@31>! The words were changed. An official checks it first and sees both versions.');
+    assert.strictEqual(S.note(states['changed by an official']).content, S.note(states['other words']).content);
+    assert.strictEqual(S.note(states['approved, other words']).content, '💾 An official added this to Arch AI, with changed words. Thank you!');
+    assert.strictEqual(S.note(waiting({ savedBy: '31', original_text: 'x' })).content, '💾 Saved for Arch AI. The words were changed. An official checks it first and sees both versions.');
+    for (const [state, r] of Object.entries(states)) assert.doesNotMatch(JSON.stringify(S.note(r)), /[Ff]rost/, state);
+    assert.doesNotMatch(S.note(waiting({ original_text: waiting().text, edited_by: 'amy', edited_at: AT })).content, /changed/, 'an official put the first words back');
+});
+test('the officials see both versions, and who changed the words, as long as it waits', () => {
+    const post = (r) => S.review([r], '10').content;
+    assert.match(post(states['other words']), /\n> Frost runes slow the boss\.\n-# ✏️ Words changed by \*\*ben\\_name\*\*\. The first version:\n> frost is ok i guess\n-# To put/);
+    assert.match(post(states['changed by an official']), /Words changed by \*\*amy\\_official\*\*\. The first version:\n> frost is ok i guess\n/);
+    assert.match(post(waiting({ original_text: 'frost is ok i guess', savedBy: undefined, savedByName: undefined })), /\n-# ✏️ The words were changed\. The first version:\n> frost is ok i guess\n/, 'who saved it is not known any more');
+    assert.match(post(states['approved, other words']), /\n> Frost runes slow the boss\.\n-# ✏️ Words changed by \*\*ben\\_name\*\*\n✅/);
+    assert.doesNotMatch(post(states.pending), /changed|first version/);
 });
 test('to the officials: buttons as long as nobody has decided, and then what was decided and by whom', () => {
     for (const [state, r] of Object.entries(states)) {
@@ -83,13 +97,13 @@ test('to the officials: buttons as long as nobody has decided, and then what was
 });
 test('the mark of a post is another one in every state, and the same for the same state', () => {
     const marks = Object.values(states).map((r) => S.markOf([r]));
-    assert.strictEqual(new Set(marks).size, marks.length - 2, 'reworded and who saved it without an id do not change later');
+    assert.strictEqual(new Set(marks).size, marks.length - 1, 'only who saved it, without a name, does not change later');
     assert.strictEqual(S.markOf([waiting()]), S.markOf([waiting()]));
     assert.match(marks[0], /^[0-9a-f]{12}$/, 'no name and no word in it');
 });
 test('what members type can neither tag, link nor format anything', () => {
     const nasty = '@everyone **big** [free gems](https://x.y) `code` <@&5> ||hidden|| <#7>\n> quote';
-    for (const { content } of [S.review([waiting({ text: nasty, by: '*_*' })], '10'), S.note(waiting({ text: nasty, reworded: true })), S.review([waiting({ status: 'rejected', reason: nasty })], '10'), S.review([waiting({ text: nasty }), waiting({ id: 13, text: nasty })], '10')]) {
+    for (const { content } of [S.review([waiting({ text: nasty, by: '*_*' })], '10'), S.review([waiting({ original_text: nasty })], '10'), S.review([waiting({ status: 'rejected', reason: nasty })], '10'), S.review([waiting({ text: nasty }), waiting({ id: 13, text: nasty })], '10')]) {
         const bare = content.replace(/\\./g, '').replace(/\[a message\]\(https:\/\/discord\.com\/channels\/10\/5\/601\)/, '');
         assert.doesNotMatch(bare, /@everyone|\*\*big|\]\(|<@&|\|\||<#/, bare);
     }
@@ -97,19 +111,41 @@ test('what members type can neither tag, link nor format anything', () => {
 test('every line of a suggestion stands in the quote', () => assert.match(S.review([waiting({ text: 'one\ntwo\nthree' })], '10').content, /> one\n> two\n> three\n/));
 test('the longest ones still fit into a message of 2000 characters, whatever was decided', () => {
     for (const text of ['x'.repeat(4000), '*'.repeat(4000), 'a\n'.repeat(2000)]) for (const more of [{}, { status: 'approved', reviewed_by: NAME, approved_locator: `privilege_cards.${'k'.repeat(40)}_2` }, { status: 'rejected', reviewed_by: NAME, reason: '_'.repeat(900) }]) {
-        const r = (id, extra = {}) => waiting({ id: 10000 + id, text, by: NAME, savedByName: NAME, edited_by: `${NAME} (at approval)`, edited_at: AT, saved_from: '1'.repeat(19) + '/' + '2'.repeat(19), ...more, ...extra });
+        const r = (id, extra = {}) => waiting({ id: 10000 + id, text, original_text: `${text}.`, by: NAME, savedByName: NAME, edited_by: `${NAME} (at approval)`, edited_at: AT, saved_from: '1'.repeat(19) + '/' + '2'.repeat(19), ...more, ...extra });
         const many = [1, 2, 3, 4, 5].map((id) => r(id, { source: 'vision', confidence: 'medium', proposed_category: 'privilege_cards', proposed_key: 'k'.repeat(40) }));
         const mixed = many.map((x, i) => (i % 2 ? x : { ...x, status: 'pending' }));
-        for (const [what, { content }] of Object.entries({ one: S.review([r(1)], '1'.repeat(19)), many: S.review(many, '1'), mixed: S.review(mixed, '1'), note: S.note(r(1, { status: 'pending' })), late: { content: S.text.tooLate(r(1, { status: 'rejected', reviewed_by: NAME })) }, keep: { content: S.text.notSaved() + S.text.keep(text) } })) assert.ok(content.length <= 2000, `${what}: ${content.length}`);
+        for (const [what, { content }] of Object.entries({ one: S.review([r(1)], '1'.repeat(19)), many: S.review(many, '1'), mixed: S.review(mixed, '1'), waiting: S.review([r(1, { status: 'pending' })], '1'.repeat(19)), outdated: S.outdated(S.review(mixed, '1'), [10001, 10002, 10003, 10004], [mixed[4]]), note: S.note(r(1, { status: 'pending' })), late: { content: S.text.tooLate(r(1, { status: 'rejected', reviewed_by: NAME })) }, keep: { content: S.text.notSaved() + S.text.keep(text) } })) assert.ok(content.length <= 2000, `${what}: ${content.length}`);
     }
 });
 test('five from one screenshot: a row of buttons for each that waits, with its number', () => {
     const all = [1, 2, 3, 4, 5].map((id) => waiting({ id, source: 'vision', confidence: 'high', proposed_category: 'runes', proposed_key: `rune_${id}`, ...(id === 2 ? { status: 'approved', reviewed_by: 'amy', approved_locator: 'runes.rune_2' } : {}) }));
     const post = S.review(all, '10');
     assert.deepStrictEqual(post.components.map((r) => r.components.map((b) => b.label)), [1, 3, 4, 5].map((n) => [`Add #${n}`, `Change #${n}`, `No to #${n}`]));
-    assert.deepStrictEqual(S.idsOn(post, 'add'), [1, 3, 4, 5]);
-    assert.deepStrictEqual(S.idsOn(S.note(waiting()), 'out'), [12]);
+    assert.deepStrictEqual(S.idsOn(post, 'add'), [1, 3, 4, 5].map((id) => S.refOf({ id, at: AT })));
+    assert.deepStrictEqual(S.idsOn(S.note(waiting()), 'out'), [S.refOf(waiting())]);
     assert.deepStrictEqual(S.idsOn(S.note(waiting()), 'add'), []);
+});
+
+// ── An older copy of the ledger was put back ───────────────────────────────
+
+test('a suggestion is known by its number and its time, whatever happens to it, and another one with that number is not it', () => {
+    const ref = S.refOf(waiting()), other = waiting({ at: '2026-12-24T12:00:00.000Z' });
+    for (const [state, r] of Object.entries(states)) assert.strictEqual(S.byRef([null, r], ref), r, state);
+    assert.deepStrictEqual([S.byRef([other], ref), S.byRef([], ref), S.byRef([other], S.refOf(other))], [null, undefined, other]);
+    assert.match(S.refOf({ id: 3 }), /^3-0$/, 'without a time');
+    for (const m of [S.wordsModal(waiting()), S.reasonModal(waiting())]) assert.ok(m.custom_id.startsWith(`sa:${ref}:`), m.custom_id);
+    assert.ok(`sa-r${S.refOf({ id: 99999, at: AT })}`.length <= 25, 'Discord takes 25 characters');
+});
+test('the post about one that is gone keeps its words, says why, and has no button any more', () => {
+    const { content, components } = S.review([states['other words']], '10'), out = S.outdated({ content, components }, [12], []);
+    assert.match(out.content, /\n> Frost runes slow the boss\.\n[^\n]*The first version:\n> frost is ok i guess\n-# ⚠️ An older copy of the list was put back, and this suggestion is not on it\. Still useful\? Then please send it in again with `!suggest`\.$/);
+    assert.deepStrictEqual(out.components, []);
+    assert.strictEqual(S.outdated(S.review([states.approved], '10'), [12], []), null, 'it was decided, and that stays true');
+    const three = [1, 2, 3].map((id) => waiting({ id, source: 'vision', text: 'x'.repeat(900) })), some = S.outdated(S.review(three, '10'), [2, 3], [three[0]]);
+    assert.match(some.content, /, and #2 and #3 from this post are not on it\./);
+    assert.doesNotMatch(some.content, /There is more|To put it/);
+    assert.deepStrictEqual(some.components.map((r) => r.components[0].label), ['Add #1']);
+    assert.match(S.outdated(S.review(three, '10'), [2], [three[0], three[2]]).content, /, and #2 from this post is not on it\./);
 });
 
 // ── Boxes and menus: what Discord takes ─────────────────────────────────────
@@ -134,7 +170,7 @@ test('the box for the reason says who reads it: nobody, when somebody else saved
 });
 test('the id of a box for the words changes with the words', () => {
     assert.notStrictEqual(S.wordsModal(waiting()).custom_id, S.wordsModal(waiting({ edited_at: AT })).custom_id);
-    assert.strictEqual(S.wordsModal(waiting({ edited_at: AT })).custom_id, `sa:12:words:${S.versionOf({ edited_at: AT })}`);
+    assert.strictEqual(S.wordsModal(waiting({ edited_at: AT })).custom_id, `sa:${S.refOf(waiting())}:words:${S.versionOf({ edited_at: AT })}`);
 });
 test('every topic is in one of the menus, once', () => {
     const menus = S.topicMenus(12, KNOWLEDGE_CATEGORIES).map((r) => r.components[0]), values = menus.flatMap((m) => m.options.map((o) => o.value));
@@ -151,8 +187,11 @@ test('no dash as punctuation, nothing that is missing, and "added" only when it 
         ...Object.values(t.problems).map((f) => f()), t.needsRole('5', 'AI Enabled'), t.tooShort(), t.wait('Please wait.'), t.notSaved(), t.noNote(), t.keep('words'), t.onlyAuthor(), t.takenBack(), t.takenBackFor(), t.tooLateToTakeBack(), t.notUsed(), t.unknown(), t.newerWords(), t.whichTopic(3), t.added('runes.x'), t.answered(), t.failed(),
         ...[S.saveModal(message()), S.wordsModal(waiting()), S.reasonModal(waiting()), S.answerModal({ id: 1, text: 'What?' }), ...S.topicMenus(1, KNOWLEDGE_CATEGORIES)].flatMap(strings),
     ];
+    for (const some of [[], [states.pending]]) texts.push(S.outdated(S.review([states.pending], '10'), [12], some).content);
     for (const x of texts) assert.doesNotMatch(x, / [—–-] |undefined|null|NaN|\[object/, x);
-    for (const [state, r] of Object.entries(states)) assert.strictEqual(/added/.test(t.already(r)) && !/not added/.test(t.already(r)), state === 'approved', state);
+    for (const [state, r] of Object.entries(states)) assert.strictEqual(/added/.test(t.already(r)) && !/not added/.test(t.already(r)), state.startsWith('approved'), state);
 });
+
+test('there are no words to give back when nothing was typed', () => { for (const x of ['', '  ', '\n']) assert.strictEqual(S.text.keep(x), ''); });
 
 console.log(`\n${passed} passed${process.exitCode ? ', with FAILURES' : ''}`);

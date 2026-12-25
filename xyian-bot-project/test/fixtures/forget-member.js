@@ -35,7 +35,7 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         { id: 7, text: 'waiting, and saved without an id', by: 'ana_name', at: '2026-03-07T00:00:00.000Z', status: 'pending' },
         { id: 8, text: 'another one of ben', by: 'ben_name', userId: BEN, at: '2026-03-08T00:00:00.000Z', status: 'rejected', reviewed_by: 'ana_name', reason: 'known already' },
         // Two messages that somebody held and saved for Arch AI: hers, and one of Ben that she saved.
-        { id: 9, text: 'what ana wrote in a channel', by: 'ana_name', userId: ANA, at: '2026-03-09T00:00:00.000Z', status: 'approved', source: 'message', saved_from: '5/601', savedBy: CAL, savedByName: 'cal_name', reviewed_by: 'cal_name' },
+        { id: 9, text: 'what ana wrote in a channel', original_text: 'what ana first wrote', by: 'ana_name', userId: ANA, at: '2026-03-09T00:00:00.000Z', status: 'approved', source: 'message', saved_from: '5/601', savedBy: CAL, savedByName: 'cal_name', reviewed_by: 'cal_name' },
         { id: 10, text: 'what ben wrote in a channel', by: 'ben_name', userId: BEN, at: '2026-03-10T00:00:00.000Z', status: 'pending', source: 'message', saved_from: '5/602', savedBy: ANA, savedByName: 'ana_name' },
     ],
     knowledge: {

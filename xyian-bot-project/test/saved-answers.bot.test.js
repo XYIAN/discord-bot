@@ -19,10 +19,12 @@ const path = require('path');
 const { Client, Status } = require('discord.js');
 const OpenAI = require('openai');
 const stateStore = require('../lib/state-store');
+const { refOf } = require('../lib/saved-answers');
+const { findKnowledgeGaps } = require('../lib/knowledge-gaps');
 
 const SERVER = '10', ELDER = '900', AMY = '71', BOB = '72';                  // Amy and Bob are officials
 const ANA = '31', BEN = '32', CAT = '33', EVE = '34', ZOE = '35';           // Zoe has no AI role, Eve may send pictures
-const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', ARCH_AI = '1424322391160393790', WIKI = '1421930658737164531', GUILD = '1424140203152375989', TRAP = '1585748042173259980', SECRET = '55', THREAD = '56', CLOSED_THREAD = '57';
+const ROUNDTABLE = '1498069222801277038', DEBUG = '1424329611969433703', ARCH_AI = '1424322391160393790', WIKI = '1421930658737164531', GUILD = '1424140203152375989', TRAP = '1585748042173259980', SECRET = '55', THREAD = '56', CLOSED_THREAD = '57', GUILD_THREAD = '58';
 const MOD = '30', AI = '40', LEGEND = '41', TOP = '90';
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const VIEW = '1024';
@@ -88,7 +90,7 @@ const memberData = (id) => ({ nick: null, user: { id, username: `m_${id}`, discr
 const closedTo = [{ id: SERVER, type: 0, allow: '0', deny: VIEW }];
 const channel = (id, name, overwrites = []) => ({ id, name, type: 0, guild_id: SERVER, permission_overwrites: overwrites });
 const CHANNELS = [channel(ROUNDTABLE, 'leadership-roundtable', closedTo), channel(DEBUG, 'debug-logs', closedTo), channel(ARCH_AI, 'arch-ai'), channel(WIKI, 'arch2-wiki'), channel(GUILD, 'official-xyian-guild'), channel(TRAP, 'do-not-post-here'), channel(SECRET, 'secret', closedTo)];
-const THREADS = [[THREAD, 11], [CLOSED_THREAD, 12]].map(([id, type]) => ({ id, type, name: 'a thread', guild_id: SERVER, parent_id: WIKI, owner_id: ANA, thread_metadata: { archived: false, auto_archive_duration: 60, archive_timestamp: '2026-01-01T00:00:00Z', locked: false }, message_count: 1, member_count: 1 }));
+const THREADS = [[THREAD, 11, WIKI], [CLOSED_THREAD, 12, WIKI], [GUILD_THREAD, 11, GUILD]].map(([id, type, parent]) => ({ id, type, name: 'a thread', guild_id: SERVER, parent_id: parent, owner_id: ANA, thread_metadata: { archived: false, auto_archive_duration: 60, archive_timestamp: '2026-01-01T00:00:00Z', locked: false }, message_count: 1, member_count: 1 }));
 
 async function request({ method, fullRoute, body, query }) {
     const call = `${method} ${decodeURIComponent(fullRoute)}`;
@@ -260,13 +262,13 @@ test('a saved message is a suggestion of its author, who hears about it under th
     asked.length = 0;
     await save(BEN, m, { question: 'Do frost runes work on bosses' });
     const { at, ...record } = last();
-    assert.deepStrictEqual(record, { id: 1, text: `Do frost runes work on bosses? ${FACT}`, by: `m_${ANA}`, userId: ANA, status: 'pending', source: 'message', saved_from: `${WIKI}/${m.id}`, savedBy: BEN, savedByName: `m_${BEN}`, reworded: true });
+    assert.deepStrictEqual(record, { id: 1, text: `Do frost runes work on bosses? ${FACT}`, by: `m_${ANA}`, userId: ANA, status: 'pending', source: 'message', saved_from: `${WIKI}/${m.id}`, savedBy: BEN, savedByName: `m_${BEN}`, original_text: FACT });
     assert.ok(Math.abs(Date.parse(at) - Date.now()) < 60000);
     const [note] = under(m);
-    assert.strictEqual(note.content, `💾 Saved for Arch AI, thank you <@${ANA}>! An official checks it first.\nSaved like this:\n> Do frost runes work on bosses? ${FACT}`);
+    assert.strictEqual(note.content, `💾 Saved for Arch AI, thank you <@${ANA}>! The words were changed. An official checks it first and sees both versions.`);
     assert.deepStrictEqual(labels(note), ["Please don't use it"]);
     assert.deepStrictEqual(note.allowed_mentions, { parse: [], users: [ANA], replied_user: false }, 'only the author is pinged, and once');
-    assert.strictEqual(review().content, `💾 **New suggestion #1** from **m\\_${ANA}**, saved from [a message](https://discord.com/channels/${SERVER}/${WIKI}/${m.id}) by **m\\_${BEN}**:\n> Do frost runes work on bosses? ${FACT}\n-# To put it under a topic: \`!approve 1 <topic>\``);
+    assert.strictEqual(review().content, `💾 **New suggestion #1** from **m\\_${ANA}**, saved from [a message](https://discord.com/channels/${SERVER}/${WIKI}/${m.id}) by **m\\_${BEN}**:\n> Do frost runes work on bosses? ${FACT}\n-# ✏️ Words changed by **m\\_${BEN}**. The first version:\n> ${FACT}\n-# To put it under a topic: \`!approve 1 <topic>\``);
     assert.deepStrictEqual(labels(review()), ['Add it', 'Change the words', 'No']);
     assert.deepStrictEqual(review().allowed_mentions.parse, []);
     assert.match(whisper(BEN), new RegExp(`^💾 Saved, thank you! An official checks it first\\. The credit goes to \\*\\*m\\\\_${ANA}\\*\\*\\.$`));
@@ -280,7 +282,7 @@ test('their own message: no ping, no thank you to themselves, and nothing about 
     const [note] = under(m);
     assert.strictEqual(note.content, '💾 Saved for Arch AI. An official checks it first.');
     assert.deepStrictEqual(note.allowed_mentions, { parse: [], replied_user: false });
-    assert.ok(!('reworded' in last()));
+    assert.ok(!('original_text' in last()));
     assert.strictEqual(whisper(ANA), '💾 Saved, thank you! An official checks it first.');
     assert.match(review().content, /saved from \[a message\]\([^)]*\):\n/);
 });
@@ -298,6 +300,7 @@ test('what cannot be saved says why, opens no box and saves nothing', async () =
         [AMY, await say(ANA, FACT, ROUNDTABLE), /channels that everybody can read/],
         [BEN, { ...hi, channel_id: TRAP }, /channels that everybody can read/],
         [BEN, { ...hi, channel_id: CLOSED_THREAD }, /channels that everybody can read/],
+        [BEN, await say(ANA, FACT, GUILD_THREAD), /channels that everybody can read/],
     ];
     for (const [who, m, why] of cases) {
         asked.length = 0;
@@ -323,7 +326,7 @@ test('somebody who asked to be forgotten cannot be saved, and nobody is told why
 test('somebody on that list can save the message of another one, and their name is not kept', async () => {
     await fresh({ keep: { forgotten: { [BEN]: { at: '2026-12-01T00:00:00.000Z' } } } });
     await save(BEN, await say(ANA, FACT));
-    assert.ok(!JSON.stringify([ledger(), saved['saved-answers']]).includes(BEN));
+    assert.ok(!JSON.stringify([ledger(), saved['saved-answers']]).includes(`"${BEN}"`) && !JSON.stringify(ledger()).includes(`m_${BEN}`));
     assert.match(review().content, /saved from \[a message\]\([^)]*\):\n/);
 });
 test('the same message goes in once: also for two at the same moment, and also after it was decided', async () => {
@@ -430,9 +433,58 @@ test('suggestions from before this version are not told again, but what comes af
     await fresh({ records: [old] });
     await minute(2); await restart();
     assert.deepStrictEqual(reviews(), []);
-    files[LEDGER] = JSON.stringify([...ledger(), { ...old, id: 5, text: 'one that the bot had no time to tell' }]);
+    // Its number can be a lower one, when an older copy of the ledger was put back.
+    files[LEDGER] = JSON.stringify([...ledger(), { ...old, id: 3, at: new Date().toISOString(), text: 'one that the bot had no time to tell' }]);
     await minute(2);
-    assert.match(review().content, /#5/);
+    assert.match(review().content, /#3/);
+});
+test('one or two words, or only a tag: that is nothing to learn, and what was typed comes back', async () => {
+    await fresh();
+    const m = await say(ANA, 'yes, it does');
+    for (const [text, question, back] of [['it does', '', 'it does'], [`<@${CAT}> <:rune:1> yes`, '', 'yes'], [`<@${CAT}><@${BEN}>`, 'Does frost slow the boss?', '']]) {
+        await save(BEN, m, { text, question });
+        assert.match(whisper(BEN), /^❌ That is too short\. Please write at least 10 characters\.\nYour words/);
+        assert.ok(whisper(BEN).includes(back));
+    }
+    assert.deepStrictEqual([ledger(), under(m), reviews()], [[], [], []]);
+});
+test('the name of a channel that not everybody can see is taken out, wherever the words go', async () => {
+    await fresh();
+    const m = await say(ANA, `see <#${SECRET}> <#${ROUNDTABLE}> <#${GUILD}> and <#${ARCH_AI}> for frost runes`);
+    await save(BEN, m, { question: `Is it in <#${SECRET}> or <#${DEBUG}>?` });
+    assert.strictEqual(last().text, 'Is it in or ? see and #arch-ai for frost runes');
+    await monday();
+    pressId(AMY, weekly()[0], buttons(weekly()[0])[0].custom_id); await quiet();
+    submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { question: 'What does the Solitary Trial do?', text: `We said it in <#${ROUNDTABLE}> and <#${WIKI}>.` }, weekly()[0]); await quiet();
+    assert.strictEqual(last().text, 'What does the Solitary Trial do? We said it in and #arch2-wiki.');
+});
+test('other words than the author\'s: in public it only says so, whoever changed them, and the officials see both versions', async () => {
+    await fresh();
+    const m = await say(ANA, FACT), rude = 'Everybody in this guild is an idiot';
+    await save(BEN, m, { text: rude });
+    const isPublic = () => JSON.stringify([channels[WIKI], channels[ARCH_AI] || {}]);
+    assert.ok(review().content.includes(`> ${rude}\n-# ✏️ Words changed by **m\\_${BEN}**. The first version:\n> ${FACT}\n`), review().content);
+    assert.match(under(m)[0].content, /The words were changed\. An official checks it first and sees both versions\.$/);
+    press(AMY, review(), 'Change the words'); await quiet();
+    submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { text: 'Frost runes slow every boss' }, review()); await quiet();
+    assert.ok(review().content.includes(`> Frost runes slow every boss\n-# ✏️ Words changed by **m\\_${AMY}**. The first version:\n> ${FACT}\n`), review().content);
+    press(AMY, review(), 'Add it'); await quiet();
+    assert.strictEqual(under(m)[0].content, '💾 An official added this to Arch AI, with changed words. Thank you!');
+    assert.ok(!isPublic().includes('idiot') && !isPublic().includes('every boss'));
+});
+test('the bot does not keep the number of the message it answered', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    before = (call) => { if (call === `POST /channels/${WIKI}/messages`) throw no(0, 'down', 503); };
+    await save(BEN, m);
+    assert.ok(JSON.stringify(saved['saved-answers']).includes(m.id), 'it needs it until it is sent');
+    before = () => {};
+    await minute(2);
+    assert.strictEqual(under(m).length, 1);
+    await askAI(CAT, 'What does the Tablet of Destiny do?');
+    const asks = await say(AMY, '!questions', ROUNDTABLE);
+    assert.strictEqual(weekly().length, 1);
+    for (const { id } of [m, asks]) assert.ok(!JSON.stringify(saved['saved-answers']).includes(id));
 });
 
 // ── "Please don't use it" ───────────────────────────────────────────────────
@@ -484,7 +536,7 @@ test('an answer that never reached us, and then a press on it: it is there, so i
     before = (call) => { if (call === `POST /channels/${WIKI}/messages`) lost(); };
     await save(BEN, m);
     // It appears only now.
-    note = { id: messageId(), channel_id: WIKI, content: 'x', author: { id: ELDER, username: 'elder', bot: true }, message_reference: { message_id: m.id }, components: [{ type: 1, components: [{ type: 2, label: "Please don't use it", custom_id: 'sa:1:out' }] }] };
+    note = { id: messageId(), channel_id: WIKI, content: 'x', author: { id: ELDER, username: 'elder', bot: true }, message_reference: { message_id: m.id }, components: [{ type: 1, components: [{ type: 2, label: "Please don't use it", custom_id: `sa:${refOf(last())}:out` }] }] };
     channels[WIKI][note.id] = note;
     press(ANA, note, "Please don't use it"); await quiet();
     assert.deepStrictEqual([last().withdrawn, under(m).length], [true, 0]);
@@ -563,7 +615,7 @@ test('only officials: everybody else gets the text of the command, and a line in
         assert.match(whisper(CAT), new RegExp(`\`!${cmd}\` needs \\*\\*Moderator`));
         assert.match(debug().at(-1), new RegExp(`Denied\\*\\* \`!${cmd}\``));
     }
-    for (const id of ['sa:1:why', 'sa:1:words:0', 'sa:1:topic:0', 'sa:q1:answer']) { submit(CAT, ROUNDTABLE, id, { reason: '', text: 'x', question: 'x' }); await quiet(); }
+    for (const id of ['why', 'words:0', 'topic:0'].map((what) => `sa:${refOf(last())}:${what}`).concat('sa:q1:answer')) { submit(CAT, ROUNDTABLE, id, { reason: '', text: 'x', question: 'x' }); await quiet(); }
     assert.deepStrictEqual([last().status, last().text], ['pending', FACT]);
 });
 test('a message that somebody else saved: "yes" tells the author where it comes from, "no" sends them nothing', async () => {
@@ -657,6 +709,113 @@ test('the ledger cannot be saved: the official hears it, nothing changes, and th
     assert.match(whisper(BEN), /Could not save that/);
     assert.deepStrictEqual(under(m), []);
 });
+test('the ledger cannot be saved while it is added: no fact, no private message, and it can be pressed again until it works, once', async () => {
+    await fresh();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    const count = () => ({ facts: facts().custom_facts.length, opinions: (facts().opinions || []).length, runes: Object.keys(facts().runes).length }), n = count();
+    broken = ['suggestions'];
+    for (const who of [AMY, BOB]) { press(who, review(), 'Add it'); await quiet(); assert.match(whisper(who), /^❌ Could not save that\. Please try again/); }
+    for (const topic of ['', ' runes', ' opinions']) { await say(AMY, `!approve 1${topic}`, ROUNDTABLE); assert.match(replies().at(-1), /Could not save that, so nothing was changed/); }
+    assert.deepStrictEqual([last().status, labels(review()).length, toMember(ANA)], ['pending', 3, []]);
+    broken = [];
+    press(BOB, review(), 'Add it'); await quiet();
+    assert.deepStrictEqual(count(), { ...n, facts: n.facts + 1 }, 'nothing of the tries before is in the file');
+    assert.deepStrictEqual([last().status, labels(review()), toMember(ANA).length], ['approved', [], 1]);
+});
+test('"Change the words" to nothing: the old words stay, and what was typed comes back', async () => {
+    await fresh();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    for (const [text, back] of [['            ', false], [`<@${CAT}> <:rune:1234567>`, true]]) {
+        press(AMY, review(), 'Change the words'); await quiet();
+        submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { text }, review()); await quiet();
+        assert.match(whisper(AMY), /^❌ That is too short/);
+        assert.strictEqual(/Your words/.test(whisper(AMY)), back);
+    }
+    assert.deepStrictEqual([last().text, 'edited_by' in last(), labels(review()).length], [FACT, false, 3]);
+});
+test('every way that a member can answer ends the question of the daily reset about that hero', async () => {
+    const hero = findKnowledgeGaps(facts())[0].hero, answer = `${hero} has all of it, I looked it up`, asks = () => findKnowledgeGaps(facts()).some((g) => g.hero === hero);
+    const ways = {
+        suggestion: () => say(ANA, `!suggest ${answer}`, ARCH_AI),
+        message: async () => save(BEN, await say(ANA, answer)),
+        question: async () => {
+            await askAI(ANA, `What does ${hero} do?`); await say(AMY, '!questions', ROUNDTABLE);
+            pressId(AMY, weekly()[0], buttons(weekly()[0])[0].custom_id); await quiet();
+            submit(AMY, ROUNDTABLE, box(AMY).data.custom_id, { question: 'What does it do?', text: answer }, weekly()[0]); await quiet();
+        },
+        vision: async () => {
+            aiSays = `A nice build.\n=== CANDIDATES ===\n${JSON.stringify([{ text: answer, category: 'tips', key: 'x', confidence: 'high' }])}`;
+            await say(EVE, 'what do you think of this?', ARCH_AI, { attachments: [{ id: '1', filename: 'a.png', url: 'https://example.com/a.png', proxy_url: 'https://example.com/a.png', size: 1, content_type: 'image/png' }] });
+            aiSays = 'Fine.';
+        },
+    };
+    for (const [source, act] of Object.entries(ways)) {
+        await fresh();
+        await act();
+        assert.deepStrictEqual([last().source || 'suggestion', asks()], [source, true]);
+        press(AMY, review(), 'Add it'); await quiet();
+        assert.deepStrictEqual([last().status, asks()], ['approved', false], source);
+    }
+});
+
+// ── An older copy of the ledger is put back ─────────────────────────────────
+// Then the next suggestion gets a number that is already on posts of the bot.
+
+for (const [how, next] of [['', async () => {}], [', and the bot starts again', restart]]) test(`an older copy of the ledger is put back${how}: the next suggestion has posts of its own, and the old ones do nothing to it`, async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    const old = { note: copy(under(m)[0]), review: copy(review()) };
+    press(AMY, review(), 'Change the words'); press(BOB, review(), 'No'); await quiet();
+    const [words1, why1] = [box(AMY), box(BOB)].map((b) => b.data.custom_id);
+    files[LEDGER] = '[]';
+    await next(); await minute(2);
+    assert.deepStrictEqual([under(m).length, labels(review()).length], [1, 3], 'nobody has the number yet, so nobody knows');
+    const other = await say(CAT, 'Volcano bosses hate ice');
+    await save(BEN, other); await minute();
+    assert.deepStrictEqual([last().id, ledger().length], [1, 1], 'the same number');
+    assert.match(under(other)[0].content, new RegExp(`thank you <@${CAT}>`));
+    assert.deepStrictEqual(under(m), [], 'the bot does not have the words of Ana any more');
+    const [first, second] = reviews();
+    assert.match(first.content, new RegExp(`> ${FACT}\n-# ⚠️ An older copy of the list was put back, and this suggestion is not on it`));
+    assert.deepStrictEqual([labels(first), labels(second).length], [[], 3]);
+    assert.match(second.content, /> Volcano bosses hate ice/);
+    channels[WIKI][old.note.id] = old.note;                          // whoever has it on the screen can still press it
+    press(ANA, old.note, "Please don't use it"); await quiet();
+    assert.strictEqual(whisper(ANA), 'This suggestion is not on the list any more.');
+    assert.deepStrictEqual(under(m), [], 'and then it goes');
+    for (const label of ['Add it', 'Change the words', 'No']) { asked.length = 0; press(AMY, old.review, label); await quiet(); assert.strictEqual(whisper(AMY), 'This suggestion is not on the list any more.', label); }
+    submit(AMY, ROUNDTABLE, words1, { text: 'better words for frost' }, old.review); await quiet();
+    assert.strictEqual(whisper(AMY), 'This suggestion is not on the list any more.\nYour words, so that they are not lost:\n> better words for frost');
+    submit(BOB, ROUNDTABLE, why1, { reason: 'no' }, old.review); await quiet();
+    assert.deepStrictEqual([last().status, last().text, reviews().length], ['pending', 'Volcano bosses hate ice', 2]);
+    press(AMY, second, 'Add it'); await quiet();
+    assert.match(under(other)[0].content, /added this to Arch AI/);
+    later(2 * 60000);
+    await save(BEN, m);
+    assert.deepStrictEqual([last().id, under(m).length, reviews().length], [2, 1, 3], 'the first message can be saved again');
+});
+test('an older copy of the ledger is put back: what was decided stays as it is, and `!suggest` is told to the officials too', async () => {
+    await fresh();
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    press(AMY, review(), 'Add it'); await quiet();
+    const { content } = review();
+    files[LEDGER] = '[]'; later(2 * 60000);
+    await say(CAT, '!suggest Volcano bosses hate ice', ARCH_AI); await minute(2);
+    assert.deepStrictEqual([reviews().length, reviews()[0].content, labels(reviews()[1]).length], [2, content, 3]);
+});
+test('an older copy of the ledger is put back, with one of three from a screenshot in it: that one can still be decided', async () => {
+    await fresh();
+    aiSays = `A nice build.\n=== CANDIDATES ===\n${JSON.stringify(['one', 'two', 'three'].map((n) => ({ text: `Rune number ${n} does something`, category: 'runes', key: n, confidence: 'high' })))}`;
+    await say(EVE, 'what do you think of this?', ARCH_AI, { attachments: [{ id: '1', filename: 'a.png', url: 'https://example.com/a.png', proxy_url: 'https://example.com/a.png', size: 1, content_type: 'image/png' }] });
+    aiSays = 'Fine.';
+    files[LEDGER] = JSON.stringify(ledger().slice(0, 1)); later(2 * 60000);
+    await say(CAT, '!suggest Volcano bosses hate ice', ARCH_AI); await minute(2);
+    assert.match(reviews()[0].content, /Rune number three[\s\S]*#2 and #3 from this post are not on it/);
+    assert.deepStrictEqual(labels(reviews()[0]), ['Add #1', 'Change #1', 'No to #1']);
+    press(AMY, reviews()[0], 'Add #1'); await quiet();
+    assert.deepStrictEqual([ledger().map((r) => r.status), labels(reviews()[0])], [['approved', 'pending'], []]);
+});
 test('the author is forgotten while it waits: the message of the bot goes, and the officials see no name and no words', async () => {
     await fresh();
     const m = await say(ANA, FACT);
@@ -667,7 +826,7 @@ test('the author is forgotten while it waits: the message of the bot goes, and t
     await minute();
     assert.deepStrictEqual(under(m), []);
     assert.strictEqual(review().content, '💡 **New suggestion #1** from a member:\n🗑️ It was deleted.');
-    assert.ok(!JSON.stringify([ledger(), saved['saved-answers'], review().content]).includes(`m_${ANA}`));
+    for (const theirs of [`m_${ANA}`, m.id, 'Frost']) assert.ok(!JSON.stringify([ledger(), saved['saved-answers'], review().content]).includes(theirs), theirs);
 });
 test('decided by command before the officials had the post: there is nothing to ask any more, so it does not come', async () => {
     await fresh();
@@ -698,7 +857,7 @@ test('a question without an answer is kept, without who asked it and where, and 
     await askAI(CAT, 'What is Rumble Squad?', 'Rumble Squad is a mode for four players.');
     await askAI(CAT, 'and in PvP?');
     assert.deepStrictEqual(list().map(({ at: _, last: __, ...q }) => q), [{ id: 1, text: 'What does the Tablet of Destiny do?', count: 2 }]);
-    assert.ok(![ANA, BEN, ARCH_AI, `m_${ANA}`].some((x) => JSON.stringify(saved['open-questions']).includes(x)));
+    assert.ok(![`"${ANA}"`, `<@${BEN}>`, ARCH_AI, `m_${ANA}`].some((x) => JSON.stringify(saved['open-questions']).includes(x)));
 });
 test('nothing is kept of somebody on the list of !forget, and nothing that came with a picture', async () => {
     await fresh({ keep: { forgotten: { [ANA]: { at: '2026-12-01T00:00:00.000Z' } } } });
@@ -765,6 +924,13 @@ test('"I know this": the answer is a suggestion of whoever knew it, and the ques
     assert.strictEqual(labels(weekly()[0]).length, 8);
     assert.match(review().content, new RegExp(`🙋 \\*\\*New suggestion #1\\*\\* from \\*\\*m\\\\_${AMY}\\*\\*, about something Arch AI could not answer:`));
     assert.match(whisper(AMY), /Thank you! Your answer is on the list/);
+    // An answer without a word in it: the question stays open.
+    const open = buttons(weekly()[0])[2].custom_id;
+    for (const [question, text] of [['What does it do?', `<@${ANA}>`], ['', 'ok'], [`<@${ANA}>`, '         ']]) {
+        submit(AMY, ROUNDTABLE, open.replace(/know:.*/, 'answer'), { question, text }, weekly()[0]); await quiet();
+        assert.match(whisper(AMY), /^❌ That is too short/);
+    }
+    assert.deepStrictEqual([ledger().length, list().filter((q) => q.done).length], [1, 1]);
     // Somebody whose box was open has their answer kept as well.
     submit(BOB, ROUNDTABLE, data.custom_id, { question: 'What does the Solitary Trial do?', text: 'You fight alone.' }, post); await quiet();
     assert.strictEqual(last().by, `m_${BOB}`);

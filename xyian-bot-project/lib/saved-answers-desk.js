@@ -29,27 +29,29 @@ function createSavedAnswers({
     /** Read once a minute, and after every save: more than a hundred posts look into it. Whoever changes it reads it again. */
     let read = null;
     const records = () => (read ??= ledger.load());
-    const record = (id) => S.find(records(), id);
-    const newest = (list) => list.reduce((max, r) => Math.max(max, (r && r.id) || 0), 0);
+    const record = (ref) => S.byRef(records(), ref);
     const stamp = () => new Date(now()).toISOString();
 
-    /** `since` is the newest suggestion from before this file was there. Older ones were told to the officials already, without buttons. */
-    let state = loaded && Array.isArray(loaded.posts) ? loaded : { since: newest(ledger.load()), posts: [] };
+    /** `since` is when this file was made. Older suggestions were told to the officials already, without buttons. */
+    let state = loaded && Array.isArray(loaded.posts) ? loaded : { since: now(), posts: [] };
     /** Memory is what counts here. If the file cannot be written, the post still has to go out, and a restart finds it again. */
     const savePosts = (all) => { state = { ...state, posts: all }; save(state); };
 
     // ── The posts ───────────────────────────────────────────────────────────
-    // kind 'note' is the one under the message, 'review' the one to the officials, 'questions' is not ours.
+    // kind 'note' is the one under the message, 'review' the one to the officials, 'questions' is not ours. `ids` are S.refOf() of
+    // the suggestions, never only their numbers: those are used again when an older copy of the ledger is put back.
 
     const KINDS = {
         note: {
-            show({ ids: [id] }) { const r = record(id); return r && of(S.note(r), [r]); },
+            show({ ids: [ref] }) { const r = record(ref); return r && of(S.note(r), [r]); },
             isIt: (post, m) => String(S.idsOn(m, 'out')) === String(post.ids),
         },
         review: {
             show({ ids, messageId }) {
                 const all = ids.map(record);
-                if (!all.every(Boolean)) return undefined;                                      // not in the ledger: something is wrong with that, not with the post
+                if (all.includes(null) && messageId) return outdated(ids, all);
+                if (all.includes(null)) return null;
+                if (all.includes(undefined)) return undefined;                                  // not in the ledger: something is wrong with that, not with the post
                 if (!messageId && !all.some(S.isWaiting)) return null;                          // somebody was faster with a command: there is nothing to ask any more
                 return of(S.review(all, server()), all);
             },
@@ -57,6 +59,10 @@ function createSavedAnswers({
         },
     };
     const of = (payload, about) => payload && { mark: S.markOf(about), payload };
+    function outdated(refs, all) {
+        const there = all.filter(Boolean), lost = refs.filter((_, n) => !all[n]).map((ref) => parseInt(ref, 10));
+        return { mark: `without ${lost} ${S.markOf(there)}`, payload: (message) => S.outdated(message, lost, there) };
+    }
 
     const posts = createKeptPosts({
         client, load: () => state.posts, save: savePosts, toOfficials, officialIds, now,
@@ -67,33 +73,36 @@ function createSavedAnswers({
     const questions = createQuestionDesk({ ...questionFile, posts: () => posts, now });
 
     /** The author could not be told. */
-    function takeOff(id) {
-        const all = ledger.load(), r = S.find(all, id);
+    function takeOff(ref) {
+        const all = ledger.load(), r = S.byRef(all, ref);
         if (r && S.isWaiting(r)) ledger.save(all.map((x) => (x === r ? S.undone(r) : x)));
     }
 
-    const hasPost = (kind, id) => state.posts.find((p) => p.kind === kind && p.ids.includes(id));
+    const hasPost = (kind, r) => state.posts.find((p) => p.kind === kind && p.ids.includes(S.refOf(r)));
     /** One post to the officials about these suggestions. Resolves when it is up, or when Discord has a problem: then the bot tries again by itself. */
-    const ask = (ids, more = {}) => posts.add({ key: `r${ids[0]}`, kind: 'review', ids, where: null, ...more });
+    function ask(about, more = {}) {
+        const ids = about.map(S.refOf);
+        return posts.add({ key: `r${ids[0]}`, kind: 'review', ids, where: null, ...more });
+    }
     function tellAuthor(r, more = {}) {
-        const [where, replyTo] = r.saved_from.split('/');
-        return posts.add({ key: `n${r.id}`, kind: 'note', ids: [r.id], where, replyTo, ...more });
+        const [where, replyTo] = r.saved_from.split('/'), ref = S.refOf(r);
+        return posts.add({ key: `n${ref}`, kind: 'note', ids: [ref], where, replyTo, ...more });
     }
 
     /** What the bot had begun when it stopped: a suggestion without its post. It looks for that first, from when it was saved. */
     function catchUp() {
         for (const r of records()) {
-            if (!r || !S.isWaiting(r) || !(r.id > state.since)) continue;
-            const sentAt = Date.parse(r.at) || now();
-            const note = r.source === 'message' && r.saved_from ? hasPost('note', r.id) : { messageId: true };
+            const sentAt = Date.parse((r && r.at) || '');
+            if (!r || !S.isWaiting(r) || !(sentAt >= state.since)) continue;
+            const note = r.source === 'message' && r.saved_from ? hasPost('note', r) : { messageId: true };
             if (!note) tellAuthor(r, { sentAt });
-            else if (note.messageId && !hasPost('review', r.id)) ask([r.id], { sentAt });
+            else if (note.messageId && !hasPost('review', r)) ask([r], { sentAt });
         }
     }
 
     /** Posts that nobody needs any more. One about a suggestion that still waits is always needed. */
     function forgetPosts() {
-        const isOver = (p) => p.ids.every((id) => { const r = record(id); return r && !S.isWaiting(r); });
+        const isOver = (p) => p.ids.every((ref) => { const r = record(ref); return r === null || (r && !S.isWaiting(r)); });
         const over = state.posts.filter((p) => p.kind !== 'questions' && isOver(p)), old = new Set(over.slice(0, Math.max(0, over.length - KEPT_POSTS)));
         const kept = state.posts.filter((p) => !old.has(p) && !(p.kind === 'questions' && p.over));
         if (kept.length < state.posts.length) savePosts(kept);
@@ -116,7 +125,11 @@ function createSavedAnswers({
 
     // ── "Save for Arch AI" ──────────────────────────────────────────────────
 
-    const channelName = (id) => client.channels.cache.get(id)?.name || null;
+    /** Only of a channel that everybody can see: what goes on the list is read in public later. */
+    function channelName(id) {
+        const channel = client.channels.cache.get(id);
+        return channel && isOpen(channel) ? channel.name : null;
+    }
     /** Why this member cannot save this message, or null. */
     function refusal(member, message) {
         if (!access(member)) return S.text.needsRole(askChannelId, roleName);
@@ -159,7 +172,7 @@ function createSavedAnswers({
         if (!ledger.save([...all, r])) return lost(S.text.notSaved());
         countOne(i.user.id);
         await tellAuthor(r);
-        const after = record(r.id) || r;
+        const after = record(S.refOf(r)) || r;
         if (S.isUndone(after)) return lost(S.text.noNote());
         if (!S.isWaiting(after)) return i.editReply({ content: S.text.notUsed() });      // the author was faster
         await i.editReply({ content: S.text.saved(r), allowedMentions: { parse: [] } });
@@ -167,18 +180,19 @@ function createSavedAnswers({
     }
 
     /** "Please don't use it" */
-    async function takeBack(i, id) {
-        const r = S.find(ledger.load(), id);
-        if (!r) return i.reply(whisper(S.text.unknown()));
+    async function takeBack(i, ref) {
+        const r = S.byRef(ledger.load(), ref);
+        const known = () => posts.seen(i.message, { key: `n${ref}`, kind: 'note', ids: [ref] });
+        if (!r) { known(); changed(); return i.reply(whisper(S.text.unknown())); }
         const own = i.user.id === r.userId;
         if (!own && !mayDecide(i.member)) return i.reply(whisper(S.text.onlyAuthor()));
-        posts.seen(i.message, { key: `n${id}`, kind: 'note', ids: [id] });
+        known();
         if (!S.isWaiting(r)) {
             changed();
             return i.reply(whisper(r.status === 'approved' ? S.text.tooLateToTakeBack() : S.text.notUsed()));
         }
         const all = ledger.load();
-        if (!ledger.save(all.map((x) => (x && x.id === id ? S.takenBack(x, { by: i.user, at: stamp() }) : x)))) return i.reply(whisper(S.text.notSaved()));
+        if (!ledger.save(all.map((x) => (x && x.id === r.id ? S.takenBack(x, { by: i.user, at: stamp() }) : x)))) return i.reply(whisper(S.text.notSaved()));
         return i.reply(whisper(own ? S.text.takenBack() : S.text.takenBackFor()));
     }
 
@@ -187,24 +201,29 @@ function createSavedAnswers({
     const AS_COMMAND = { add: 'approve', topic: 'approve', edit: 'edit', words: 'edit', no: 'reject', why: 'reject', know: 'questions', drop: 'questions', answer: 'questions' };
     const topicIsKnown = (r) => !r.proposed_category || ['custom_facts', 'opinions'].includes(r.proposed_category) || categories().includes(r.proposed_category);
 
-    async function decide(i, id, what, extra) {
-        const r = S.find(ledger.load(), id);
-        if (!r) return i.reply(whisper(S.text.unknown()));
+    async function decide(i, ref, what, extra) {
+        const r = S.byRef(ledger.load(), ref);
         if (what === 'add' || what === 'edit' || what === 'no') {
             const ids = S.idsOn(i.message, 'add');
             posts.seen(i.message, { key: `r${ids[0]}`, kind: 'review', ids });
         }
-        const tooLate = () => { changed(); return whisper(S.text.tooLate(S.find(ledger.load(), id) || r)); };
+        const typed = what === 'words' ? i.fields.getTextInputValue('text') : '';
+        if (!r) { changed(); return i.reply(whisper(S.text.unknown() + S.text.keep(typed))); }
+        const { id } = r;
+        const tooLate = () => { changed(); return whisper(S.text.tooLate(S.byRef(ledger.load(), ref) || r)); };
         if (!S.isWaiting(r)) return i.reply(tooLate());
 
         if (what === 'edit') return i.showModal(S.wordsModal(r));
         if (what === 'no') return i.showModal(S.reasonModal(r));
-        if (what === 'add' && !topicIsKnown(r)) return i.reply(whisper({ content: S.text.whichTopic(id), components: S.topicMenus(id, categories()) }));
+        if (what === 'add' && !topicIsKnown(r)) return i.reply(whisper({ content: S.text.whichTopic(id), components: S.topicMenus(ref, categories()) }));
 
         if (what === 'words') {
-            const words = i.fields.getTextInputValue('text').trim();
+            const words = typed.trim();
             if (S.versionOf(r) !== extra) return i.reply(whisper(S.text.newerWords() + S.text.keep(words)));
-            const { ok } = words === r.text ? { ok: true } : edit({ id, text: words, by: i.user });
+            if (words === r.text) return i.deferUpdate();
+            // Discord counts tags, emoji and empty lines too. Nothing to learn is left of those.
+            if (S.cleanWords(words, channelName).length < S.LIMITS.least) return i.reply(whisper(S.text.tooShort() + S.text.keep(words)));
+            const { ok } = edit({ id, text: words, by: i.user });
             return ok ? i.deferUpdate() : i.reply(whisper(S.text.notSaved() + S.text.keep(words)));
         }
         if (what === 'why') {
@@ -214,8 +233,8 @@ function createSavedAnswers({
         // 'add' and 'topic'. Discord hears at once that the press was seen, because the rank and the private message take longer. When that
         // answer gets lost, the official is told that it failed, so the press still has to do what it says: the post shows what happened.
         await i.deferUpdate().catch((e) => console.warn(`⚠️ A press on suggestion #${id}: ${e.message}`));
-        const done = await approve({ id, category: what === 'topic' ? i.values[0] : null, by: i.user, guild: i.guild, onUnsaved: (text) => i.followUp(whisper(text)) });
-        if (!done.ok) return i.followUp(done.gone ? tooLate() : whisper(`❌ ${done.error}`));
+        const done = await approve({ id, category: what === 'topic' ? i.values[0] : null, by: i.user, guild: i.guild });
+        if (!done.ok) return i.followUp(done.gone ? tooLate() : whisper(done.error ? `❌ ${done.error}` : S.text.notSaved()));
         return what === 'topic' ? i.editReply({ content: S.text.added(done.locator), components: [] }) : null;
     }
 
@@ -224,11 +243,13 @@ function createSavedAnswers({
         const { q, why } = questions.waiting(id);
         if (what === 'answer') {
             // Also when somebody else was faster, or the question is too old by now: what an official typed must not be lost.
+            const typed = i.fields.getTextInputValue('text'), text = S.compose(i.fields.getTextInputValue('question'), typed, channelName);
+            if (text.length < S.LIMITS.least) return i.reply(whisper(S.text.tooShort() + S.text.keep(typed)));
             const all = ledger.load();
-            const r = { id: ledger.nextId(all), text: S.compose(i.fields.getTextInputValue('question'), i.fields.getTextInputValue('text'), channelName), by: i.user.username, userId: i.user.id, at: stamp(), status: 'pending', source: 'question' };
-            if (!ledger.save([...all, r])) return i.reply(whisper(S.text.notSaved() + S.text.keep(i.fields.getTextInputValue('text'))));
+            const r = { id: ledger.nextId(all), text, by: i.user.username, userId: i.user.id, at: stamp(), status: 'pending', source: 'question' };
+            if (!ledger.save([...all, r])) return i.reply(whisper(S.text.notSaved() + S.text.keep(typed)));
             if (q) questions.setDone(id, 'answered');
-            const asked = ask([r.id]);
+            const asked = ask([r]);
             await i.reply(whisper(S.text.answered()));
             return asked;
         }
@@ -239,15 +260,15 @@ function createSavedAnswers({
 
     // ── What comes in ───────────────────────────────────────────────────────
 
-    /** `sa:save:<channel>:<message>`, `sa:<suggestion>:<what>:…` and `sa:q<question>:<what>:<post>`. */
+    /** `sa:save:<channel>:<message>`, `sa:<suggestion>:<what>:…` (S.refOf) and `sa:q<question>:<what>:<post>`. */
     async function interaction(i) {
         const [, first, what, extra] = i.customId.split(':');
         try {
             if (first === 'save') return await saveMessage(i, what, extra);
-            if (what === 'out') return await takeBack(i, Number(first));
+            if (what === 'out') return await takeBack(i, first);
             if (!AS_COMMAND[what]) return null;
             if (!mayDecide(i.member)) return await deny(i, AS_COMMAND[what]);
-            return await (first.startsWith('q') ? question(i, Number(first.slice(1)), what) : decide(i, Number(first), what, extra));
+            return await (first.startsWith('q') ? question(i, Number(first.slice(1)), what) : decide(i, first, what, extra));
         } catch (e) {
             console.error(`❌ ${i.customId.split(':').slice(0, 3).join(':')}: ${e.message}`);
             return (i.deferred || i.replied ? i.followUp(whisper(S.text.failed())) : i.reply(whisper(S.text.failed()))).catch(() => null);

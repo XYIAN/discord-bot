@@ -18,7 +18,7 @@ function world({ posts = [], want = { mark: 'a', payload: { content: 'a' } } } =
     const w = { now: 1e12, posts, want, there: new Map(), calls: [], refused: [], on: () => {}, after: () => {}, n: 0, lines: [] };
     const act = async (what, fn) => { w.calls.push(what); await w.on(what); const r = fn(); await w.after(what); return r; };
     const make = (payload) => { const m = { id: String(++w.n), channelId: 'c', author: { id: 'elder' }, ...payload }; w.there.set(m.id, m); return m; };
-    const messages = { edit: (id, p) => act('edit', () => { if (!w.there.has(id)) throw refusedBy(404, 10008); Object.assign(w.there.get(id), p); }), delete: (id) => act('delete', () => { if (!w.there.delete(id)) throw refusedBy(404, 10008); }) };
+    const messages = { fetch: ({ message: id }) => act('fetch', () => { if (!w.there.has(id)) throw refusedBy(404, 10008); return { ...w.there.get(id) }; }), edit: (id, p) => act('edit', () => { if (!w.there.has(id)) throw refusedBy(404, 10008); Object.assign(w.there.get(id), p); }), delete: (id) => act('delete', () => { if (!w.there.delete(id)) throw refusedBy(404, 10008); }) };
     const client = { user: { id: 'elder' }, channels: { fetch: async () => ({ send: (p) => act('send', () => make(p)), messages }) }, rest: { get: () => act('look', () => [...w.there.values()]) } };
     w.kept = createKeptPosts({
         client, load: () => w.posts, save: (all) => { w.posts = all; }, show: () => w.want, isIt: (post, m) => m.content !== undefined, refused: (p) => w.refused.push(p.key),
@@ -99,6 +99,32 @@ test('a press on a post that the bot does not know, or thought was gone, makes i
     w.kept.seen({ id: '7', channelId: 'c' }, { key: 'r1', kind: 'review', ids: [1] });
     await w.kept.followAll();
     assert.deepStrictEqual([w.there.get('7').content, w.posts.length], ['b', 1]);
+});
+
+test('the number of the message it answers is only kept until it is sent: that message is by a member, and !forget does not look here', async () => {
+    const w = world(); let before;
+    w.on = () => { before = { ...w.posts[0] }; throw new Error('socket hang up'); };
+    await w.kept.add(NOTE);
+    assert.deepStrictEqual([before.replyTo, w.posts[0].replyTo], ['5', '5'], 'it is still needed');
+    w.on = () => {}; await w.pass(MINUTE);
+    assert.deepStrictEqual([w.posts[0].messageId, 'replyTo' in w.posts[0]], ['1', false]);
+    const no = world(); no.on = (what) => { if (what === 'send') throw refusedBy(403); };
+    await no.kept.add(NOTE);
+    assert.deepStrictEqual([no.posts[0].over, 'replyTo' in no.posts[0]], [true, false]);
+    const found = world(); found.on = () => { throw new Error('socket hang up'); };
+    await found.kept.add(NOTE);
+    found.there.set('7', { id: '7', content: 'a' }); found.on = () => {};
+    found.kept.seen({ id: '7', channelId: 'c' }, { key: 'n1', kind: 'note', ids: [1] });
+    assert.deepStrictEqual([found.posts[0].messageId, 'replyTo' in found.posts[0]], ['7', false]);
+});
+test('what a post has to show can be made from what it says now, and "it is fine as it is" is an answer', async () => {
+    const w = world(); await w.kept.add(NOTE);
+    w.on = () => {}; w.want = { mark: 'b', payload: ({ content }) => ({ content: `${content} and more` }) };
+    await w.pass(MINUTE); await w.pass(MINUTE);
+    assert.deepStrictEqual([w.there.get('1').content, w.calls], ['a and more', ['send', 'fetch', 'edit']], 'once');
+    w.want = { mark: 'c', payload: () => null };
+    await w.pass(MINUTE); await w.pass(MINUTE);
+    assert.deepStrictEqual([w.there.get('1').content, w.posts[0].shown, w.calls.length], ['a and more', 'c', 4]);
 });
 
 (async () => {

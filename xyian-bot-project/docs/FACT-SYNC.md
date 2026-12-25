@@ -161,6 +161,10 @@ since the last fact sync, so do not delete them. The rules are in
    may have more records than that: it also has the pending and rejected ones.) Then type
    `!reconcile dry`, which lists the roles that `!reconcile` would give. If anybody was ever
    deleted with `!forget`, restart all the same: that takes them out of the file again.
+   Suggestions from after the backup are not in it, and the next new ones get their numbers.
+   The posts about them in #leadership-roundtable still have the words. As soon as such a number is
+   used again, the post says that it is not on the list any more, and its buttons go. Whatever is
+   still useful has to be sent in again.
    **The knowledge base:** restart the service at once. The bot holds this file in memory,
    and its next save would write the old content back.
 

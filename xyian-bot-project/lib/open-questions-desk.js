@@ -64,7 +64,7 @@ function createQuestionDesk({ state: loaded, save, posts, now = Date.now }) {
         }
         const ids = Q.open(state).map((q) => q.id);
         if (!ids.length) return message.reply(Q.text.empty());
-        return put({ key: `l${message.id}`, ids: ids.slice(0, Q.LIMITS.post), more: ids.slice(Q.LIMITS.post, Q.LIMITS.post + Q.LIMITS.more), where: message.channel.id, replyTo: message.id });
+        return put({ key: `l${now().toString(36)}`, ids: ids.slice(0, Q.LIMITS.post), more: ids.slice(Q.LIMITS.post, Q.LIMITS.post + Q.LIMITS.more), where: message.channel.id, replyTo: message.id });
     }
 
     // ── What an official presses ────────────────────────────────────────────

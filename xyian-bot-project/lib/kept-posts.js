@@ -6,9 +6,11 @@
  *
  * A post is { key, kind, ids, where, replyTo, messageId, at, sentAt, shown, over }. `where` is its channel, null for "ask the
  * officials". `sentAt` is saved BEFORE Discord is asked, so with it and without `messageId` the post may be there already, and the bot looks
- * for it first. `over`: it is gone, or closed to us, and nothing more is done with it.
+ * for it first. `over`: it is gone, or closed to us, and nothing more is done with it. `replyTo` is the number of a message by a
+ * member. It is only needed to answer it, so it goes as soon as that is done: `!forget` does not look into these files.
  *
  *   show(post)     { mark, payload }: what it has to show. null: it has to go. undefined: nobody can say right now, so it stays as it is.
+ *                  `payload` can be (message) => payload, made from what the post says now. null from there: it is fine as it is.
  *   isIt(post, m)  whether this message, as Discord's API returns it, is that post
  *   refused(post)  a post for a channel that Discord does not take, now or for a day
  */
@@ -26,7 +28,12 @@ const isNo = (e) => e.status >= 400 && e.status < 500;
 function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials, officialIds, now = Date.now }) {
     const all = load;
     const find = (key) => all().find((p) => p.key === key);
-    const set = (key, change) => save(all().map((p) => (p.key === key ? { ...p, ...change } : p)));
+    const withoutReplyTo = ({ replyTo: _, ...post }) => post;
+    const set = (key, change) => save(all().map((p) => {
+        if (p.key !== key) return p;
+        const next = { ...p, ...change };
+        return next.messageId || next.over ? withoutReplyTo(next) : next;
+    }));
 
     // ── One step at a time for each post ────────────────────────────────────
 
@@ -125,7 +132,9 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
     async function change(post, want) {
         try {
             const { messages } = await client.channels.fetch(post.where);
-            await (want ? messages.edit(post.messageId, want.payload) : messages.delete(post.messageId));
+            const payload = want && (typeof want.payload === 'function' ? want.payload(await messages.fetch({ message: post.messageId, force: true })) : want.payload);
+            if (!want) await messages.delete(post.messageId);
+            else if (payload) await messages.edit(post.messageId, payload);
         } catch (e) {
             if (!isNo(e)) throw e;
             if (!isGone(e)) console.error(`⚠️ Post ${post.key} cannot be ${want ? 'changed' : 'deleted'}: ${e.message}`);

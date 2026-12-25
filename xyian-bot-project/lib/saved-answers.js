@@ -8,11 +8,17 @@
 //
 // A SAVED MESSAGE IS A SUGGESTION like any other in data/suggestions.json, so the review, the weekly backup, the
 // merge at boot and the ranks know it already. It has some fields more: `source: 'message'`, `saved_from` ("channel/message",
-// so that nobody saves it twice), `savedBy` with `savedByName`, who saved it, and `reworded` when they changed the words.
+// so that nobody saves it twice), `savedBy` with `savedByName`, who saved it, and `original_text`, the words of the author, when they
+// changed them. In public the bot only says THAT they were changed: whoever saves could make it say anything under the message of
+// somebody else. The officials see both.
 // An answer to something Arch AI did not know has `source: 'question'`.
 //
 // ITS AUTHOR DID NOT ASK FOR THIS. The bot says so under their message, and they can take it back until an official has
 // added it. Then the words are deleted, and only the number of the message stays, or the next one would save it again.
+//
+// THE NUMBER OF A SUGGESTION IS NOT ENOUGH to know it again. When an older copy of the ledger is put back, the next new one gets a
+// number that was used before, and there are still posts with that number on them. So posts and buttons know a suggestion by
+// its number and the time it was made (refOf), and nothing that belongs to the old one does anything to the new one.
 
 const crypto = require('crypto');
 const { NAMELESS } = require('./contributions');
@@ -23,17 +29,17 @@ const LIMITS = {
     question: 200,
     reason: 300,
     shown: 1300,                // of the words of one suggestion on the post, which may have 2000 characters in all
+    shownBefore: 450,           // of these, for the words of the author, when they were changed
     shownOfMany: 1000,          // of several together
     shownWhenDone: 100,         // of each of those, once it is decided
     box: 4000,                  // the most Discord takes in a text box
     atOnce: 5,                  // suggestions on one post: a message has five rows of buttons
-    quote: 300,                 // under the message of the author
 };
 const NO_PINGS = { parse: [] };
 const COMMAND = 'Save for Arch AI';
 
 const TYPE = { row: 1, button: 2, menu: 3, textInput: 4, label: 18 };
-const button = (id, what, label, style) => ({ type: TYPE.button, style, label, custom_id: `sa:${id}:${what}` });
+const button = (ref, what, label, style) => ({ type: TYPE.button, style, label, custom_id: `sa:${ref}:${what}` });
 const row = (...components) => ({ type: TYPE.row, components });
 const field = (label, description, component) => ({ type: TYPE.label, label, ...(description ? { description } : {}), component });
 
@@ -79,6 +85,15 @@ function compose(question, words, channelName) {
 const keyOf = (message) => `${message.channelId}/${message.id}`;
 const isFrom = (record, channelId, messageId) => record.saved_from === `${channelId}/${messageId}`;
 const find = (records, id) => records.find((r) => r && r.id === id);
+/** `at` never changes, whatever happens to a suggestion. */
+const refOf = (record) => `${record.id}-${(Date.parse(record.at) || 0).toString(36)}`;
+/** undefined: no suggestion has this number right now. null: another one has it, see the top of this file. */
+function byRef(records, ref) {
+    const record = find(records, parseInt(ref, 10));
+    return record && refOf(record) !== ref ? null : record;
+}
+/** Not the words of the author any more. */
+const isChanged = (record) => Boolean(record.original_text) && record.original_text !== record.text;
 const isWaiting = (record) => record.status === 'pending';
 /** Did the author save it themselves? */
 const isOwn = (record) => Boolean(record.savedBy) && record.savedBy === record.userId;
@@ -94,7 +109,7 @@ function takenBack(record, { by, at }) {
 /** The record of a message that is saved. `saver`: who does it, null when they are on the list of `!forget`. */
 const fromMessage = ({ message, words, saver, original, at }) => ({
     text: words, by: message.author.username, userId: message.author.id, at, status: 'pending', source: 'message', saved_from: keyOf(message),
-    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { reworded: true }),
+    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { original_text: original }),
 });
 
 /** The bot could not tell the author, so it was never really saved. Nothing about anybody stays, and the message can be saved again. */
@@ -106,7 +121,7 @@ const isUndone = (record) => record.reason === NOT_TOLD && !record.text;
 // They follow the ledger. A mark says which state a post shows, so that it is written again when that changes, also by a
 // command, by `!forget` or after a restart. It is made from names and words, but nobody can read them in it.
 
-const SHOWN = ['status', 'text', 'by', 'reviewed_by', 'edited_by', 'edited_at', 'reason', 'savedByName', 'withdrawn', 'approved_locator'];
+const SHOWN = ['status', 'text', 'original_text', 'by', 'reviewed_by', 'edited_by', 'edited_at', 'reason', 'savedByName', 'withdrawn', 'approved_locator'];
 const markOf = (records) => crypto.createHash('sha256').update(JSON.stringify(records.map((r) => SHOWN.map((key) => r[key] ?? null)))).digest('hex').slice(0, 12);
 
 const linkTo = (server, record) => `https://discord.com/channels/${server}/${record.saved_from}`;
@@ -123,6 +138,8 @@ function outcome(record, most = LIMITS.reason) {
 /** What `!reject` writes when nobody gave one. */
 const NO_REASON = 'No reason given';
 
+/** How two lines for the officials start. They go when a post is `outdated`. */
+const MORE = 'There is more', TO_TOPIC = 'To put it under a topic';
 const topic = (r) => (r.proposed_category ? `\`${r.proposed_category}.${r.proposed_key || 'auto'}\`` : null);
 
 /** For the officials, about one suggestion. */
@@ -133,12 +150,15 @@ function reviewOne(record, server) {
     const how = source === 'message' && record.saved_from ? `, saved from [a message](${linkTo(server, record)})${isOwn(record) || !savedByName ? '' : ` by ${name(savedByName)}`}`
         : source === 'question' ? ', about something Arch AI could not answer'
             : source === 'vision' ? `, read from a screenshot${topic(record) ? ` for ${topic(record)}` : ''} (${record.confidence || 'medium'} confidence)` : '';
-    const { text: words, cut } = fitted(text, LIMITS.shown);
+    const both = isWaiting(record) && isChanged(record), before = both ? fitted(record.original_text, LIMITS.shownBefore).text : '';
+    const { text: words, cut } = fitted(text, LIMITS.shown - (both ? LIMITS.shownBefore : 0));
+    const changedBy = record.edited_by || (source === 'message' && isChanged(record) && savedByName);
+    const changed = changedBy ? `✏️ Words changed by ${name(changedBy)}` : '✏️ The words were changed';
     return [
         `${icon} **New suggestion #${id}** from ${from}${how}:`,
         ...(text ? [quoted(words)] : []),
-        ...(isWaiting(record) && cut ? ['-# There is more. Press **Change the words** to read all of it.'] : []),
-        ...(record.edited_by && text ? [`-# ✏️ Words changed by ${name(record.edited_by)}`] : []),
+        ...(isWaiting(record) && cut ? [`-# ${MORE}. Press **Change the words** to read all of it.`] : []),
+        ...(both ? [`-# ${changed}. The first version:`, quoted(before)] : text && (record.edited_by || isChanged(record)) ? [`-# ${changed}`] : []),
         ...(isWaiting(record) ? [] : [outcome(record)]),
     ].join('\n');
 }
@@ -156,39 +176,50 @@ function reviewMany(records) {
     return [
         `📸 **${records.length} new suggestions** from ${by === NAMELESS ? 'a member' : name(by)}, read from a screenshot:`,
         ...lines,
-        ...(isCut ? ['-# There is more in one of them. Press **Change** to read all of it.'] : []),
+        ...(isCut ? [`-# ${MORE} in one of them. Press **Change** to read all of it.`] : []),
     ].join('\n');
 }
 
 /** The post to the officials about these suggestions, whatever state they are in. */
 function review(records, server) {
     const waiting = records.filter(isWaiting), one = records.length === 1;
-    const how = waiting.length ? `\n-# To put it under a topic: \`!approve ${waiting[0].id} <topic>\`` : '';
-    return {
-        content: (one ? reviewOne(records[0], server) : reviewMany(records)) + how,
-        components: waiting.map(({ id }) => row(
-            button(id, 'add', one ? 'Add it' : `Add #${id}`, 3), button(id, 'edit', one ? 'Change the words' : `Change #${id}`, 2), button(id, 'no', one ? 'No' : `No to #${id}`, 4),
-        )),
-        allowedMentions: NO_PINGS,
-    };
+    const how = waiting.length ? `\n-# ${TO_TOPIC}: \`!approve ${waiting[0].id} <topic>\`` : '';
+    return { content: (one ? reviewOne(records[0], server) : reviewMany(records)) + how, components: waiting.map((r) => choices(r, one)), allowedMentions: NO_PINGS };
+}
+const choices = (r, one) => row(
+    button(refOf(r), 'add', one ? 'Add it' : `Add #${r.id}`, 3), button(refOf(r), 'edit', one ? 'Change the words' : `Change #${r.id}`, 2), button(refOf(r), 'no', one ? 'No' : `No to #${r.id}`, 4),
+);
+
+/**
+ * The same post, when an older copy of the ledger was put back and others have these numbers now. The ledger does not have
+ * the words any more, so they stay here, but without buttons. null: everything on it was decided already, and that stays true.
+ * `content`: what it says now. `lost`: the numbers. `there`: what is still in the ledger from this post.
+ */
+function outdated({ content, components }, lost, there) {
+    if (!idsOn({ components }, 'add').length) return null;
+    const numbers = lost.map((id) => `#${id}`), many = numbers.length > 1;
+    const which = numbers.length + there.length === 1 ? 'this suggestion' : `${many ? `${numbers.slice(0, -1).join(', ')} and ` : ''}${numbers.at(-1)} from this post`;
+    const line = `-# ⚠️ An older copy of the list was put back, and ${which} ${many ? 'are' : 'is'} not on it. Still useful? Then please send ${many ? 'them' : 'it'} in again with \`!suggest\`.`;
+    const kept = content.split('\n').filter((l) => ![MORE, TO_TOPIC, '⚠️'].some((start) => l.startsWith(`-# ${start}`))).join('\n');
+    return { content: `${kept.slice(0, 1999 - line.length)}\n${line}`, components: there.filter(isWaiting).map((r) => choices(r, false)), allowedMentions: NO_PINGS };
 }
 
 /** What the bot says under the message it saved, or null when there is nothing to say any more. Then it goes: a public "no" helps nobody. */
 function note(record) {
-    if (record.status === 'approved') return { content: '💾 An official added this to Arch AI. Thank you!', components: [], allowedMentions: { ...NO_PINGS, repliedUser: false } };
+    const changed = isChanged(record);
+    if (record.status === 'approved') return { content: `💾 An official added this to Arch AI${changed ? ', with changed words' : ''}. Thank you!`, components: [], allowedMentions: { ...NO_PINGS, repliedUser: false } };
     if (!isWaiting(record)) return null;
     const own = isOwn(record);
-    const words = record.reworded || record.edited_at ? `\nSaved like this:\n${quoted(fitted(record.text, LIMITS.quote).text)}` : '';
     return {
-        content: `💾 Saved for Arch AI${own ? '. ' : `, thank you <@${record.userId}>! `}An official checks it first.${words}`,
-        components: [row(button(record.id, 'out', "Please don't use it", 2))],
+        content: `💾 Saved for Arch AI${own ? '. ' : `, thank you <@${record.userId}>! `}${changed ? 'The words were changed. An official checks it first and sees both versions.' : 'An official checks it first.'}`,
+        components: [row(button(refOf(record), 'out', "Please don't use it", 2))],
         // The only one who is told. Not by the reply itself: whether that pings depends on what they set.
         allowedMentions: { ...NO_PINGS, ...(own ? {} : { users: [record.userId] }), repliedUser: false },
     };
 }
 
-/** The numbers of the suggestions a message has buttons for: `what` is 'add' for the officials' post, 'out' for the one under the message. */
-const idsOn = (message, what) => [...JSON.stringify(message.components || []).matchAll(/"sa:(\d+):(\w+)"/g)].filter(([, , w]) => w === what).map(([, id]) => Number(id));
+/** The suggestions a message has buttons for (refOf): `what` is 'add' for the officials' post, 'out' for the one under the message. */
+const idsOn = (message, what) => [...JSON.stringify(message.components || []).matchAll(/"sa:(\d+-\w+):(\w+)"/g)].filter(([, , w]) => w === what).map(([, ref]) => ref);
 
 // ── Text boxes and the menu ─────────────────────────────────────────────────
 
@@ -210,13 +241,13 @@ function saveModal(message, channelName) {
 /** The version of the words is in the id, so that an old box cannot write over newer ones. */
 const versionOf = (record) => (record.edited_at ? Date.parse(record.edited_at).toString(36) : '0');
 const wordsModal = (record) => ({
-    custom_id: `sa:${record.id}:words:${versionOf(record)}`,
+    custom_id: `sa:${refOf(record)}:words:${versionOf(record)}`,
     title: `Suggestion #${record.id}`,
     components: [field('What Arch AI will learn', 'Saving does not add it yet.', area('text', LIMITS.box, { min_length: Math.min(LIMITS.least, record.text.length), value: record.text.slice(0, LIMITS.box) }))],
 });
 
 const reasonModal = (record) => ({
-    custom_id: `sa:${record.id}:why`,
+    custom_id: `sa:${refOf(record)}:why`,
     title: `No to suggestion #${record.id}`,
     components: [field('Why not?', record.source === 'message' && !isOwn(record) ? 'You can leave it empty.' : 'The member reads this in a private message. You can leave it empty.', area('reason', LIMITS.reason, { required: false, min_length: 0 }))],
 });
@@ -231,12 +262,12 @@ const answerModal = ({ id, text }) => ({
 });
 
 /** Discord takes 25 topics in one menu, and there are more. */
-function topicMenus(id, categories) {
+function topicMenus(ref, categories) {
     const all = ['custom_facts', 'opinions', ...[...categories].sort()], menus = [];
     for (let i = 0; i < all.length; i += 25) {
         const part = all.slice(i, i + 25);
         menus.push(row({
-            type: TYPE.menu, custom_id: `sa:${id}:topic:${menus.length}`, placeholder: `Topic, ${part[i ? 0 : 2].replace(/_/g, ' ')} to ${part.at(-1).replace(/_/g, ' ')}`,
+            type: TYPE.menu, custom_id: `sa:${ref}:topic:${menus.length}`, placeholder: `Topic, ${part[i ? 0 : 2].replace(/_/g, ' ')} to ${part.at(-1).replace(/_/g, ' ')}`,
             options: part.map((value) => ({ value, label: { custom_facts: 'No topic: a fact on its own', opinions: 'An opinion' }[value] || value.replace(/_/g, ' ') })),
         }));
     }
@@ -263,7 +294,7 @@ const text = {
     notSaved: () => '❌ Could not save that. Please try again in a minute.',
     noNote: () => '❌ I could not tell the author, so nothing was saved.',
     saved: (record) => `💾 Saved, thank you! An official checks it first.${isOwn(record) ? '' : ` The credit goes to ${name(record.by)}.`}`,
-    keep: (words) => `\nYour words, so that they are not lost:\n${quoted(fitted(words, 1500).text)}`,
+    keep: (words) => (words.trim() ? `\nYour words, so that they are not lost:\n${quoted(fitted(words, 1500).text)}` : ''),
 
     onlyAuthor: () => 'Only the person who wrote the message can press this. Officials can too.',
     takenBack: () => '🗑️ Done. Arch AI will not use it, and your words are off the list. Thank you for telling us!',
@@ -281,6 +312,6 @@ const text = {
 };
 
 module.exports = {
-    LIMITS, COMMAND, NO_REASON, cleanWords, problemWith, compose, keyOf, isFrom, find, isWaiting, isOwn, fromMessage, takenBack, undone, isUndone,
-    markOf, review, note, outcome, idsOn, saveModal, wordsModal, reasonModal, answerModal, topicMenus, versionOf, text, plain,
+    LIMITS, COMMAND, NO_REASON, cleanWords, problemWith, compose, keyOf, isFrom, find, refOf, byRef, isWaiting, isOwn, fromMessage, takenBack, undone, isUndone,
+    markOf, review, outdated, note, outcome, idsOn, saveModal, wordsModal, reasonModal, answerModal, topicMenus, versionOf, text, plain,
 };
