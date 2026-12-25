@@ -22,7 +22,7 @@ const KEPT_POSTS = 300;
 
 function createSavedAnswers({
     client, state: loaded, save, questions: questionFile, ledger, server, officialIds, toOfficials,
-    access, roleName, askChannelId, limit, countOne, isOpen, isHere, isForgotten, categories, mayDecide, deny, approve, edit, reject, now = Date.now,
+    access, roleName, askChannelId, limit, countOne, isOpen, isHere, isForgotten, categories, mayDecide, deny, approve, edit, reject, takeOut, factOf, now = Date.now,
 }) {
     // ── The ledger ──────────────────────────────────────────────────────────
 
@@ -56,7 +56,7 @@ function createSavedAnswers({
                 if (!messageId && !all.some(S.isWaiting)) return null;                          // somebody was faster with a command: there is nothing to ask any more
                 return of(S.review(all, server()), all);
             },
-            isIt: (post, m) => S.idsOn(m, 'add').some((id) => post.ids.includes(id)),
+            isIt: (post, m) => S.idsOn(m, 'add', 'undo').some((id) => post.ids.includes(id)),
         },
     };
     const of = (payload, about) => payload && { mark: S.markOf(about), payload };
@@ -69,7 +69,7 @@ function createSavedAnswers({
         client, load: () => state.posts, save: savePosts, toOfficials, officialIds, now,
         show: (post) => (post.kind === 'questions' ? questions.show(post) : KINDS[post.kind].show(post)),
         isIt: (post, m) => (post.kind === 'questions' ? questions.isIt(post, m) : KINDS[post.kind].isIt(post, m)),
-        refused: (post) => { if (post.kind === 'note') takeOff(post.ids[0]); },
+        refused: (post) => { if (post.kind === 'note' && !post.round) takeOff(post.ids[0]); },
     });
     const questions = createQuestionDesk({ ...questionFile, posts: () => posts, now });
 
@@ -80,8 +80,11 @@ function createSavedAnswers({
     }
 
     const hasPost = (kind, r) => state.posts.find((p) => p.kind === kind && p.ids.includes(S.refOf(r)));
-    /** Does the author have a message with the button to say no? One without a post at all is from before this file. */
-    const isTold = (r) => { const note = r.source === 'message' && hasPost('note', r); return !note || Boolean(note.messageId && !note.over && !note.out); };
+    /**
+     * Does the author know of it? One without a post at all is from before this file. Whoever had a message once and cannot be sent another
+     * one (`over` without `gone`) knows: only a suggestion nobody was ever told about is dropped, see `refused`.
+     */
+    const isTold = (r) => { const note = r.source === 'message' && hasPost('note', r); return !note || (!note.out && !note.gone && Boolean(note.messageId || note.over)); };
     /** One post to the officials about these suggestions. Resolves when it is up, or when Discord has a problem: then the bot tries again by itself. */
     function ask(about, more = {}) {
         const ids = about.map(S.refOf);
@@ -99,14 +102,25 @@ function createSavedAnswers({
      * (`out` on the post, without saying who), and whoever has no message with the button any more gets a new one before the officials do.
      */
     function catchUp() {
+        // Its fact is in already: the bot was stopped between the two saves, or an older ledger was put back over the yes. Not when another one
+        // on the list brought the same words: nobody gets the credit twice.
+        const waits = (r) => r && S.isWaiting(r), isCounted = (r) => records().some((x) => x && x.status === 'approved' && x.userId === r.userId && x.text === r.text);
+        for (const r of records().filter(waits)) {
+            const locator = factOf(r);
+            if (locator && !isCounted(r)) ledger.save(ledger.load().map((x) => (waits(x) && S.refOf(x) === S.refOf(r) ? { ...x, status: 'approved', approved_locator: locator, reviewed_at: stamp() } : x)));
+        }
         for (const r of records()) {
             const sentAt = Date.parse((r && r.at) || '');
             if (!r || !S.isWaiting(r) || !(sentAt >= state.since)) continue;
-            const note = r.source === 'message' && r.saved_from ? hasPost('note', r) : { messageId: true };
+            const note = r.source === 'message' && r.saved_from ? hasPost('note', r) : {};
             if (!note) tellAuthor(r, { sentAt });
-            else if (note.out) ledger.save(ledger.load().map((x) => (x && S.refOf(x) === S.refOf(r) ? S.takenBack(x, { by: { id: x.userId }, at: stamp() }) : x)));
-            else if (note.over) posts.again(note, placeOf(r));
-            else if (note.messageId && !hasPost('review', r)) ask([r], { sentAt });
+            else if (note.out) ledger.save(ledger.load().map((x) => (x && S.refOf(x) === S.refOf(r) ? S.takenBack(x, { by: null, at: stamp() }) : x)));
+            else if (note.gone) posts.again(note, placeOf(r));
+            else if (isTold(r) || !hasPost('note', r)) {
+                const review = hasPost('review', r);
+                if (!review) ask([r], { sentAt });
+                else if (review.gone) posts.again(review, { where: null });
+            }
         }
     }
 
@@ -118,11 +132,15 @@ function createSavedAnswers({
         if (kept.length < state.posts.length) savePosts(kept);
     }
 
-    /** null: another suggestion has that number by now, see S.byRef(). */
-    const isLost = (ref) => { const r = record(ref); return r === null || r?.status === 'rejected'; };
-    /** The ledger was saved. */
+    /** Turned down, deleted, or not in an older ledger that was put back. */
+    const isLost = (ref) => { const r = record(ref); return !r || r.status === 'rejected'; };
+    /** The ledger was saved. What was taken back stays that way when an older ledger is put back, whichever way it was done (catchUp). */
     function changed() {
         read = null;
+        for (const r of records()) {
+            const note = r && r.withdrawn && hasPost('note', r);
+            if (note && !note.out) posts.set(note.key, { out: true });
+        }
         return posts.followAll();
     }
     function tick() {
@@ -181,7 +199,7 @@ function createSavedAnswers({
         const words = S.compose(i.fields.getTextInputValue('question'), typed, channelName);
         if (words.length < S.LIMITS.least) return lost(S.text.tooShort());
         const all = ledger.load();
-        const r = { id: ledger.nextId(all), ...S.fromMessage({ message, words, original: S.cleanWords(message.content, channelName), saver: isForgotten(i.user.id) ? null : i.user, at: stamp() }) };
+        const r = { id: ledger.nextId(all), ...S.fromMessage({ message, words, original: S.cleanWords(message.content, channelName), saver: isForgotten(i.user.id) ? null : i.user, asked: S.cleanWords(typed, channelName) === S.cleanWords(message.content, channelName), at: stamp() }) };
         if (!ledger.save([...all, r])) return lost(S.text.notSaved());
         countOne(i.user.id);
         await tellAuthor(r);
@@ -206,26 +224,30 @@ function createSavedAnswers({
         }
         const all = ledger.load();
         if (!ledger.save(all.map((x) => (x && x.id === r.id ? S.takenBack(x, { by: i.user, at: stamp() }) : x)))) return i.reply(whisper(S.text.notSaved()));
-        const note = hasPost('note', r);
-        if (note) posts.set(note.key, { out: true });
         return i.reply(whisper(own ? S.text.takenBack() : S.text.takenBackFor()));
     }
 
     // ── What officials press ────────────────────────────────────────────────
 
-    const AS_COMMAND = { add: 'approve', topic: 'approve', edit: 'edit', words: 'edit', no: 'reject', why: 'reject', know: 'questions', drop: 'questions', answer: 'questions' };
+    const AS_COMMAND = { add: 'approve', topic: 'approve', edit: 'edit', words: 'edit', no: 'reject', why: 'reject', undo: 'reject', gone: 'reject', know: 'questions', drop: 'questions', answer: 'questions' };
     const topicIsKnown = (r) => !r.proposed_category || ['custom_facts', 'opinions'].includes(r.proposed_category) || categories().includes(r.proposed_category);
 
     async function decide(i, ref, what, extra) {
         const r = S.byRef(ledger.load(), ref);
-        if (what === 'add' || what === 'edit' || what === 'no') {
-            const ids = S.idsOn(i.message, 'add');
+        if (['add', 'edit', 'no', 'undo'].includes(what)) {
+            const ids = S.idsOn(i.message, 'add', 'undo');
             posts.seen(i.message, { key: `r${ids[0]}`, kind: 'review', ids });
         }
         const typed = what === 'words' ? i.fields.getTextInputValue('text') : '';
-        if (!r) { changed(); return i.reply(whisper(S.text.unknown() + S.text.keep(typed))); }
+        if (!r) { changed(); return i.reply(whisper(what === 'undo' || what === 'gone' ? S.text.lookYourself() : S.text.unknown() + S.text.keep(typed))); }
         const { id } = r;
         const tooLate = () => { changed(); return whisper(S.text.tooLate(S.byRef(ledger.load(), ref) || r) + S.text.keep(typed)); };
+        if (what === 'undo') return i.reply(r.status === 'approved' ? whisper(S.takeOutSure(r)) : tooLate());
+        if (what === 'gone') {
+            const done = takeOut({ id, by: i.user });
+            if (!done.ok) return i.reply(done.gone ? tooLate() : whisper(S.text.notSaved()));
+            return i.update({ content: S.text[!done.found ? 'notFound' : done.comesBack ? 'comesBack' : 'takenOut'](), components: [] });
+        }
         if (!S.isWaiting(r)) return i.reply(tooLate());
 
         if (what === 'edit') return i.showModal(S.wordsModal(r));
@@ -263,7 +285,7 @@ function createSavedAnswers({
             const all = ledger.load();
             const r = { id: ledger.nextId(all), text, by: i.user.username, userId: i.user.id, at: stamp(), status: 'pending', source: 'question' };
             if (!ledger.save([...all, r])) return i.reply(whisper(S.text.notSaved() + S.text.keep(typed)));
-            if (q) questions.setDone(id, 'answered', S.refOf(r));
+            questions.setDone(id, 'answered', S.refOf(r));                  // also a second answer: the question is only open again when all of them are gone
             const asked = ask([r]);
             await i.reply(whisper(S.text.answered()));
             return asked;

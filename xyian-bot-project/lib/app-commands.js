@@ -86,10 +86,11 @@ function createAppCommands({ commands, later = (fn, ms) => setTimeout(fn, ms).un
         try {
             const there = [...(await guild.commands.fetch()).values()];
             learn(there);
-            if (same(wanted, there)) return true;
+            const late = () => { if (tries > 2) console.error('⚠️ The / commands: Discord has them now, so all is well again'); return true; };
+            if (same(wanted, there)) return late();
             learn([...((await guild.commands.set(wanted))?.values() || [])]);
             console.log(`⌨️ Told Discord about ${wanted.length} command(s): ${wanted.map((c) => (c.type && c.type !== CHAT ? c.name : `/${c.name}`)).join(', ') || 'none'}`);
-            return true;
+            return late();
         } catch (e) {
             const again = e.status >= 400 && e.status < 500 ? undefined : AGAIN[tries];
             if (again) later(() => register(guild, tries + 1), again * 60 * 1000);

@@ -167,6 +167,8 @@ test('its answer was turned down or deleted: it waits again, also when it is old
     const back = Q.reopen(s, (answer) => answer === '7-abc');
     assert.deepStrictEqual(Q.open(back).map((q) => q.id).sort(), [1, 4]);
     assert.deepStrictEqual(Object.keys(Q.find(back, 1)).sort(), ['at', 'count', 'id', 'last', 'text']);
+    const two = Q.setDone(s, 1, 'answered', '9-abc');
+    assert.deepStrictEqual([Q.reopen(two, (a) => a === '7-abc'), Q.open(Q.reopen(two, (a) => a !== '8-abc')).map((q) => q.id).sort()], [two, [1, 4]], 'two answers: only when both are gone');
     assert.deepStrictEqual(Q.open(Q.reopen(Q.setDone(s, 4, 'answered'), () => true)).map((q) => q.id).sort(), [1, 2], 'from before there was a number');
 });
 

@@ -248,7 +248,8 @@ for a test and not as Kyle, except with an account made for testing.
     "Game Night Pings" does not exist before the first game night poll, because its switch would give the surprise away.
   - **Suggestions** (`lib/saved-answers.js`, `lib/saved-answers-desk.js`, `lib/kept-posts.js`): the ledger is the truth, the posts follow it.
     Never write `data/suggestions.json` past `saveSuggestions()`. No `await` between reading and saving it. A post knows its
-    suggestion by number AND time (`refOf()`).
+    suggestion by number AND time (`refOf()`). The author is told that an official can take a fact out again: "Take it out again" does it, also
+    under a topic.
   - **What Arch AI could not answer** (`lib/open-questions.js`): read from the words of its own answer. Whoever changes how the prompt
     says "I don't know" has to measure it again. Never save who asked or where.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`

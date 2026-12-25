@@ -621,9 +621,26 @@ function autoKey(text, fallbackId) {
 //     addfact). Pre-existing curated entries (objects with skill_levels etc.)
 //     remain valid — knowledgeAsText() prefers .text when present and falls
 //     back to JSON-serializing the structured shape.
+const creditOf = (by) => `${by} (via suggestion)`;
+/** The fact that came from this suggestion, wherever it was put: { locator, remove }, or null. remove() returns what puts it back. */
+function factFrom({ text, by, approved_locator: at }) {
+    if (!text) return null;
+    const isIt = (e) => Boolean(e) && e.text === text && e.added_by === creditOf(by);
+    const [topic, own] = (at || '').split('.');                 // the words of one with a key can have been corrected since
+    for (const [category, all] of Object.entries(knowledge)) {
+        if (Array.isArray(all)) {
+            const n = all.findIndex(isIt);
+            if (n >= 0) return { locator: category, remove: () => { const [fact] = all.splice(n, 1); return () => all.splice(n, 0, fact); } };
+        } else if (all && typeof all === 'object') {
+            const key = own && topic === category && all[own]?.added_by === creditOf(by) ? own : Object.keys(all).find((k) => isIt(all[k]));
+            if (key) return { locator: `${category}.${key}`, remove: () => { const fact = all[key]; delete all[key]; return () => { all[key] = fact; }; } };
+        }
+    }
+    return null;
+}
 function applyApprovedToKnowledge({ category, key, text, by, suggestionId, source }) {
     const today = new Date().toISOString().split('T')[0];
-    const credit = `${by} (via suggestion)`;
+    const credit = creditOf(by);
     const entrySource = source || 'suggestion';
     const isIt = (e) => Boolean(e) && e.text === text && e.added_by === credit;
     const asBefore = (locator) => ({ ok: true, locator, undo: () => {} });
@@ -777,6 +794,24 @@ function rejectSuggestion({ id, reason, by }) {
             `Don't be discouraged! You can always send another one with \`!suggest\`. Thank you for helping Arch AI!`
         )).catch(() => null);                                       // DMs disabled
     return { ok: true, told };
+}
+
+/**
+ * An official takes out again what came from a suggestion. Returns { ok, found, comesBack }, { gone: true }, or {} when it could not be saved.
+ * `comesBack`: seeds/knowledge.json has it too, and a start adds what is in there.
+ */
+function takeOutSuggestion({ id, by }) {
+    const all = loadSuggestions(), record = all.find((s) => s.id === id && s.status === 'approved');
+    if (!record) return { gone: true };
+    const fact = factFrom(record), putBack = fact && fact.remove();
+    if (fact && !saveKnowledge()) { putBack(); return {}; }
+    if (!saveSuggestions(all.map((s) => (s === record ? savedAnswerRules.takenBack(s, { by, at: new Date().toISOString() }) : s)))) {
+        if (fact) { putBack(); saveKnowledge(); }
+        return {};
+    }
+    let inCode = false;
+    try { inCode = fs.readFileSync(path.join(SEEDS_DIR, 'knowledge.json'), 'utf8').includes(JSON.stringify(record.text)); } catch { /* then nothing comes back either */ }
+    return { ok: true, found: Boolean(fact), comesBack: inCode };
 }
 
 // ── Members who are not counted ─────────────────────────────────────────────
@@ -2796,6 +2831,8 @@ const savedAnswers = createSavedAnswers({
     approve: approveSuggestion,
     edit: editSuggestion,
     reject: rejectSuggestion,
+    takeOut: takeOutSuggestion,
+    factOf: (record) => factFrom(record)?.locator,
 });
 followSuggestions = savedAnswers.changed;
 
@@ -3475,6 +3512,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 }
                 const removed = facts.splice(idx - 1, 1)[0];
                 saveKnowledge();
+                // From a message that somebody saved: the bot still says under it that Arch AI knows this.
+                const from = loadSuggestions().find((s) => s.status === 'approved' && s.source === 'message' && s.text === removed.text && creditOf(s.by) === removed.added_by);
+                if (from) saveSuggestions(loadSuggestions().map((s) => (s.id === from.id ? savedAnswerRules.takenBack(s, { by: message.author, at: new Date().toISOString() }) : s)));
                 return message.reply(`🗑️ Removed fact #${idx}: "${removed.text.substring(0, 80)}..."\n**${countFacts()}** facts remaining.`);
             }
 

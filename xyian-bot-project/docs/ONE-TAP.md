@@ -63,18 +63,22 @@ is the truth and the posts follow it.** `saveSuggestions()` ends in `savedAnswer
 `savedAnswers.ask([record])`; it does not build a post of its own. `!approve`, `!edit`, `!reject` and the buttons go through
 `approveSuggestion()`, `editSuggestion()` and `rejectSuggestion()` in bot.js: keep them without an `await` between reading the ledger and
 saving it, that is why two officials get one outcome. **The knowledge base is saved before the ledger:** a bot that is stopped between the two has the fact, the suggestion still
-waits, and the next press finds the fact (`isIt()` in `applyApprovedToKnowledge()`) and does not add it twice. If one of the two cannot be saved, the fact is taken out
-again (`undo()`), nothing was changed, and a second press is harmless. A saved message is told to its author FIRST (`kind: 'note'`), and only when that
-is up do the officials get it; when Discord refuses it, the record is emptied (`undone()`) and nothing was saved. Taken back by the author, a record keeps `saved_from`
+waits, and the next look finds the fact and marks it (`factFrom()` in bot.js, `catchUp()`), so nobody has to press again. If one of the two cannot be saved, the fact is taken out
+again (`undo()`), nothing was changed, and a second press is harmless.
+**What was added has the button "Take it out again"** (`takeOutSuggestion()`), because the author is told that an official can do that. It is the only way
+for a fact under a topic: `!removefact` only knows facts of their own. It finds the fact by its words and its credit, or by its place under a topic when somebody has corrected the
+words since. It says so when there is nothing to find, or when the fact is in `seeds/knowledge.json` too and would be back at the next start.
+ A saved message is told to its author FIRST (`kind: 'note'`), and only when that
+is up do the officials get it; when Discord refuses this very first one, the record is emptied (`undone()`) and nothing was saved. A refused second one empties nothing, because the author knows already. Taken back by the author, a record keeps `saved_from`
 without the words, or the next member would save it again. Such a record has the usual fields plus `source: 'message'`, `saved_from`,
 `savedBy`, `savedByName`, and `original_text` when the saver changed the words; an answer to an open question has `source: 'question'`. Both are in
 `ANSWER_SOURCES` of `lib/knowledge-gaps.js`: a new source has to go there too, or the daily reset goes on asking for what the bot knows. **The words are never repeated
-under the message, only that they were changed, or that a question was put in front (`hasQuestion()`):** whoever saves can write anything into the box, and it would stand there in the bot's name under somebody else's.
+under the message, only that they were changed, or that a question was put in front (`asked`, saved when only the field for the question was filled in):** whoever saves can write anything into the box, and it would stand there in the bot's name under somebody else's.
 The officials see both versions. `channelName()` only knows channels that everybody can see. **A post and a button know a suggestion by `refOf()`, its number AND the time it was made,
 never by the number alone:** after an older ledger is put back, the next suggestion gets a number that is still on old posts. `S.byRef()` gives `undefined` when nobody has the
-number and `null` when another one has it. **What was decided after that backup waits again.** So a message about a suggestion that its author took back has `out` in
-`data/saved-answers.json`, without a word about who, and `catchUp()` takes it back once more. The author of any other one gets a new message with the button first (`posts.again()`),
-and until it is up the post to the officials stays as it is (`isTold()`). The bot finds a lost post by its buttons (`sa:<ref>:out` under the message, `sa:<ref>:add` for the officials), so keep those
+number and `null` when another one has it. **What was turned down after that backup waits again.** What was added is marked again, because its fact is still in. What was taken back or taken out has `out` on
+the message under the author's, in `data/saved-answers.json` and without a word about who, and `catchUp()` takes it back once more. The author of any other one gets a new message with the button first (`posts.again()`, only when the old one is `gone`: a post with `over` alone is still there, but Discord takes no change),
+and until it is up the post to the officials stays as it is (`isTold()`). The bot finds a lost post by its buttons (`sa:<ref>:out` under the message, `sa:<ref>:add` or `:undo` for the officials), so keep those
 ids. `since` in `data/saved-answers.json` is when that file was made: suggestions from before are not told again. The number of the message a post answers (`replyTo`) is only
 in there until the post is up, because `!forget` does not look into that file. A post shows a new state only when a field in `SHOWN` changed, so a field that is new on a post has to be added there.
 
@@ -85,8 +89,8 @@ in there until the post is up, because `!forget` does not look into that file. A
 with the logs of `answer-check.js`: `test/open-questions.test.js` has 35 real answers and 55 made-up ones. In doubt it is an answer: one that was answered on the list is worse than one that is missing.
 `isRealQuestion()` also takes questions without a question mark, but not without a subject. Never save who asked or where.
 The post on Mondays and the list from `!questions` are replaced by the next one, and both lose a question after 30 days. A question that
-is done stays in the file until then, or the same one would be back the next morning. One that was answered has the suggestion with the answer in `answer` (refOf()): when
-that one is turned down or deleted, the question waits again (`reopen()`).
+is done stays in the file until then, or the same one would be back the next morning. One that was answered has the suggestions with the answers in `answers` (refOf()): when
+all of them are turned down, taken out, deleted, or missing after an older ledger was put back, the question waits again (`reopen()`).
 
 ### How well it finds what was not answered
 

@@ -39,13 +39,15 @@ test('the record is the one of !suggest with some fields more, and the credit is
     const base = { message: message(), words: message().content, original: message().content, at: AT };
     assert.deepStrictEqual(S.fromMessage({ ...base, saver: { id: '32', username: 'ben_name' } }), { text: 'Frost runes slow the boss.', by: 'ana_name', userId: '31', at: AT, status: 'pending', source: 'message', saved_from: '5/601', savedBy: '32', savedByName: 'ben_name' });
     const other = S.fromMessage({ ...base, words: 'Frost slows.', saver: null });
-    assert.deepStrictEqual([other.text, other.original_text, 'savedBy' in other, 'savedByName' in other], ['Frost slows.', 'Frost runes slow the boss.', false, false]);
+    assert.deepStrictEqual([other.text, other.original_text, 'savedBy' in other, 'savedByName' in other, 'asked' in other], ['Frost slows.', 'Frost runes slow the boss.', false, false, false]);
 });
 test('taken back: no words are left, but the message is known, so that nobody saves it again', () => {
     const r = waiting({ original_text: 'first words', edited_by: 'amy' });
     const own = S.takenBack(r, { by: { id: '31', username: 'ana_name' }, at: AT }), official = S.takenBack(r, { by: { id: '71', username: 'amy' }, at: AT });
     assert.deepStrictEqual(own, { id: 12, text: '', by: 'ana_name', userId: '31', at: AT, status: 'rejected', reason: 'taken back by the author', withdrawn: true, source: 'message', saved_from: '5/601', reviewed_at: AT });
     assert.strictEqual(official.reviewed_by, 'amy');
+    const nobody = S.takenBack(r, { by: null, at: AT });
+    assert.deepStrictEqual([nobody.withdrawn, nobody.text, 'reviewed_by' in nobody, S.outcome(nobody)], [true, '', false, '🗑️ It was taken back.']);
     assert.ok(S.isFrom(own, '5', '601') && !S.isFrom(own, '5', '60'));
 });
 test('the author could not be told: nothing about anybody is left, and the message can be saved again', () => {
@@ -72,10 +74,10 @@ test('under the message: that the words were changed, but never the words, becau
     assert.strictEqual(S.note(states['approved, other words']).content, "💾 An official added this to Arch AI, with changed words. Thank you!\n-# You don't want that? Tell an official, and they take it out.");
     assert.strictEqual(S.note(waiting({ savedBy: '31', original_text: 'x' })).content, '💾 Saved for Arch AI. The words were changed. An official checks it first and sees both versions.');
     // Only a question in front: the words of the author are the same, so nobody says that they were changed.
-    const asked = waiting({ original_text: 'Frost runes slow the boss.', text: 'What slows the boss? Frost runes slow the boss.' });
+    const asked = waiting({ original_text: 'Frost runes slow the boss.', asked: true, text: 'What slows the boss? Frost runes slow the boss.' });
     assert.strictEqual(S.note(asked).content, '💾 Saved for Arch AI, thank you <@31>! A question was put in front of it. An official checks it first and sees both versions.');
     assert.match(S.note({ ...asked, status: 'approved' }).content, /^💾 An official added this to Arch AI, with a question in front of it\. Thank you!\n/);
-    for (const text of ['This is a lie. Frost runes slow the boss.', 'What slows the boss? Frost runes slow the boss']) assert.match(S.note({ ...asked, text }).content, /The words were changed\./, text);
+    for (const more of [{ asked: undefined }, { edited_by: 'amy' }]) assert.match(S.note({ ...asked, ...more }).content, /The words were changed\./, 'somebody typed in the words of the author, so what stands there can be anything');
     assert.strictEqual(S.note(waiting({ savedBy: '31', status: 'approved' })).content, '💾 An official added this to Arch AI. Thank you!', 'whoever saved it themselves knows what they did');
     for (const [state, r] of Object.entries(states)) assert.doesNotMatch(JSON.stringify(S.note(r)), /[Ff]rost/, state);
     assert.doesNotMatch(S.note(waiting({ original_text: waiting().text, edited_by: 'amy', edited_at: AT })).content, /changed/, 'an official put the first words back');
@@ -91,7 +93,7 @@ test('the officials see both versions, and who changed the words, as long as it 
 test('to the officials: buttons as long as nobody has decided, and then what was decided and by whom', () => {
     for (const [state, r] of Object.entries(states)) {
         const post = S.review([r], '10');
-        assert.strictEqual(post.components.length, r.status === 'pending' ? 1 : 0, state);
+        assert.deepStrictEqual(post.components.map((c) => c.components.map((b) => b.label)), r.status === 'pending' ? [['Add it', 'Change the words', 'No']] : r.status === 'approved' ? [['Take it out again']] : [], state);
         assert.deepStrictEqual(post.allowedMentions, { parse: [] });
     }
     assert.match(S.review([states.approved], '10').content, /✅ \*\*amy\\_official\*\* added it to `runes\.frost`\.$/);
@@ -126,8 +128,9 @@ test('the longest ones still fit into a message of 2000 characters, whatever was
 test('five from one screenshot: a row of buttons for each that waits, with its number', () => {
     const all = [1, 2, 3, 4, 5].map((id) => waiting({ id, source: 'vision', confidence: 'high', proposed_category: 'runes', proposed_key: `rune_${id}`, ...(id === 2 ? { status: 'approved', reviewed_by: 'amy', approved_locator: 'runes.rune_2' } : {}) }));
     const post = S.review(all, '10');
-    assert.deepStrictEqual(post.components.map((r) => r.components.map((b) => b.label)), [1, 3, 4, 5].map((n) => [`Add #${n}`, `Change #${n}`, `No to #${n}`]));
+    assert.deepStrictEqual(post.components.map((r) => r.components.map((b) => b.label)), [1, 2, 3, 4, 5].map((n) => (n === 2 ? ['Take out #2'] : [`Add #${n}`, `Change #${n}`, `No to #${n}`])));
     assert.deepStrictEqual(S.idsOn(post, 'add'), [1, 3, 4, 5].map((id) => S.refOf({ id, at: AT })));
+    assert.deepStrictEqual(S.idsOn(post, 'add', 'undo'), all.map(S.refOf));
     assert.deepStrictEqual(S.idsOn(S.note(waiting()), 'out'), [S.refOf(waiting())]);
     assert.deepStrictEqual(S.idsOn(S.note(waiting()), 'add'), []);
 });

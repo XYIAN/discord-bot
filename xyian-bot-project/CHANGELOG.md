@@ -23,7 +23,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 💾 **Did somebody explain something well?** Hold their message (on a computer: right click), tap **Apps**, then **Save for Arch AI**. An official checks it first, and whoever wrote it gets the credit.
 - 🙋 **It is your message, so you decide.** The bot tells you when somebody saves something you wrote. Tap **Please don't use it** before an official has added it, and it is off the list. Is it added already? Ask an official to take it out.
 - ❓ **Arch AI remembers what it could not answer.** The officials get those questions once a week and can add the answer. Nobody sees who asked.
-- 🛡️ **Officials:** every new suggestion has the buttons **Add it**, **Change the words** and **No**. `!questions` shows what Arch AI could not answer, and `!menu post` leaves the menu standing in a channel.
+- 🛡️ **Officials:** every new suggestion has the buttons **Add it**, **Change the words** and **No**, and later **Take it out again**. `!questions` shows what Arch AI could not answer, and `!menu post` leaves the menu standing in a channel.
 
 ## [3.61.2] - 2026-12-24
 ### Arch AI has now read every official game update since August 2025

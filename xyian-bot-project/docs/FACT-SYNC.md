@@ -164,8 +164,11 @@ since the last fact sync, so do not delete them. The rules are in
    Suggestions from after the backup are not in it, and the next new ones get their numbers.
    The posts about them in #leadership-roundtable still have the words. As soon as such a number is
    used again, the post says that it is not on the list any more, and its buttons go. Whatever is
-   still useful has to be sent in again. The other way round, whatever was decided after the backup waits
-   for a decision again, with its buttons. Only what its author took back stays taken back.
+   still useful has to be sent in again. The other way round, whatever was turned down after the backup waits
+   for a decision again, with its buttons. What was added is marked as added again by itself, because its fact is
+   still in the knowledge base. **One exception:** when an official had changed the words after the backup, the ledger has the
+   old ones, so it waits again. Press **No** there, or the old words go in beside the new ones.
+   What its author, or an official for them, took back stays taken back.
    **The knowledge base:** restart the service at once. The bot holds this file in memory,
    and its next save would write the old content back.
 

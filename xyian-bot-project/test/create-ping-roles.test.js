@@ -67,7 +67,7 @@ test('the one for the surprise is left out, that is said and is no mistake, and 
     await d.run('--with', 'game', '--dry'); assert.ok(!d.roles.some((r) => r.name === WAITING));
     await d.run('--with', 'game');
     assert.ok(d.roles.some((r) => r.name === WAITING), 'later it is made like the others');
-    d.lines.length = 0; await d.run(); assert.ok(d.lines.includes(`✓ ${WAITING} is there`), 'and then it stays');
+    d.lines.length = 0; await d.run(); assert.ok(d.lines.includes(`✓ ${WAITING} is there`), 'and then it stays'); assert.ok(!/without/.test(d.lines.at(-1)), d.lines.at(-1));
     for (const wrong of [['--with', 'gaem'], ['--with'], ['game'], ['--without', 'game'], ['--with', 'vote']]) { const e = discord(); await assert.rejects(e.run(...wrong), /is not understood/); assert.ok(!e.roles.some((r) => / Pings$/.test(r.name))); }
 });
 test('a role that is not as it should be is left alone and reported, also in a dry run', async () => {

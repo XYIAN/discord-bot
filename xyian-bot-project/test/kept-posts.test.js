@@ -106,7 +106,14 @@ test('Discord is down for a day: the bot asks less and less often, says it once,
 test('it was deleted by hand: it stays deleted, and also a change does not bring it back', async () => {
     const w = world(); await w.kept.add(NOTE); w.there.clear(); w.want = { mark: 'b', payload: { content: 'b' } };
     await w.pass(MINUTE); w.want = { mark: 'c', payload: { content: 'c' } }; await w.pass(MINUTE);
-    assert.deepStrictEqual([w.there.size, w.posts[0].over, w.refused], [0, true, []]);
+    assert.deepStrictEqual([w.there.size, w.posts[0].over, w.posts[0].gone, w.refused], [0, true, true, []]);
+});
+test('Discord does not take a change: nothing more is done with it, but it is not gone', async () => {
+    const w = world(); await w.kept.add(NOTE);
+    w.on = (what) => { if (what === 'edit') throw refusedBy(400); }; w.want = { mark: 'b', payload: { content: 'b' } };
+    console.error = () => {};
+    await w.pass(MINUTE);
+    assert.deepStrictEqual([w.there.size, w.posts[0].over, w.posts[0].gone], [1, true, false]);
 });
 test('a press on a post that the bot does not know, or thought was gone, makes it known', async () => {
     const w = world(); w.there.set('7', { id: '7', content: 'old' });

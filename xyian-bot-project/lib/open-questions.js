@@ -244,13 +244,13 @@ function add(state, typed, now) {
 
 /** Deleted at once, for example because a member's name is in it. */
 const remove = (state, id) => ({ ...state, questions: state.questions.filter((q) => q.id !== id) });
-/** `answer`: which suggestion answers it (refOf in lib/saved-answers.js). */
-const setDone = (state, id, done, answer) => ({ ...state, questions: state.questions.map((q) => (q.id === id ? { ...q, done, ...(answer ? { answer } : {}) } : q)) });
-/** Its answer was turned down or deleted, so it waits again. Otherwise nobody would hear of it any more, however often it is asked. `isLost(answer)`. */
+/** `answer`: one more suggestion that answers it (refOf in lib/saved-answers.js). */
+const setDone = (state, id, done, answer) => ({ ...state, questions: state.questions.map((q) => (q.id === id ? { ...q, done, ...(answer ? { answers: [...(q.answers || []), answer] } : {}) } : q)) });
+/** Every answer to it was turned down or deleted, so it waits again. Otherwise nobody would hear of it any more, however often it is asked. `isLost(answer)`. */
 function reopen(state, isLost) {
-    const back = state.questions.filter((q) => q.answer && isLost(q.answer));
+    const back = state.questions.filter((q) => q.answers && q.answers.every(isLost));
     if (!back.length) return state;
-    return { ...state, questions: state.questions.map((q) => { if (!back.includes(q)) return q; const { done: _, answer: __, ...rest } = q; return rest; }) };
+    return { ...state, questions: state.questions.map((q) => { if (!back.includes(q)) return q; const { done: _, answers: __, ...rest } = q; return rest; }) };
 }
 
 // ── Once a week ─────────────────────────────────────────────────────────────

@@ -4,10 +4,10 @@
  * Posts of the bot that follow what is saved. Nobody "changes a post": whoever changes the data calls follow(), and every
  * post that shows something else now is written again, also after a restart or when Discord did not answer.
  *
- * A post is { key, kind, ids, where, replyTo, messageId, at, sentAt, shown, over, round }. `where` is its channel, null for "ask the
+ * A post is { key, kind, ids, where, replyTo, messageId, at, sentAt, shown, over, gone, round }. `where` is its channel, null for "ask the
  * officials". `sentAt` is saved BEFORE Discord is asked, so with it and without `messageId` the post may be there already, and the bot looks
  * for it first. `shown` is emptied in the same way before a post is changed: whatever Discord made of it, it is written again. `round`: how often it was
- * sent anew, see again(). `over`: it is gone, or closed to us, and nothing more is done with it. `replyTo` is the number of a message by a
+ * sent anew, see again(). `over`: nothing more is done with it, because it is gone (`gone`) or because Discord does not take a change. `replyTo` is the number of a message by a
  * member. It is only needed to answer it, so it goes as soon as that is done: `!forget` does not look into these files.
  *
  *   show(post)     { mark, payload }: what it has to show. null: it has to go. undefined: nobody can say right now, so it stays as it is.
@@ -132,7 +132,8 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
 
     async function change(post, want) {
         try {
-            const { messages } = await client.channels.fetch(post.where);
+            const channel = await client.channels.fetch(post.where), { messages } = channel;
+            if (channel.archived) await channel.setArchived(false);                 // nothing in a closed thread can be changed
             if (post.shown) set(post.key, { shown: null });
             const payload = want && (typeof want.payload === 'function' ? want.payload(await messages.fetch({ message: post.messageId, force: true })) : want.payload);
             if (!want) await messages.delete(post.messageId);
@@ -140,9 +141,9 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
         } catch (e) {
             if (!isNo(e)) throw e;
             if (!isGone(e)) console.error(`⚠️ Post ${post.key} cannot be ${want ? 'changed' : 'deleted'}: ${e.message}`);
-            return set(post.key, { over: true });
+            return set(post.key, { over: true, gone: isGone(e) });
         }
-        return set(post.key, want ? { shown: want.mark } : { over: true });
+        return set(post.key, want ? { shown: want.mark } : { over: true, gone: true });
     }
 
     // ── What the desks use ──────────────────────────────────────────────────
@@ -155,15 +156,15 @@ function createKeptPosts({ client, load, save, show, isIt, refused, toOfficials,
 
     /** A post that is gone has to be there once more, as a new message. */
     function again(post, more) {
-        set(post.key, { ...more, over: false, messageId: null, sentAt: null, shown: null, round: (post.round || 0) + 1 });
+        set(post.key, { ...more, over: false, gone: false, messageId: null, sentAt: null, shown: null, round: (post.round || 0) + 1 });
         return follow(post.key);
     }
 
     /** Somebody pressed a button on this message, so it is there. That can be news: its answer got lost, or it is from before the file was. */
     function seen(message, post) {
         const known = all().find((p) => p.messageId === message.id);
-        if (known) { if (known.over) set(known.key, { over: false, shown: null }); return; }
-        const place = { messageId: message.id, where: message.channelId, over: false };
+        if (known) { if (known.over) set(known.key, { over: false, gone: false, shown: null }); return; }
+        const place = { messageId: message.id, where: message.channelId, over: false, gone: false };
         const lost = all().find((p) => p.kind === post.kind && !p.messageId && String(p.ids) === String(post.ids));
         if (lost) { set(lost.key, place); troubles.delete(lost.key); }
         else save([...all(), { at: message.createdTimestamp ?? now(), shown: null, ...post, key: find(post.key) ? `${post.key}-${message.id}` : post.key, ...place }]);

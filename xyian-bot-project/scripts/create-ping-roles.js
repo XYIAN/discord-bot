@@ -82,8 +82,9 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     const can = (right) => Boolean(rights & (right | P.Administrator));
     if (!can(P.ManageRoles)) problems.push('the bot has no "Manage Roles", so it cannot give them to anybody');
     if (!can(P.MentionEveryone)) problems.push('the bot has no "Mention @everyone, @here and All Roles", so its posts do not ping them');
+    const left = without.filter((id) => !roles.some((r) => r.name === KINDS.find((k) => k.id === id).role));
     if (problems.length) throw new Error(`Not as it should be:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
-    log(dry ? 'Nothing was changed. Without --dry it is done.' : `✅ All roles are there${without.length ? `, without ${without.join(', ')}` : ''}, and the bot can give and ping them`);
+    log(dry ? 'Nothing was changed. Without --dry it is done.' : `✅ All roles are there${left.length ? `, without ${left.join(', ')}` : ''}, and the bot can give and ping them`);
 }
 
 if (require.main === module) {

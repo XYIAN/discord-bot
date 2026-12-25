@@ -94,28 +94,27 @@ function byRef(records, ref) {
 }
 /** Not the words of the author any more. */
 const isChanged = (record) => Boolean(record.original_text) && record.original_text !== record.text;
-/** The words are the same, with only a question in front of them (compose()). */
-function hasQuestion(record) {
-    const { text, original_text: words } = record;
-    return isChanged(record) && text.endsWith(` ${words}`) && text.slice(0, -words.length).trimEnd().endsWith('?');
-}
+/** The words are the same, with only a question in front of them: `asked` is saved with it, because the words alone cannot show that. */
+const hasQuestion = (record) => Boolean(record.asked) && !record.edited_by && isChanged(record);
 const isWaiting = (record) => record.status === 'pending';
 /** Did the author save it themselves? */
 const isOwn = (record) => Boolean(record.savedBy) && record.savedBy === record.userId;
 
-/** Taken back by its author, or by an official for them: without the words, and never waiting again. The number of the message stays, see above. */
+/** Taken back by its author, or by an official: without the words, and never waiting again. The number of the message stays, see above. `by` null: nobody knows who. */
 function takenBack(record, { by, at }) {
-    const { id, by: author, userId, source, saved_from: from } = record, own = by.id === userId;
+    const { id, by: author, userId, source, saved_from: from } = record, own = Boolean(by) && by.id === userId;
     return {
-        id, text: '', by: author, userId, at: record.at, status: 'rejected', reason: own ? 'taken back by the author' : 'taken back by an official',
-        withdrawn: true, ...(source ? { source } : {}), ...(from ? { saved_from: from } : {}), ...(own ? {} : { reviewed_by: by.username }), reviewed_at: at,
+        id, text: '', by: author, userId, at: record.at, status: 'rejected', reason: own ? 'taken back by the author' : by ? 'taken back by an official' : BEFORE,
+        withdrawn: true, ...(source ? { source } : {}), ...(from ? { saved_from: from } : {}), ...(own || !by ? {} : { reviewed_by: by.username }), reviewed_at: at,
     };
 }
 /** The record of a message that is saved. `saver`: who does it, null when they are on the list of `!forget`. */
-const fromMessage = ({ message, words, saver, original, at }) => ({
+const fromMessage = ({ message, words, saver, original, asked, at }) => ({
     text: words, by: message.author.username, userId: message.author.id, at, status: 'pending', source: 'message', saved_from: keyOf(message),
-    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { original_text: original }),
+    ...(saver ? { savedBy: saver.id, savedByName: saver.username } : {}), ...(words === original ? {} : { original_text: original, ...(asked ? { asked } : {}) }),
 });
+/** Who took it back is in the copy of the list that is not there any more. */
+const BEFORE = 'taken back before';
 
 /** The bot could not tell the author, so it was never really saved. Nothing about anybody stays, and the message can be saved again. */
 const NOT_TOLD = 'the author could not be told';
@@ -135,6 +134,7 @@ const linkTo = (server, record) => `https://discord.com/channels/${server}/${rec
 function outcome(record, most = LIMITS.reason) {
     const official = record.reviewed_by ? name(record.reviewed_by) : 'An official';
     if (record.status === 'approved') return `✅ ${official} added it${record.approved_locator ? ` to \`${record.approved_locator}\`` : ''}.`;
+    if (record.reason === BEFORE) return '🗑️ It was taken back.';
     if (record.withdrawn) return record.reviewed_by ? `🗑️ ${official} took it back.` : '🗑️ The author does not want it to be used.';
     if (!record.text) return '🗑️ It was deleted.';
     const reason = record.reason && record.reason !== NO_REASON ? ` ${fitted(oneLine(record.reason), most).text}` : '';
@@ -189,11 +189,14 @@ function reviewMany(records) {
 function review(records, server) {
     const waiting = records.filter(isWaiting), one = records.length === 1;
     const how = waiting.length ? `\n-# ${TO_TOPIC}: \`!approve ${waiting[0].id} <topic>\`` : '';
-    return { content: (one ? reviewOne(records[0], server) : reviewMany(records)) + how, components: waiting.map((r) => choices(r, one)), allowedMentions: NO_PINGS };
+    return { content: (one ? reviewOne(records[0], server) : reviewMany(records)) + how, components: rows(records, one), allowedMentions: NO_PINGS };
 }
-const choices = (r, one) => row(
+/** A second press before the words are gone. */
+const takeOutSure = (r) => ({ content: `Take suggestion #${r.id} out of Arch AI again? The words are deleted, and the credit for it goes too:\n${quoted(fitted(r.text, LIMITS.shown).text)}`, components: [row(button(refOf(r), 'gone', 'Yes, take it out', 4))] });
+/** What officials can do with each of them. `one`: it is the only one on the post. */
+const rows = (records, one) => records.filter((r) => isWaiting(r) || r.status === 'approved').map((r) => row(...(isWaiting(r) ? [
     button(refOf(r), 'add', one ? 'Add it' : `Add #${r.id}`, 3), button(refOf(r), 'edit', one ? 'Change the words' : `Change #${r.id}`, 2), button(refOf(r), 'no', one ? 'No' : `No to #${r.id}`, 4),
-);
+] : [button(refOf(r), 'undo', one ? 'Take it out again' : `Take out #${r.id}`, 2)])));
 
 /**
  * The same post, when an older copy of the ledger was put back and others have these numbers now. The ledger does not have
@@ -206,7 +209,7 @@ function outdated({ content, components }, lost, there) {
     const which = numbers.length + there.length === 1 ? 'this suggestion' : `${many ? `${numbers.slice(0, -1).join(', ')} and ` : ''}${numbers.at(-1)} from this post`;
     const line = `-# ⚠️ An older copy of the list was put back, and ${which} ${many ? 'are' : 'is'} not on it. Still useful? ${content.startsWith('💾') ? 'Then open the message and save it again, so that the author gets the credit.' : `Then please ask for ${many ? 'them' : 'it'} again, so that the credit goes to the same member.`}`;
     const kept = content.split('\n').filter((l) => ![MORE, TO_TOPIC, '⚠️'].some((start) => l.startsWith(`-# ${start}`))).join('\n');
-    return { content: `${kept.slice(0, 1999 - line.length)}\n${line}`, components: there.filter(isWaiting).map((r) => choices(r, false)), allowedMentions: NO_PINGS };
+    return { content: `${kept.slice(0, 1999 - line.length)}\n${line}`, components: rows(there, false), allowedMentions: NO_PINGS };
 }
 
 /** What the bot says under the message it saved, or null when there is nothing to say any more. Then it goes: a public "no" helps nobody. */
@@ -223,8 +226,8 @@ function note(record) {
     };
 }
 
-/** The suggestions a message has buttons for (refOf): `what` is 'add' for the officials' post, 'out' for the one under the message. */
-const idsOn = (message, what) => [...JSON.stringify(message.components || []).matchAll(/"sa:(\d+-\w+):(\w+)"/g)].filter(([, , w]) => w === what).map(([, ref]) => ref);
+/** The suggestions a message has buttons for (refOf): 'add' and 'undo' on the officials' post, 'out' on the one under the message. */
+const idsOn = (message, ...what) => [...JSON.stringify(message.components || []).matchAll(/"sa:(\d+-\w+):(\w+)"/g)].filter(([, , w]) => what.includes(w)).map(([, ref]) => ref);
 
 // ── Text boxes and the menu ─────────────────────────────────────────────────
 
@@ -307,7 +310,12 @@ const text = {
     tooLateToTakeBack: () => 'This was added to Arch AI already, so the button is too late. Please ask an official to take it out.',
     notUsed: () => 'Arch AI does not use this one.',
 
+    takenOut: () => '🗑️ Done. Arch AI does not use it any more.',
+    notFound: () => '🗑️ It is off the list. But I did not find these words in what Arch AI knows, maybe somebody has changed them. Please look with `!listfacts`.',
+    comesBack: () => '🗑️ Done for now. But it is also in the code of the bot, so it is back at the next start. Please tell the owner.',
+
     unknown: () => 'This suggestion is not on the list any more.',
+    lookYourself: () => 'This suggestion is not on the list any more. If Arch AI still uses it, `!listfacts` shows its number, and `!removefact` takes it out.',
     tooLate: (record) => `This one is decided already.\n${outcome(record)}`,
     newerWords: () => 'Somebody has changed the words meanwhile, so yours were not saved. Press **Change the words** again to see the new ones.',
     whichTopic: (id) => `Where does suggestion #${id} belong? The topic it came with does not exist.`,
@@ -318,5 +326,5 @@ const text = {
 
 module.exports = {
     LIMITS, COMMAND, NO_REASON, cleanWords, problemWith, compose, keyOf, isFrom, find, refOf, byRef, isWaiting, isOwn, fromMessage, takenBack, undone, isUndone,
-    markOf, review, outdated, note, outcome, idsOn, saveModal, wordsModal, reasonModal, answerModal, topicMenus, versionOf, text, plain,
+    markOf, review, takeOutSure, outdated, note, outcome, idsOn, saveModal, wordsModal, reasonModal, answerModal, topicMenus, versionOf, text, plain,
 };

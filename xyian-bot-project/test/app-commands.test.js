@@ -91,7 +91,8 @@ test('Discord has a problem for a moment: the bot tries again by itself, and say
             const waited = [];
             while (waiting.length) { const [fn, minutes] = waiting.shift(); waited.push(minutes); await fn(); }
             assert.deepStrictEqual([waited, g.sets.length], [wait, bad === 4 ? 1 : 0]);
-            assert.deepStrictEqual(lines.map((l) => l.slice(0, 2)), (bad === 4 ? ['⚠️', '⌨️'] : ['⚠️', '❌']).map((l) => l.padEnd(2).slice(0, 2)), 'only these get into #debug-logs');
+            assert.deepStrictEqual(lines.map((l) => l.slice(0, 2)), (bad === 4 ? ['⚠️', '⌨️', '⚠️'] : ['⚠️', '❌']).map((l) => l.padEnd(2).slice(0, 2)), 'the ones with ⚠️ and ❌ get into #debug-logs');
+            if (bad === 4) assert.match(lines.at(-1), /all is well again/);
             assert.strictEqual(small.length, bad === 4 ? 3 : 8);
         }
     } finally { console.warn = real; }
