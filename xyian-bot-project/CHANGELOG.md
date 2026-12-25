@@ -6,11 +6,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 ## [3.61.2] - 2026-12-24
 ### Arch AI has now read every official game update since August 2025
-- 📦 **Treasure Rush opens on 26 December.** Ask how Priority Draw works: it keeps somebody else from taking the last big prize after you have drawn a lot. Habby wrote these rules for "Gem Treasure Rush".
+- 📦 **Treasure Rush opens on 26 December (UTC).** Ask how Priority Draw works: it keeps somebody else from taking the last big prize after you have drawn a lot. Habby wrote these rules for "Gem Treasure Rush".
 - 🏆 **Ask about Guild Raid, Football Rumble and the Mega All-Star Cup.** Until now the bot said that it did not know the rules.
 - 🚢 **The ships (Airship Trade) are switched off at the moment,** and no date for their return is announced. Ask the bot which improvements the developers have promised.
 - ⭐ **New answers for your heroes and gear:** how many shards each star of a Legendary hero costs, what you need to swap your whole gear set for free, how to undo Godforge, and which skin belongs to which hero.
 - 🔧 **Some old answers were wrong and are fixed.** A new All-Star Cup starts every 14 days. The Dragoon change in September was a buff. The Monster Invasion ranking is only for your server range.
+- 🏰 **The guild rules are clearer:** 2 donations a day, and you make them in Guild Research. It is one duty, not two.
 
 ## [3.61.1] - 2026-12-24
 ### Arch AI has new answers, most of them from players here

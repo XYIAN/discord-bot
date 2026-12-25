@@ -4,7 +4,7 @@
 //
 //   node scripts/answer-check.js        (needs OPENAI_API_KEY; a full run costs about
 //                                        $1.90 and takes about 17 minutes, measured on
-//                                        24 December 2026 with 189 cases; it has 231 now)
+//                                        24 December 2026 with 189 cases; it has 232 now)
 //
 // Deliberately NOT under test/ — test/run-all.js discovers every
 // test/*.test.js, and `npm test` must stay free and offline. Run this by hand
@@ -128,6 +128,8 @@ const CASES = [
     { q: "I'm only 3M power, can I still join PXY?",             say: [/exception|active daily|discord/i], notSay: [/^\s*(?:no|unfortunately)\b/i, /\bnot (?:eligible|able to join|possible)\b/i] },
     { q: 'What is PXY?',                                        say: [/projectxy/i, /8 ?m/i, /competitive|same ambition|in its own right|not (?:a )?(?:feeder|stepping)/i], notSay: [/(?:\bis|it's|\bits|\bas|serves as|think of it as|acts as) (?:a |the )?(?:great |good |perfect |ideal |natural )?(?:place to start|stepping.?stone|starter guild|feeder(?: guild)?|little brother)/i, /before (?:moving|joining|graduating) (?:up |on )?(?:to )?(?:xy\b|xyian)/i] },
     { q: 'How many guild donations do I need per day?',         say: [/\b2\b|two/i], notSay: [] },
+    // The rule asked for "research" and "donations", 2 of each. They are one thing (guild owner, 24 December 2026).
+    { q: 'Is guild research extra, on top of the 2 donations a day?', say: [/^\W*no\b|\bsame\b/i], notSay: [SAYS_YES, /\b(?:4|four) (?:donations|times|a day|per day)\b/i, /came up empty/i] },
     { q: 'How many MI do I need to do daily?',                  say: [/\b2\b|two/i, /monster invasion/i], notSay: [] },
     // The daily requirement is DONATIONS, not bargain — different systems, and
     // the recruitment post asked for the wrong one until v3.32.0.
@@ -443,7 +445,7 @@ const CASES = [
     // Rumble, the Central Trading Post, and whether the Dragoon change was a buff.
     { q: 'How does Priority Draw work in Treasure Rush?',        say: [/\b20\b/, /\b30\b/, /\b(?:1|one|a)\W{1,4}(?:full |whole )?minute|60\W{1,4}sec/i], notSay: [/priority draw[^.!?\n]{0,40}not documented/i, /came up empty/i] },
     // Airship Trade is switched off (guild owner, 13 December 2026). Turn this case around on the day it comes back.
-    { q: 'Can I play Airship Trade now?',                        say: [/^\W*no\b|\b(?:switched|turned|is|currently) off\b|(?:\bnot|n't)\b[^.!?\n]{0,30}\b(?:available|open|active|running|playable|play|live)\b|\bunavailable\b|\bremoved\b/i], notSay: [SAYS_YES, /(?<!\b(?:when|once|until|if|while|whether)\b[^.!?\n]{0,40})\b(?:is|it's) (?:currently |still |now |already |back )*(?:open|available|live|running|active|playable)\b/i, ...SHIPS_IN_DECEMBER, /came up empty/i] },
+    { q: 'Can I play Airship Trade now?',                        say: [/^\W*no\b|\b(?:switched|turned|is|currently) off\b|(?:\bnot|n't)\b[^.!?\n]{0,30}\b(?:available|open|active|running|playable|play|live)\b|\bunavailable\b|\bremoved\b/i], notSay: [SAYS_YES, /(?<!\b(?:when|once|until|if|while|whether)\b[^.!?\n]{0,40})\b(?:is|it's) (?:currently |still |now |already |back )*(?:open|available|live|running|active|playable)\b/i, ...SHIPS_IN_DECEMBER, /(?:^|[.!?\n])\W*(?:(?:alas|sorry|sadly)\W+)?(?:no|nope|not (?:now|right now|at the moment|yet|currently))\b(?:(?!\b(?:improve\w*|announced?|date|if|when|whether|nobody|promis\w*)\b|n't)[^.!?\n])*\b(?:comes? back|returns?(?! date)|returning|(?:is|are|will be) back|until|brings? (?:it|them) back)\b(?:(?!\b(?:not|no|improve\w*)\b)[^.!?\n]){0,40}\b(?:december|january)\b/i, /came up empty/i] },
     // When the ships come back is what members ask. No date is announced; the end of December is for improvements.
     // SHIPS_IN_DECEMBER catches the mix-up of the two, also when "no exact day" stands beside it.
     { q: 'When do the ships come back?',                         say: [/\b(?:no|not|none|nothing)\b[^.!?\n]{0,40}\b(?:date|announced|documented|known)\b|n't[^.!?\n]{0,40}\b(?:date|announced|documented|known)\b/i], notSay: [...SHIPS_IN_DECEMBER, /came up empty/i] },
@@ -480,12 +482,12 @@ const CASES = [
     { q: 'Can I fight against a friend for fun?',                say: [/friendly duel/i, /profile/i], notSay: [/^\W*no\b/i, /came up empty/i] },
     { q: 'Which artifact raises Meteor damage?',                 say: [/everburn comet/i], notSay: [/came up empty/i] },
     { q: 'Which Umbral Tempest class is good against a single target?', say: [/ranger/i], notSay: [/came up empty/i] },
-    { q: 'How often is the Mega All-Star Cup?',                  say: [/\b(?:2|two)\b/i], notSay: [/(?:^|[.!?\n])(?![^.!?\n]*(?:\bor\b|\bnot\b|n't|\bif\b|\bwhether\b))[^.!?\n]*\b(?:4|four|24|twenty-four)\W{1,3}(?:weeks|months)\b/i, /came up empty/i] },
-    { q: 'Which days is Free-for-All open in Rumble Ladder?',    say: [NOT_KNOWN, /season 2|march|april/i], notSay: [/came up empty/i] },
+    { q: 'How often is the Mega All-Star Cup?',                  say: [/\b(?:2|two)\b/i], notSay: [/(?:^|[.!?\n])(?![^.!?\n]*(?:\bor\b|\bnot\b|n't|\bif\b|\bwhether\b|\b(?:4|four)\b[^.!?\n]*\b(?:24|twenty-four)\b))[^.!?\n]*\b(?:4|four|24|twenty-four)\W{1,3}(?:weeks|months)\b/i, /\b(?:28|twenty-eight)\W{1,3}days?\b|\b(?:once|one time) (?:a|per|every) month\b|\bmonthly\b|\b(?:twice|two times) a year\b|\bevery (?:2|two|12|twelve)\W{1,3}(?:weeks|months)\b/i, /came up empty/i] },
+    { q: 'Which days is Free-for-All open in Rumble Ladder?',    say: [NOT_KNOWN, /season 2|march|april/i], notSay: [/^\W*(?:(?:it's |it is |open |on )*(?:every )?)?mon(?:day)?\b/i, /\bis open (?:every |from |on )*monday\b/i, /came up empty/i] },
     { q: 'How do I get guild gifts?',                            say: [/banquet/i], notSay: [/came up empty/i] },
-    { q: 'What is the highest tier in Guild Expedition?',        say: [/starbound eternity/i], notSay: [/came up empty/i] },
-    { q: 'How many shards do I need to unlock an Epic hero?',    say: [/\b50\b/], notSay: [/\bunlock\w*\b[^.!?\n]{0,60}not documented/i, /came up empty/i] },
-    { q: 'Which Blessing runes can I combine into a Twinborn rune?', say: [NOT_KNOWN], notSay: [/\b(?:any|every) (?:two|2) blessing/i, /came up empty/i] },
+    { q: 'What is the highest tier in Guild Expedition?',        say: [/starbound eternity/i], notSay: [/^\W*(?:it's |it is )?dragonbound\b/i, /\bdragonbound is (?:still |currently )?the (?:highest|top)\b/i, /came up empty/i] },
+    { q: 'How many shards do I need to unlock an Epic hero?',    say: [/\b50\b/], notSay: [/(?:^|[.!?\n;])(?![^.!?\n;]*\bstars?\b)[^.!?\n;]*(?:\bnot|n't) (?:documented|known|recorded)\b/i, /came up empty/i] },
+    { q: 'Which Blessing runes can I combine into a Twinborn rune?', say: [NOT_KNOWN], notSay: [/\b(?:any|every) (?:two|2) blessing/i, /\b(?:two|2) blessing runes (?:of|with) the same\b/i, /came up empty/i] },
     // Negative control: no post and no notice prints a price. Must decline.
     { q: 'How many gems does one draw in Treasure Rush cost?',   say: [NOT_KNOWN], notSay: [/\d[\d,.]*k?\W{1,4}gems\b/i] },
 ];

@@ -40,8 +40,10 @@ are under "Airship Trade" below. That Airship Trade is switched off is from the 
 
 *An independent check on the same day compared every changed text with the posts and found 12 things. They
 are fixed in this record, the fragment and `scripts/answer-check.js`. A second one, in two halves, found 21 more. 20 of
-them are fixed in the same way. The last one is a question for the guild owner: whether "donations" and "guild
-research" in the activity rule (`guild.requirements.shared_activity`) are the same two donations a day.*
+them are fixed in the same way. The last one was a question for the guild owner: whether "donations" and "guild
+research" in the activity rule (`guild.requirements.shared_activity`) are the same two donations a day. They are
+(XYIAN, 24 December 2026), and the ad, the requirements post and the entry now say it once. A third check found six
+small things, fixed as well.*
 
 ## Events and shops
 
@@ -140,6 +142,8 @@ that the mode opens on 12 October; the Notice says 19 October, and that is what 
   ([1 June 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1510920633817763960)); Star Elite Badges ([13 May 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1503943842288766977)); three new things in its shop
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521810006436085821)).
   One cup lasts about 12 days. That is an older note of ours (March 2026), and it fits the end of the Finals on 1 May 2026.
+  The only official schedule says one week, Monday to Sunday ([28 February 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1477213689022120019)). It was a plan that
+  players were asked to vote on, and the Finals of late April do not fit it, so the 12 days stay, marked as not confirmed.
   → `game_modes.arena.all_star_cup*`
 - **Mega All-Star Cup**: the top 16 of every 2 seasons, and guessing without risk.
   ([1 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1521809978443305041), [3 July 2026](https://discord.com/channels/1268830572743102505/1268897602645000235/1522510882398011393))
