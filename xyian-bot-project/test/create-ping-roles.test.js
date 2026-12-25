@@ -1,0 +1,98 @@
+'use strict';
+
+// scripts/create-ping-roles.js, against a made-up Discord. Run:
+//   node xyian-bot-project/test/create-ping-roles.test.js
+const assert = require('assert');
+const { KINDS } = require('../lib/ping-roles');
+const { create } = require('../scripts/create-ping-roles');
+
+const SERVER = '10', BOT = '900', NAMES = KINDS.map((k) => k.role);
+const plain = { permissions: '0', color: 0, hoist: false, mentionable: false, managed: false };
+
+function discord(...more) {
+    const d = { calls: [], lines: [], next: 500, busy: 0, change: {}, roles: [
+        { ...plain, id: SERVER, name: '@everyone', position: 0, permissions: '1024' }, { ...plain, id: '20', name: 'ArchAddict', position: 4 },
+        { ...plain, id: '30', name: 'bot', position: 9, permissions: '8', managed: true }, { ...plain, id: '40', name: 'an old one', position: 1 }, ...more,
+    ] };
+    d.fetch = async (url, { method, headers, body }) => {
+        const call = `${method} ${url.replace('https://discord.com/api/v10', '')}`;
+        assert.strictEqual(headers.Authorization, 'Bot test');
+        const answer = (status, json) => ({ ok: status < 300, status, json: async () => structuredClone(json) });
+        if (d.busy-- > 0) return answer(429, { retry_after: 0.001 });
+        d.calls.push(call);
+        if (call === `GET /guilds/${SERVER}/roles`) return answer(200, d.roles);
+        if (call === `POST /guilds/${SERVER}/roles`) { const role = { ...plain, id: String(d.next++), position: 1, ...JSON.parse(body), ...d.change }; d.roles.push(role); return answer(200, role); }
+        if (call === 'GET /users/@me') return answer(200, { id: BOT });
+        if (call === `GET /guilds/${SERVER}/members/${BOT}`) return answer(200, { roles: ['30'] });
+        throw new Error(`not made up: ${call}`);
+    };
+    d.run = (...argv) => create(argv, { token: 'test', guildId: SERVER, fetch: d.fetch, log: (l) => d.lines.push(l) });
+    d.made = () => d.calls.filter((c) => !c.startsWith('GET')).length;
+    return d;
+}
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test('--dry shows what is missing and changes nothing', async () => {
+    const d = discord();
+    await d.run('--dry');
+    assert.strictEqual(d.made(), 0);
+    for (const name of NAMES) assert.ok(d.lines.some((l) => l.startsWith(`[dry] would make ${name}:`)), name);
+    assert.match(d.lines.at(-1), /Nothing was changed/);
+});
+test('it makes each of them once, and they can do nothing', async () => {
+    const d = discord();
+    d.busy = 2;                                                                 // "too many requests" is waited for
+    await d.run();
+    assert.deepStrictEqual(d.roles.slice(4).map(({ id, position, managed, ...r }) => r), NAMES.map((name) => ({ name, permissions: '0', color: 0, hoist: false, mentionable: false })));
+    d.calls.length = 0;
+    await d.run();
+    assert.strictEqual(d.made(), 0, 'and nothing on a second run');
+});
+test('only what is missing is made', async () => {
+    const d = discord({ ...plain, id: '60', name: NAMES[1], position: 2 });
+    await d.run();
+    assert.strictEqual(d.made(), NAMES.length - 1);
+});
+test('a role that is not as it should be is left alone and reported, also in a dry run', async () => {
+    for (const [change, words] of [
+        [{ permissions: '8192' }, /Vote Pings: it has rights/], [{ mentionable: true }, /every member can ping it/], [{ hoist: true }, /shown separately/],
+        [{ color: 5 }, /has a color/], [{ position: 7 }, /above ArchAddict/], [{ managed: true }, /belongs to an app/],
+    ]) for (const flags of [[], ['--dry']]) {
+        const d = discord({ ...plain, id: '60', name: NAMES[0], position: 2, ...change });
+        await assert.rejects(d.run(...flags), words);
+        assert.deepStrictEqual(d.roles[4], { ...plain, id: '60', name: NAMES[0], position: 2, ...change });
+    }
+    const twice = discord(...['60', '61'].map((id) => ({ ...plain, id, name: NAMES[0], position: 2 })));
+    await assert.rejects(twice.run(), /2 roles called Vote Pings/);
+    const other = discord();
+    other.change = { mentionable: true };                                       // Discord made something else than was asked for
+    await assert.rejects(other.run(), /every member can ping it/);
+});
+test('it says when the bot cannot give or ping them', async () => {
+    const d = discord();
+    for (const [permissions, words] of [['268435456', /its posts do not ping them/], ['131072', /cannot give them/]]) {
+        d.roles[2].permissions = permissions;
+        await assert.rejects(d.run('--dry'), words);
+    }
+    d.roles[2].permissions = '268566528';                                      // both, and no administrator
+    await d.run('--dry');
+});
+test('a no from Discord, a missing token and an unknown word stop it', async () => {
+    const d = discord();
+    await assert.rejects(d.run('--aply'), /"--aply" is not understood/);
+    await assert.rejects(create([], { fetch: d.fetch, log: () => {} }), /DISCORD_TOKEN/);
+    assert.deepStrictEqual(d.calls, []);
+    const no = { ok: false, status: 403, json: async () => ({ message: 'Missing Permissions' }) };
+    await assert.rejects(create([], { token: 'test', fetch: async () => no, log: () => {} }), /Discord answered 403 to GET/);
+});
+
+(async () => {
+    let failed = 0;
+    for (const [name, fn] of tests) {
+        try { await fn(); console.log(`  ✓ ${name}`); } catch (e) { failed++; console.log(`  ✗ ${name}\n    ${e.stack}`); }
+    }
+    console.log(failed ? `\n${failed} of ${tests.length} FAILED` : `\nAll ${tests.length} passed`);
+    process.exit(failed ? 1 : 0);
+})();
