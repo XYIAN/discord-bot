@@ -288,6 +288,9 @@ console.log(Object.values(s.tracks.community.users).filter(u=>(u.days||0)>=90).l
    comment, and list its id in the track's `achievements` array in
    `lib/achievement-tracks.js`. Track-specific overrides (`name`, `threshold`,
    `role`) go in the track entry, as dab-corner does.
+   A new community RANK also needs a look for its card: an entry in `RANKS` of
+   `lib/rank-card.js` and one in `scripts/make-rank-card-art.js`, then its pictures
+   ([scripts/README.md](../scripts/README.md)). `rank-card.test.js` fails without them.
 3. **Validate** — `npm test` from the repo root. `validateTracks` +
    `validatePerks` run against the real config; the dab-corner constraint
    test runs against the real dab track.
