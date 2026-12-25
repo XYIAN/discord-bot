@@ -98,6 +98,7 @@ member(ANA, 'ana_name', ['AI Enabled', 'Arch Scholar', 'Member of the Month', 'X
 const notFound = (code) => Object.assign(new Error('Unknown'), { code });
 const guild = {
     id: 'g', name: 'g', ownerId: OWNER, channels: { cache: channels, fetch: async (id) => (id ? channels.get(id) || null : channels) }, roles: { cache: roles, everyone: { id: 'g' } },
+    commands: { list: [], fetch: async () => new Collection(guild.commands.list.map((c, i) => [String(i), c])), set: async (list) => { guild.commands.list = list; } },
     members: {
         cache: new Collection(), me: null, list: async () => new Collection(Object.entries(members)),
         fetch: async (what) => { const id = what && what.user ? what.user : what; if (!id) return new Collection(Object.entries(members)); if (!members[id]) throw notFound(10007); return members[id]; },

@@ -76,6 +76,7 @@ const { createRequestDesk } = require('./lib/open-requests-desk');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
+const { createAppCommands } = require('./lib/app-commands');
 const privateChats = require('./lib/private-chats');
 const schedule = require('./lib/schedule');
 const weeklyBackup = require('./lib/weekly-backup');
@@ -2551,8 +2552,8 @@ function setupOpenRequests() {
 }
 
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
-// The bot's only listener for them. The first three characters of an id say whose it is. The pictures from members
-// (`pc:`) are heard by the picture vote, which passes them on.
+// The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
+// The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
 
 const DESKS = {
     'pv:': pictureVote,
@@ -2562,7 +2563,11 @@ const DESKS = {
     'qz:': quiz,
     'gw:': giveaways,
 };
-client.on('interactionCreate', home.only((i) => i.guildId, (i) => DESKS[String(i.customId).slice(0, 3)]?.interaction(i)));
+
+// Discord's own commands (lib/app-commands.js). Each feature brings its own list.
+const appCommands = createAppCommands({ commands: [] });
+
+client.on('interactionCreate', home.only((i) => i.guildId, (i) => (appCommands.handles(i) ? appCommands.run(i) : DESKS[String(i.customId).slice(0, 3)]?.interaction(i))));
 
 /**
  * Somebody pressed ⚔️ in their private chat: ask the officials to verify them.
@@ -2839,6 +2844,82 @@ const forgetDesk = createForgetDesk({
     isBusy: () => monthlyAwardRunning,
 });
 
+// ── What members look up ────────────────────────────────────────────────────
+// The same answer for the `!` command, the / command and the button. `channel` is where it will stand: some channels leave things out.
+
+/** `!rank`, for anybody. */
+async function rankAnswer(targetUser, channel) {
+    const hide = hiddenStats(channel);
+    const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
+    const community = view.tracks.find((t) => t.id === 'community');
+    const ladder = community.ladder;
+    const tierName = ladder.current ? ladder.current.role : 'ArchAddict';
+    const progress = ladder.next
+        ? `${ladder.bar} ${ladder.pts}/${ladder.next.threshold} → next: **${ladder.next.role}** (${ladder.next.threshold - ladder.pts} to go)`
+        : '██████████ MAX — the highest community rank';
+    // Contribution tier is a SEPARATE ladder (approved suggestions) — show it so
+    // "everyone is ArchAddict" can never again be read as "Scholar/Sage are broken".
+    const approved = approvedCountFor(loadSuggestions(), targetUser.id);
+    const contribTier = [...CONFIG.roleTiers].reverse().find((t) => approved >= t.threshold && t.name !== 'AI Enabled');
+    const others = view.tracks.filter((t) => t.id !== 'community' && t.user).map((t) => {
+        const u = t.user;
+        const bits = [];
+        if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
+        else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
+        else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
+        else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
+        else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
+        return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
+    });
+    const perks = achievementTracks.perksFor(achievementState, targetUser.id).map((p) => `${p.emoji} \`${p.usage}\``);
+    const rankEmbed = new EmbedBuilder()
+        .setTitle(`🏅 ${targetUser.username} — ${tierName}`)
+        .setDescription(
+            `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
+            `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
+            (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
+            (others.length ? others.join('\n') + '\n' : '') +
+            `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
+            (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
+        )
+        .setColor(ladder.current ? 0xffd700 : 0x808080)
+        .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+        .setTimestamp()
+        .setFooter({ text: 'XYIAN Bot — points come from talking anywhere in the server' });
+    return { embeds: [rankEmbed] };
+}
+
+/** `!leaderboard`: 'community' or 'cross-server'. */
+function leaderboardAnswer(trackId) {
+    const rows = achievements.leaderboard(achievementState, TRACKS, trackId, 10);
+    if (!rows || !rows.length) return { content: 'No activity recorded yet — it starts counting from the first message.' };
+    const medals = ['🥇', '🥈', '🥉'];
+    const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
+    const lbEmbed = new EmbedBuilder()
+        .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
+        .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.* ${trackId === 'community' ? '`!lb cross` for #cross-server' : '`!lb` for the community board'}`)
+        .setColor(0x00FFFF)
+        .setTimestamp()
+        .setFooter({ text: 'XYIAN Bot — !rank to check your own progress' });
+    return { embeds: [lbEmbed] };
+}
+
+/** `!achievements`, for anybody. */
+function badgesAnswer(targetUser, channel) {
+    const hide = hiddenStats(channel);
+    const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
+    const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
+    const embed = new EmbedBuilder()
+        .setTitle(`🏆 ${targetUser.username}'s achievements`)
+        .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
+        .addFields(achievements.achievementFields(view))
+        .addFields({ name: '🔑 Perks', value: perks.join('\n') })
+        .setColor(0x5865f2)
+        .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
+        .setFooter({ text: 'Badges unlock on the spot; perks unlock commands' });
+    return { embeds: [embed] };
+}
+
 client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
     if (trapChannel.message(message)) return;                  // first: what is written there counts for nothing and gets no answer
     if (message.author.bot) return;
@@ -3010,62 +3091,11 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             }
 
             case 'rank':
-            case 'level': {
-                const targetUser = message.mentions.users.first() || message.author;
-                const hide = hiddenStats(message.channel);
-                const view = achievements.rankView(achievementState, TRACKS, targetUser.id, { hide });
-                const community = view.tracks.find((t) => t.id === 'community');
-                const ladder = community.ladder;
-                const tierName = ladder.current ? ladder.current.role : 'ArchAddict';
-                const progress = ladder.next
-                    ? `${ladder.bar} ${ladder.pts}/${ladder.next.threshold} → next: **${ladder.next.role}** (${ladder.next.threshold - ladder.pts} to go)`
-                    : '██████████ MAX — the highest community rank';
-                // Contribution tier is a SEPARATE ladder (approved suggestions) — show it so
-                // "everyone is ArchAddict" can never again be read as "Scholar/Sage are broken".
-                const approved = approvedCountFor(loadSuggestions(), targetUser.id);
-                const contribTier = [...CONFIG.roleTiers].reverse().find((t) => approved >= t.threshold && t.name !== 'AI Enabled');
-                const others = view.tracks.filter((t) => t.id !== 'community' && t.user).map((t) => {
-                    const u = t.user;
-                    const bits = [];
-                    if (t.id === 'arch-ai') bits.push(`${u.aiQuestions} questions`);
-                    else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
-                    else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
-                    else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
-                    else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
-                    return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
-                });
-                const perks = achievementTracks.perksFor(achievementState, targetUser.id).map((p) => `${p.emoji} \`${p.usage}\``);
-                const rankEmbed = new EmbedBuilder()
-                    .setTitle(`🏅 ${targetUser.username} — ${tierName}`)
-                    .setDescription(
-                        `**${ladder.pts}** community points (messages across the server, 1/min)\n${progress}\n\n` +
-                        `🎓 Contribution: **${contribTier ? contribTier.name : 'none yet'}** (${approved} approved suggestion${approved === 1 ? '' : 's'})\n` +
-                        (hide.includes('thanked') ? '' : `🙏 Thank-you points: ${thanksTotal(targetUser.id)}\n`) +
-                        (others.length ? others.join('\n') + '\n' : '') +
-                        `\n🏆 Badges: **${view.badges.unlocked}/${view.badges.total}** — \`!achievements\` for the list` +
-                        (perks.length ? `\n🔓 Perks: ${perks.join(' ')}` : '')
-                    )
-                    .setColor(ladder.current ? 0xffd700 : 0x808080)
-                    .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
-                    .setTimestamp()
-                    .setFooter({ text: 'XYIAN Bot — points come from talking anywhere in the server' });
-                return message.reply({ embeds: [rankEmbed] });
-            }
+            case 'level':
+                return message.reply(await rankAnswer(message.mentions.users.first() || message.author, message.channel));
             case 'leaderboard':
-            case 'lb': {
-                const trackId = /cross/i.test(argText) ? 'cross-server' : 'community';
-                const rows = achievements.leaderboard(achievementState, TRACKS, trackId, 10);
-                if (!rows || !rows.length) return message.reply('No activity recorded yet — it starts counting from the first message.');
-                const medals = ['🥇', '🥈', '🥉'];
-                const lines = rows.map((r, i) => `${medals[i] || `**${i + 1}.**`} **${r.username}** — ${r.msgs} pts${r.tier ? ` (${r.tier.role})` : ''}`).join('\n');
-                const lbEmbed = new EmbedBuilder()
-                    .setTitle(`🏆 ${TRACKS[trackId].name} Leaderboard`)
-                    .setDescription(lines + `\n\n*1 point per message, once a minute${trackId === 'community' ? ', anywhere in the server' : ', in #cross-server'}.* ${trackId === 'community' ? '`!lb cross` for #cross-server' : '`!lb` for the community board'}`)
-                    .setColor(0x00FFFF)
-                    .setTimestamp()
-                    .setFooter({ text: 'XYIAN Bot — !rank to check your own progress' });
-                return message.reply({ embeds: [lbEmbed] });
-            }
+            case 'lb':
+                return message.reply(leaderboardAnswer(/cross/i.test(argText) ? 'cross-server' : 'community'));
             case 'achievements':
             case 'badges': {
                 const sub = argText.trim().toLowerCase();
@@ -3103,19 +3133,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                         .catch((e) => { console.error(`❌ Achievements rebuild failed: ${e.message}`); message.reply(`❌ Rebuild failed: ${e.message}`); });
                     return;
                 }
-                const targetUser = message.mentions.users.first() || message.author;
-                const hide = hiddenStats(message.channel);
-                const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
-                const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
-                const embed = new EmbedBuilder()
-                    .setTitle(`🏆 ${targetUser.username}'s achievements`)
-                    .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
-                    .addFields(achievements.achievementFields(view))
-                    .addFields({ name: '🔑 Perks', value: perks.join('\n') })
-                    .setColor(0x5865f2)
-                    .setThumbnail(targetUser.displayAvatarURL({ dynamic: true }))
-                    .setFooter({ text: 'Badges unlock on the spot; perks unlock commands' });
-                return message.reply({ embeds: [embed] });
+                return message.reply(badgesAnswer(message.mentions.users.first() || message.author, message.channel));
             }
             case 'motm': {
                 if (/^preview/i.test(argText.trim())) {
@@ -4250,6 +4268,8 @@ client.once('clientReady', async () => {
             console.log(`⚠️  Could not post to changelog: ${e.message}`);
         }
     }
+
+    if (home.of(client)) appCommands.register(home.of(client));                 // not waited for: the bot works without them
 
     const listProblem = forgetDesk.listProblem();                                // here, because nothing gets into #debug-logs before this
     if (listProblem) console.error(listProblem);
