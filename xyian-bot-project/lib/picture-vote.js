@@ -30,6 +30,8 @@
 // Where a text takes `page`, that is the link to the web page of the vote, see lib/vote-page-desk.js. It is
 // only ever a link in a text: a button with a link is how the bot recognizes its own results.
 
+const { onPost } = require('./ping-roles');
+
 const LIMITS = {
     question: 200,
     choice: 60,                       // Discord allows 80 on a button, but it cuts long ones on a phone
@@ -224,8 +226,8 @@ const boardOf = ({ board }) => ({ type: TYPE.gallery, items: [{ media: { url: `a
 
 /**
  * `board`: the name of the one that was made for it, or nothing. `messageId` stays null until the bot knows that its post is there, and
- * `lostAt` is only in there while nobody knows: when Discord answered the post with an error. `bell`, which the desk adds: the line about the
- * pings (lib/ping-roles.js), as the post was sent with it. Every edit draws it again from there, or it would be gone after the first vote.
+ * `lostAt` is only in there while nobody knows: when Discord answered the post with an error. `bell`, which the desk adds: what the
+ * post shows about the pings, see onPost() in lib/ping-roles.js. Every edit draws it again from there, or it would be gone after the first vote.
  */
 function createVote({ id, question, choices, days, images, board, guildId, channelId, test = false, by, now, runoffOf, ...more }) {
     const options = optionsOf(more);
@@ -439,8 +441,10 @@ function render(vote, { state, buttons: withButtons = true, page, goesPublic = f
     }));
     const buttonRows = [];
     for (let i = 0; !closed && withButtons && i < buttons.length; i += 5) buttonRows.push({ type: TYPE.row, components: buttons.slice(i, i + 5) });
-    // In a row of its own, because it is no choice.
-    if (buttonRows.length && vote.names && !vote.hideNumbers) buttonRows.push({ type: TYPE.row, components: [{ ...whoButton(vote), ...(state === 'preview' ? { disabled: true } : {}) }] });
+    // In a row of their own, because they are no choices.
+    const pings = onPost(closed ? null : vote.bell);
+    const others = [...(vote.names && !vote.hideNumbers ? [{ ...whoButton(vote), ...(state === 'preview' ? { disabled: true } : {}) }] : []), ...pings.buttons];
+    if (buttonRows.length && others.length) buttonRows.push({ type: TYPE.row, components: others });
 
     return {
         flags: COMPONENTS_V2,
@@ -448,7 +452,7 @@ function render(vote, { state, buttons: withButtons = true, page, goesPublic = f
             type: TYPE.container,
             accent_color: accent,
             components: [
-                text(`## 🖼️ ${vote.question}${state === 'preview' ? `\n-# 👀 Preview. Nothing is posted yet.${goesPublic ? `\n-# ${GOES_PUBLIC}` : ''}` : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}${vote.bell && !closed ? `\n${vote.bell}` : ''}`),
+                text(`## 🖼️ ${vote.question}${state === 'preview' ? `\n-# 👀 Preview. Nothing is posted yet.${goesPublic ? `\n-# ${GOES_PUBLIC}` : ''}` : ''}${vote.test ? `\n-# ${TEST_NOTE}` : ''}${pings.line}`),
                 ...(vote.board ? [boardOf(vote)] : !own && isOdd(vote.images, vote.choices) ? [] : inPairs(pictures)),
                 ...choices,
                 ...(own ? [text([line(own), ...(closed ? [] : ideaLines(ideas, { counted: !secret }))].join('\n'))] : []),

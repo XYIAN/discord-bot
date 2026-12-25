@@ -2187,9 +2187,13 @@ const client = new Client({
 privateChats.hearReactions(client);
 
 // ── Pings that members pick themselves ──────────────────────────────────────
-// /notifications gives and takes the roles in lib/ping-roles.js, and the posts below ping them. Its buttons have ids with `pr:`.
+// /notifications gives and takes the roles in lib/ping-roles.js, and the posts below ping them. Its buttons have ids with `pr:`, also the one on those posts.
 
-const pings = createPingRoles({ client, mentionCommand: (name) => appCommands.mention(name) });          // defined further down
+const pings = createPingRoles({
+    client,
+    mentionCommand: (name) => appCommands.mention(name),      // defined further down
+    typeIn: () => postTargets().general,
+});
 
 // ── Hero vote ───────────────────────────────────────────────────────────────
 // lib/hero-vote.js runs it; the heroes and the timing are in lib/hero-vote-config.js.

@@ -7,11 +7,13 @@ const { KINDS } = require('../lib/ping-roles');
 const { create } = require('../scripts/create-ping-roles');
 
 const SERVER = '10', BOT = '900', NAMES = KINDS.map((k) => k.role);
+/** What the real Discord gives a new role that was asked for without a word about rights: those of everybody. */
+const LIKE_EVERYONE = '1024';
 const plain = { permissions: '0', color: 0, hoist: false, mentionable: false, managed: false };
 
 function discord(...more) {
-    const d = { calls: [], lines: [], next: 500, busy: 0, change: {}, roles: [
-        { ...plain, id: SERVER, name: '@everyone', position: 0, permissions: '1024' }, { ...plain, id: '20', name: 'ArchAddict', position: 4 },
+    const d = { calls: [], lines: [], next: 500, busy: 0, change: {}, channels: [{ id: '70', name: 'general', permission_overwrites: [{ id: SERVER, type: 0, allow: '2048', deny: '0' }] }, { id: '71', name: 'officials' }], roles: [
+        { ...plain, id: SERVER, name: '@everyone', position: 0, permissions: LIKE_EVERYONE }, { ...plain, id: '20', name: 'ArchAddict', position: 4 },
         { ...plain, id: '30', name: 'bot', position: 9, permissions: '8', managed: true }, { ...plain, id: '40', name: 'an old one', position: 1 }, ...more,
     ] };
     d.fetch = async (url, { method, headers, body }) => {
@@ -21,7 +23,8 @@ function discord(...more) {
         if (d.busy-- > 0) return answer(429, { retry_after: 0.001 });
         d.calls.push(call);
         if (call === `GET /guilds/${SERVER}/roles`) return answer(200, d.roles);
-        if (call === `POST /guilds/${SERVER}/roles`) { const role = { ...plain, id: String(d.next++), position: 1, ...JSON.parse(body), ...d.change }; d.roles.push(role); return answer(200, role); }
+        if (call === `POST /guilds/${SERVER}/roles`) { const role = { ...plain, permissions: LIKE_EVERYONE, id: String(d.next++), position: 1, ...JSON.parse(body), ...d.change }; d.roles.push(role); return answer(200, role); }
+        if (call === `GET /guilds/${SERVER}/channels`) return answer(200, d.channels);
         if (call === 'GET /users/@me') return answer(200, { id: BOT });
         if (call === `GET /guilds/${SERVER}/members/${BOT}`) return answer(200, { roles: ['30'] });
         throw new Error(`not made up: ${call}`);
@@ -64,6 +67,11 @@ test('a role that is not as it should be is left alone and reported, also in a d
         await assert.rejects(d.run(...flags), words);
         assert.deepStrictEqual(d.roles[4], { ...plain, id: '60', name: NAMES[0], position: 2, ...change });
     }
+    const open = discord({ ...plain, id: '60', name: NAMES[0], position: 2 });
+    open.channels[1].permission_overwrites = [{ id: '60', type: 0, allow: '1024', deny: '0' }];
+    for (const flags of [[], ['--dry']]) await assert.rejects(open.run(...flags), /Vote Pings: it has rights in #officials\. The bot gives it to nobody/);
+    open.channels[1].permission_overwrites[0] = { id: '60', type: 0, allow: '0', deny: '1024' };
+    await open.run();                                                           // what a channel forbids does no harm
     const twice = discord(...['60', '61'].map((id) => ({ ...plain, id, name: NAMES[0], position: 2 })));
     await assert.rejects(twice.run(), /2 roles called Vote Pings/);
     const other = discord();

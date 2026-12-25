@@ -1,7 +1,7 @@
 'use strict';
 
 // ── Pings that members pick themselves: the Discord half ────────────────────
-// `/notifications`, its switches, and what a post needs to ping a role. The rules and
+// `/notifications`, its switches, the button "Pings" that opens them too, and what a post needs to ping a role. The rules and
 // every text are in lib/ping-roles.js; bot.js routes the presses here (`pr:`).
 //
 // There is no state: who wants what is in the roles, and Discord has those. A switch only
@@ -30,13 +30,16 @@ const rolesOf = (member) => (!member || !member.roles ? [] : member.roles.cache 
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
  * @param {(name: string) => string} deps.mentionCommand   from lib/app-commands.js
+ * @param {() => string|null} [deps.typeIn]                 a channel where every member can type the command, for posts in a channel where they cannot
  * @param {number} [deps.countMs]
  */
-function createPingRoles({ client, mentionCommand, countMs = COUNT_MS }) {
+function createPingRoles({ client, mentionCommand, typeIn = () => null, countMs = COUNT_MS }) {
     const guild = () => home.of(client);
     const named = ({ role }) => guild()?.roles.cache.find((r) => r.name === role) || null;
-    /** Anybody can press a switch, so a role that can do something in the server is never given out by one, whatever it is called. */
-    const isHarmless = (role) => !role.managed && !(role.permissions?.bitfield ?? 0n);
+    /** A role without any rights can still have some in a channel: see a hidden one, for example. */
+    const hasRightsIn = (channel, { id }) => Boolean(channel.permissionOverwrites?.cache.get(id)?.allow.bitfield);
+    /** Anybody can press a switch, so a role that can do something in the server or in one of its channels is never given out by one, whatever it is called. */
+    const isHarmless = (role) => !role.managed && !(role.permissions?.bitfield ?? 0n) && !guild().channels.cache.some((c) => hasRightsIn(c, role));
     const roleFor = (kind) => { const role = kind && named(kind); return role && isHarmless(role) ? role : null; };
     const there = () => P.KINDS.filter(roleFor).map((k) => k.id);
 
@@ -58,7 +61,7 @@ function createPingRoles({ client, mentionCommand, countMs = COUNT_MS }) {
     async function bell(id) {
         try {
             const role = roleFor(P.kindOf(id));
-            return role && P.bell(await isWanted(role) ? role.id : null, mentionCommand(P.COMMAND));
+            return role && P.bell(await isWanted(role) ? role.id : null, mentionCommand(P.COMMAND), typeIn());
         } catch (e) {
             console.warn(`⚠️  Pings: a post goes out without one: ${e.message}`);
             return null;
@@ -110,6 +113,7 @@ function createPingRoles({ client, mentionCommand, countMs = COUNT_MS }) {
     /** For every `interactionCreate`. Ignores what is not ours. Never throws. */
     async function interaction(i) {
         try {
+            if (i.isButton() && i.customId === P.OPEN) return void await open(i);
             const asked = i.isButton() ? P.wish(i.customId) : null;
             if (!asked) return;
             // Discord wants an answer within 3 seconds. The switch counts without it too. Not waited for before the turn: that would mix up two quick presses.
@@ -130,7 +134,7 @@ function createPingRoles({ client, mentionCommand, countMs = COUNT_MS }) {
     function check() {
         const names = (which) => P.KINDS.filter(which).map((k) => k.role).join(', ');
         const missing = names((k) => !named(k)), strong = names((k) => named(k) && !roleFor(k));
-        if (strong) console.error(`❌ Pings: ${strong} can do something in the server, so the bot gives it to nobody. Take all rights away from it.`);
+        if (strong) console.error(`❌ Pings: ${strong} can do something in the server or in a channel, so the bot gives it to nobody. Take all rights away from it, also in the channels.`);
         console.log(missing ? `ℹ️  Pings: these roles do not exist, and there are no pings for them: ${missing}. scripts/create-ping-roles.js makes them.` : '✅ Pings: all roles are there');
     }
 

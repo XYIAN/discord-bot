@@ -15,7 +15,7 @@ const home = require('../lib/home-server');
 const { GUILDS } = require('../lib/guild-verify');
 const G = require('../lib/giveaway');
 const { createGiveaways } = require('../lib/giveaway-desk');
-const { ringer, ONLY, LINE, HINT } = require('./fixtures/pings');
+const { ringer, ONLY, TAG_LINE, BUTTON, rows, hasButton } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -50,7 +50,7 @@ function fits(b) {
     for (const x of buttons(b)) {
         assert.ok(x.label.length <= 38, x.label);
         assert.strictEqual(x.style === 5, Boolean(x.url) && !x.custom_id, 'a link has no id, everything else has one');
-        if (x.custom_id) assert.match(x.custom_id, /^gw:[a-z0-9]+:(enter|out|start|drop)$/);
+        if (x.custom_id && x.custom_id !== BUTTON) assert.match(x.custom_id, /^gw:[a-z0-9]+:(enter|out|start|drop)$/);
     }
     return b;
 }
@@ -1272,49 +1272,56 @@ test('20 winners with the longest names: what the officials read still fits, and
 
 // ── The ping ────────────────────────────────────────────────────────────────
 
-test('a giveaway for everyone pings the role and nobody else. No edit, no draw and no preview does', async () => {
+test('a giveaway for everyone pings the role and nobody else, and has the button beside Enter. No edit, no draw and no preview pings', async () => {
     const w = world(ringer()); w.join([], '1', '2', '3');
     await w.type(BOSS, 'Skin | 1 | 1 day');
-    assert.ok(!said(w.previews()[0].body).includes('🔔') && w.bells.asked.length === 0);
+    assert.ok(!said(w.previews()[0].body).includes('🔔') && !rows(w.previews()[0].body.components).flat().includes(BUTTON) && w.bells.asked.length === 0);
     await w.press(BOSS, `gw:${w.state().drafts[0].id}:start`);
     const [post] = w.posts();
     assert.deepStrictEqual([post.body.allowed_mentions, w.bells.asked], [ONLY, ['giveaway']]);
-    assert.ok(said(post.body).endsWith(`\n${LINE}`), said(post.body));
+    assert.ok(said(post.body).endsWith(`\n${TAG_LINE}`), said(post.body));
+    assert.deepStrictEqual([rows(post.body.components), hasButton(post.body)], [[[`gw:${w.one().id}:enter`, BUTTON]], true]);
+    assert.match(said(post.body), /-# Press \*\*Enter\*\* to take part\. Press it again/, 'there are two buttons, so it says which');
+    assert.ok(!said(post.body).includes('notifications'), 'nobody has to type anything');
     await w.enter(w.one(), '1', '2'); await w.pass(HOUR);
     assert.ok(post.edits > 0);
-    assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).endsWith(`\n${LINE}`)], [{ parse: [] }, true]);
+    assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).endsWith(`\n${TAG_LINE}`), hasButton(post.body)], [{ parse: [] }, true, true]);
     await w.pass(DAY);
     assert.strictEqual(w.results().length, 1);
-    assert.ok(!said(post.body).includes('🔔'), 'over');
+    assert.deepStrictEqual([said(post.body).includes('🔔'), rows(post.body.components)], [false, []], 'over');
     for (const m of w.messages) assert.ok(!m.body.allowed_mentions?.roles?.length);
     assert.deepStrictEqual(w.bells.asked, ['giveaway']);
 });
-test('one for a guild, and a test: no ping and no line, because not everybody with the role could win it', async () => {
+test('one for a guild, and a test: no ping, no line and no button, because not everybody with the role could win it', async () => {
     for (const typed of ['Skin | 1 | 1 day | xyian', 'Skin | 1 | 1 day | pxy', 'Skin | 1 | 1 day | both', 'test Skin | 1 | 1 day']) {
         const w = world(ringer());
         await w.open(typed);
         const [post] = w.posts();
-        assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).includes('🔔'), w.bells.asked, 'bell' in w.one()], [{ parse: [] }, false, [], false], typed);
+        assert.deepStrictEqual([post.body.allowed_mentions, said(post.body).includes('🔔'), w.bells.asked, 'bell' in w.one(), rows(post.body.components)], [{ parse: [] }, false, [], false, [[`gw:${w.one().id}:enter`]]], typed);
     }
 });
-test('nobody has the role: how to get it. Without a role everything is as it was', async () => {
+test('nobody has the role: only the button. Without a role everything is as it was', async () => {
     const w = world(ringer({ role: null })); await w.open();
-    assert.deepStrictEqual([w.posts()[0].body.allowed_mentions, said(w.posts()[0].body).endsWith(`\n${HINT}`)], [{ parse: [] }, true]);
+    assert.deepStrictEqual([w.posts()[0].body.allowed_mentions, said(w.posts()[0].body).includes('🔔'), hasButton(w.posts()[0].body)], [{ parse: [] }, false, true]);
     const none = world({ bell: async () => null }), before = world(); await none.open(); await before.open();
     const like = (x) => JSON.stringify([x.messages, x.state()]).replaceAll(x.one().id, 'ID');
     assert.strictEqual(like(none), like(before));
+    assert.match(said(none.posts()[0].body), /-# Press the button to enter\. Press it again/, 'there is only one');
 });
 test('one with a ping whose answer got lost is found by its button, and one from before there were pings ends as before', async () => {
     const w = world(ringer()); w.join([], '1');
     await w.type(BOSS, 'Skin | 1 | 1 day');
     w.next('send', 'lost');
     await w.press(BOSS, `gw:${w.state().drafts[0].id}:start`); await w.pass(5 * MINUTE);
-    assert.deepStrictEqual([w.posts().length, w.one().messageId, w.one().bell], [1, w.posts()[0].id, LINE]);
+    assert.deepStrictEqual([w.posts().length, w.one().messageId, w.one().bell], [1, w.posts()[0].id, { role: '77' }]);
     await w.enter(w.one(), '1'); await w.pass(HOUR);
-    assert.ok(said(w.posts()[0].body).endsWith(`\n${LINE}`));
+    assert.ok(said(w.posts()[0].body).endsWith(`\n${TAG_LINE}`) && hasButton(w.posts()[0].body));
 
     const old = world(); old.join([], '1'); await old.open('Skin | 1 | 1 day');
-    old.bells = ringer(); await old.restart(); await old.enter(old.one(), '1'); await old.pass(2 * DAY);
+    old.bells = ringer(); await old.restart(); await old.enter(old.one(), '1'); await old.pass(HOUR);
+    assert.ok(old.posts()[0].edits > 0);
+    assert.deepStrictEqual(rows(old.posts()[0].body.components), [[`gw:${old.one().id}:enter`]], 'changed, and without the button');
+    await old.pass(2 * DAY);
     assert.deepStrictEqual([old.results().length, old.posts().length, said(old.posts()[0].body).includes('🔔')], [1, 1, false]);
 });
 

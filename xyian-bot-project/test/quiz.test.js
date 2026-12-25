@@ -15,7 +15,7 @@ const { QUESTIONS } = require('../lib/quiz-questions');
 const CONFIG = require('../lib/quiz-config');
 const A = require('../lib/achievements');
 const { buildTracks } = require('../lib/achievement-tracks');
-const { ringer, ONLY, LINE, HINT } = require('./fixtures/pings');
+const { ringer, ONLY, TAG_LINE, BUTTON, rows, hasButton } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -1148,43 +1148,45 @@ test('only the quiz track counts the quiz, without a role, and no release has to
 
 // ── The ping ────────────────────────────────────────────────────────────────
 
-test('a new quiz pings the role and nobody else. No edit does, and the line stays until it closes', async () => {
+test('a new quiz pings the role and nobody else, and has the button beside Play. No edit pings, and both stay until it closes', async () => {
     const w = await friday({ pings: ringer() });
     const [post] = w.posts();
     assert.deepStrictEqual([post.body.allowed_mentions, w.pings.asked], [ONLY, ['quiz']]);
-    assert.ok(words(post).endsWith(`\n${LINE}`), words(post));
+    assert.ok(words(post).endsWith(`\n${TAG_LINE}`), words(post));
+    assert.deepStrictEqual([rows(post.body.components), hasButton(post.body)], [[[`qz:${w.round().id}:play`, BUTTON]], true]);
+    assert.ok(!words(post).includes('notifications'), 'members cannot write there');
     await play(w, 'ana', 4); w.restart(); await w.run(FRIDAY + DAY, HOUR);
     assert.ok(post.edits > 0);
-    assert.deepStrictEqual([post.body.allowed_mentions, words(post).endsWith(`\n${LINE}`)], [{ parse: [] }, true]);
+    assert.deepStrictEqual([post.body.allowed_mentions, words(post).endsWith(`\n${TAG_LINE}`), hasButton(post.body)], [{ parse: [] }, true, true]);
     await w.run(FRIDAY + 7 * DAY - HOUR, HOUR);
     assert.strictEqual(w.results().length, 1);
-    assert.ok(!words(post).includes('🔔'), 'closed');
+    assert.deepStrictEqual([words(post).includes('🔔'), rows(post.body.components)], [false, []], 'closed');
     for (const m of w.messages) assert.deepStrictEqual(m.body.allowed_mentions, { parse: [] });
     assert.deepStrictEqual(w.pings.asked, ['quiz']);
 });
-test('a test never pings and does not ask. Nobody has the role: how to get it. Without a role everything is as it was', async () => {
+test('a test never pings and does not ask. Nobody has the role: only the button. Without a role everything is as it was', async () => {
     const w = world({ pings: ringer() });
     await w.say('test');
     const [post] = w.posts('lab');
-    assert.deepStrictEqual([post.body.allowed_mentions, words(post).includes('🔔'), w.pings.asked, 'bell' in w.round(true)], [{ parse: [] }, false, [], false]);
+    assert.deepStrictEqual([post.body.allowed_mentions, words(post).includes('🔔'), w.pings.asked, 'bell' in w.round(true), hasButton(post.body)], [{ parse: [] }, false, [], false, false]);
     const [hint] = (await friday({ pings: ringer({ role: null }) })).posts();
-    assert.deepStrictEqual([hint.body.allowed_mentions, words(hint).endsWith(`\n${HINT}`)], [{ parse: [] }, true]);
+    assert.deepStrictEqual([hint.body.allowed_mentions, words(hint).includes('🔔'), hasButton(hint.body)], [{ parse: [] }, false, true]);
     const none = await friday({ pings: { bell: async () => null } }), before = await friday();
     const like = (x) => JSON.stringify([x.messages, x.state()]).replaceAll(x.round().id, 'ID');
     assert.strictEqual(like(none), like(before));
 });
-test('a quiz with a ping whose answer got lost is found by its button. One from before there were pings gets no line', async () => {
+test('a quiz with a ping whose answer got lost is found by its button. One from before there were pings gets no line and no button', async () => {
     const w = world({ pings: ringer() });
     await w.say('on');
     w.now = FRIDAY;
     w.onStep = (what) => { if (what === 'after send' || what === 'look') throw new Error('socket hang up'); };
     await quietly(() => w.quiz.tick());
     w.onStep = null; w.now += 10 * MINUTE; w.restart(); await w.quiz.tick();
-    assert.deepStrictEqual([w.posts().length, w.round().messageId, w.round().bell], [1, w.posts()[0].id, LINE]);
+    assert.deepStrictEqual([w.posts().length, w.round().messageId, w.round().bell], [1, w.posts()[0].id, { role: '77' }]);
 
     const old = await friday();
     old.pings = ringer(); old.restart(); await play(old, 'ana', 4); await old.run(FRIDAY + DAY, HOUR);
-    assert.ok(old.posts()[0].edits > 0 && !words(old.posts()[0]).includes('🔔'));
+    assert.ok(old.posts()[0].edits > 0 && !words(old.posts()[0]).includes('🔔') && !hasButton(old.posts()[0].body));
     await old.run(FRIDAY + 7 * DAY - HOUR, HOUR);
     assert.strictEqual(old.results().length, 1);
 });

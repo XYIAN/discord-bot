@@ -23,10 +23,12 @@ const API = 'https://discord.com/api/v10';
 const wait = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 
 /** What is not as it should be with one of them, in plain words. */
-function wrongWith(role, roles) {
+function wrongWith(role, roles, channels) {
+    const open = channels.filter((c) => (c.permission_overwrites || []).some((o) => o.id === role.id && BigInt(o.allow) !== 0n)).map((c) => `#${c.name}`);
     const order = ordered(roles).map((r) => r.id), base = roles.find((r) => r.name === BASE_ROLE);
     return [
         BigInt(role.permissions) !== 0n && 'it has rights. The bot gives it to nobody until they are taken away',
+        open.length && `it has rights in ${open.join(', ')}. The bot gives it to nobody until they are taken away`,
         role.managed && 'it belongs to an app, so nobody can be given it',
         role.mentionable && 'every member can ping it',
         role.hoist && 'it is shown separately in the list of members',
@@ -62,10 +64,11 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     }
     if (!dry) roles = await rolesOf();                                          // what Discord has now, not what was asked for
 
+    const channels = await api('GET', `/guilds/${guildId}/channels`);
     const problems = KINDS.flatMap(({ role: name }) => {
         const same = roles.filter((r) => r.name === name);
         if (!same.length) return dry ? [] : [`${name} does not exist`];
-        return [...(same.length > 1 ? [`there are ${same.length} roles called ${name}`] : []), ...same.flatMap((r) => wrongWith(r, roles).map((what) => `${name}: ${what}`))];
+        return [...(same.length > 1 ? [`there are ${same.length} roles called ${name}`] : []), ...same.flatMap((r) => wrongWith(r, roles, channels).map((what) => `${name}: ${what}`))];
     });
     const me = await api('GET', '/users/@me'), mine = (await api('GET', `/guilds/${guildId}/members/${me.id}`)).roles;
     const rights = roles.filter((r) => mine.includes(r.id) || r.id === guildId).reduce((all, r) => all | BigInt(r.permissions), 0n);

@@ -448,7 +448,7 @@ function createGiveaways({ client, state, save, report, mayRun, isGeneral, pings
             if (!draft) return { answer: G.text.previewOver(), done: true };
             if (running().length >= G.LIMITS.running) return { answer: G.text.tooMany() };
             const bell = pings && G.mayPing(draft) ? await pings.bell('giveaway') : null;
-            const g = await put(G.create(draft, { n: state.last + 1, now: now(), bell: bell?.line }), bell || {});
+            const g = await put(G.create(draft, { n: state.last + 1, now: now(), bell: bell?.saved }), bell || {});
             await tellOf(g, G.text.log.started(g, urlOf(g)));
             return { answer: G.text.started(g, urlOf(g)), done: true };
         },

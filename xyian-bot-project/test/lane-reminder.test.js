@@ -407,6 +407,9 @@ test('the post pings the role and nobody else, and says how to get it', async ()
     }
     await w.run(w.now + HOUR); w.boot(); await w.run(w.now + HOUR);
     assert.deepStrictEqual([w.sent.length, w.pings.asked.length], [2, 2], 'once');
+    w.keep = true;                                                              // the next week the old posts cannot be deleted, so it comes back to them every minute
+    await w.run(FIRST + 7 * 24 * HOUR, { every: 6 * HOUR });
+    assert.deepStrictEqual([w.ours(XY).length, w.sent.length, w.pings.asked.length], [2, 4, 4], 'and who has the role is only asked for a post that is still to come');
 });
 test('nobody has the role: no ping and no empty line, only how to get it. Without a role everything is as it was', async () => {
     const w = await ringing(ringer({ role: null }));

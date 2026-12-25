@@ -13,9 +13,11 @@
 // for the people who are playing.
 //
 // The buttons have ids that start with `qz:`
-//   qz:<round>:play        on the public post
+//   qz:<round>:play        on the public post. The one beside it is about the pings, see lib/ping-roles.js
 //   qz:<round>:go          "Start" and "Next question", on the message only that member sees
 //   qz:<round>:<n>:<a>     answer a (0 to 3, in the mixed order) to question n (from 0)
+
+const { onPost } = require('./ping-roles');
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -125,7 +127,7 @@ function mixed({ id, level, text, right, wrong, why }, random) {
     return { id, level, text, answers, right: answers.indexOf(right), why };
 }
 
-/** `bell`: the line about the pings on its post (lib/ping-roles.js). It stays there with every edit, so it is kept with the round. */
+/** `bell`: what its post shows about the pings, see onPost() in lib/ping-roles.js. It stays there with every edit, so it is kept with the round. */
 function createRound({ id, test, now, guildId, channelId, pool, used, cfg, random, bell }) {
     return {
         id, test: Boolean(test), guildId, channelId, startedAt: now,
@@ -248,15 +250,15 @@ const container = (components) => ({ flags: COMPONENTS_V2, components: [{ type: 
 
 /** The public post. When it is closed, the button is gone. */
 function post(round, { closed = false } = {}) {
-    const played = Object.keys(round.players).length;
+    const played = Object.keys(round.players).length, pings = onPost(closed ? null : round.bell);
     const ends = closed ? `Closed ${stamp(round.closesAt, 'D')} · ${played ? `${people(played)} played` : 'nobody played this time'}`
         : `Closes ${stamp(round.closesAt, 'R')}${played ? ` · ${people(played)} played so far` : ''}`;
     return container([
         words(`## 🎯 Archero quiz\nHow well do you know Archero 2? ${round.questions.length} questions, ${LIMITS.answers} answers each.${round.test ? `\n-# ${TEST_NOTE}` : ''}`),
         ...(closed ? [] : [words('• Press **Play**. Only you see your questions and your answers.\n• Take your time. Speed gives no points.\n• Everybody can play once.')]),
         { type: TYPE.separator },
-        words(`${ends}${closed ? '' : '\n-# The result shows the names of everybody who played, and how many they had right.'}${closed || !round.bell ? '' : `\n${round.bell}`}`),
-        ...(closed ? [] : [row(button(`qz:${round.id}:play`, 'Play', STYLE.green, { emoji: { name: '🎯' } }))]),
+        words(`${ends}${closed ? '' : '\n-# The result shows the names of everybody who played, and how many they had right.'}${pings.line}`),
+        ...(closed ? [] : [row(button(`qz:${round.id}:play`, 'Play', STYLE.green, { emoji: { name: '🎯' } }), ...pings.buttons)]),
     ]);
 }
 

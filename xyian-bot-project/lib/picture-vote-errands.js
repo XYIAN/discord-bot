@@ -141,7 +141,7 @@ function createErrands({ client, state, mustCommit, findSent, urlOf, nameOf, tel
         const bell = pings && await pings.bell('vote');
         const vote = openVote(id), channelId = generalId();                     // only now: it can have ended, or have more days
         if (!vote || !P.callDue(vote, now())) return;
-        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined, bell: bell?.line });   // with more days it can be missed a second time
+        setCall(id, { for: vote.closesAt, channelId, triedAt: now(), missed: undefined, bell: bell?.line || undefined });   // with more days it can be missed a second time
         const payload = P.callMessage(openVote(id), urlOf(vote), pageOf(id));
         const sent = await (await client.channels.fetch(channelId)).send({ ...payload, ...(bell ? { allowedMentions: bell.allowedMentions } : {}), nonce: `pv-${id}-c`, enforceNonce: true });
         if (openVote(id)) return setCall(id, { messageId: sent.id, text: payload.content });

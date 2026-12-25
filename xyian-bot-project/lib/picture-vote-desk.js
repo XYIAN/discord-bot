@@ -306,15 +306,19 @@ function createPictureVote({ client, channelId, state, save, report, download, i
     }
     const started = (vote, more) => (vote.messageId ? P.text.started(vote, urlOf(vote), { page: web.makes(vote.id), ...more }) : P.text.unsure(vote));
 
+    /** The vote with what its post shows about the pings. When that cannot be saved, it goes out without: no ping is worth a vote. */
+    function withBell(id, { saved }) {
+        try { return patch(id, { bell: saved }); } catch (e) { console.warn(`⚠️  Picture vote ${id}: goes out without a ping: ${e.message}`); return find(id); }
+    }
     async function put(vote, files) {
         mustCommit({ ...state, open: [...state.open, vote] });
         let channel;
         try {
             // After the save, so that nobody can throw the setup away meanwhile. And before the post, so that every edit finds the line.
             const bell = pings && !vote.test ? await pings.bell('vote') : null;
-            if (bell) vote = patch(vote.id, { bell: bell.line });
+            if (bell) vote = withBell(vote.id, bell);
             channel = await client.channels.fetch(vote.channelId);
-            const message = await channel.send({ ...P.render(vote, { state: 'open' }), ...(bell ? { allowedMentions: bell.allowedMentions } : {}), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
+            const message = await channel.send({ ...P.render(vote, { state: 'open' }), ...(vote.bell ? { allowedMentions: bell.allowedMentions } : {}), files: withTile(files, vote), nonce: `pv-${vote.id}`, enforceNonce: true });
             return posted(vote.id, message.id);
         } catch (e) {
             const there = channel && await findPost(vote.id).catch(() => null);

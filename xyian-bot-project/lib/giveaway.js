@@ -20,7 +20,7 @@
 //     shown: the post says that it is over
 //     unposted: 7 days went by without a result. Only the post still has to say so, and nobody's id is left in here
 //     removed: how many of those who entered were forgotten after the draw, see withoutMember()
-//     bell: the small line about the pings on its post, see lib/ping-roles.js
+//     bell: what its post shows about the pings, see onPost() in lib/ping-roles.js
 //     starter: whoever started it was forgotten, so `by` is null. A code of their id, until the draw: they still cannot win it
 //
 // THE DRAW IS THE SHUFFLE. The winners are the first ones in `order` who may still win. So
@@ -31,6 +31,7 @@ const crypto = require('crypto');
 const { GUILDS, resolveGuildArg } = require('./guild-verify');
 const { NO_PINGS, stamp } = require('./picture-vote');
 const { who: tagWithNames } = require('./open-requests');
+const { onPost } = require('./ping-roles');
 
 const MINUTE_MS = 60 * 1000, HOUR_MS = 60 * MINUTE_MS, DAY_MS = 24 * HOUR_MS;
 const LIMITS = {
@@ -141,7 +142,7 @@ function parseNumber(rest) {
 // ── One giveaway ────────────────────────────────────────────────────────────
 
 const emptyState = () => ({ last: 0, drafts: [], all: [] });
-/** From a preview that somebody started. The time runs from here, not from the preview. `bell`: the line about the pings on its post. It stays there with every edit, so it is kept. */
+/** From a preview that somebody started. The time runs from here, not from the preview. `bell`: what its post shows about the pings. It stays there with every edit, so it is kept. */
 const create = ({ id, prize, winners, ms, who, test, by, guildId, channelId }, { n, now, bell }) => ({
     id, n, prize, winners, who, test, by, guildId, channelId, messageId: null, startedAt: now, closesAt: now + ms, entries: [], rounds: [], ...(bell ? { bell } : {}),
 });
@@ -231,11 +232,12 @@ const enteredLine = (n) => (n ? `🎟️ **${n}** ${n === 1 ? 'person has' : 'pe
 
 /** The post while people can enter. `preview`: its button does nothing. */
 function openBox(g, { preview } = {}) {
+    const pings = onPost(g.bell);                                              // this adds a second button, so the small print has to say which one is meant
     return box(
         words(`## 🎁 ${g.prize}\n🏆 **${some(g.winners, 'winner')}**\n${whoLine(g.who)}\n⏰ Ends ${stamp(g.closesAt, 'F')} (${stamp(g.closesAt, 'R')})\n${enteredLine(g.entries.length)}`),
-        words(`${small('Press the button to enter. Press it again if you want your entry back.',
-            `XY Elder draws the winners, and everybody has the same chance. ${g.test ? 'In a test, whoever started it can win too.' : 'Whoever started this giveaway cannot win it.'}`)}${g.bell ? `\n${g.bell}` : ''}${note(g)}`),
-        row(button(g.id, 'enter', 'Enter', 3, { emoji: { name: '🎉' }, ...(preview ? { disabled: true } : {}) })),
+        words(`${small(`Press ${g.bell ? '**Enter** to take part' : 'the button to enter'}. Press it again if you want your entry back.`,
+            `XY Elder draws the winners, and everybody has the same chance. ${g.test ? 'In a test, whoever started it can win too.' : 'Whoever started this giveaway cannot win it.'}`)}${pings.line}${note(g)}`),
+        row(button(g.id, 'enter', 'Enter', 3, { emoji: { name: '🎉' }, ...(preview ? { disabled: true } : {}) }), ...pings.buttons),
     );
 }
 

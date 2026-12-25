@@ -15,7 +15,7 @@ const { createPingRoles } = require('../lib/ping-roles-desk');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
-const V2 = 32768, ONLY_YOU = 64, COMMAND = '</notifications:5>';
+const V2 = 32768, ONLY_YOU = 64, COMMAND = '</notifications:5>', GENERAL = '500';
 const ALL = P.KINDS.map((k) => k.id), NAMES = P.KINDS.map((k) => k.role);
 const TARGET = { client: { options: { jsonTransformer: Options.createDefault().jsonTransformer || ((x) => x) } } };
 const body = (p) => JSON.parse(JSON.stringify(new MessagePayload(TARGET, p).resolveBody().body));
@@ -31,9 +31,11 @@ const flush = async () => { for (let k = 0; k < 20; k++) await new Promise((done
 
 /** `names`: the roles that exist. Each has its place in the list as its id, from 11 on. */
 function world(names = NAMES, { command = COMMAND, countMs } = {}) {
-    const w = { roles: new Map(), members: { ana: ['1'], ben: [] }, calls: [], logs: [], edits: [], fail: {}, count: null, hold: null };
+    const w = { roles: new Map(), members: { ana: ['1'], ben: [] }, calls: [], logs: [], edits: [], heard: [], fail: {}, count: null, hold: null, typeIn: GENERAL, channels: new Map([['1', {}], ['2', { permissionOverwrites: { cache: new Map() } }]]) };
     names.forEach((name) => { const id = String(11 + NAMES.indexOf(name)); w.roles.set(id, { id, name, managed: false, permissions: { bitfield: 0n }, members: new Map() }); });
     w.roles.find = (fn) => [...w.roles.values()].find(fn);
+    w.channels.some = (fn) => [...w.channels.values()].some(fn);                 // the first one is a thread: it has no rights of its own
+    w.allow = (kind, bits, deny = 0n) => w.channels.get('2').permissionOverwrites.cache.set(w.role(kind).id, { allow: { bitfield: bits }, deny: { bitfield: deny } });
     w.role = (kind) => w.roles.find((r) => r.name === P.kindOf(kind).role);
     const change = (what) => async ({ user, role, reason }) => {
         assert.ok(reason);
@@ -46,7 +48,7 @@ function world(names = NAMES, { command = COMMAND, countMs } = {}) {
         effect();
     };
     const guild = {
-        id: 'server', roles: { cache: w.roles },
+        id: 'server', roles: { cache: w.roles }, channels: { cache: w.channels },
         members: {
             fetch: async ({ user, force }) => { assert.strictEqual(force, true, 'fresh from Discord'); if (w.fail.look) throw w.fail.look(); return { roles: { cache: new Map(w.members[user].map((r) => [r, {}])) } }; },
             addRole: change('give'), removeRole: change('take'),
@@ -60,7 +62,7 @@ function world(names = NAMES, { command = COMMAND, countMs } = {}) {
             return Object.fromEntries([...w.roles.keys()].map((id) => [id, Object.values(w.members).filter((has) => has.includes(id)).length]));
         } },
     };
-    w.desk = createPingRoles({ client, mentionCommand: (name) => { assert.strictEqual(name, 'notifications'); return command; }, ...(countMs ? { countMs } : {}) });
+    w.desk = createPingRoles({ client, mentionCommand: (name) => { assert.strictEqual(name, 'notifications'); return command; }, typeIn: () => w.typeIn, ...(countMs ? { countMs } : {}) });
     /** A "/" command, or a press of a button that belongs to somebody else. `raw`: the member as Discord sends it, without discord.js having made a member of it. */
     w.open = async (user, { raw = false, ...more } = {}) => {
         const heard = [], say = (kind) => async (p) => { heard.push([kind, body(p)]); };
@@ -71,6 +73,7 @@ function world(names = NAMES, { command = COMMAND, countMs } = {}) {
     w.press = (user, customId, { button = true, answers = true } = {}) => {
         const has = [...w.members[user]], order = [];
         const run = w.desk.interaction({ customId, user: { id: user }, member: { roles: { cache: new Map(has.map((r) => [r, {}])) } }, isButton: () => button,
+            reply: async (p) => { order.push('reply'); if (!answers) throw DOWN(); w.heard.push(body(p)); },
             deferUpdate: async () => { order.push('deferUpdate'); if (!answers) throw DOWN(); }, editReply: async (p) => { order.push('editReply'); if (!answers) throw DOWN(); w.edits.push(body(p)); } });
         return { order, atOnce: [...order], done: run };
     };
@@ -108,11 +111,25 @@ test('every text is short and plain, and none says that something is there right
     for (const k of P.KINDS) assert.doesNotMatch(k.about, /\b(is|are) (open|on|running)\b/, k.about);
 });
 test('what a post gets: the ping, how to get it, or nothing', () => {
-    assert.deepStrictEqual(P.bell('7', COMMAND), { role: '<@&7>', hint: `Want a ping next time? ${COMMAND}`, line: `-# 🔔 <@&7> · Want it? ${COMMAND}`, allowedMentions: { parse: [], roles: ['7'] } });
-    assert.deepStrictEqual(P.bell(null, COMMAND), { role: null, hint: `Want a ping next time? ${COMMAND}`, line: `-# 🔔 Want a ping next time? ${COMMAND}`, allowedMentions: { parse: [] } });
+    const some = { saved: { role: '7' }, role: '<@&7>', allowedMentions: { parse: [], roles: ['7'] } }, nobody = { saved: { role: null }, role: null, allowedMentions: { parse: [] } };
+    const hint = `Want a ping next time? ${COMMAND}`;
+    assert.deepStrictEqual(P.bell('7', COMMAND, GENERAL), { ...some, hint, line: `-# 🔔 <@&7> · Get these pings: ${COMMAND}`, pollLine: '-# 🔔 <@&7> · Get these pings: type `/notifications` in <#500>' });
+    assert.deepStrictEqual(P.bell(null, COMMAND, GENERAL), { ...nobody, hint, line: `-# 🔔 ${hint}`, pollLine: '-# 🔔 Want a ping next time? Type `/notifications` in <#500>' });
     // Without an id a command is only words that do nothing when somebody taps them, and it may not even be there.
-    assert.deepStrictEqual(P.bell('7', '`/notifications`'), { role: '<@&7>', hint: null, line: '-# 🔔 <@&7>', allowedMentions: { parse: [], roles: ['7'] } });
-    assert.strictEqual(P.bell(null, '`/notifications`'), null);
+    assert.deepStrictEqual(P.bell('7', '`/notifications`', GENERAL), { ...some, hint: null, line: '-# 🔔 <@&7>', pollLine: '-# 🔔 <@&7>' });
+    assert.deepStrictEqual(P.bell(null, '`/notifications`', GENERAL), { ...nobody, hint: null, line: null, pollLine: null });
+    // No channel to type it in: then a poll does not say it, because where the poll is they cannot.
+    assert.deepStrictEqual([P.bell('7', COMMAND, null).pollLine, P.bell(null, COMMAND).pollLine], ['-# 🔔 <@&7>', null]);
+});
+test('no line can be taken for the prize or the vote: each says that it is about pings', () => {
+    for (const role of ['7', null]) for (const b of [P.bell(role, COMMAND, GENERAL)]) for (const line of [b.line, b.pollLine, b.hint]) assert.match(line, /Get these pings: |Want a ping next time\? /, line);
+});
+test('a post with buttons gets one more, grey and small, and a line that only names the role', () => {
+    const { line, buttons: [b, ...more] } = P.onPost(P.bell('7', COMMAND, GENERAL).saved);
+    assert.deepStrictEqual([line, b, more], ['\n-# 🔔 <@&7>', { type: 2, style: 2, label: 'Pings', emoji: { name: '🔔' }, custom_id: 'pr:open' }, []]);
+    assert.deepStrictEqual(P.onPost(P.bell(null, '`/notifications`').saved), { line: '', buttons: [b] }, 'the button needs no command');
+    for (const none of [undefined, null]) assert.deepStrictEqual(P.onPost(none), { line: '', buttons: [] }, 'a post from before');
+    assert.strictEqual(P.wish(P.OPEN), null, 'it switches nothing');
 });
 
 // ── For a post ──────────────────────────────────────────────────────────────
@@ -121,6 +138,9 @@ test('a role is pinged only while it exists and somebody has it', async () => {
     const w = world();
     assert.deepStrictEqual(await w.desk.mention('vote'), null, 'nobody has it');
     assert.strictEqual((await w.desk.bell('vote')).line, `-# 🔔 Want a ping next time? ${COMMAND}`);
+    assert.match((await w.desk.bell('vote')).pollLine, /in <#500>$/);
+    w.typeIn = null;
+    assert.strictEqual((await w.desk.bell('vote')).pollLine, null, 'asked again for every post');
     w.members.ana.push('11');
     assert.deepStrictEqual(await w.desk.mention('vote'), { text: '<@&11>', allowedMentions: { parse: [], roles: ['11'] } });
     assert.strictEqual(await w.desk.mention('quiz'), null, 'only the one that somebody has');
@@ -164,6 +184,22 @@ test('/notifications shows a switch for each, and what is on. It works for a com
     assert.deepStrictEqual([data.name, run, w.desk.commands.length], ['notifications', w.desk.open, 1]);
     assert.match(data.name, /^[a-z]{1,32}$/); assert.ok(data.description.length <= 100);
     assert.deepStrictEqual(w.calls, [], 'looking changes nothing');
+});
+test('the button on a post shows the switches to whoever pressed it, changes nothing, and leaves the post alone', async () => {
+    const w = world();
+    w.members.ana.push('12');
+    const p = w.press('ana', 'pr:open');
+    await p.done;
+    assert.deepStrictEqual([p.order, w.calls, w.edits, w.heard.length], [['reply'], [], [], 1]);
+    fits(w.heard[0]);
+    assert.deepStrictEqual([w.heard[0].flags & ONLY_YOU, on(w.heard[0])], [ONLY_YOU, ['quiz']]);
+    await w.press('ben', 'pr:open', { button: false }).done;
+    assert.strictEqual(w.heard.length, 1, 'only a button');
+    const lines = await logged(() => w.press('ana', 'pr:open', { answers: false }).done);
+    assert.deepStrictEqual([lines.warn.length, lines.error.length], [1, 0], 'Discord is away: a line, and nothing breaks');
+    const none = world([]);                                                     // a post can be older than the last role that was deleted
+    await none.press('ana', 'pr:open').done;
+    assert.match(said(fits(none.heard[0])), /nothing to switch on yet/);
 });
 test('a role that does not exist has no switch, and without any there is a friendly line', async () => {
     assert.deepStrictEqual(buttons((await world(['Quiz Pings', 'Guild War Pings']).open('ana')).b).map((x) => x.custom_id), ['pr:quiz:on', 'pr:war:on']);
@@ -250,6 +286,18 @@ test('a role that can do something in the server is never given out, whatever it
         assert.deepStrictEqual([w.calls, w.members.ana, await w.desk.bell('quiz')], [[], ['1'], null], 'nor with a button from before');
         assert.match((await logged(() => w.desk.check())).error[0], /Quiz Pings can do something in the server/);
     }
+});
+test('nor is one that a channel allows something, for example to see it. What a channel forbids does no harm', async () => {
+    const w = world();
+    w.allow('quiz', 1024n);
+    const { b } = await w.open('ana');
+    assert.deepStrictEqual(buttons(b).map((x) => x.custom_id), ['pr:vote:on', 'pr:giveaway:on', 'pr:game:on', 'pr:war:on']);
+    await w.press('ana', 'pr:quiz:on').done;
+    assert.deepStrictEqual([w.calls, w.members.ana, await w.desk.bell('quiz')], [[], ['1'], null]);
+    assert.match((await logged(() => w.desk.check())).error[0], /Quiz Pings can do something in the server or in a channel/);
+    w.allow('quiz', 0n, 1024n);
+    await w.turn('ana', 'quiz', 'on');
+    assert.deepStrictEqual([w.calls, (await logged(() => w.desk.check())).error], [['give ana Quiz Pings'], []]);
 });
 test('a button from before, for a role that is gone, changes nothing and shows what there is', async () => {
     const w = world(['Vote Pings']);

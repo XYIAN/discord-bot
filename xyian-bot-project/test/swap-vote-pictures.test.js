@@ -168,6 +168,17 @@ test('--apply exchanges every picture, adds the tile, keeps the old post, and sa
     assert.strictEqual((await discord(post(v)).run(...back)).error, null, 'the printed command works');
     assert.ok(d.calls.every((c) => Boolean(c.token) === c.url.startsWith('https://discord.com/')), 'the token goes to Discord only');
 });
+test('a vote with the button about the pings is a vote like any other, and keeps the button and the line', async () => {
+    const v = { ...vote(), bell: { role: '77' } }, d = discord(post(v));
+    assert.deepStrictEqual(readVote(post(v), NOW).buttons, ['pv:abc1:0', 'pv:abc1:1', 'pv:abc1:2', 'pv:abc1:other', 'pr:open']);
+    const { error, out } = await d.run(LINK, ...NEW, '--apply', '--real');
+    assert.deepStrictEqual([error, d.patches().length], [null, 1]);
+    assert.match(out, /The REAL vote: New icon\?\n/);
+    assert.deepStrictEqual(d.patches()[0].sent.components, JSON.parse(JSON.stringify(P.render(v, { state: 'open' }).components)));
+    const off = post(v);
+    JSON.stringify(off, (key, x) => { if (x && x.custom_id === 'pr:open') x.custom_id = 'pr:vote:on'; return x; });
+    assert.throws(() => readVote(off, NOW), /a setup or a preview/, 'only that one');
+});
 test('a vote that comes in while it works stops it, so no number goes back', async () => {
     const v = vote();
     const d = discord(post(v), { between: post(pressed(v, 'ana', 1)) });

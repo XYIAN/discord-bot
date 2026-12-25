@@ -32,22 +32,43 @@ const NO_PINGS = { parse: [] };
 // ── What a post says ────────────────────────────────────────────────────────
 
 const small = (words) => `-# 🔔 ${words}`;
+const tag = (roleId) => `<@&${roleId}>`;
+
+/** Opens the switches from any post. In #community-votes members can press a button, but they cannot write, and a "/" command that somebody taps only goes into the message box. */
+const OPEN = 'pr:open';
+const OPEN_BUTTON = { type: TYPE.button, style: STYLE.grey, label: 'Pings', emoji: { name: '🔔' }, custom_id: OPEN };
 
 /**
- * What a post gets because of the pings, or null for nothing at all.
- *   role   the tag of the role, or null when nobody has it: then there is nobody to ping, and a tag would only look odd
- *   hint   how to get these pings. Null while the command cannot be tapped: before Discord has said its id, or when it refused it
- *   line   both in one small line, for a post that has room for one line
- *   allowedMentions   for the FIRST send. An edit never gets them
- * @param {string|null} roleId   of a role that somebody has
- * @param {string} command       from mention() in lib/app-commands.js
+ * What a post gets because of the pings. How it says where to get them depends on the post:
+ *   saved      for a post with buttons, which gets one more. It is kept with the post, and onPost() draws it from there
+ *   line       for a text in a channel where members can write: they tap the command
+ *   pollLine   for a poll in a channel where they cannot. It has no buttons either, so it says where to type the command
+ * Both lines are null when there is nothing to say. For a text that has room for two lines:
+ *   role       the tag, or null when nobody has the role: then there is nobody to ping, and a tag would only look odd
+ *   hint       how to get these pings. Null as long as Discord has not said the id of the command: then it may not even be there
+ * And for the FIRST send, never for an edit:
+ *   allowedMentions
+ * @param {string|null} roleId    of a role that somebody has
+ * @param {string} command        from mention() in lib/app-commands.js
+ * @param {string|null} [typeIn]  the id of a channel where every member can write
  */
-function bell(roleId, command) {
-    const role = roleId ? `<@&${roleId}>` : null, tappable = /^<\/.+:\d+>$/.test(command) ? command : null;
-    const hint = tappable && `Want a ping next time? ${tappable}`;
-    if (!role && !hint) return null;
-    return { role, hint, line: small(!role ? hint : !tappable ? role : `${role} · Want it? ${tappable}`), allowedMentions: { ...NO_PINGS, ...(role ? { roles: [roleId] } : {}) } };
+function bell(roleId, command, typeIn) {
+    const role = roleId ? tag(roleId) : null, isKnown = /^<\/.+:\d+>$/.test(command);
+    const next = (how) => `Want a ping next time? ${how}`;
+    const line = (how) => (role ? small(how ? `${role} · Get these pings: ${how}` : role) : how ? small(next(how[0].toUpperCase() + how.slice(1))) : null);
+    return {
+        saved: { role: roleId || null }, role, hint: isKnown ? next(command) : null,
+        line: line(isKnown && command), pollLine: line(isKnown && typeIn && `type \`/${COMMAND}\` in <#${typeIn}>`),
+        allowedMentions: { ...NO_PINGS, ...(role ? { roles: [roleId] } : {}) },
+    };
 }
+
+/**
+ * The same for a post with buttons, from `saved`: { line, buttons }. The line only names the role that was pinged. Both are empty for a
+ * post that went out without a bell, like all from before there were pings: it stays as it was.
+ * Put the button behind the others, never first: the bot finds its own posts by the button they begin with.
+ */
+const onPost = (saved) => ({ line: saved && saved.role ? `\n${small(tag(saved.role))}` : '', buttons: saved ? [OPEN_BUTTON] : [] });
 
 // ── /notifications ──────────────────────────────────────────────────────────
 
@@ -89,4 +110,4 @@ function wish(customId) {
     return kindOf(id) ? { kind: kindOf(id), on: to === 'on' } : null;
 }
 
-module.exports = { KINDS, COMMAND, REFUSED, UNSURE, kindOf, bell, small, panel, wish };
+module.exports = { KINDS, COMMAND, OPEN, REFUSED, UNSURE, kindOf, bell, onPost, small, panel, wish };

@@ -14,7 +14,7 @@ const G = require('../lib/game-night');
 const { createGameNight } = require('../lib/game-night-desk');
 const { idAt } = require('../lib/hero-vote');
 const { STORES, NO_MEMBER_DATA } = require('../lib/forget-member');
-const { ringer, ONLY, LINE, HINT } = require('./fixtures/pings');
+const { ringer, ONLY, POLL_LINE, POLL_HINT } = require('./fixtures/pings');
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -589,7 +589,7 @@ test('!forget has nothing to do here: the file never says who typed or who voted
 test('the poll pings the role and nobody else. A preview, the result and the log do not', async () => {
     const w = await open({ pings: ringer() });
     const [poll] = w.polls();
-    assert.ok(poll.content.endsWith(`\n${LINE}`), poll.content);
+    assert.ok(poll.content.endsWith(`\n${POLL_LINE}`), poll.content);
     assert.deepStrictEqual([poll.allowedMentions, w.pings.asked], [ONLY, ['game']]);
     await w.say('preview');
     const [preview] = w.polls('beta');
@@ -602,9 +602,13 @@ test('the poll pings the role and nobody else. A preview, the result and the log
 });
 test('nobody has the role: how to get it. Without a role the poll is as it was. Always within 2,000 characters', async () => {
     const w = await open({ pings: ringer({ role: null }) }), [poll] = w.polls();
-    assert.deepStrictEqual([poll.content.split('\n').at(-1), poll.allowedMentions], [HINT, { parse: [] }]);
+    assert.deepStrictEqual([poll.content.split('\n').at(-1), poll.allowedMentions], [POLL_HINT, { parse: [] }]);
     const sent = (x) => x.polls().map(({ id, ...m }) => m);
     assert.deepStrictEqual(sent(await open({ pings: { bell: async () => null } })), sent(await open()));
+    for (const [role, words] of [[null, []], ['77', ['-# 🔔 <@&77>']]]) {        // before Discord has said the id of the command
+        const [plain] = (await open({ pings: ringer({ role, command: '`/notifications`' }) })).polls();
+        assert.deepStrictEqual(plain.content.split('\n').slice(-1 - words.length), [G.post(ROUND).content.split('\n').at(-1), ...words]);
+    }
     assert.ok(poll.content.length < 1500, `${poll.content.length}`);
 });
 test('a poll with a ping whose answer got lost is found again, and pings once', async () => {

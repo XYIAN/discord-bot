@@ -93,6 +93,12 @@ const press = (from, customId, server) => arrives(from, 3, { component_type: 2, 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test('at the start the bot looks at the roles, and says so when one of them has rights', async () => {
+    const strong = guild.roles._add(role(roleId('quiz'), 'Quiz Pings', '8')), { log, error } = console, lines = [];
+    console.log = () => {}; console.error = (line) => lines.push(String(line));
+    try { client.emit('clientReady', client); for (let k = 0; k < 20; k++) await rest(); } finally { Object.assign(console, { log, error }); guild.roles.cache.delete(strong.id); }
+    assert.deepStrictEqual(lines.filter((l) => l.includes('Pings:')).map((l) => /^❌ Pings: Quiz Pings can do something/.test(l)), [true], lines.join('\n'));
+});
 test('Discord is told about /notifications, and every feature that pings got the pings', async () => {
     assert.ok(given.createAppCommands.commands.some((c) => c.data.name === 'notifications'));
     for (const name of ['createHeroVote', 'createLaneReminder', 'createPictureVote', 'createQuiz', 'createGiveaways', 'createGameNight']) assert.strictEqual(given[name].pings, made.createPingRoles, name);
@@ -118,7 +124,7 @@ test('from another server nothing works', async () => {
     for (const { calls } of [await command(ANA, '1600000000000000099'), await press(ANA, 'pr:quiz:on', '1600000000000000099')]) assert.deepStrictEqual(calls, []);
     assert.deepStrictEqual(inServer.get(ANA), []);
 });
-test('a giveaway from the command to the post: it pings who picked that, and the command in it can be tapped', async () => {
+test('a giveaway from the command to the post: it pings who picked that, and its button opens the switches', async () => {
     await made.createAppCommands.register({ commands: { fetch: async () => new Map([['a', { id: COMMAND, name: 'notifications', type: 1 }]]), set: async () => new Map([['a', { id: COMMAND, name: 'notifications', type: 1 }]]) } });
     const start = async () => {
         const user = { id: BEN, username: 'typed_name', bot: false }, held = ['XYIAN OFFICIAL'];
@@ -131,12 +137,17 @@ test('a giveaway from the command to the post: it pings who picked that, and the
         return posted.filter((m) => /^## 🎁/.test(said(m.body))).at(-1).body;
     };
     const hint = await start();
-    assert.ok(said(hint).endsWith(`-# 🔔 Want a ping next time? </notifications:${COMMAND}>`), said(hint));
+    assert.ok(!said(hint).includes('🔔'), said(hint));
+    assert.deepStrictEqual(buttons(hint).map((b) => b.custom_id.split(':').at(-1)), ['enter', 'open']);
     assert.deepStrictEqual(hint.allowed_mentions, { parse: [] });
     await press(ANA, 'pr:giveaway:on');
     const pings = await start();
-    assert.ok(said(pings).endsWith(`-# 🔔 <@&${roleId('giveaway')}> · Want it? </notifications:${COMMAND}>`), said(pings));
+    assert.ok(said(pings).endsWith(`-# 🔔 <@&${roleId('giveaway')}>`), said(pings));
+    const { custom_id } = buttons(pings).at(-1), before = structuredClone(inServer.get(ANA));
+    const { calls, first, shown } = await press(ANA, custom_id);
+    assert.deepStrictEqual([calls.length, first.type, first.data.flags, on(shown), inServer.get(ANA)], [1, 4, 32768 | 64, ['giveaway'], before], 'a message only for them, and nothing else happens');
     assert.deepStrictEqual(pings.allowed_mentions, { parse: [], roles: [roleId('giveaway')] });
+    assert.strictEqual((await made.createPingRoles.bell('giveaway')).pollLine, `-# 🔔 <@&${roleId('giveaway')}> · Get these pings: type \`/notifications\` in <#1419944149410648115>`, 'a poll says where: #general');
 });
 
 (async () => {

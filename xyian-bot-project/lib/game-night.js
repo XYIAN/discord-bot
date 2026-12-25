@@ -70,7 +70,7 @@ function post({ evenings: list, hours, preview }, bell) {
             ...list.map((at, i) => `${NUMBERS[i]} ${stamp(at, 'F')}`),
             '',
             `Pick every evening that works for you. The poll is open for ${length(hours)}.`,
-            ...(bell ? [bell.line] : []),
+            ...(bell && bell.pollLine ? [bell.pollLine] : []),
         ].join('\n'),
         poll: {
             question: { text: `${preview ? 'Preview: which' : 'Which'} evening suits you for a game night?` },

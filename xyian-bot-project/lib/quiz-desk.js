@@ -129,7 +129,7 @@ function createQuiz({ client, channelId, state, save, report, officialIds, isGen
 
     async function open({ test, where, pool }) {
         const channel = await client.channels.fetch(where), bell = pings && !test ? await pings.bell('quiz') : null;
-        const round = Q.createRound({ id: newId(), test, now: now(), guildId: channel.guildId, channelId: where, pool, used: test ? [] : state.used, cfg, random, bell: bell?.line });
+        const round = Q.createRound({ id: newId(), test, now: now(), guildId: channel.guildId, channelId: where, pool, used: test ? [] : state.used, cfg, random, bell: bell?.saved });
         mustCommit({ ...state, open: [...state.open, round] });
         let there = null;
         try {

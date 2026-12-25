@@ -120,8 +120,8 @@ function change(row, before) {
     return old.place > row.place ? ` · up ${old.place - row.place}` : ` · down ${row.place - old.place}`;
 }
 
-/** Above the first poll of a vote: one ping for all of them. A poll can never be edited, so this is never written again. */
-const announcement = (bell, cfg) => ({ content: `🗳️ **The hero vote is open!** Please vote${cfg.polls.length > 1 ? ' in each poll' : ''}.\n${bell.line}`, allowedMentions: bell.allowedMentions });
+/** Above the first poll of a vote: one ping for all of them. A poll can never be edited, so this stands there for good, and it never says that the vote is open. */
+const announcement = (bell, label, cfg) => ({ content: `🗳️ **Hero vote: ${label}.** One pick ${cfg.polls.length > 1 ? 'in each poll' : 'each'}.\n${bell.pollLine}`, allowedMentions: bell.allowedMentions });
 
 const votes = (n) => `${n} vote${n === 1 ? '' : 's'}`;
 
@@ -233,7 +233,7 @@ function createHeroVote({ client, channelId, state, save, report, pings = null, 
             const text = question(poll, round.label, cfg);
             const bell = pings && poll === cfg.polls[0] ? await pings.bell('vote') : null;
             const message = await postOnce(round, slot, {
-                payload: { ...(bell ? announcement(bell, cfg) : {}), ...pollPayload(poll, round.label, slot.heroes, cfg) },
+                payload: { ...(bell && bell.pollLine ? announcement(bell, round.label, cfg) : {}), ...pollPayload(poll, round.label, slot.heroes, cfg) },
                 nonce: `hv-${round.id.toString(36)}-${poll.id}`,
                 match: (m) => m.poll && m.poll.question.text === text,
             });
