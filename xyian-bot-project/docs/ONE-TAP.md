@@ -132,3 +132,21 @@ So **one week after the release**, read the answers in #arch-ai next to `!questi
 
 Questions without a question mark: 15 of the 16 of the check count now (4 before). "For my build, which rune is better" stays out on purpose: nobody can answer it without seeing the build. Of 963 real messages from our channels 136 counted as a question before and 147 now. A message only gets on the list when the bot then also says that it does not know.
 In the real #arch-ai transcript the one that was dropped ("Life surge the etched rune, what does it do") is on the list now.
+
+## Tried on the real server
+
+On 24 December 2026, right after the release of v3.62.0, on a computer:
+
+| What | Result |
+|---|---|
+| `/menu`, all buttons, also on the post of `!menu post` | Each answers in under 3 seconds, and only the one who pressed sees it |
+| The rank card (`/rank`, `!rank`, "Show everyone") | Drawn on Railway in under 3 seconds. Whole and sharp |
+| `/notifications` | The role is there and gone again within a second. The list moves a little after the first press, because "(edited)" appears under it |
+| "Save for Arch AI" on an own message | Text box, note under the message, post for the officials. Nobody gets a ping. "Please don't use it" takes the note away and the words out of the post, and saving it again is refused |
+| `!questions` | Of two questions only the one without an answer is on it, without a name |
+
+- **"Save for Arch AI" says no in #beta-testing,** with the words for a closed channel, although everybody can read that one. That is on
+  purpose (`mayBeSavedFrom()` in bot.js): nothing from a test may reach Arch AI. So try it in a normal channel, on an old message of your own.
+- On a computer it is first under Apps, then XY Elder. After the first use Discord shows it right under Apps ("Frequently Used Commands").
+- `!menu post` leaves two lines in the channel: the typed command and the answer. In a channel where only officials write, take both away.
+- Not tried yet: a phone, a member without a staff role, a ping that arrives, "Add it" and "Take it out again" with a real suggestion.
