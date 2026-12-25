@@ -120,7 +120,7 @@ member to vote in the first poll there.
 
 ## Discord's own welcome tour (Community, Onboarding, Server Guide)
 
-Looked at on 25 December 2026 and **not switched on**. Before anybody does, know this. "App" means it was
+Looked at on 25 December 2026, and Kyle decided to **leave it off**. Before anybody switches it on, know this. "App" means it was
 read in the texts and the code of Discord's own app, because no help page says it.
 
 - **A role stops lifting the entry check.** Today whoever has a role may write without a verified phone, and
