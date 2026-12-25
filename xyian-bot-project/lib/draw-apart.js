@@ -38,10 +38,13 @@ const drawApart = ({ script, task, inputs, maxBytes, ms }) => new Promise((done,
 });
 
 let turn = Promise.resolve();
-/** Runs `draw` when everything before it is done, also when that failed. */
+/**
+ * Runs `draw` when everything before it is done, also when that failed. The queue keeps nothing of it: it held the last
+ * picture, with somebody's name and avatar, until the next one was drawn, and the privacy page promises 5 minutes.
+ */
 function inTurn(draw) {
     const run = turn.then(draw);
-    turn = run.catch(() => {});
+    turn = run.then(() => {}, () => {});
     return run;
 }
 

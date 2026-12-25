@@ -278,6 +278,17 @@ test('a card goes away by itself, each after its own time, also when nobody asks
     await until(() => !cards.kept.size); await until(() => !only.kept.size);
     assert.ok(Date.now() >= later + keepMs, 'and none goes too early');
 });
+test('a card that is not kept any more is out of memory, also when nothing is drawn after it', async () => {
+    require('v8').setFlagsFromString('--expose_gc');
+    const collect = require('vm').runInNewContext('gc');
+    let picture;
+    const made = R.createRankCards({ loadAvatar: async () => null, draw: async () => { const drawn = Buffer.alloc(300000, 1); picture = new WeakRef(drawn); return drawn; } });
+    await made.get('ana', { name: 'Ana' }, null);
+    assert.strictEqual(made.kept.size, 1);
+    made.kept.delete('ana');
+    for (let n = 0; n < 20 && picture.deref(); n++) { await new Promise((done) => setTimeout(done, 10)); collect(); }
+    assert.ok(!picture.deref(), 'the queue still holds the last picture, with a name and an avatar on it');
+});
 test('whoever has less time left does not wait longer, also not for a card that somebody else asked for', async () => {
     const drawn = [], cards = R.createRankCards({ loadAvatar: async () => null, draw: async (card, face, { ms }) => { drawn.push(ms); await new Promise((done) => setTimeout(done, 1500)); return Buffer.from('x'); } });
     const start = Date.now(), first = cards.get('ana', base(), null);
