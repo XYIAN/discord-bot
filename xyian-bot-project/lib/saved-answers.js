@@ -130,7 +130,7 @@ function reviewOne(record, server) {
     const { id, source, by, savedByName, text } = record;
     const icon = { message: '💾', question: '🙋', vision: '📸' }[source] || '💡';
     const from = by === NAMELESS ? 'a member' : name(by);
-    const how = source === 'message' && record.saved_from ? `, out of [a message](${linkTo(server, record)})${isOwn(record) || !savedByName ? '' : `. Saved by ${name(savedByName)}`}`
+    const how = source === 'message' && record.saved_from ? `, saved from [a message](${linkTo(server, record)})${isOwn(record) || !savedByName ? '' : ` by ${name(savedByName)}`}`
         : source === 'question' ? ', about something Arch AI could not answer'
             : source === 'vision' ? `, read from a screenshot${topic(record) ? ` for ${topic(record)}` : ''} (${record.confidence || 'medium'} confidence)` : '';
     const { text: words, cut } = fitted(text, LIMITS.shown);
@@ -253,6 +253,7 @@ const text = {
         notPublic: () => '❌ This only works in channels that everybody can read.',
         cannot: () => '❌ This message cannot be saved.',
         gone: () => '❌ This message is not there any more, so nothing was saved.',
+        left: () => '❌ The author is not in the server any more and could not say no, so nothing was saved.',
     },
     already: (record) => (record.status === 'approved' ? 'ℹ️ This one was added to Arch AI already.'
         : isWaiting(record) ? 'ℹ️ Somebody has saved this one already. An official will check it.'

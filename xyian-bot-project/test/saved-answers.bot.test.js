@@ -266,7 +266,7 @@ test('a saved message is a suggestion of its author, who hears about it under th
     assert.strictEqual(note.content, `💾 Saved for Arch AI, thank you <@${ANA}>! An official checks it first.\nSaved like this:\n> Do frost runes work on bosses? ${FACT}`);
     assert.deepStrictEqual(labels(note), ["Please don't use it"]);
     assert.deepStrictEqual(note.allowed_mentions, { parse: [], users: [ANA], replied_user: false }, 'only the author is pinged, and once');
-    assert.strictEqual(review().content, `💾 **New suggestion #1** from **m\\_${ANA}**, out of [a message](https://discord.com/channels/${SERVER}/${WIKI}/${m.id}). Saved by **m\\_${BEN}**:\n> Do frost runes work on bosses? ${FACT}\n-# To put it under a topic: \`!approve 1 <topic>\``);
+    assert.strictEqual(review().content, `💾 **New suggestion #1** from **m\\_${ANA}**, saved from [a message](https://discord.com/channels/${SERVER}/${WIKI}/${m.id}) by **m\\_${BEN}**:\n> Do frost runes work on bosses? ${FACT}\n-# To put it under a topic: \`!approve 1 <topic>\``);
     assert.deepStrictEqual(labels(review()), ['Add it', 'Change the words', 'No']);
     assert.deepStrictEqual(review().allowed_mentions.parse, []);
     assert.match(whisper(BEN), new RegExp(`^💾 Saved, thank you! An official checks it first\\. The credit goes to \\*\\*m\\\\_${ANA}\\*\\*\\.$`));
@@ -282,7 +282,7 @@ test('their own message: no ping, no thank you to themselves, and nothing about 
     assert.deepStrictEqual(note.allowed_mentions, { parse: [], replied_user: false });
     assert.ok(!('reworded' in last()));
     assert.strictEqual(whisper(ANA), '💾 Saved, thank you! An official checks it first.');
-    assert.doesNotMatch(review().content, /Saved by/);
+    assert.match(review().content, /saved from \[a message\]\([^)]*\):\n/);
 });
 test('what cannot be saved says why, opens no box and saves nothing', async () => {
     await fresh();
@@ -324,7 +324,7 @@ test('somebody on that list can save the message of another one, and their name 
     await fresh({ keep: { forgotten: { [BEN]: { at: '2026-12-01T00:00:00.000Z' } } } });
     await save(BEN, await say(ANA, FACT));
     assert.ok(!JSON.stringify([ledger(), saved['saved-answers']]).includes(BEN));
-    assert.doesNotMatch(review().content, /Saved by/);
+    assert.match(review().content, /saved from \[a message\]\([^)]*\):\n/);
 });
 test('the same message goes in once: also for two at the same moment, and also after it was decided', async () => {
     await fresh();
@@ -350,6 +350,8 @@ test('the limits of !suggest: one a minute, five a day, and both ways count toge
     later(61000);
     await save(BEN, m);
     assert.strictEqual(ledger().length, 2);
+    hold(BEN, await say(CAT, 'Ice is good here')); await quiet();
+    assert.match(whisper(BEN), /Please wait a minute/, 'a saved message counts as well');
 });
 test('the message is gone when the box is sent: nothing is saved, and the words come back', async () => {
     await fresh();
@@ -358,6 +360,14 @@ test('the message is gone when the box is sent: nothing is saved, and the words 
     delete channels[WIKI][m.id];
     submit(BEN, WIKI, `sa:save:${WIKI}:${m.id}`, { text: 'my better words', question: '' }); await quiet();
     assert.strictEqual(whisper(BEN), '❌ This message is not there any more, so nothing was saved.\nYour words, so that they are not lost:\n> my better words');
+    assert.deepStrictEqual(ledger(), []);
+});
+test('the author has left the server: they could not say no, so nothing is saved', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    delete people[ANA]; send('GUILD_MEMBER_REMOVE', { guild_id: SERVER, user: { id: ANA, username: `m_${ANA}` } }); await quiet();
+    await save(BEN, m);
+    assert.match(whisper(BEN), /not in the server any more and could not say no[\s\S]*> Frost runes/);
     assert.deepStrictEqual(ledger(), []);
 });
 test('the bot may not write there: nothing is saved, the officials hear nothing, and it can be tried again', async () => {
@@ -395,6 +405,25 @@ test('the bot stopped right after saving: the next start tells the author and th
     later(HOUR);
     await restart(); await minute(); await restart();
     assert.deepStrictEqual([under(m).length, reviews().length], [1, 1]);
+});
+test('the bot stopped before it could note that both messages are up: it finds them, also an hour later', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    await save(BEN, m);
+    saved['saved-answers'] = { since: 0, posts: [] };
+    later(HOUR);
+    await restart(); await minute(2);
+    assert.deepStrictEqual([under(m).length, reviews().length], [1, 1]);
+    press(AMY, review(), 'Add it'); await quiet();
+    assert.match(under(m)[0].content, /added this to Arch AI/);
+});
+test('the author deletes the message in the very last moment: the bot does not answer into nothing, and nothing is saved', async () => {
+    await fresh();
+    const m = await say(ANA, FACT);
+    before = (call, body) => { if (call === `POST /channels/${WIKI}/messages`) { assert.ok(body.nonce && body.enforce_nonce, 'Discord posts it once, also when we ask twice'); delete channels[WIKI][m.id]; } };
+    await save(BEN, m);
+    assert.match(whisper(BEN), /could not tell the author, so nothing was saved/);
+    assert.deepStrictEqual([last().status, last().text, inChannel(WIKI)], ['rejected', '', []]);
 });
 test('suggestions from before this version are not told again, but what comes after the first start is', async () => {
     const old = { id: 4, text: 'an old one that waits', by: 'x', userId: CAT, at: '2026-12-01T00:00:00.000Z', status: 'pending' };
@@ -640,6 +669,15 @@ test('the author is forgotten while it waits: the message of the bot goes, and t
     assert.strictEqual(review().content, '💡 **New suggestion #1** from a member:\n🗑️ It was deleted.');
     assert.ok(!JSON.stringify([ledger(), saved['saved-answers'], review().content]).includes(`m_${ANA}`));
 });
+test('decided by command before the officials had the post: there is nothing to ask any more, so it does not come', async () => {
+    await fresh();
+    before = (call) => { if (/^POST \/channels\/(?:1498069222801277038|1424329611969433703)\/messages$/.test(call)) throw no(0, 'down', 503); };
+    await say(ANA, `!suggest ${FACT}`, ARCH_AI);
+    await say(AMY, '!approve 1', ARCH_AI);
+    before = () => {};
+    await minute(5);
+    assert.deepStrictEqual([last().status, reviews()], ['approved', []]);
+});
 test('a record of the server is still approved the old way', async () => {
     await fresh();
     await say(AMY, '!approve R3', ROUNDTABLE);
@@ -765,7 +803,7 @@ test('!questions shows the list at any time, a new one takes the place of the ol
 test('!questions remove takes the words away at once, from the file and from the posts', async () => {
     await monday();
     await say(AMY, '!questions remove 3', ROUNDTABLE);
-    assert.strictEqual(replies().at(-1), '🗑️ Deleted: What does the Solitary Trial do?');
+    assert.strictEqual(replies().at(-1), '🗑️ Question #3 is deleted.');
     assert.ok(!JSON.stringify([list(), weekly()]).includes('Solitary'));
     await say(AMY, '!questions remove 99', ROUNDTABLE);
     assert.match(replies().at(-1), /no question #99/);

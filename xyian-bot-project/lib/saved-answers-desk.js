@@ -22,7 +22,7 @@ const KEPT_POSTS = 300;
 
 function createSavedAnswers({
     client, state: loaded, save, questions: questionFile, ledger, server, officialIds, toOfficials,
-    access, roleName, askChannelId, limit, countOne, isOpen, isForgotten, categories, mayDecide, deny, approve, edit, reject, now = Date.now,
+    access, roleName, askChannelId, limit, countOne, isOpen, isHere, isForgotten, categories, mayDecide, deny, approve, edit, reject, now = Date.now,
 }) {
     // ── The ledger ──────────────────────────────────────────────────────────
 
@@ -43,13 +43,15 @@ function createSavedAnswers({
 
     const KINDS = {
         note: {
-            show([id]) { const r = record(id); return r && of(S.note(r), [r]); },
+            show({ ids: [id] }) { const r = record(id); return r && of(S.note(r), [r]); },
             isIt: (post, m) => String(S.idsOn(m, 'out')) === String(post.ids),
         },
         review: {
-            show(ids) {
+            show({ ids, messageId }) {
                 const all = ids.map(record);
-                return all.every(Boolean) ? of(S.review(all, server()), all) : undefined;       // not in the ledger: something is wrong with that, not with the post
+                if (!all.every(Boolean)) return undefined;                                      // not in the ledger: something is wrong with that, not with the post
+                if (!messageId && !all.some(S.isWaiting)) return null;                          // somebody was faster with a command: there is nothing to ask any more
+                return of(S.review(all, server()), all);
             },
             isIt: (post, m) => S.idsOn(m, 'add').some((id) => post.ids.includes(id)),
         },
@@ -58,7 +60,7 @@ function createSavedAnswers({
 
     const posts = createKeptPosts({
         client, load: () => state.posts, save: savePosts, toOfficials, officialIds, now,
-        show: (post) => (post.kind === 'questions' ? questions.show(post) : KINDS[post.kind].show(post.ids)),
+        show: (post) => (post.kind === 'questions' ? questions.show(post) : KINDS[post.kind].show(post)),
         isIt: (post, m) => (post.kind === 'questions' ? questions.isIt(post, m) : KINDS[post.kind].isIt(post, m)),
         refused: (post) => { if (post.kind === 'note') takeOff(post.ids[0]); },
     });
@@ -144,6 +146,8 @@ function createSavedAnswers({
         // Again, and not from memory: it can be changed or deleted since the text box was opened.
         const message = await client.channels.fetch(channelId).then((c) => c.messages.fetch({ message: messageId, force: true })).catch((e) => { if (isGone(e)) return null; throw e; });
         if (!message) return lost(S.text.problems.gone());
+        // Whoever left would never see that it was saved, and could not say no.
+        if (!await isHere(message.author.id)) return lost(S.text.problems.left());
         // From here to the save nothing waits, so two people cannot both save it.
         read = null;
         const why = refusal(i.member, message);

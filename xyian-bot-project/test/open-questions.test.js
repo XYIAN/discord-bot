@@ -168,7 +168,7 @@ test('the longest one fits: 40 parts and 4000 characters are what Discord takes'
 });
 test('what the bot says has no dash as punctuation and nothing that is missing', () => {
     const s = Q.setDone(filled(['What does Frost do?'], ['What does Fire do?']), 1, 'answered');
-    const texts = [all(Q.render(s, { key: 'w1', ids: [1, 2, 9], more: [1, 2], weekly: true })), all(Q.render(s, { key: 'l1', ids: [2] })), Q.text.empty(), Q.text.gone(), Q.text.notSaved(), Q.text.notThere(4), Q.text.removed(s.questions[0]), Q.text.alreadyDone({ done: 'answered' }), Q.text.alreadyDone({ done: 'dropped' })];
+    const texts = [all(Q.render(s, { key: 'w1', ids: [1, 2, 9], more: [1, 2], weekly: true })), all(Q.render(s, { key: 'l1', ids: [2] })), Q.text.empty(), Q.text.gone(), Q.text.notSaved(), Q.text.notThere(4), Q.text.removed(1), Q.text.alreadyDone({ done: 'answered' }), Q.text.alreadyDone({ done: 'dropped' })];
     for (const t of texts) assert.doesNotMatch(t, / [—–-] |undefined|null|NaN|\[object/, t);
 });
 

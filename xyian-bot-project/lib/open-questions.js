@@ -214,7 +214,7 @@ function render(state, post) {
                 ...rows,
                 ...(more.length ? [{ type: TYPE.separator }, text(`**Asked too:**\n${more.map((q) => `**#${q.id}** ${shown(q.text, 110)}`).join('\n')}`)] : []),
                 { type: TYPE.separator },
-                text(post.weekly ? '-# `!questions` shows the whole list.' : '-# Every question goes off the list 30 days after it was asked last.'),
+                text(post.weekly ? '-# `!questions` shows the list at any time.' : '-# Every question goes off the list 30 days after it was asked last.'),
             ],
         }],
         allowedMentions: NO_PINGS,
@@ -228,8 +228,9 @@ function buttonsOn(message) {
 }
 
 const words = {
-    empty: () => '📭 No open questions. Arch AI had an answer to everything it was asked in the last 30 days.',
-    removed: (q) => `🗑️ Deleted: ${plain(q.text)}`,
+    empty: () => '📭 No open questions right now.',
+    /** Without its words: they are what had to go. */
+    removed: (id) => `🗑️ Question #${id} is deleted.`,
     notThere: (id) => `❌ There is no question #${id}. \`!questions\` shows the list.`,
     notSaved: () => '❌ Could not save that. Please try again in a minute.',
     gone: () => 'This question is off the list by now.',

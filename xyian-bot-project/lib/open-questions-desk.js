@@ -60,7 +60,7 @@ function createQuestionDesk({ state: loaded, save, posts, now = Date.now }) {
         if (id) {
             const q = Q.find(state, Number(id));
             if (!q) return message.reply(Q.text.notThere(id));
-            return message.reply(commit(Q.remove(state, q.id)) ? Q.text.removed(q) : Q.text.notSaved());
+            return message.reply(commit(Q.remove(state, q.id)) ? Q.text.removed(q.id) : Q.text.notSaved());
         }
         const ids = Q.open(state).map((q) => q.id);
         if (!ids.length) return message.reply(Q.text.empty());

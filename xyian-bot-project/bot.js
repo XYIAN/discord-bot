@@ -2692,10 +2692,12 @@ const savedAnswers = createSavedAnswers({
     limit: canSuggest,
     countOne: recordSuggestion,
     isOpen: mayBeSavedFrom,
+    isHere: (userId) => home.of(client).members.fetch(userId).then(() => true, (e) => { if (e.code === 10007 || e.code === 10013) return false; throw e; }),
     isForgotten,
     categories: () => [...KNOWLEDGE_CATEGORIES],
     mayDecide: isModerator,
-    deny: (i, cmd) => denyAndLog({ author: i.user, channel: { id: i.channelId }, reply: (p) => i.reply(whisper(p)) }, cmd, MOD_ROLES_TEXT),
+    // The line for the log is sent first, and Discord waits only 3 seconds for an answer.
+    deny: async (i, cmd) => { await i.deferReply(whisper({})); return denyAndLog({ author: i.user, channel: { id: i.channelId }, reply: (p) => i.editReply(p) }, cmd, MOD_ROLES_TEXT); },
     approve: approveSuggestion,
     edit: editSuggestion,
     reject: rejectSuggestion,
