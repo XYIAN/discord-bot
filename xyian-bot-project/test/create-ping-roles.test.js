@@ -58,6 +58,15 @@ test('only what is missing is made', async () => {
     await d.run();
     assert.strictEqual(d.made(), NAMES.length - 1);
 });
+test('--without leaves one out, says so, and does not call that a mistake. A wrong name stops it before anything is made', async () => {
+    const d = discord();
+    await d.run('--without', 'game');
+    assert.deepStrictEqual(d.roles.filter((r) => / Pings$/.test(r.name)).map((r) => r.name).sort(), ['Giveaway Pings', 'Guild War Pings', 'Quiz Pings', 'Vote Pings']);
+    assert.ok(d.lines.some((l) => /Game Night Pings is left out/.test(l)) && /without game/.test(d.lines.at(-1)), d.lines.join('\n'));
+    await d.run();
+    assert.ok(d.roles.some((r) => r.name === 'Game Night Pings'), 'later it is made like the others');
+    for (const wrong of [['--without', 'gaem'], ['--without'], ['game']]) { const e = discord(); await assert.rejects(e.run(...wrong), /is not understood/); assert.ok(!e.roles.some((r) => / Pings$/.test(r.name))); }
+});
 test('a role that is not as it should be is left alone and reported, also in a dry run', async () => {
     for (const [change, words] of [
         [{ permissions: '8192' }, /Vote Pings: it has rights/], [{ mentionable: true }, /every member can ping it/], [{ hoist: true }, /shown separately/],

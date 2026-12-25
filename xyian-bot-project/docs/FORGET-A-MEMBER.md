@@ -43,7 +43,8 @@ does. A number that Discord does not know and that is in no file is taken for a 
 |---|---|---|
 | `achievements` | Counts, badges, ranks, thank-yous of the last days, perk use | The points of the people they thanked. For about two days a code made from the number stands beside each, so that two thank-yous on one day count once |
 | `monthly-award` | Their name on a month they won | The month, without a winner, or it would be awarded again |
-| `suggestions` | Id, name, picture link. The words too, if it was not accepted. Their name as the official who checked one. Tags of them in what others wrote | An empty record with its number, or the merge at the next start would bring it back |
+| `suggestions` | Id, name, picture link. The words too, if it was not accepted. The first words of a message that was saved for Arch AI with others, also if it was accepted. Their name as the official who checked one. That they saved a message of somebody else for Arch AI. Tags of them in what others wrote. The bot's message under one that waits goes, and the posts to the officials are written again, see below | An empty record with its number, or the merge at the next start would bring it back |
+| `open-questions` | Tags of them. There should be none, because the bot takes them out before it saves a question, and nobody saved who asked | The question, and their name if somebody typed it as a word: the answer names it as "question 7". Until 30 days after it was last asked |
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
@@ -65,6 +66,7 @@ file. Names with three letters or fewer are not looked for. To take one out:
   name. If it is in the public code too, or is anything else in `knowledge`, it needs a repair
   in the repo ([the playbook](KNOWLEDGE-DROP-PLAYBOOK.md)), or the next start brings it back.
 - **An idea in a vote:** `!picvote hide` for whoever typed it. That takes all of their ideas off.
+- **A question that Arch AI could not answer:** `!questions remove 7`. It goes from the file and from the posts at once.
 - **A suggestion, a record or a rating:** change the file in a shell on the service, and
   restart at once, because the bot holds some files in memory.
 
@@ -73,6 +75,10 @@ answer says how many posts may still show somebody who was forgotten, also an ea
 again by itself, also after a restart, until the post is changed or gone. The command answers after it has tried
 every post once. For an official who answered many of them in the last 30 days that can take minutes, and
 only then are the files cleaned. Typing it again in the meantime does no harm.
+
+**Posts about suggestions** follow the file too, but the command does not wait for them and does not count them: they
+are written again within a few seconds, and when Discord does not take that, the bot tries for a day. It knows the ones that still wait
+and the newest 300 that are decided. Older ones, and all from before the version with the buttons, stay as they are.
 
 **What is on its way at that moment** ends first, and what it saves goes too: an answer to their request, their
 own ⚔️, a step of their welcome, what the bot still does about a case in the trap channel that is over, the result of a

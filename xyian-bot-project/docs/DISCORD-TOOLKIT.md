@@ -24,10 +24,15 @@ are linked below. Read the page again before you build on a limit.
 | **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
 | **Times on everybody's own clock:** `<t:seconds:t>`, with the date `:F`, and "in 18 hours" `:R`. Works in text and in the description of an embed, not in its title or footer | The daily reset, when a vote closes, when lanes lock | `lib/daily-reset.js`, `stamp` in `lib/picture-vote.js` and `lib/lane-reminder.js` |
 | **Muting, banning and deleting messages** | `!timeout`, `!ban` and the trap channel, where nobody should write | `bot.js`, `lib/moderation.js`, `lib/trap-channel-desk.js` |
+| **/ commands,** and one under "Apps" when somebody holds a message | `/menu`, `/rank`, `/badges`, `/leaderboard`, `/events`, `/vote`, `/records`, `/notifications`, "Save for Arch AI" | `lib/app-commands.js`; each feature brings its own list |
+| **A post with buttons that stays and is kept up to date** | `!menu post` | `lib/menu-desk.js` |
+| **A picture drawn for one member** | The rank card behind `/rank`, with avatar, name and numbers. The letters come from a picture, because the server has no font | `lib/rank-card.js`, drawn by `lib/rank-card-draw.js` in a process of its own (`lib/draw-apart.js`) |
+| **A ping only for members who want it** | Roles they give themselves with `/notifications` or the button "Pings" on a post | `pings.bell(kind)` in `lib/ping-roles-desk.js` |
+| **Posts that follow a file,** also after a lost answer or a day without Discord | Suggestions for the officials, "Arch AI could not answer this" | `lib/kept-posts.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |
 
-Commands are typed with `!`. There are no slash commands. The full list is in the
-[README](../README.md).
+**Members tap, officials type.** What is for members is a / command or a button, and only they see the answer. The `!` commands
+are still there for everybody. The full list is in the [README](../README.md), the reasons are in [ONE-TAP.md](ONE-TAP.md).
 
 ## Rules for every post
 
@@ -68,6 +73,12 @@ Commands are typed with `!`. There are no slash commands. The full list is in th
 | Showing a channel post to one person who pressed nothing, for example a private preview after a typed command | A private message. Or everybody sees it, and its buttons work only for whoever typed the command, as with `!giveaway` | [Message flags][msg] |
 | Writing to the whole server privately. Discord warns against it and may block a bot that opens many chats quickly. Members can also refuse messages | Only people who did something get one, for votes one a second | [Create DM][user] |
 | Changing what somebody else posted | Let the bot post it if it has to change later | [Edit message][msg] |
+| A ping from an edit, or from a tag inside an embed | The tag is in the first send, as text or in a container | Known from other bots, not tried here yet (24 December 2026) |
+| A button in a message with a poll | The line above the poll says where to type `/notifications` | [Poll][poll] |
+| Using a / command by tapping it in a text: it only goes into the message box. So it is no use where members may not write | A button | Known from other bots, not tried here yet (24 December 2026) |
+| A / command in the title or the footer of an embed, or in a private message | It is in the text, and private messages name the `!` command | Known from other bots, not tried here yet (24 December 2026) |
+| Changing an answer that only one person sees from anywhere but its own buttons, or after 15 minutes | "Show everyone" makes a new post | [Interactions][inter] |
+| Posting as the member | "Show everyone" is a post of the bot that says who shows it | [Message][msg] |
 | Giving a role that stands above the bot's own | The bot's role stays above every role it gives | [Permissions][perm] |
 | An event of the server without an end, or with a start in the past | An event without a printed end is shown for its first 24 hours, and its text says that the game does not say when it ends, or how long it lasts when we know that. What has begun already is not put in the list; of a weekly one the next round is | [Events][event], `scheduledEndTime` in `GuildScheduledEventManager` of discord.js |
 | A new start for an event that has begun, any change to one that is over. Discord starts and ends these events by itself | Only what changed is sent. Moved after it began: removed and made again | [Events][event], error 180000 in the package `discord-api-types` |
@@ -123,6 +134,10 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | let voters see who voted for what | Tick **Show who voted for what** in the options of `!picvote new`, before the start. It cannot be changed later |
 | share a vote with a link that shows its pictures | It happens by itself: the link **Web page to share** is on the post of a real vote, unless the setup says no, the pictures of `!picvote start` are from somebody else's message, or it is the run-off of a vote without a page. `!picvote page` makes the page again, `!picvote page remove` takes it down. A vote from before v3.57.0 has a page made by hand, skill `vote-share-page` in its own private repo |
 | see or delete what the bot has saved about one member | `!forget @user` in `#debug-logs`, [FORGET-A-MEMBER.md](FORGET-A-MEMBER.md). `real` needs Kyle's yes |
+| leave the menu buttons standing in a channel | `!menu post` there, `!menu remove` takes them away |
+| see how many members want a ping | `GET /guilds/{id}/roles/member-counts` with the bot's token |
+| make the roles for the pings | `node xyian-bot-project/scripts/create-ping-roles.js --dry`, then without it. Needs Kyle's yes |
+| see what Arch AI could not answer | `!questions`. The officials also get it on Mondays at 9 AM Pacific |
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |

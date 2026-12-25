@@ -86,18 +86,18 @@ test('what it finds, place by place', () => {
     assert.deepStrictEqual(counts(F.look(files, ana)), {
         achievements: { badges: 2, counts: 2, thanks: 2, perks: 1 },
         'monthly-award': { wins: 1 },
-        suggestions: { accepted: 2, waiting: 1, down: 1, checked: 1, loose: 1, checkedLoose: 1, tags: 1, named: 2 },
+        suggestions: { accepted: 3, waiting: 1, down: 1, saved: 1, checked: 1, loose: 1, checkedLoose: 1, tags: 1, named: 2 },
         knowledge: { facts: 5, opinions: 1, named: 1 },
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
         'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 }, quiz: { answers: 2, results: 2, counts: 1, news: 1 },
-        giveaway: { entered: 2, won: 1, running: 1, started: 1, previews: 1, tags: 1, named: 1 },
+        giveaway: { entered: 2, won: 1, running: 1, started: 1, previews: 1, tags: 1, named: 1 }, 'open-questions': { named: 1 },
         'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
 test('after cleaning only what stays on purpose is found, and the idea that is on a post', () => {
-    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, 'picture-collect': { named: 1 }, giveaway: { named: 1 }, feedback: { named: 1 } });
+    assert.deepStrictEqual(counts(F.look(cleaned, ana)), { suggestions: { named: 1 }, knowledge: { named: 1 }, 'server-records': { named: 1 }, 'picture-vote': { ideas: 1, named: 1, picks: 2, quiet: 1 }, 'picture-collect': { named: 1 }, giveaway: { named: 1 }, 'open-questions': { named: 1 }, feedback: { named: 1 } });
     for (const p of F.look(cleaned, ana)) for (const i of p.items) assert.strictEqual(Boolean(i.stays), i.key !== 'ideas', i.key);
 });
 test('neither the number nor a name is left anywhere else', () => {
@@ -105,7 +105,7 @@ test('neither the number nor a name is left anywhere else', () => {
     const { open, quiet, past, ...rest } = cleaned['picture-vote'];
     assert.ok(!JSON.stringify([rest, past.slice(1)]).includes(ANA));
     const names = JSON.stringify(cleaned).match(/ana_(?:name|old)(?!\w)/g);
-    assert.strictEqual(names.length, 8, 'the words of suggestion 5, of a record, of an idea, of the name of a picture, of a prize and of a rating, and the repair list with two texts');
+    assert.strictEqual(names.length, 9, 'the words of suggestion 5, of a record, of an idea, of the name of a picture, of a prize, of a question and of a rating, and the repair list with two texts');
 });
 test('a corner of a known file that this does not know is noticed, and what stays on purpose is not', () => {
     for (const store of F.STORES) for (const data of [files[store], cleaned[store]]) assert.strictEqual(F.hasStray(store, data, ana), false, store);
@@ -159,6 +159,19 @@ test('the ledger: accepted facts stay without the name, other words go, and no r
     assert.strictEqual(archived.archiveId, 60);
     assert.strictEqual(saveProblem(readLedger(JSON.stringify(files.suggestions)), cleaned.suggestions), null, 'the guard against a ledger that lost records');
     assert.deepStrictEqual(contributorTotals(cleaned.suggestions).map((c) => c.by), ['ben_name'], 'no rank is counted from them');
+});
+test('a message saved for Arch AI: hers leads nowhere any more, and one of Ben stays his, without who saved it', () => {
+    const [hers, bens] = cleaned.suggestions.slice(8), [, was] = files.suggestions.slice(8);
+    assert.deepStrictEqual(hers, { id: 9, text: 'what ana wrote in a channel', by: NAMELESS, at: '2026-03-09T00:00:00.000Z', status: 'approved', source: 'message', reviewed_by: 'cal_name' });
+    const { savedBy: _, savedByName: __, ...rest } = was;
+    assert.deepStrictEqual(bens, rest);
+    assert.deepStrictEqual(F.knownNames({ suggestions: [{ id: 1, savedBy: ANA, savedByName: 'ana_third' }] }, ANA).names, ['ana_third'], 'a name that is only there is found');
+});
+test('a question with her name in it is pointed out with its number, and `!questions remove` takes it away', () => {
+    const [{ items }] = F.look({ 'open-questions': files['open-questions'] }, ana);
+    assert.deepStrictEqual(items.map((i) => [i.key, i.stays]), [['named', true]]);
+    assert.match(items[0].text, /1 entry \(question 2\)/);
+    assert.deepStrictEqual(cleaned['open-questions'], files['open-questions']);
 });
 test('the boot does not write the owner into an approval that somebody forgotten gave', () => {
     const { records } = backfillApprovers(cleaned.suggestions, { ownerId: 'owner', ownerName: 'XYIAN' });
@@ -489,7 +502,7 @@ test('the last answer comes from the two looks: what is still there is never cal
     assert.match(text, /^⚠️ \*\*Not finished\.\*\* Type the same command again/);
     assert.match(text, /Could not be saved: `suggestions\.json`/);
     const [left, deleted] = [/\*\*Still there:\*\*\n([\s\S]*?)\n[^•]/, /\*\*Deleted:\*\*\n([\s\S]*?)\n[^•]/].map((r) => r.exec(text)[1]);
-    assert.match(left, /Suggestions:\*\* 2 accepted, 1 waiting for a decision, 1 turned down/);
+    assert.match(left, /Suggestions:\*\* 3 accepted, 1 waiting for a decision, 1 turned down, 1 message of others that they saved for Arch AI/);
     assert.match(left, /Picture votes:\*\* 1 typed idea/);
     assert.ok(!/Suggestions/.test(deleted), deleted);
     assert.match(deleted, /Badges and counts[\s\S]*Facts and opinions/);

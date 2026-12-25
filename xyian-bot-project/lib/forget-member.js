@@ -145,14 +145,21 @@ const byNameOnly = (r, who) => r.approvedBy !== who.id;
 const checkedIt = (r, who) => ((r.approvedBy === who.id || (!r.approvedBy && isTheirName(who, r.approvedByName)) || isTheirName(who, r.reviewed_by)) && isOld(who, r.reviewed_at))
     || (isTheirName(who, r.edited_by) && isOld(who, r.edited_at));
 
+/** With "Save for Arch AI", for the message of somebody else. */
+const savedIt = (r, who) => r.savedBy === who.id && r.userId !== who.id && isOld(who, r.at);
+
 function namelessRecord(record, who) {
     let r = record;
     if (wroteIt(r, who)) {
-        const { userId: _, screenshot_url: __, ...rest } = r;
+        // `saved_from` leads to their message, and who saved it is nobody's business once it is from "a member".
+        const { userId: _, screenshot_url: __, saved_from: ___, savedBy: ____, savedByName: _____, ...rest } = r;
+        // Theirs were the first words. What was accepted is what somebody made of them, and that stays like any other fact.
+        if (r.source === 'message') delete rest.original_text;
         const { id, at, archiveId } = r;
         r = r.status === 'approved' ? { ...rest, by: NAMELESS }
             : { id, text: '', by: NAMELESS, at, status: 'rejected', ...(archiveId === undefined ? {} : { archiveId }) };
     }
+    if (savedIt(r, who)) { const { savedBy: _, savedByName: __, ...rest } = r; r = rest; }
     if (checkedIt(r, who)) {
         if (r.approvedBy === who.id || isTheirName(who, r.approvedByName)) r = { ...r, approvedBy: NO_ID, approvedByName: renamed(r.approvedByName, AN_OFFICIAL) };
         for (const field of ['reviewed_by', 'edited_by']) if (isTheirName(who, r[field])) r = { ...r, [field]: renamed(r[field], AN_OFFICIAL) };
@@ -168,11 +175,13 @@ const suggestionsPlace = {
         const of = (...states) => theirs.filter((r) => states.includes(r.status)).length;
         const waiting = of('pending'), accepted = of('approved'), down = theirs.length - waiting - accepted;
         const looseWaiting = loose.filter((r) => r.status === 'pending').length;
+        const saved = records.filter((r) => savedIt(r, who)).length;
         const seen = records.filter((r) => checkedIt(r, who)), seenLoose = seen.filter((r) => byNameOnly(r, who)).length, checked = seen.length - seenLoose;
         return [
             { key: 'accepted', n: accepted, text: `${accepted} accepted` },
             { key: 'waiting', n: waiting, text: `${waiting} waiting for a decision` },
             { key: 'down', n: down, text: `${down} turned down` },
+            { key: 'saved', n: saved, text: `${count(saved, 'message')} of others that they saved for Arch AI` },
             { key: 'checked', n: checked, official: true, text: `${checked} that they checked or edited as an official` },
             { key: 'loose', n: loose.length, byName: true, text: `${count(loose.length, 'suggestion')} with their name and no id${looseWaiting ? ` (${looseWaiting} waiting for a decision)` : ''}` },
             { key: 'checkedLoose', n: seenLoose, official: true, byName: true, text: `their name on ${count(seenLoose, 'suggestion')} as the official who checked or edited it` },
@@ -418,6 +427,14 @@ const giveawayPlace = {
     clean: (data, who) => untagged(giveaways.withoutMember(data, who.id), who),
 };
 
+// What Arch AI could not answer, for 30 days. Nobody saved who asked it, and tags are taken out before. So only a name that
+// somebody typed as a word can be in there, and that is pointed out like in every text. `!questions remove` takes one away.
+const questionsPlace = {
+    title: 'Questions Arch AI could not answer',
+    look: (data, who) => [tags(data, who), named(data, who, ([, i]) => `question ${data.questions[i].id}`)],
+    clean: (data, who) => untagged(data, who),
+};
+
 const PLACES = {
     achievements: achievementsPlace,
     'monthly-award': awardPlace,
@@ -431,6 +448,7 @@ const PLACES = {
     'trap-channel': trapPlace,
     quiz: quizPlace,
     giveaway: giveawayPlace,
+    'open-questions': questionsPlace,
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },
@@ -463,6 +481,7 @@ const NO_MEMBER_DATA = {
     menu: 'where the buttons of `!menu post` are: ids of the bot\'s own posts; not who posted them',
     'game-night': 'where the poll is and which evenings it offers; the bot never asks Discord who voted',
     'reaction-role-messages': 'ids of the bot\'s own posts',
+    'saved-answers': 'where the bot\'s own posts about suggestions and questions are, and the numbers of those; who and what is in the ledger. The number of a message by a member is there only until the bot has answered it',
     'ai-switch': 'on or off, and the username of the owner, who cannot be forgotten',
 };
 
@@ -506,7 +525,7 @@ function namesInFiles(files) {
     const add = (id, name) => { if (id && id !== NO_ID && name && ![NAMELESS, AN_OFFICIAL].includes(nameIn(name))) pairs.push([String(id), nameIn(name)]); };
     for (const t of Object.values((files.achievements || {}).tracks || {})) for (const [id, u] of Object.entries(t.users || {})) add(id, u.username);
     for (const w of Object.values((files['monthly-award'] || {}).months || {})) if (w) add(w.userId, w.username);
-    for (const r of list(files.suggestions)) { add(r.userId, r.by); add(r.approvedBy, r.approvedByName); }
+    for (const r of list(files.suggestions)) { add(r.userId, r.by); add(r.approvedBy, r.approvedByName); add(r.savedBy, r.savedByName); }
     for (const r of list(files.feedback)) add(r.userId, r.username);
     for (const e of list((files['server-records'] || {}).entries)) { add(e.userId, e.username); add(e.reviewedBy, e.reviewedByName); add(e.removedBy, e.removedByName); }
     for (const [, info] of list(files['welcome-dm-messages'])) if (info) add(info.userId, info.username);

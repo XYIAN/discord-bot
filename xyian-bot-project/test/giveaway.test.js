@@ -1281,7 +1281,7 @@ test('a giveaway for everyone pings the role and nobody else, and has the button
     assert.deepStrictEqual([post.body.allowed_mentions, w.bells.asked], [ONLY, ['giveaway']]);
     assert.ok(said(post.body).endsWith(`\n${TAG_LINE}`), said(post.body));
     assert.deepStrictEqual([rows(post.body.components), hasButton(post.body)], [[[`gw:${w.one().id}:enter`, BUTTON]], true]);
-    assert.match(said(post.body), /-# Press \*\*Enter\*\* to take part\. Press it again/, 'there are two buttons, so it says which');
+    assert.match(said(post.body), /-# Press the button \*\*Enter\*\* to take part\. Press it again/, 'there are two buttons, so it says which');
     assert.ok(!said(post.body).includes('notifications'), 'nobody has to type anything');
     await w.enter(w.one(), '1', '2'); await w.pass(HOUR);
     assert.ok(post.edits > 0);

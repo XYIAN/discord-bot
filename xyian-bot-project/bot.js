@@ -77,7 +77,9 @@ const { createRequestDesk } = require('./lib/open-requests-desk');
 const rotatingPost = require('./lib/rotating-post');
 const channelPost = require('./lib/channel-post');
 const home = require('./lib/home-server');
-const { createAppCommands } = require('./lib/app-commands');
+const { createAppCommands, whisper } = require('./lib/app-commands');
+const savedAnswerRules = require('./lib/saved-answers');
+const { createSavedAnswers } = require('./lib/saved-answers-desk');
 const menuTexts = require('./lib/menu');
 const { createMenu } = require('./lib/menu-desk');
 const helpTexts = require('./lib/help');
@@ -524,8 +526,12 @@ function saveSuggestions(suggestions) {
     // computed from, so a swallowed failure silently cost someone a role.
     const problem = saveProblem(readLedgerFile(), suggestions);
     if (problem) { console.error(`❌ The suggestions ledger was not saved: ${problem}`); return false; }
-    return stateStore.saveState('suggestions', suggestions);
+    if (!stateStore.saveState('suggestions', suggestions)) return false;
+    followSuggestions();                                            // the posts about them show what is in there now
+    return true;
 }
+/** Set where savedAnswers is made, further down. Until then there is no post to write again. */
+let followSuggestions = () => {};
 const NOT_SAVED = '❌ Could not save that, so nothing was changed. Try again in a minute, or tell an admin (it is logged).';
 
 // A damaged ledger is set aside while this file loads, before the login: members can
@@ -601,7 +607,8 @@ function autoKey(text, fallbackId) {
 }
 
 // Apply an approved suggestion to the knowledge base in the right category.
-// Returns { ok: true, locator } on success, { ok: false, error } on failure.
+// Returns { ok: true, locator, undo } on success, { ok: false, error } on failure. It is only in memory until saveKnowledge(),
+// and undo() takes it out again.
 //
 // Shape rules:
 //   - custom_facts / opinions stay arrays of { text, added_by, added_at }.
@@ -620,12 +627,12 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
     if (!category || category === 'custom_facts') {
         if (!knowledge.custom_facts) knowledge.custom_facts = [];
         knowledge.custom_facts.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'custom_facts' };
+        return { ok: true, locator: 'custom_facts', undo: () => knowledge.custom_facts.pop() };
     }
     if (category === 'opinions') {
         if (!knowledge.opinions) knowledge.opinions = [];
         knowledge.opinions.push({ text, added_by: credit, added_at: today, source: entrySource });
-        return { ok: true, locator: 'opinions' };
+        return { ok: true, locator: 'opinions', undo: () => knowledge.opinions.pop() };
     }
     if (!KNOWLEDGE_CATEGORIES.has(category)) {
         return { ok: false, error: `Unknown category \`${category}\`. Valid: ${[...KNOWLEDGE_CATEGORIES, 'custom_facts', 'opinions'].join(', ')}` };
@@ -646,7 +653,120 @@ function applyApprovedToKnowledge({ category, key, text, by, suggestionId, sourc
         added_at: today,
         source: entrySource,
     };
-    return { ok: true, locator: `${category}.${finalKey}` };
+    return { ok: true, locator: `${category}.${finalKey}`, undo: () => { delete knowledge[category][finalKey]; } };
+}
+
+// ── What officials do with a suggestion ─────────────────────────────────────
+// `!approve`, `!edit` and `!reject`, and the buttons under the post about it (lib/saved-answers-desk.js). From reading the
+// ledger to saving it nothing waits, so when two officials decide at once, the second one gets `gone`.
+
+/** A pending one, in a ledger of its own to change and save. */
+function pendingSuggestion(id) {
+    const all = loadSuggestions();
+    return { all, record: all.find((s) => s.id === id && s.status === 'pending') };
+}
+
+/** Returns { ok, record, locator }, { gone: true }, { error }, or {} when it could not be saved. Then nothing was changed, and it can be tried again. */
+async function approveSuggestion({ id, category, key, overrideText, by, guild }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    const finalText = overrideText || record.text;
+    const finalCategory = category || record.proposed_category || 'custom_facts';
+    const result = applyApprovedToKnowledge({
+        category: finalCategory,
+        key: key || record.proposed_key || null,
+        text: finalText,
+        by: record.by,
+        suggestionId: record.id,
+        source: record.source || 'suggestion',
+    });
+    if (!result.ok) return { error: result.error };
+
+    record.status = 'approved';
+    record.reviewed_by = by.username;
+    record.reviewed_at = new Date().toISOString();
+    // Durable approver attribution (id + name), matching the
+    // backfill so every approval records contributor AND approver.
+    record.approvedBy = by.id;
+    record.approvedByName = by.username;
+    record.approved_category = finalCategory;
+    record.approved_locator = result.locator;
+    if (overrideText) {
+        if (!record.original_text) record.original_text = record.text;
+        record.text = finalText;
+        record.edited_by = by.username + ' (at approval)';
+        record.edited_at = record.reviewed_at;
+    }
+
+    // The ledger first. The other way round the fact was in while the suggestion still waited, and the next press added it again.
+    if (!saveSuggestions(all)) { result.undo(); return {}; }
+    saveKnowledge();
+
+    // Check if the contributor earned a tier upgrade. Reconcile
+    // afterwards as a safety net: if the grant above failed for any
+    // reason, this catches it instead of losing the rank silently.
+    if (record.userId && guild) {
+        await checkTierUpgrade(guild, record.userId, record.by);
+        reconcileContributorRoles(guild, { reason: 'post-approval' })
+            .catch(e => console.error(`❌ Post-approval reconcile failed: ${e.message}`));
+    }
+
+    // DM the contributor
+    if (record.userId) {
+        try {
+            const contributor = await client.users.fetch(record.userId);
+            const approvedTotal = getApprovedCountForUser(record.userId);
+            const nextTier = CONFIG.roleTiers.find(t => t.threshold > approvedTotal);
+            const progressLine = nextTier
+                ? `You now have **${approvedTotal}** approved suggestion${approvedTotal === 1 ? '' : 's'}. ${nextTier.threshold - approvedTotal} more until **${nextTier.name}**!`
+                : `You now have **${approvedTotal}** approved suggestions. You've reached the highest tier!`;
+            // They did not send this one in themselves.
+            const byOthers = record.source === 'message' && !savedAnswerRules.isOwn(record);
+            const sourceLine = record.source === 'vision'
+                ? '_(spotted from your screenshot — thanks for sharing!)_\n\n'
+                : byOthers ? '_(from a message of yours that was saved for Arch AI)_\n\n' : '';
+            await contributor.send(
+                `✅ **${byOthers ? 'Arch AI has learned something from you!' : 'Your suggestion was approved!'}**\n\n` +
+                sourceLine +
+                `> ${finalText.substring(0, 300)}\n\n` +
+                `Filed under \`${result.locator}\`. This is now part of the bot's knowledge base and will be used to answer questions.\n\n` +
+                `${progressLine}\n\n` +
+                `*Thank you for making the bot smarter for everyone!*`
+            );
+        } catch { /* DMs disabled */ }
+    }
+    return { ok: true, record, locator: result.locator };
+}
+
+function editSuggestion({ id, text, by }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    if (!record.original_text) record.original_text = record.text;
+    record.text = text;
+    record.edited_by = by.username;
+    record.edited_at = new Date().toISOString();
+    return saveSuggestions(all) ? { ok: true, record } : {};
+}
+
+/** `told`: until the member had their private message, or refused it. */
+function rejectSuggestion({ id, reason, by }) {
+    const { all, record } = pendingSuggestion(id);
+    if (!record) return { gone: true };
+    record.status = 'rejected';
+    record.reason = reason;
+    record.reviewed_by = by.username;
+    record.reviewed_at = new Date().toISOString();
+    if (!saveSuggestions(all)) return {};
+    // Whoever did not send it in themselves gets no "no" about it: the bot's message under theirs just goes.
+    const told = !record.userId || (record.source === 'message' && !savedAnswerRules.isOwn(record)) ? null
+        : client.users.fetch(record.userId).then((contributor) => contributor.send(
+            `📝 **Update on your suggestion:**\n\n` +
+            `> ${record.text.substring(0, 300)}\n\n` +
+            `This one wasn't added to the knowledge base.\n` +
+            `**Reason:** ${reason}\n\n` +
+            `Don't be discouraged! You can always send another one with \`!suggest\`. Thank you for helping Arch AI!`
+        )).catch(() => null);                                       // DMs disabled
+    return { ok: true, told };
 }
 
 // ── Members who are not counted ─────────────────────────────────────────────
@@ -2633,6 +2753,46 @@ const menu = createMenu({
     notify: pings,
 });
 
+// "Save for Arch AI" under "Apps", the buttons of the officials under a new suggestion, and what Arch AI could not answer.
+// The rules and texts are in lib/saved-answers.js and lib/open-questions.js, the Discord half in the files with `-desk`. lib/kept-posts.js keeps the posts.
+/** Where everybody can read. The closed ones are named as well, so that opening one for a day changes nothing. */
+function mayBeSavedFrom(channel) {
+    const closed = [...CONFIG.guildHallChannelIds, CONFIG.channels.guildRecruit, CONFIG.channels.leadership, CONFIG.channels.debugLogs, CONFIG.channels.aiData, CONFIG.channels.betaTesting, CONFIG.channels.trap];
+    if (!channel.guild || channel.type === 12 || closed.includes(channel.id) || closed.includes(channel.parentId)) return false;
+    return Boolean(channel.permissionsFor(channel.guild.roles.everyone)?.has('ViewChannel'));
+}
+const savedAnswers = createSavedAnswers({
+    client,
+    state: stateStore.loadState('saved-answers', null),
+    save: (state) => stateStore.saveState('saved-answers', state),
+    questions: { state: stateStore.loadState('open-questions', null), save: (state) => stateStore.saveState('open-questions', state) },
+    ledger: { load: loadSuggestions, save: saveSuggestions, nextId: nextSuggestionId },
+    server: () => home.of(client)?.id || home.id,
+    officialIds,
+    toOfficials: sendToOfficials,
+    access: hasAIAccess,
+    roleName: CONFIG.roleTiers[0].name,
+    askChannelId: CONFIG.channels.archAi,
+    limit: canSuggest,
+    countOne: recordSuggestion,
+    isOpen: mayBeSavedFrom,
+    isHere: (userId) => home.of(client).members.fetch(userId).then(() => true, (e) => { if (e.code === 10007 || e.code === 10013) return false; throw e; }),
+    isForgotten,
+    categories: () => [...KNOWLEDGE_CATEGORIES],
+    mayDecide: isModerator,
+    // The line for the log is sent first, and Discord waits only 3 seconds for an answer.
+    deny: async (i, cmd) => { await i.deferReply(whisper({})); return denyAndLog({ author: i.user, channel: { id: i.channelId }, reply: (p) => i.editReply(p) }, cmd, MOD_ROLES_TEXT); },
+    approve: approveSuggestion,
+    edit: editSuggestion,
+    reject: rejectSuggestion,
+});
+followSuggestions = savedAnswers.changed;
+
+function setupSavedAnswers() {
+    setInterval(savedAnswers.tick, 60 * 1000);
+    savedAnswers.tick();
+}
+
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
 // The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
 // The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
@@ -2646,10 +2806,11 @@ const DESKS = {
     'gw:': giveaways,
     'mn:': menu,
     'pr:': pings,
+    'sa:': savedAnswers,
 };
 
 // Discord's own commands (lib/app-commands.js). Each feature brings its own list.
-const appCommands = createAppCommands({ commands: [...menu.commands, ...pings.commands] });
+const appCommands = createAppCommands({ commands: [...menu.commands, ...pings.commands, savedAnswers.command] });
 
 client.on('interactionCreate', home.only((i) => i.guildId, (i) => (appCommands.handles(i) ? appCommands.run(i) : DESKS[String(i.customId).slice(0, 3)]?.interaction(i))));
 
@@ -2893,7 +3054,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -2909,6 +3070,7 @@ const forgetDesk = createForgetDesk({
         'trap-channel': trapChannel.replace,
         quiz: quiz.replace,
         giveaway: giveaways.replace,
+        'open-questions': savedAnswers.questions.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -3645,17 +3807,19 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const check = canSuggest(message.author.id);
                 if (!check.ok) return message.reply(`⏳ ${check.reason}`);
                 const suggestions = loadSuggestions();
-                suggestions.push({
-                    id: nextSuggestionId(suggestions),
+                const suggestionId = nextSuggestionId(suggestions);
+                const suggestion = {
+                    id: suggestionId,
                     text: argText,
                     by: message.author.username,
                     userId: message.author.id,
                     at: new Date().toISOString(),
                     status: 'pending',
-                });
+                };
+                suggestions.push(suggestion);
                 if (!saveSuggestions(suggestions)) return message.reply('❌ Could not save your suggestion — nothing was recorded. Try again in a minute, or tell an admin (it is logged).');
                 recordSuggestion(message.author.id);
-                await sendToOfficials({ content: `💡 **New suggestion** from ${message.author.username}:\n> ${argText.substring(0, 500)}` });
+                await savedAnswers.ask([suggestion]);
                 return message.reply('💡 Thanks! Your suggestion has been submitted for admin review.');
             }
 
@@ -3690,6 +3854,8 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const list = pending.slice(-15).map(s => {
                     const badges = [];
                     if (s.source === 'vision') badges.push('📸');
+                    if (s.source === 'message') badges.push('💾');
+                    if (s.source === 'question') badges.push('🙋');
                     if (s.confidence) badges.push(s.confidence);
                     if (s.proposed_category) badges.push(`→ ${s.proposed_category}${s.proposed_key ? '.' + s.proposed_key : ''}`);
                     if (s.edited_by) badges.push(`✏️ edited by ${s.edited_by}`);
@@ -3713,14 +3879,10 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!editId || !newText || newText.length < 10) {
                     return message.reply('Usage: `!edit <#> <new text>` — replaces the suggestion text in place (min 10 chars). Useful for fixing OCR errors before approval.');
                 }
-                const editSugs = loadSuggestions();
-                const editTarget = editSugs.find(s => s.id === editId && s.status === 'pending');
-                if (!editTarget) return message.reply(`❌ No pending suggestion #${editId}. Use \`!suggestions\` to see the queue.`);
-                if (!editTarget.original_text) editTarget.original_text = editTarget.text;
-                editTarget.text = newText;
-                editTarget.edited_by = message.author.username;
-                editTarget.edited_at = new Date().toISOString();
-                if (!saveSuggestions(editSugs)) return message.reply(NOT_SAVED);
+                const edited = editSuggestion({ id: editId, text: newText, by: message.author });
+                if (edited.gone) return message.reply(`❌ No pending suggestion #${editId}. Use \`!suggestions\` to see the queue.`);
+                if (!edited.ok) return message.reply(NOT_SAVED);
+                const editTarget = edited.record;
                 return message.reply(
                     `✏️ Suggestion #${editId} updated.\n` +
                     `**Was:** ${editTarget.original_text.substring(0, 180)}\n` +
@@ -3738,82 +3900,15 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 if (!args.id || Number.isNaN(args.id)) {
                     return message.reply('Usage: `!approve <#> [category] [key] [| override text]`\nExamples:\n`!approve 5` — files into custom_facts\n`!approve 5 runes frostshard_rune` — files into knowledge.runes.frostshard_rune\n`!approve 5 weapons | Cleaned up text` — categorize + override the text in one shot');
                 }
-                const suggestions = loadSuggestions();
-                const target = suggestions.find(s => s.id === args.id && s.status === 'pending');
-                if (!target) return message.reply(`❌ No pending suggestion #${args.id}. Use \`!suggestions\` to see the queue.`);
-
-                const finalText = args.overrideText || target.text;
-                const finalCategory = args.category || target.proposed_category || 'custom_facts';
-                const finalKey = args.key || target.proposed_key || null;
-
-                const result = applyApprovedToKnowledge({
-                    category: finalCategory,
-                    key: finalKey,
-                    text: finalText,
-                    by: target.by,
-                    suggestionId: target.id,
-                    source: target.source || 'suggestion',
-                });
-                if (!result.ok) {
-                    return message.reply(`❌ ${result.error}`);
-                }
-
-                target.status = 'approved';
-                target.reviewed_by = message.author.username;
-                target.reviewed_at = new Date().toISOString();
-                // Durable approver attribution (id + name), matching the
-                // backfill so every approval records contributor AND approver.
-                target.approvedBy = message.author.id;
-                target.approvedByName = message.author.username;
-                target.approved_category = finalCategory;
-                target.approved_locator = result.locator;
-                if (args.overrideText) {
-                    if (!target.original_text) target.original_text = target.text;
-                    target.text = finalText;
-                    target.edited_by = message.author.username + ' (at approval)';
-                    target.edited_at = target.reviewed_at;
-                }
-
-                saveKnowledge();
-                if (!saveSuggestions(suggestions)) await message.reply('⚠️ The knowledge entry was saved, but the suggestions ledger write failed — the contributor credit may be missing. Do NOT re-approve; an admin should check the data volume and run `!reconcile`. It is logged.');
-
-                // Check if the contributor earned a tier upgrade. Reconcile
-                // afterwards as a safety net: if the grant above failed for any
-                // reason, this catches it instead of losing the rank silently.
-                if (target.userId && message.guild) {
-                    await checkTierUpgrade(message.guild, target.userId, target.by);
-                    reconcileContributorRoles(message.guild, { reason: 'post-approval' })
-                        .catch(e => console.error(`❌ Post-approval reconcile failed: ${e.message}`));
-                }
-
-                // DM the contributor
-                if (target.userId) {
-                    try {
-                        const contributor = await client.users.fetch(target.userId);
-                        const approvedTotal = getApprovedCountForUser(target.userId);
-                        const nextTier = CONFIG.roleTiers.find(t => t.threshold > approvedTotal);
-                        const progressLine = nextTier
-                            ? `You now have **${approvedTotal}** approved suggestion${approvedTotal === 1 ? '' : 's'}. ${nextTier.threshold - approvedTotal} more until **${nextTier.name}**!`
-                            : `You now have **${approvedTotal}** approved suggestions. You've reached the highest tier!`;
-                        const sourceLine = target.source === 'vision'
-                            ? '_(spotted from your screenshot — thanks for sharing!)_\n\n'
-                            : '';
-                        await contributor.send(
-                            `✅ **Your suggestion was approved!**\n\n` +
-                            sourceLine +
-                            `> ${finalText.substring(0, 300)}\n\n` +
-                            `Filed under \`${result.locator}\`. This is now part of the bot's knowledge base and will be used to answer questions.\n\n` +
-                            `${progressLine}\n\n` +
-                            `*Thank you for making the bot smarter for everyone!*`
-                        );
-                    } catch { /* DMs disabled */ }
-                }
-
+                const approved = await approveSuggestion({ ...args, by: message.author, guild: message.guild });
+                if (approved.gone) return message.reply(`❌ No pending suggestion #${args.id}. Use \`!suggestions\` to see the queue.`);
+                if (!approved.ok) return message.reply(approved.error ? `❌ ${approved.error}` : NOT_SAVED);
+                const { record: target, locator } = approved;
                 const approvedCount = getApprovedCountForUser(target.userId);
                 const overrideNote = args.overrideText ? ' *(text overridden at approval)*' : '';
                 return message.reply(
-                    `✅ Suggestion #${args.id} approved and filed under \`${result.locator}\`!${overrideNote}\n` +
-                    `> ${finalText.substring(0, 200)}\n` +
+                    `✅ Suggestion #${args.id} approved and filed under \`${locator}\`!${overrideNote}\n` +
+                    `> ${target.text.substring(0, 200)}\n` +
                     `**${countFacts()}** facts total. (${target.by} now has ${approvedCount} approved)`
                 );
             }
@@ -3821,33 +3916,19 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             case 'reject': {
                 if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
                 if (recordDesk.isRecordId(argText)) return recordDesk.reject(message, argText);
-                const rejSuggestions = loadSuggestions();
                 const parts = argText.split(/\s+/);
                 const rejectId = parseInt(parts[0], 10);
-                const reason = parts.slice(1).join(' ') || 'No reason given';
-                const rejTarget = rejSuggestions.find(s => s.id === rejectId && s.status === 'pending');
-                if (!rejTarget) return message.reply(`❌ No pending suggestion #${rejectId}. Use \`!suggestions\` to see the queue.`);
-                rejTarget.status = 'rejected';
-                rejTarget.reason = reason;
-                rejTarget.reviewed_by = message.author.username;
-                rejTarget.reviewed_at = new Date().toISOString();
-                if (!saveSuggestions(rejSuggestions)) return message.reply(NOT_SAVED);
-
-                // DM the contributor about the rejection
-                if (rejTarget.userId) {
-                    try {
-                        const contributor = await client.users.fetch(rejTarget.userId);
-                        await contributor.send(
-                            `📝 **Update on your suggestion:**\n\n` +
-                            `> ${rejTarget.text.substring(0, 300)}\n\n` +
-                            `This one wasn't added to the knowledge base.\n` +
-                            `**Reason:** ${reason}\n\n` +
-                            `Don't be discouraged — your contributions matter! Feel free to submit again with \`!suggest\`.`
-                        );
-                    } catch { /* DMs disabled */ }
-                }
-
+                const reason = parts.slice(1).join(' ') || savedAnswerRules.NO_REASON;
+                const rejected = rejectSuggestion({ id: rejectId, reason, by: message.author });
+                if (rejected.gone) return message.reply(`❌ No pending suggestion #${rejectId}. Use \`!suggestions\` to see the queue.`);
+                if (!rejected.ok) return message.reply(NOT_SAVED);
+                await rejected.told;
                 return message.reply(`🗑️ Suggestion #${rejectId} rejected. Reason: ${reason}`);
+            }
+
+            case 'questions': {
+                if (!isModerator(message.member)) return denyAndLog(message, cmd, MOD_ROLES_TEXT);
+                return savedAnswers.questions.command(message, argText);
             }
 
             case 'verify':
@@ -4149,16 +4230,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                     answer +
                     `\n\n📸 *I noticed ${queuedCandidates.length} thing${queuedCandidates.length === 1 ? '' : 's'} ` +
                     `I don't have on file yet — queued for admin review:* "${sample}"${more}`;
-                // Tell the officials that the queue grew.
-                const adminLines = queuedCandidates.map(c =>
-                    `  • #${c.id} [${c.confidence}] ${c.proposed_category ? `→ \`${c.proposed_category}.${c.proposed_key || 'auto'}\` ` : ''}${c.text.slice(0, 200)}`
-                ).join('\n');
-                await sendToOfficials({
-                    content:
-                        `📸 **New vision candidates** from ${message.author.username} (screenshot review queue):\n` +
-                        adminLines +
-                        `\nUse \`!suggestions\`, \`!edit <#> <text>\`, \`!approve <#> [category] [key]\`, or \`!reject <#>\`.`,
-                });
+                // Tell the officials that the queue grew. A post has room for the buttons of five.
+                const { atOnce } = savedAnswerRules.LIMITS;
+                for (let k = 0; k < queuedCandidates.length; k += atOnce) await savedAnswers.ask(queuedCandidates.slice(k, k + atOnce));
             }
         }
 
@@ -4174,6 +4248,9 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             .setFooter({ text: footerText });
 
         const reply = await message.reply({ embeds: [embed] });
+
+        // An answer that says "I don't know" puts the question on the list for the officials. Without who asked, and only words: a question about a picture means nothing without it.
+        if (!archAiIntake.extractImageUrls(message).length && !isForgotten(message.author.id)) savedAnswers.questions.answered(message.content, answer);
 
         // Add feedback reactions
         await reply.react('👍');
@@ -4330,6 +4407,7 @@ client.once('clientReady', async () => {
     trapChannel.start();
     setupGiveaways();
     menu.start();
+    setupSavedAnswers();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

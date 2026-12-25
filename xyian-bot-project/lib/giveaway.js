@@ -235,7 +235,7 @@ function openBox(g, { preview } = {}) {
     const pings = onPost(g.bell);                                              // this adds a second button, so the small print has to say which one is meant
     return box(
         words(`## 🎁 ${g.prize}\n🏆 **${some(g.winners, 'winner')}**\n${whoLine(g.who)}\n⏰ Ends ${stamp(g.closesAt, 'F')} (${stamp(g.closesAt, 'R')})\n${enteredLine(g.entries.length)}`),
-        words(`${small(`Press ${g.bell ? '**Enter** to take part' : 'the button to enter'}. Press it again if you want your entry back.`,
+        words(`${small(`Press ${g.bell ? 'the button **Enter** to take part' : 'the button to enter'}. Press it again if you want your entry back.`,
             `XY Elder draws the winners, and everybody has the same chance. ${g.test ? 'In a test, whoever started it can win too.' : 'Whoever started this giveaway cannot win it.'}`)}${pings.line}${note(g)}`),
         row(button(g.id, 'enter', 'Enter', 3, { emoji: { name: '🎉' }, ...(preview ? { disabled: true } : {}) }), ...pings.buttons),
     );

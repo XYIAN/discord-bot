@@ -19,7 +19,8 @@ better structured — worth copying *decisions* from, not its architecture.
 - **`CHANGELOG.md` is the version source**, not package.json — the opposite of
   the Tempest bot. `lib/changelog.js` parses it; a release is a new
   `## [x.y.z]` section. Entries may be prose OR bullets (v3.18.1 shipped
-  nothing to #changelog because the parser only understood bullets).
+  nothing to #changelog because the parser only understood bullets). A start looks for exactly its own version among
+  the last 100 messages there, only in posts of the bot (`isPosted()`).
 - **Only `screenshots/` directories are gitignored** — `*.png` / `*.jpg` are
   NOT (checked with `git check-ignore`, 2026-09-28). Put every image under a
   `screenshots/` folder and `git add` files by name, never `-A`. The one exception is
@@ -228,13 +229,28 @@ for a test and not as Kyle, except with an account made for testing.
   Discord half): `!executeorder66` is a secret of the owner. For everybody else it has to stay
   a word the bot does not know: it is looked at before the `switch`, so no `denyAndLog()`, no
   entry in `GENERAL_OK`, and its name in no `console` line (those reach #debug-logs) and never
-  in `CHANGELOG.md` (that is posted). `!help` names it only to the owner, and only in
-  #debug-logs and #beta-testing: the channels of the guild are hidden from @everyone too, and
-  the whole guild reads them. It is one line at the end of the field "Owner only". Everybody sees that
-  field, so never put the line there without `helpNamesGameNight()`. The bot finds a lost poll by its
+  in `CHANGELOG.md` (that is posted). `!help` never names it. Its section
+  "Owner" does, as the last line, and only as a whisper to the owner (`helpSections({ isOwner })` in bot.js); the tests press every
+  section as everybody else. The bot finds a lost poll by its
   question and a lost result by `OVER` and the link, so do not change those words while a poll is open.
   Its file says nothing about a member: not who typed the command, and the bot never asks Discord who
   voted. That is why `!forget` has nothing to do there. Off until `!executeorder66 on`.
+- **One tap** (v3.62.0; all of it, with the reasons, in `xyian-bot-project/docs/ONE-TAP.md`: read the part you change). Members
+  tap, officials type: something new for members gets a button or a / command (`lib/app-commands.js`), not a `!` command.
+  - **Menu and `!help`** (`lib/menu.js`, `lib/menu-desk.js`, `lib/help.js`): a new command is one line in the section of those who may
+    use it, or `test/help.test.js` fails. Nothing in `panel()` may change by itself, or every start edits every standing post.
+    `helpSections({ isOwner: true })` only for a press by the owner: that section has the secret line.
+  - **Rank card** (`lib/rank-card.js`, `lib/rank-card-draw.js`, `lib/draw-apart.js`): the server has no font, so the letters are cut out
+    of a picture. Everything that draws goes through the one queue of `draw-apart.js`, in a process of its own. Post it with
+    `postCard()`: when there is no card, or Discord refuses it, the answer in words goes out.
+  - **Pings** (`lib/ping-roles.js`, `lib/ping-roles-desk.js`): roles found by their name, nothing saved. A role with any right is never given
+    out. A post asks `pings.bell(kind)` right before its FIRST send; an edit never pings. The button "Pings" is never the first one on a post.
+    "Game Night Pings" does not exist before the first game night poll, because its switch would give the surprise away.
+  - **Suggestions** (`lib/saved-answers.js`, `lib/saved-answers-desk.js`, `lib/kept-posts.js`): the ledger is the truth, the posts follow it.
+    Never write `data/suggestions.json` past `saveSuggestions()`. No `await` between reading and saving it. A post knows its
+    suggestion by number AND time (`refOf()`).
+  - **What Arch AI could not answer** (`lib/open-questions.js`): read from the words of its own answer. Whoever changes how the prompt
+    says "I don't know" has to measure it again. Never save who asked or where.
 - **Picture vote** (`lib/picture-vote.js` rules and texts, `lib/picture-vote-desk.js`
   the Discord half): `!picvote new` with pictures attached opens a setup panel,
   `!picvote start` posts a plain one at once, from one line. Its buttons, menus and text

@@ -53,6 +53,12 @@ test('everything that `!help` of v3.61.1 named is still there', () => {
     const text = Object.values(all(FULL)).flatMap(linesOf).join('\n');
     assert.deepStrictEqual(before.filter((command) => !text.includes(`\`!${command}`)), []);
 });
+test('what is for a message, under "Apps", has no command to type, so its line says how to get there', () => {
+    const { ai, officials } = all(FULL);
+    assert.match(linesOf(ai).join('\n'), /Hold their message .*\*\*Apps\*\*, then \*\*Save for Arch AI\*\*/);
+    assert.match(linesOf(officials).join('\n'), /`!questions`: What Arch AI could not answer/);
+    assert.ok(bot.includes('savedAnswers.command'), 'the command is in the list of createAppCommands');
+});
 test('what only the owner can do is in no other section, and neither is what only officials can', () => {
     const { members, ai, contributors, officials, owner } = Object.fromEntries(Object.entries(all(FULL)).map(([key, s]) => [key, linesOf(s).join('\n')]));
     for (const command of ['!ai on', '!post-changelog', '!forget', '!events', '!quiz on', '!achievements rebuild']) {

@@ -5,13 +5,15 @@
 //
 //   node xyian-bot-project/scripts/create-ping-roles.js --dry     # changes nothing
 //   node xyian-bot-project/scripts/create-ping-roles.js
+//   node xyian-bot-project/scripts/create-ping-roles.js --without game     # leaves that one out for now
 //
 // They can do nothing, have no color, are not shown separately, and members cannot ping them: only the bot
 // does. Discord puts a new role at the bottom of the list, right above @everyone, and that is where they
 // belong, so nothing is moved. A role that is there already stays as it is. When it is not as it should be,
 // the script says so and ends with an error, because the bot gives no role to anybody that can do something.
 //
-// The bot finds them by name, so it needs no restart. As long as one is missing, there are no pings for it.
+// The bot finds them by name, so it needs no restart. As long as one is missing, there are no pings for it, and members do not see its
+// switch. That is what `--without` is for: the switch "Game night" would tell everybody about the owner's surprise (lib/game-night.js).
 
 const path = require('path');
 const { PermissionFlagsBits: P } = require('discord.js');
@@ -38,8 +40,9 @@ function wrongWith(role, roles, channels) {
 }
 
 async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch, log = console.log }) {
-    const strange = argv.find((a) => a !== '--dry');
-    if (strange) throw new Error(`"${strange}" is not understood. There is only --dry`);
+    const without = argv.filter((a, i) => argv[i - 1] === '--without'), ids = KINDS.map((k) => k.id);
+    const strange = argv.find((a, i) => a !== '--dry' && a !== '--without' && argv[i - 1] !== '--without') || without.find((id) => !ids.includes(id)) || (argv.at(-1) === '--without' && '--without');
+    if (strange) throw new Error(`"${strange}" is not understood. There is --dry, and --without with one of: ${ids.join(', ')}`);
     if (!token) throw new Error('DISCORD_TOKEN is not set (.env or environment)');
     const dry = argv.includes('--dry');
 
@@ -57,17 +60,18 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     const rolesOf = () => api('GET', `/guilds/${guildId}/roles`);
 
     let roles = await rolesOf();
-    for (const { role: name, about } of KINDS) {
+    for (const { id, role: name, about } of KINDS) {
         if (roles.some((r) => r.name === name)) { log(`✓ ${name} is there`); continue; }
+        if (without.includes(id)) { log(`– ${name} is left out`); continue; }
         log(`${dry ? '[dry] would make' : 'making'} ${name}: ${about}`);
         if (!dry) await api('POST', `/guilds/${guildId}/roles`, { name, permissions: '0', color: 0, hoist: false, mentionable: false });
     }
     if (!dry) roles = await rolesOf();                                          // what Discord has now, not what was asked for
 
     const channels = await api('GET', `/guilds/${guildId}/channels`);
-    const problems = KINDS.flatMap(({ role: name }) => {
+    const problems = KINDS.flatMap(({ id, role: name }) => {
         const same = roles.filter((r) => r.name === name);
-        if (!same.length) return dry ? [] : [`${name} does not exist`];
+        if (!same.length) return dry || without.includes(id) ? [] : [`${name} does not exist`];
         return [...(same.length > 1 ? [`there are ${same.length} roles called ${name}`] : []), ...same.flatMap((r) => wrongWith(r, roles, channels).map((what) => `${name}: ${what}`))];
     });
     const me = await api('GET', '/users/@me'), mine = (await api('GET', `/guilds/${guildId}/members/${me.id}`)).roles;
@@ -76,7 +80,7 @@ async function create(argv, { token, guildId = home.id, fetch = globalThis.fetch
     if (!can(P.ManageRoles)) problems.push('the bot has no "Manage Roles", so it cannot give them to anybody');
     if (!can(P.MentionEveryone)) problems.push('the bot has no "Mention @everyone, @here and All Roles", so its posts do not ping them');
     if (problems.length) throw new Error(`Not as it should be:\n${problems.map((p) => `  • ${p}`).join('\n')}`);
-    log(dry ? 'Nothing was changed. Without --dry it is done.' : '✅ All roles are there, and the bot can give and ping them');
+    log(dry ? 'Nothing was changed. Without --dry it is done.' : `✅ All roles are there${without.length ? `, without ${without.join(', ')}` : ''}, and the bot can give and ping them`);
 }
 
 if (require.main === module) {
