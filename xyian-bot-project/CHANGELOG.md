@@ -4,6 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.62.1] - 2026-12-26
+### Before you spend your gems
+- 🏆 **Treasure Rush has a 2nd and a 3rd page.** Many players miss them, so Arch AI tells you now. It is in the guide in #gem-spending too. Thank you to the members who shared this!
+- 🗡️ **Is Gilgamesh worth it?** Ask Arch AI. The short answer from experienced players: only if you can reach 5 stars, because from then on he can stack up to 60% ATK.
+
 ## [3.62.0] - 2026-12-24
 ### Everything is one tap away now
 - 👆 **Type `/menu` and tap what you want:** your rank, your badges, the leaderboard, events in the game, the picture vote or the server records. Only you see the answer.

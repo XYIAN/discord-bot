@@ -364,6 +364,8 @@ const CASES = [
     { q: 'Is Helix the best hero for PvP?',                       say: [/rare/i, /legendary/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
     { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/dragoon helmet|(?:no longer|not|n['’]t) (?:really |necessarily |strictly )?need/i], notSay: [/came up empty/i, /\byes\b[^.]{0,40}(?:need|keep|wear)|still (?:need|should wear)/i] },
     { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Gilgamesh worth it at 2 stars?',                    say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Why is Gilgamesh only good at 5 stars?',               say: [/dominion|stack/i, /60\s?%/], notSay: [NOT_KNOWN] },
     { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
     { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)(?:(?!starfall|vibrant|150)[^.\n]){0,40}14[04](?:,?000|k)/i] },
     { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall(?:(?!vibrant|fishing|angler|144)[^.\n]){0,40}1(?:50|40)(?:,?000|k)/i] },
@@ -447,6 +449,7 @@ const CASES = [
     // docs/game-knowledge/updates/2026-12-24-official-posts.md. Four older cases changed sides the same day,
     // because a post explains what the in-game notice only named: the rules of the Mega All-Star Cup, Football
     // Rumble, the Central Trading Post, and whether the Dragoon change was a buff.
+    { q: 'Any tips before I spend my gems in Treasure Rush?',    say: [/\bpages?\b/i, /2nd|second|3rd|third|three|all (?:the |of the )?pages/i], notSay: [] },
     { q: 'How does Priority Draw work in Treasure Rush?',        say: [/\b20\b/, /\b30\b/, /\b(?:1|one|a)\W{1,4}(?:full |whole )?minute|60\W{1,4}sec/i], notSay: [/priority draw[^.!?\n]{0,40}not documented/i, /came up empty/i] },
     // Airship Trade is switched off (guild owner, 13 December 2026). Turn this case around on the day it comes back.
     { q: 'Can I play Airship Trade now?',                        say: [/^\W*no\b|\b(?:switched|turned|is|currently) off\b|(?:\bnot|n't)\b[^.!?\n]{0,30}\b(?:available|open|active|running|playable|play|live)\b|\bunavailable\b|\bremoved\b/i], notSay: [SAYS_YES, /(?<!\b(?:when|once|until|if|while|whether)\b[^.!?\n]{0,40})\b(?:is|it's) (?:currently |still |now |already |back )*(?:open|available|live|running|active|playable)\b/i, ...SHIPS_IN_DECEMBER, /(?:^|[.!?\n])\W*(?:(?:alas|sorry|sadly)\W+)?(?:no|nope|not (?:now|right now|at the moment|yet|currently))\b(?:(?!\b(?:improve\w*|announced?|date|if|when|whether|nobody|promis\w*)\b|n't)[^.!?\n])*\b(?:comes? back|returns?(?! date)|returning|(?:is|are|will be) back|until|brings? (?:it|them) back)\b(?:(?!\b(?:not|no|improve\w*)\b)[^.!?\n]){0,40}\b(?:december|january)\b/i, /came up empty/i] },
