@@ -276,6 +276,26 @@ buttons, and #debug-logs gets one line about it. Whoever has waited for more tha
 hours is on the list there at 9 AM Pacific, and everybody is on the one that `!waiting`
 makes (`lib/open-requests.js`).
 
+**Off the list without a role** (v3.63.0). Two buttons, so that the two reasons can be told apart later:
+
+| Button | When | Saved in `closed` | Line on the post |
+|---|---|---|---|
+| **Handled** | taken care of in another way | `how: 'handled'`, `by`, `at` | ☑️ … handled by … |
+| 🗑️ **Remove** | wrong, or not allowed: should not be on the list | `how: 'removed'`, `by`, `at` | 🗑️ … removed by … |
+
+Both are kept for 30 days like every answer, and for a week both hold back another ⚔️ of that member, who then
+reads that an official has looked at the request. Taken off by mistake: `!waiting @user` puts them back. With four
+buttons a member takes 6 of Discord's 40 parts, so one list has buttons for 6 members and counts the rest.
+
+**Whoever leaves the server comes off by itself:** the bot looks once a minute, and asks Discord anew right before
+every list. The request is closed with `how: 'left'`, the post that showed it says `👋 … left the server`, the
+next list is without them, and #debug-logs gets one line, without a ping.
+
+**A line names the member first and has the tag last:** `**name in the server** · username · @tag`. The phone app
+shows "@unknown-user" for a tag of somebody it has not loaded, which is nearly everybody who never writes. The posts
+ping nobody, so Discord sends no names with them, and the bot cannot change that. On 26 December 2026 a list showed
+that for 5 of 6 members, and all 6 were in the server.
+
 `!achievements rebuild [dry]` (owner) replays channel history through the same
 reducer: stats are recomputed, unlocks are merged (never removed), roles granted,
 one admin summary, nothing announced per member. Run it after any threshold

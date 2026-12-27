@@ -195,7 +195,10 @@ for a test and not as Kyle, except with an account made for testing.
   `lib/history.js`, shared with the achievements rebuild.
 - **Open requests** (v3.53.0, `lib/open-requests.js` rules and texts,
   `lib/open-requests-desk.js` the Discord half): who pressed ⚔️ to be verified and has no
-  answer yet. Post with buttons, list at 9 AM Pacific, `!waiting`. There is one way to a
+  answer yet. Post with buttons, list at 9 AM Pacific, `!waiting`. Two buttons take a name off without a role, and
+  the difference is what is saved: **Handled** (`handled`, taken care of in another way) and 🗑️ **Remove** (`removed`,
+  wrong or not allowed). Whoever leaves the server is closed as `left` within a minute, with one line in #debug-logs.
+  A line has the name first and the tag last (`who()`): a phone shows "@unknown-user" for a tag it has not loaded. There is one way to a
   Guild Verified role, `giveGuildRole()` in bot.js, in turn for each member: commands go there
   through `requestDesk.verify()`. A role that comes in another way (`!role`, by hand) closes the
   request too, within a minute, but nobody is named for it.

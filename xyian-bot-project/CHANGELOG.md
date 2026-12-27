@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.63.0] - 2026-12-26
+### The list of who waits to be verified is easier to read
+- 🛡️ **Officials: every name on the list has a fourth button, 🗑️ Remove.** Press it when somebody is on the list by mistake or should not be verified. **Handled** stays for everything that was taken care of in another way. The post then says which one it was, and who pressed it.
+- 📱 **The name comes first now.** On a phone the list often showed "@unknown-user". That was the app, not the member: everybody on it was still here. Now each line starts with the name.
+- 👋 **Whoever leaves the server comes off the list by itself,** as before. The bot now leaves a line about it in #debug-logs.
+
 ## [3.62.0] - 2026-12-24
 ### Everything is one tap away now
 - 👆 **Type `/menu` and tap what you want:** your rank, your badges, the leaderboard, events in the game, the picture vote or the server records. Only you see the answer.
