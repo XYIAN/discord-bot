@@ -488,7 +488,7 @@ test('two members at the same moment: both lines are on the list in the end', as
 /** Nothing has changed: no role, no word to the member, and everybody can still press. */
 function stillOpen(userId) {
     assert.ok(!requestOf(userId).closed, 'the request is closed');
-    for (const post of [theList(), postAbout(userId)]) assert.strictEqual(buttonsFor(post, userId).length, 3);
+    for (const post of [theList(), postAbout(userId)]) assert.strictEqual(buttonsFor(post, userId).length, 4);
     assert.strictEqual(toMember(userId).length, 1);
 }
 test('somebody without the right presses: only they hear it, the log has it, nothing happens', async () => {
@@ -497,9 +497,9 @@ test('somebody without the right presses: only they hear it, the log has it, not
     await quiet();
     assert.deepStrictEqual(rolesGiven(), []);
     stillOpen('31');
-    assert.strictEqual(whispers('33').length, 3);
+    assert.strictEqual(whispers('33').length, 4);
     assert.match(whispers('33')[0], /^❌ These buttons are for \*\*Moderator\*\*, /);
-    assert.deepStrictEqual(logLines().filter((l) => /Denied/.test(l)).map((l) => /`!(\w+)`/.exec(l)[1]), ['newxy', 'newpxy', 'waiting']);
+    assert.deepStrictEqual(logLines().filter((l) => /Denied/.test(l)).map((l) => /`!(\w+)`/.exec(l)[1]), ['newxy', 'newpxy', 'waiting', 'waiting']);
 });
 test('a press from a private chat, where there is no server and no member, does nothing', async () => {
     await morning();
@@ -584,7 +584,7 @@ test('a post cannot be changed at first: the role counts, and the post follows',
     press(AMY, theList(), '31', 'XYIAN');
     await quiet();
     assert.deepStrictEqual(people['31'], [XYIAN]);
-    assert.strictEqual(buttonsFor(theList(), '31').length, 3);
+    assert.strictEqual(buttonsFor(theList(), '31').length, 4);
     press(BOB, theList(), '31', 'XYIAN');
     await quiet();
     assert.match(whispers(BOB).join(), /was faster/, 'whoever presses the old button hears it');
@@ -612,7 +612,7 @@ test('stopped between the role and the posts: after the start both posts are rig
     await quiet();
     before = () => {};
     await restart();
-    for (const post of [theList(), postAbout('31')]) assert.match(lineOn(post, '31'), /`m31`\): \*\*XYIAN Guild Verified\*\*, by <@71>/);
+    for (const post of [theList(), postAbout('31')]) assert.match(lineOn(post, '31'), /`m31` · <@31>: \*\*XYIAN Guild Verified\*\*, by <@71>/);
 });
 test('the list went out, but the answer got lost or the bot was stopped: no second one, and its buttons work', async () => {
     for (const how of ['lost', 'stopped']) {
@@ -856,7 +856,7 @@ test('"Handled", and then they had the role and lost it, or left and came back: 
         await restart();
         await sword('31', saved['welcome-dm-messages'].filter(([, { userId }]) => userId === '31').at(-1)[0]);
         assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm(), how);
-        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3, how);
+        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 4, how);
         assert.match(JSON.stringify(saved['open-requests'].requests[0].closed), /"how":"handled".*"by":"71"/, 'who answered the first one is still known');
     }
 });

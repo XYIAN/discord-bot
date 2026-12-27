@@ -1246,7 +1246,7 @@ test('a giveaway that is cancelled, or never got its result, keeps nothing of wh
 test('officials who have to tell the winners read their names too, also after a restart: the app does not show everybody it is asked to tag', async () => {
     const w = await stuck('send', 'Skin | 2 | 1 hour | pxy'), { winners } = w.one().rounds[0];
     for (const id of many(4)) w.names.set(id, [`user_${id}`, 'In the server']);
-    const names = `<@${winners[0]}> (\`user_${winners[0]}\`) and <@${winners[1]}> (\`user_${winners[1]}\`).`;
+    const names = `\`user_${winners[0]}\` · <@${winners[0]}> and \`user_${winners[1]}\` · <@${winners[1]}>.`;
     w.alive.yes = false; w.timers = []; w.start(); await w.tick();              // a restart, and it still may not post
     assert.strictEqual(w.results().length, 0);
     const heard = await w.type(BOSS, 'cancel 1 real');
@@ -1255,11 +1255,11 @@ test('officials who have to tell the winners read their names too, also after a 
 
     const x = await stuck('send'), [winner] = x.one().rounds[0].winners; x.names.set(winner, ['ana_x', 'ana_x']);
     for (let d = 0; d < 8; d++) await x.pass(DAY);
-    assert.ok(x.reports.at(-1).line.includes(`<@${winner}> (\`ana_x\`)`), x.reports.at(-1).line);
+    assert.ok(x.reports.at(-1).line.includes(`\`ana_x\` · <@${winner}>`), x.reports.at(-1).line);
 
     const y = world(); y.join([], '1'); y.names.set('1', ['ana_x', 'Ana']); const g = await y.open('Skin | 1 | 1 hour'); await y.enter(g, '1');
     y.next('send', () => { y.lostChannels.add('c'); return NO_CHANNEL(); });
-    assert.match(await y.type(BOSS, 'end 1 real', { channel: 'd' }), /Please tell the winner: <@1> \(`Ana` · `ana_x`\)\./);
+    assert.match(await y.type(BOSS, 'end 1 real', { channel: 'd' }), /Please tell the winner: \*\*Ana\*\* · `ana_x` · <@1>\./);
 });
 test('20 winners with the longest names: what the officials read still fits, and names everybody', () => {
     const ids = Array.from({ length: 20 }, (_, k) => '7'.repeat(17) + String(100 + k)), nameOf = (id) => [`${id.slice(-3)}${'u'.repeat(29)}`, 'N'.repeat(32)];
