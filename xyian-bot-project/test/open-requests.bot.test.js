@@ -566,6 +566,7 @@ test('the member is gone: the official hears it, and the request closes by itsel
     press(AMY, theList(), '31', 'XYIAN');
     await quiet();
     assert.deepStrictEqual(whispers(AMY), [R.text.left({ userId: '31' })]);
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m31` · <@31> left the server, so they are off the list.']);
     assert.strictEqual(lineOn(theList(), '31'), '👋 `m31` · <@31> left the server');
     assert.deepStrictEqual(buttons(postAbout('31')), []);
 });
@@ -825,7 +826,24 @@ test('somebody left before 9: the list of that morning is made without them', as
     await minute(); await minute();
     assert.deepStrictEqual(waitingOn(theList()), ['31']);
     assert.ok(!words(theList()).includes('<@32>'));
-    assert.strictEqual(logLines().filter((l) => l.includes('Verification list')).length, 1);
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m32` · <@32> left the server, so they are off the list.'], 'with the name');
+});
+test('somebody left while the bot was away, and it never saw them: the line in #debug-logs still has the name', async () => {
+    await morning();
+    delete people['32'];
+    await restart();
+    await minute();
+    assert.strictEqual(requestOf('32').closed.how, 'left');
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m32` · <@32> left the server, so they are off the list.']);
+});
+test('somebody who was taken off with "Handled" or "Remove" leaves: no line, because they were on no list', async () => {
+    await morning();
+    press(AMY, theList(), '31', 'Handled'); press(AMY, theList(), '32', 'Remove');
+    await quiet();
+    await leaves('31'); await leaves('32');
+    await minute(); await minute();
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), []);
+    assert.deepStrictEqual([requestOf('31').closed.how, requestOf('32').closed.how], ['handled', 'removed']);
 });
 test('"Handled", and they press again: for a week they hear that an official has looked at it, not that somebody still has it', async () => {
     await fresh({ 31: [] });

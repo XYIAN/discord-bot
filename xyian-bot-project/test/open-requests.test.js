@@ -288,8 +288,11 @@ test('the name comes first and the tag last, because a phone shows "@unknown-use
     assert.strictEqual(R.who('31', ['m31', 'Ice Queen']), '**Ice Queen** · `m31` · <@31>');
     assert.strictEqual(R.who('31', ['m31']), '`m31` · <@31>');
     assert.strictEqual(R.who('31', null), '<@31>', 'nothing is known but the id');
-    assert.strictEqual(R.who('31', ['m31', '**x** [a](http://b) `c` <@&9> _d_']), '**\\*\\*x\\*\\* \\[a\\](http://b) \\`c\\` \\<@&9\\> \\_d\\_** · `m31` · <@31>', 'a name is text, whatever is in it');
+    assert.strictEqual(R.who('31', ['m31', '**x** [a](http://b) `c` <@&9> _d_']), '**\\*\\*x\\*\\* \\[a\\](http:\u200b//b) \\`c\\` \\<@&9\\> \\_d\\_** · `m31` · <@31>', 'a name is text, whatever is in it');
     assert.strictEqual(R.who('31', ['a`b']), "`a'b` · <@31>");
+    assert.strictEqual(R.who('31', ['m31', 'see https://x.example']), '**see https:\u200b//x.example** · `m31` · <@31>', 'an address in a name is no link');
+    assert.strictEqual(R.tagWithNames('31', ['m31', 'Ice `Queen`']), "<@31> (`Ice 'Queen'` · `m31`)", 'the giveaway keeps the line it was measured with');
+    assert.strictEqual(R.tagWithNames('31', null), '<@31>');
 });
 test('the fourth button is red, has the bin on it, and the small print says what the two without a role are for', () => {
     const { state, post } = withPost(asked({ 1: 50 }), { list: true }), own = withPost(asked({ 1: 0 }));
@@ -340,7 +343,7 @@ test('more than fit: the oldest first, with a line that says how many more there
 });
 test('every list fits into Discord\'s limits, with the longest names and however many are done', () => {
     const long = '1'.repeat(20);
-    const name = () => ['w'.repeat(32), 'x'.repeat(32)];
+    const name = () => ['w'.repeat(32), '*'.repeat(32)];                    // every sign of such a name gets a second one in front
     let most = 0;
     for (const n of [1, R.ROWS, R.ROWS + 1, 60]) {
         let s = many(n);

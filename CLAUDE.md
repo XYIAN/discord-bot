@@ -198,13 +198,15 @@ for a test and not as Kyle, except with an account made for testing.
   answer yet. Post with buttons, list at 9 AM Pacific, `!waiting`. Two buttons take a name off without a role, and
   the difference is what is saved: **Handled** (`handled`, taken care of in another way) and 🗑️ **Remove** (`removed`,
   wrong or not allowed). Whoever leaves the server is closed as `left` within a minute, with one line in #debug-logs.
-  A line has the name first and the tag last (`who()`): a phone shows "@unknown-user" for a tag it has not loaded. There is one way to a
+  A line has the name first and the tag last (`who()`): a phone shows "@unknown-user" for a tag it has not loaded.
+  Versions before 3.63.0 do not know `removed`: their `doneLine()` throws for such a request, and its post is tried
+  again for good. Before going back, no removed request may be younger than 30 days. There is one way to a
   Guild Verified role, `giveGuildRole()` in bot.js, in turn for each member: commands go there
   through `requestDesk.verify()`. A role that comes in another way (`!role`, by hand) closes the
   request too, within a minute, but nobody is named for it.
   A request is open, then closed, and never open again; asking again makes a new one. For a week
   after a ⚔️ the next one is held back (`heldBack()`), and the member hears why: the officials
-  have it, or one of them pressed "Handled". Never say they have it when it is closed. The posts
+  have it, or one of them pressed "Handled" or "Remove". Never say they have it when it is closed. The posts
   follow the state: change that, call `fixPosts()`, and every post that shows the request is
   written again, also after a restart. A post is saved before it is sent, and each of its
   buttons names it (`gv:<request>:<action>:<post>`), because that is how one whose answer got

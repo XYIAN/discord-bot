@@ -244,8 +244,15 @@ const official = (by, start = 'an') => (by ? tag(by) : `${start} official`);
 function who(userId, names) {
     if (!names) return tag(userId);
     const [username, shown] = names;
-    return [...(shown ? [`**${escapeMarkdown(shown)}**`] : []), `\`${String(username).replace(/`/g, "'")}\``, tag(userId)].join(' · ');
+    return [...(shown ? [`**${plain(shown)}**`] : []), `\`${String(username).replace(/`/g, "'")}\``, tag(userId)].join(' · ');
 }
+/** A name as text in bold. An address in it would still become a link, so it gets a sign nobody sees after the colon. */
+const plain = (name) => escapeMarkdown(name).replace(/:\/\//g, ':\u200b//');
+/**
+ * The way it was before v3.63.0, tag first: for the giveaway's line about winners nobody was told (lib/giveaway.js).
+ * Its texts were measured with names in code style, where no sign needs a second one in front of it.
+ */
+const tagWithNames = (userId, names) => (names ? `${tag(userId)} (${[...names].reverse().map((name) => `\`${String(name).replace(/`/g, "'")}\``).join(' · ')})` : tag(userId));
 const roleOf = (key) => `**${GUILDS[key].roleName}**`;
 /** Since when somebody is on the list. An official who put them there knows more about it. */
 const since = ({ via, by, at }) => (via === 'official' ? `added by ${official(by)} ${ago(at)}` : `asked ${ago(at)}`);
@@ -343,5 +350,5 @@ const text = {
 module.exports = {
     LIST_HOUR, FRESH_MS, AGAIN_MS, KEEP_MS, MAX_PARTS, MAX_TEXT, ROWS, DONE_LINES, COMPONENTS_V2, ACTIONS, NO_PINGS,
     emptyState, find, waiting, openOf, newestOf, newId, add, heldBack, handledLately, setOver, ask, takeBack, close, takeOver, cleanUp, mayShowForgotten, withoutMember,
-    dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, who, render, text,
+    dueDay, forToday, withoutPost, setPost, posted, nobodyToday, doneOn, isStale, readButton, isPost, who, tagWithNames, render, text,
 };

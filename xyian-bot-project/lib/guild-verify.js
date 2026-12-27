@@ -137,7 +137,7 @@ function alreadyAskedDm() {
         + '💜 Thank you for your patience, and for being here!';
 }
 
-/** They pressed it before, and an official pressed "Handled" for that request: it is on no list any more. */
+/** They pressed it before, and an official pressed "Handled" or "Remove" for that request: it is on no list any more. */
 function alreadyHandledDm() {
     return '⚔️ **An official has already looked at your guild verification request.**\n\n'
         + 'Has something changed since then? Or did nobody write to you? Please ask an official in the server.\n\n'

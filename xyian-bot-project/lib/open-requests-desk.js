@@ -171,12 +171,19 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         fixPosts();
     }
 
-    /** They are not in the server any more. One line in #debug-logs, and only for a request that was open until now. */
+    /**
+     * They are not in the server any more. One line in #debug-logs, and only for a request that was open until now.
+     * Nothing waits for that line. Somebody who left while the bot was away is in no memory, so Discord is asked for the
+     * name first: a line with only a tag would show "@unknown-user", or a number.
+     */
     function left(id) {
         const request = R.find(state, id);
         if (!request || request.closed) return;
         finish(id, { how: 'left' });
-        try { Promise.resolve(log(R.text.leftLog(request, nameOf(request.userId)))).catch(() => {}); } catch { /* a log line is worth no request */ }
+        (async () => {
+            if (!nameOf(request.userId)) await client.users.fetch(request.userId).catch(() => null);
+            await log(R.text.leftLog(request, nameOf(request.userId)));
+        })().catch(() => {});                                                   // a log line is worth no request
     }
 
     // ── The ⚔️ ──────────────────────────────────────────────────────────────
