@@ -60,9 +60,10 @@ function namesOf(client, server, userId) {
  * @param {(message: object, cmd: string) => Promise<*>} deps.deny                  for somebody who may not: a line in the log, and message.reply()
  * @param {string} deps.roles                       who may, in words
  * @param {(message: object, text: string) => Promise<{ member?: object, error?: string }>} deps.findMember
+ * @param {(text: string) => *} [deps.log]          a line for #debug-logs that asks nobody for anything. Nothing waits for it
  * @param {() => number} [deps.now]
  */
-function createRequestDesk({ client, server, channelId, state, save, welcomes, give, mayAnswer, deny, roles, findMember, now = () => Date.now() }) {
+function createRequestDesk({ client, server, channelId, state, save, welcomes, give, mayAnswer, deny, roles, findMember, log = () => {}, now = () => Date.now() }) {
     if (!state || !Array.isArray(state.requests) || !Array.isArray(state.posts)) state = R.emptyState();
     /** The memory changes also when the disk fails: a member's request counts more than a file. saveState() reports it. */
     const commit = (next) => { if (next !== state) { state = next; save(next); } };
@@ -170,6 +171,21 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
         fixPosts();
     }
 
+    /**
+     * They are not in the server any more. One line in #debug-logs, and only for a request that was open until now.
+     * Nothing waits for that line. Somebody who left while the bot was away is in no memory, so Discord is asked for the
+     * name first: a line with only a tag would show "@unknown-user", or a number.
+     */
+    function left(id) {
+        const request = R.find(state, id);
+        if (!request || request.closed) return;
+        finish(id, { how: 'left' });
+        (async () => {
+            if (!nameOf(request.userId)) await client.users.fetch(request.userId).catch(() => null);
+            await log(R.text.leftLog(request, nameOf(request.userId)));
+        })().catch(() => {});                                                   // a log line is worth no request
+    }
+
     // ── The ⚔️ ──────────────────────────────────────────────────────────────
 
     /** Why this ⚔️ does not go to the officials, or null. `asked`: what is saved about the welcome message they pressed it on. */
@@ -219,7 +235,7 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
                 const member = await memberOf(userId, fresh && !closed), guild = member && guildOf(member);
                 if (turns.has(userId) || (member && !guild)) continue;
                 if (closed) commit(R.setOver(state, id));
-                else if (!member) finish(id, { how: 'left' });
+                else if (!member) left(id);
                 else finish(id, { how: 'verified', guild: guild.key });
             } catch (e) {
                 console.warn(`⚠️  Open requests: could not look a member up: ${e.message}`);
@@ -320,7 +336,7 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
     }
 
     async function press(i, { id, action, key }) {
-        const { guild, via } = R.ACTIONS[action];
+        const { guild, via, off } = R.ACTIONS[action];
         if (!mayAnswer(i.member)) return deny({ ...asMessage(i), reply: () => whisper(i, R.text.onlyOfficials(roles)) }, via);
         // Discord's answer to this post may have been lost, but here it is. Then the id on the button can be an older one, too.
         const post = state.posts.find((p) => p.key === key || p.messageId === i.message.id);
@@ -333,9 +349,9 @@ function createRequestDesk({ client, server, channelId, state, save, welcomes, g
             if (!latest) return whisper(i, R.text.unknown());                   // the member was forgotten a moment ago
             const { userId, closed } = latest;
             if (closed) { fixPosts(); return whisper(i, R.text.tooLate({ userId, closed }, i.user.id)); }
-            if (!guild) return finish(request.id, { how: 'handled', by: i.user.id });
+            if (!guild) return finish(request.id, { how: off, by: i.user.id });
             const target = await memberOf(userId, true), has = target && guildOf(target);
-            if (!target) { finish(request.id, { how: 'left' }); return whisper(i, R.text.left(request)); }
+            if (!target) { left(request.id); return whisper(i, R.text.left(request)); }
             if (has) { finish(request.id, { how: 'verified', guild: has.key }); return whisper(i, R.text.hasRole(request, has)); }
             if (await give({ message: asMessage(i), target, guild, via })) finish(request.id, { how: 'given', guild: guild.key, by: i.user.id });
         });

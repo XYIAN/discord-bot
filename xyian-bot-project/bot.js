@@ -2779,6 +2779,7 @@ const requestDesk = createRequestDesk({
     deny: (message, cmd) => denyAndLog(message, cmd, MOD_ROLES_TEXT),
     roles: MOD_ROLES_TEXT,
     findMember: resolveMemberArg,
+    log: (text) => sendToAdmin({ content: text, allowedMentions: { parse: [] } }),
 });
 
 function setupOpenRequests() {

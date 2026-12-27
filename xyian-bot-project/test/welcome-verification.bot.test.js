@@ -102,7 +102,7 @@ test('⚔️ on a welcome DM from before a restart: both channels get the reques
     assert.ok(!client.channels.cache.has(chatOf('31')), 'the bot must not know this chat yet, or the test proves nothing');
     await react('31', '1031');
     for (const where of [ROUNDTABLE, DEBUG]) assert.strictEqual(requestsIn(where).length, 1, where);
-    assert.match(requestsIn(ROUNDTABLE)[0], /<@31> \(`m31`\)[\s\S]*`!newxy @m31`[\s\S]*`!newpxy @m31`/);
+    assert.match(requestsIn(ROUNDTABLE)[0], /`m31` · <@31>[\s\S]*`!newxy @m31`[\s\S]*`!newpxy @m31`/);
     assert.match(requestsIn(DEBUG)[0], new RegExp(`<@31> \\(\`m31\`\\), waiting in <#${ROUNDTABLE}>`), 'a line for the log, which leads to the post with the buttons');
     assert.deepStrictEqual(wordsTo(chatOf('31')), [guildVerify.requestSentDm()]);
     assert.ok(isAsked('1031'));
@@ -164,7 +164,7 @@ test('it is saved before the copy goes out, so a restart in between makes no sec
 test('a welcome DM whose id was never saved, or was pushed out, works all the same', async () => {
     inChat['901'] = welcomeDm('m51');
     await react('51', '901');
-    assert.match(requestsIn(ROUNDTABLE)[0] || '', /<@51> \(`m51`\)/);
+    assert.match(requestsIn(ROUNDTABLE)[0] || '', /`m51` · <@51>/);
     assert.deepStrictEqual(wordsTo(chatOf('51')), [guildVerify.requestSentDm()]);
     await react('51', '901');
     assert.strictEqual(requestsIn(ROUNDTABLE).length, 1);
@@ -185,7 +185,7 @@ test('somebody who is verified already hears so, and the officials get nothing',
 test('somebody with a new username: the commands name that one', async () => {
     renamed['38'] = 'new38';
     await react('38', '1038');
-    assert.match(requestsIn(ROUNDTABLE)[0] || '', /<@38> \(`new38`\)[\s\S]*`!newxy @new38`[\s\S]*`!newpxy @new38`/);
+    assert.match(requestsIn(ROUNDTABLE)[0] || '', /`new38` · <@38>[\s\S]*`!newxy @new38`[\s\S]*`!newpxy @new38`/);
     assert.ok(!requestsIn(ROUNDTABLE)[0].includes('m38'));
 });
 test('somebody who left the server: nobody is asked for anything', async () => {

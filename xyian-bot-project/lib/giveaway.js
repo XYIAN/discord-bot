@@ -30,7 +30,7 @@
 const crypto = require('crypto');
 const { GUILDS, resolveGuildArg } = require('./guild-verify');
 const { NO_PINGS, stamp } = require('./picture-vote');
-const { who: tagWithNames } = require('./open-requests');
+const { tagWithNames } = require('./open-requests');
 const { onPost } = require('./ping-roles');
 
 const MINUTE_MS = 60 * 1000, HOUR_MS = 60 * MINUTE_MS, DAY_MS = 24 * HOUR_MS;

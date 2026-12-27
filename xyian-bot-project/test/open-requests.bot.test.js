@@ -229,11 +229,11 @@ const test = (name, fn) => tests.push([name, fn]);
 
 // ── The request and its buttons ─────────────────────────────────────────────
 
-test('a ⚔️ makes a post with three buttons, which pings nobody', async () => {
+test('a ⚔️ makes a post with four buttons, which pings nobody', async () => {
     await fresh({ 31: [] });
     await sword('31');
     const post = postAbout('31');
-    assert.deepStrictEqual(post.components.map((row) => row.components.map((b) => b.label)), [['XYIAN', 'ProjectXY', 'Handled']]);
+    assert.deepStrictEqual(post.components.map((row) => row.components.map((b) => b.label)), [['XYIAN', 'ProjectXY', 'Handled', 'Remove']]);
     assert.deepStrictEqual(post.allowed_mentions.parse, []);
     assert.deepStrictEqual(toMember('31'), [guildVerify.requestSentDm()]);
     assert.strictEqual(requestOf('31').closed, undefined);
@@ -254,7 +254,7 @@ for (const [label, cmd, role, guild] of [['XYIAN', 'newxy', XYIAN, guildVerify.G
     assert.strictEqual(second, first.replaceAll('32', '31').replaceAll(AMY, BOB), 'the same line');
     assert.deepStrictEqual([byCommand.points, grantsOf(BOB)], [1, 1]);
     for (const [userId, official] of [['31', BOB], ['32', AMY]]) {
-        assert.strictEqual(lineOn(postAbout(userId), userId), `✅ <@${userId}> (\`m${userId}\`): **${guild.roleName}**, by <@${official}>`);
+        assert.strictEqual(lineOn(postAbout(userId), userId), `✅ \`m${userId}\` · <@${userId}>: **${guild.roleName}**, by <@${official}>`);
         assert.deepStrictEqual(buttons(postAbout(userId)), []);
     }
     assert.deepStrictEqual(whispers(BOB), [], 'the post is the answer');
@@ -267,7 +267,7 @@ test('"Handled" only takes the name off: no role, no private message', async () 
     await quiet();
     assert.deepStrictEqual(rolesGiven(), []);
     assert.strictEqual(toMember('31').length, 1);
-    assert.strictEqual(lineOn(postAbout('31'), '31'), `☑️ <@31> (\`m31\`): handled by <@${AMY}>`);
+    assert.strictEqual(lineOn(postAbout('31'), '31'), `☑️ \`m31\` · <@31>: handled by <@${AMY}>`);
     assert.deepStrictEqual(buttons(postAbout('31')), []);
     assert.strictEqual(grantsOf(AMY), 0);
 });
@@ -298,8 +298,8 @@ test('at 9 AM Pacific there is one list: the oldest first, how long they have wa
     const list = theList();
     assert.deepStrictEqual(waitingOn(list), ['31', '32', '33']);
     for (const id of ['31', '32', '33']) {
-        assert.deepStrictEqual(buttonsFor(list, id).map((b) => b.label), ['XYIAN', 'ProjectXY', 'Handled']);
-        assert.strictEqual(lineOn(list, id), `<@${id}> (\`m${id}\`) · asked <t:${Math.floor(requestOf(id).at / 1000)}:R>`);
+        assert.deepStrictEqual(buttonsFor(list, id).map((b) => b.label), ['XYIAN', 'ProjectXY', 'Handled', 'Remove']);
+        assert.strictEqual(lineOn(list, id), `\`m${id}\` · <@${id}> · asked <t:${Math.floor(requestOf(id).at / 1000)}:R>`);
     }
     assert.deepStrictEqual(list.allowed_mentions.parse, []);
 });
@@ -488,18 +488,18 @@ test('two members at the same moment: both lines are on the list in the end', as
 /** Nothing has changed: no role, no word to the member, and everybody can still press. */
 function stillOpen(userId) {
     assert.ok(!requestOf(userId).closed, 'the request is closed');
-    for (const post of [theList(), postAbout(userId)]) assert.strictEqual(buttonsFor(post, userId).length, 3);
+    for (const post of [theList(), postAbout(userId)]) assert.strictEqual(buttonsFor(post, userId).length, 4);
     assert.strictEqual(toMember(userId).length, 1);
 }
 test('somebody without the right presses: only they hear it, the log has it, nothing happens', async () => {
     await morning();
-    for (const label of ['XYIAN', 'ProjectXY', 'Handled']) press('33', theList(), '31', label);
+    for (const label of ['XYIAN', 'ProjectXY', 'Handled', 'Remove']) press('33', theList(), '31', label);
     await quiet();
     assert.deepStrictEqual(rolesGiven(), []);
     stillOpen('31');
-    assert.strictEqual(whispers('33').length, 3);
+    assert.strictEqual(whispers('33').length, 4);
     assert.match(whispers('33')[0], /^❌ These buttons are for \*\*Moderator\*\*, /);
-    assert.deepStrictEqual(logLines().filter((l) => /Denied/.test(l)).map((l) => /`!(\w+)`/.exec(l)[1]), ['newxy', 'newpxy', 'waiting']);
+    assert.deepStrictEqual(logLines().filter((l) => /Denied/.test(l)).map((l) => /`!(\w+)`/.exec(l)[1]), ['newxy', 'newpxy', 'waiting', 'waiting']);
 });
 test('a press from a private chat, where there is no server and no member, does nothing', async () => {
     await morning();
@@ -566,7 +566,8 @@ test('the member is gone: the official hears it, and the request closes by itsel
     press(AMY, theList(), '31', 'XYIAN');
     await quiet();
     assert.deepStrictEqual(whispers(AMY), [R.text.left({ userId: '31' })]);
-    assert.strictEqual(lineOn(theList(), '31'), '👋 <@31> (`m31`) left the server');
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m31` · <@31> left the server, so they are off the list.']);
+    assert.strictEqual(lineOn(theList(), '31'), '👋 `m31` · <@31> left the server');
     assert.deepStrictEqual(buttons(postAbout('31')), []);
 });
 test('somebody gave them a role by hand a moment before the press: no second role, and the official hears why', async () => {
@@ -584,7 +585,7 @@ test('a post cannot be changed at first: the role counts, and the post follows',
     press(AMY, theList(), '31', 'XYIAN');
     await quiet();
     assert.deepStrictEqual(people['31'], [XYIAN]);
-    assert.strictEqual(buttonsFor(theList(), '31').length, 3);
+    assert.strictEqual(buttonsFor(theList(), '31').length, 4);
     press(BOB, theList(), '31', 'XYIAN');
     await quiet();
     assert.match(whispers(BOB).join(), /was faster/, 'whoever presses the old button hears it');
@@ -612,7 +613,7 @@ test('stopped between the role and the posts: after the start both posts are rig
     await quiet();
     before = () => {};
     await restart();
-    for (const post of [theList(), postAbout('31')]) assert.match(lineOn(post, '31'), /`m31`\): \*\*XYIAN Guild Verified\*\*, by <@71>/);
+    for (const post of [theList(), postAbout('31')]) assert.match(lineOn(post, '31'), /`m31` · <@31>: \*\*XYIAN Guild Verified\*\*, by <@71>/);
 });
 test('the list went out, but the answer got lost or the bot was stopped: no second one, and its buttons work', async () => {
     for (const how of ['lost', 'stopped']) {
@@ -770,8 +771,79 @@ test('whoever lost the role asks again and gets a new post at once', async () =>
     await sword('31');
     assert.strictEqual(requestPosts().length, count + 1);
     assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
-    assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3);
+    assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 4);
     assert.strictEqual(saved['open-requests'].requests.filter((r) => r.userId === '31').length, 2);
+});
+test('"Remove" takes the name off like "Handled", and the post and the file say that it was this one, and who pressed it', async () => {
+    await fresh({ 31: [], 32: [] });
+    await sword('31'); await sword('32');
+    asked.length = 0;
+    press(AMY, postAbout('31'), '31', 'Remove'); press(BOB, postAbout('32'), '32', 'Handled');
+    await quiet();
+    assert.deepStrictEqual(rolesGiven(), []);
+    assert.strictEqual(toMember('31').length, 1, 'no private message');
+    assert.strictEqual(lineOn(postAbout('31'), '31'), `🗑️ \`m31\` · <@31>: removed by <@${AMY}>`);
+    assert.strictEqual(lineOn(postAbout('32'), '32'), `☑️ \`m32\` · <@32>: handled by <@${BOB}>`);
+    assert.deepStrictEqual(buttons(postAbout('31')), []);
+    assert.deepStrictEqual([requestOf('31').closed.how, requestOf('31').closed.by, requestOf('32').closed.how], ['removed', AMY, 'handled']);
+    assert.ok(requestOf('31').closed.at > 0, 'when');
+    assert.strictEqual(grantsOf(AMY), 0);
+    assert.deepStrictEqual(whispers(AMY), [], 'the post is the answer');
+});
+test('"Remove", and they press again: for a week they hear that an official has looked at it. After that it is a new request', async () => {
+    await fresh({ 31: [] });
+    await sword('31');
+    press(AMY, postAbout('31'), '31', 'Remove');
+    await quiet();
+    later(3 * DAY);
+    await sword('31');
+    assert.strictEqual(toMember('31').at(-1), guildVerify.alreadyHandledDm());
+    assert.strictEqual(requestPosts().length, 1);
+    later(4 * DAY);
+    await sword('31');
+    assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
+    assert.strictEqual(requestPosts().length, 2);
+});
+test('somebody on the list leaves: within a minute they are off it, the post says so, and #debug-logs has one line that pings nobody', async () => {
+    await morning();
+    const before = logLines().length;
+    await leaves('32');
+    await minute();
+    assert.deepStrictEqual(waitingOn(theList()), ['31', '33']);
+    assert.strictEqual(lineOn(theList(), '32'), '👋 `m32` · <@32> left the server');
+    assert.strictEqual(requestOf('32').closed.how, 'left');
+    const lines = logLines().slice(before).filter((l) => l.includes('<@32>'));
+    assert.deepStrictEqual(lines, ['👋 **Verification list:** `m32` · <@32> left the server, so they are off the list.']);
+    assert.deepStrictEqual(inChannel(DEBUG).find((m) => words(m) === lines[0]).allowed_mentions.parse, []);
+    await minute(); await minute();
+    assert.strictEqual(logLines().filter((l) => l.includes('Verification list')).length, 1, 'once');
+});
+test('somebody left before 9: the list of that morning is made without them', async () => {
+    await fresh({ 31: [], 32: [] }, { at: '2026-12-22T20:00:00Z' });
+    for (const id of ['31', '32']) { await sword(id); later(HOUR); }
+    moveTo('2026-12-23T16:58:30Z');
+    delete people['32'];                                                    // Discord never told the bot
+    await minute(); await minute();
+    assert.deepStrictEqual(waitingOn(theList()), ['31']);
+    assert.ok(!words(theList()).includes('<@32>'));
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m32` · <@32> left the server, so they are off the list.'], 'with the name');
+});
+test('somebody left while the bot was away, and it never saw them: the line in #debug-logs still has the name', async () => {
+    await morning();
+    delete people['32'];
+    await restart();
+    await minute();
+    assert.strictEqual(requestOf('32').closed.how, 'left');
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), ['👋 **Verification list:** `m32` · <@32> left the server, so they are off the list.']);
+});
+test('somebody who was taken off with "Handled" or "Remove" leaves: no line, because they were on no list', async () => {
+    await morning();
+    press(AMY, theList(), '31', 'Handled'); press(AMY, theList(), '32', 'Remove');
+    await quiet();
+    await leaves('31'); await leaves('32');
+    await minute(); await minute();
+    assert.deepStrictEqual(logLines().filter((l) => l.includes('Verification list')), []);
+    assert.deepStrictEqual([requestOf('31').closed.how, requestOf('32').closed.how], ['handled', 'removed']);
 });
 test('"Handled", and they press again: for a week they hear that an official has looked at it, not that somebody still has it', async () => {
     await fresh({ 31: [] });
@@ -802,7 +874,7 @@ test('"Handled", and then they had the role and lost it, or left and came back: 
         await restart();
         await sword('31', saved['welcome-dm-messages'].filter(([, { userId }]) => userId === '31').at(-1)[0]);
         assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm(), how);
-        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3, how);
+        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 4, how);
         assert.match(JSON.stringify(saved['open-requests'].requests[0].closed), /"how":"handled".*"by":"71"/, 'who answered the first one is still known');
     }
 });
@@ -829,7 +901,7 @@ test('the role was taken away again a moment later: whoever asks then gets a pos
     send('GUILD_MEMBER_UPDATE', { guild_id: SERVER, ...memberData('31') });
     await sword('31');
     assert.strictEqual(requestPosts().length, 2);
-    assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3);
+    assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 4);
 });
 test('pressed again after a week without an answer: a second post, the same place on the list, and one press answers all', async () => {
     await morning();
@@ -898,7 +970,7 @@ test('an official is forgotten: their name goes from what they answered and whom
     assert.strictEqual(await desk.removeMember(AMY), 0);
     assert.ok(!inFile(AMY));
     assert.deepStrictEqual(readsOf(AMY), []);
-    assert.deepStrictEqual([lineOn(postAbout('31'), '31'), lineOn(postAbout('32'), '32')], ['✅ <@31> (`m31`): **XYIAN Guild Verified**, by an official', '☑️ <@32> (`m32`): handled by an official']);
+    assert.deepStrictEqual([lineOn(postAbout('31'), '31'), lineOn(postAbout('32'), '32')], ['✅ `m31` · <@31>: **XYIAN Guild Verified**, by an official', '☑️ `m32` · <@32>: handled by an official']);
     assert.match(lineOn(theList(), '35'), /added by an official <t:/);
     assert.deepStrictEqual(waitingOn(theList()), waits);
     later(DAY);
@@ -946,11 +1018,11 @@ test('forgotten while an official gives them the role: that ends first, and noth
     assert.deepStrictEqual(whispers(BOB), [R.text.unknown()], 'who comes after that hears that the request is gone');
 });
 test('an official is forgotten in the middle of what they do for somebody else: that ends first, it counts, and their name is nowhere', async () => {
-    const given = `✅ <@31> (\`m31\`): **XYIAN Guild Verified**, by an official`;
+    const given = `✅ \`m31\` · <@31>: **XYIAN Guild Verified**, by an official`;
     const cases = {
         'a button, and the role takes a while': [/^PUT \/guilds\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
         'a button, and Discord takes a while to hear of it': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'XYIAN'), given],
-        '"Handled"': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'Handled'), '☑️ <@31> (`m31`): handled by an official'],
+        '"Handled"': [/^POST \/interactions\//, () => press(AMY, theList(), '31', 'Handled'), '☑️ `m31` · <@31>: handled by an official'],
         'the command': [/^PUT \/guilds\//, () => say(AMY, '!newxy <@31>'), given],
         '!waiting @user': [/^GET \/guilds\/10\/members\/35$/, () => say(AMY, '!waiting <@35>'), null],
     };
@@ -1047,7 +1119,7 @@ test('a forgotten member presses ⚔️ again, a moment or an hour later: a new 
         await sword('31');
         assert.strictEqual(toMember('31').at(-1), guildVerify.requestSentDm());
         assert.strictEqual(requestPosts().length, 2, 'not the old post, which has no buttons');
-        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 3);
+        assert.strictEqual(buttonsFor(postAbout('31'), '31').length, 4);
     }
 });
 
@@ -1140,8 +1212,8 @@ test('the list says what somebody is called in the server too, because the app m
         await fresh({ 31: [], 32: [] });
         await say(AMY, '!waiting <@31> <@32>');
         const words = partsOf(theList().components).map((c) => c.content || '').join('\n');
-        assert.match(words, /<@31> \(`Ice Queen` · `m31`\) · added by/);
-        assert.match(words, /<@32> \(`m32`\) · added by/, 'the same name twice helps nobody');
+        assert.match(words, /\*\*Ice Queen\*\* · `m31` · <@31> · added by/);
+        assert.match(words, /`m32` · <@32> · added by/, 'the same name twice helps nobody');
     } finally { nicks = {}; }
 });
 test('somebody an official put on the list is on the one of the next morning, however short ago that was', async () => {
@@ -1208,7 +1280,7 @@ test('put on the list by an official: the list says by whom, and their own first
     await fresh({ 31: [] });
     await say(AMY, '!waiting <@31>');
     const { at } = requestOf('31');
-    assert.strictEqual(lineOn(theList(), '31'), `<@31> (\`m31\`) · added by <@71> <t:${Math.floor(at / 1000)}:R>`);
+    assert.strictEqual(lineOn(theList(), '31'), `\`m31\` · <@31> · added by <@71> <t:${Math.floor(at / 1000)}:R>`);
     await say(BOB, '!waiting <@31>');
     assert.match(replies().at(-1), /^ℹ️ On the list already: <@31> \(added by <@71> <t:\d+:R>\)$/);
     later(8 * DAY);
