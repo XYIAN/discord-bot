@@ -18,7 +18,7 @@ const test = (name, fn) => {
 
 const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
 const NOW = Date.parse('2026-12-23T18:00:00Z');            // 10 AM in Los Angeles
-const GIVEN = { how: 'given', guild: 'xyian', by: '71' }, HANDLED = { how: 'handled', by: '71' };
+const GIVEN = { how: 'given', guild: 'xyian', by: '71' }, HANDLED = { how: 'handled', by: '71' }, REMOVED = { how: 'removed', by: '71' };
 
 /** A state with one open request for each of these: { userId: hours ago }. */
 const asked = (hoursAgo, state = R.emptyState()) => Object.entries(hoursAgo).reduce((s, [userId, h]) => R.add(s, { userId, at: NOW - h * HOUR, now: NOW, via: 'reaction' }), state);
@@ -63,6 +63,15 @@ test('a handled request holds a ⚔️ back only until they had the role or were
     assert.deepStrictEqual(R.handledLately(over, NOW), []);
     assert.strictEqual(R.heldBack(over, '1', { asked: NOW - HOUR, now: NOW }), null);
     assert.deepStrictEqual(R.newestOf(over, '1').closed, { how: 'handled', at: NOW, by: '71', over: true });
+});
+test('"Remove" holds a ⚔️ back exactly as "Handled" does, and is saved as something else', () => {
+    const s = asked({ 1: 0 }), gone = closed(s, '1', REMOVED);
+    assert.deepStrictEqual(gone.requests[0].closed, { how: 'removed', at: NOW, by: '71' });
+    for (const [state, asked, now, why] of [[gone, NOW, NOW + 7 * DAY - 1, 'handled'], [gone, NOW, NOW + 7 * DAY, null]]) assert.strictEqual(R.heldBack(state, '1', { asked, now }), why);
+    assert.deepStrictEqual(R.handledLately(gone, NOW + DAY).map((r) => r.userId), ['1'], 'the desk looks whether they get the role or leave');
+    assert.strictEqual(R.heldBack(R.setOver(gone, idOf(gone, '1')), '1', { asked: NOW, now: NOW + DAY }), null);
+    const put = closed(R.add(R.emptyState(), { userId: '1', at: NOW, via: 'official', by: '71' }), '1', REMOVED);
+    assert.strictEqual(R.heldBack(put, '1', { now: NOW + DAY }), null, 'they never pressed, so their first ⚔️ counts');
 });
 test('whoever lost the role, or left and came back, can ask at once: the officials have nothing from them', () => {
     const s = asked({ 1: 1 });
@@ -159,8 +168,8 @@ test('what officials read then: no name, no tag, and no sentence with a hole in 
     assert.match(text(gone, 'list'), /^### ⚔️ 1 member is waiting to be verified/);
     const after = R.withoutMember(s, '71');
     assert.match(text(after, 'own2'), /: \*\*XYIAN Guild Verified\*\*, by an official$/);
-    assert.match(text(after, 'list'), /<@3> \(`m3`\) · added by an official <t:\d+:R>/);
-    assert.match(textOf(R.render(R.withoutMember(s, '72'), list, names)), /☑️ <@4> \(`m4`\): handled by an official/);
+    assert.match(text(after, 'list'), /`m3` · <@3> · added by an official <t:\d+:R>/);
+    assert.match(textOf(R.render(R.withoutMember(s, '72'), list, names)), /☑️ `m4` · <@4>: handled by an official/);
     const pressed = R.ask(after, '3', NOW), { state, post } = withPost(pressed, { ids: [idOf(pressed, '3')] });
     assert.match(textOf(R.render(state, post, names)), /pressed ⚔️ to be verified\. An official put them on the list <t:\d+:R>\./);
     assert.strictEqual(R.text.tooLate({ userId: '2', closed: after.requests[1].closed }, '72'), 'ℹ️ An official was faster: <@2> has the role **XYIAN Guild Verified** now.');
@@ -250,17 +259,17 @@ test('a button is read the way it was written, and nothing else is taken for one
 
 // ── What officials read ─────────────────────────────────────────────────────
 
-test('the post about one request: who, what to do, three buttons in one row, and no ping', () => {
+test('the post about one request: who, what to do, four buttons in one row, and no ping', () => {
     const { state, post } = withPost(asked({ 31: 0 }));
     const message = R.render(state, post, names);
-    assert.match(message.content, /^⚔️ \*\*Guild verification request\*\*\n<@31> \(`m31`\) pressed ⚔️ to be verified\.\n/);
+    assert.match(message.content, /^⚔️ \*\*Guild verification request\*\*\n`m31` · <@31> pressed ⚔️ to be verified\.\n/);
     assert.match(message.content, /`!newxy @m31` and `!newpxy @m31`/);
-    assert.deepStrictEqual(message.components.map((row) => row.components.map((b) => b.label)), [['XYIAN', 'ProjectXY', 'Handled']]);
+    assert.deepStrictEqual(message.components.map((row) => row.components.map((b) => b.label)), [['XYIAN', 'ProjectXY', 'Handled', 'Remove']]);
     assert.deepStrictEqual(message.allowedMentions, { parse: [] });
     assert.match(R.render(R.ask(state, '31', NOW), post, names).content, /pressed ⚔️ to be verified again\. They first asked <t:\d+:R>\./);
     assert.ok(!R.render(state, post).content.includes('null'), 'the username can be unknown');
     const both = R.render(state, post, () => ['m31', 'Ice `Queen`']).content;
-    assert.match(both, /<@31> \(`Ice 'Queen'` · `m31`\) pressed/, 'the name people know comes first');
+    assert.match(both, /^\*\*Ice \\`Queen\\`\*\* · `m31` · <@31> pressed/m, 'the name people know comes first');
     assert.match(both, /`!newxy @m31`/, 'the commands take the username');
     const added = R.add(R.emptyState(), { userId: '31', at: NOW - 8 * DAY, now: NOW, via: 'official', by: '71' }), own = withPost(R.ask(added, '31', NOW));
     assert.match(R.render(own.state, own.post, names).content, /pressed ⚔️ to be verified\. <@71> put them on the list <t:\d+:R>\.\n/, 'their first ⚔️ is not another one');
@@ -268,10 +277,29 @@ test('the post about one request: who, what to do, three buttons in one row, and
 test('once it is answered, it says what was done and by whom, and has no buttons', () => {
     const { state, post } = withPost(asked({ 31: 5 }));
     const line = (answer) => { const m = R.render(closed(state, '31', answer), post, names); assert.deepStrictEqual(m.components, []); return m.content.split('\n').slice(1).join('\n'); };
-    assert.strictEqual(line({ how: 'given', guild: 'xyian', by: '71' }), '✅ <@31> (`m31`): **XYIAN Guild Verified**, by <@71>');
-    assert.strictEqual(line({ how: 'handled', by: '71' }), '☑️ <@31> (`m31`): handled by <@71>');
-    assert.strictEqual(line({ how: 'verified', guild: 'projectxy' }), '✅ <@31> (`m31`) has the role **ProjectXY Guild Verified**');
-    assert.strictEqual(line({ how: 'left' }), '👋 <@31> (`m31`) left the server');
+    assert.strictEqual(line({ how: 'given', guild: 'xyian', by: '71' }), '✅ `m31` · <@31>: **XYIAN Guild Verified**, by <@71>');
+    assert.strictEqual(line({ how: 'handled', by: '71' }), '☑️ `m31` · <@31>: handled by <@71>');
+    assert.strictEqual(line({ how: 'verified', guild: 'projectxy' }), '✅ `m31` · <@31> has the role **ProjectXY Guild Verified**');
+    assert.strictEqual(line({ how: 'left' }), '👋 `m31` · <@31> left the server');
+    assert.strictEqual(line({ how: 'removed', by: '71' }), '🗑️ `m31` · <@31>: removed by <@71>');
+    assert.strictEqual(line({ how: 'removed' }), '🗑️ `m31` · <@31>: removed by an official', 'that official was forgotten');
+});
+test('the name comes first and the tag last, because a phone shows "@unknown-user" for a tag it has not loaded', () => {
+    assert.strictEqual(R.who('31', ['m31', 'Ice Queen']), '**Ice Queen** · `m31` · <@31>');
+    assert.strictEqual(R.who('31', ['m31']), '`m31` · <@31>');
+    assert.strictEqual(R.who('31', null), '<@31>', 'nothing is known but the id');
+    assert.strictEqual(R.who('31', ['m31', '**x** [a](http://b) `c` <@&9> _d_']), '**\\*\\*x\\*\\* \\[a\\](http://b) \\`c\\` \\<@&9\\> \\_d\\_** · `m31` · <@31>', 'a name is text, whatever is in it');
+    assert.strictEqual(R.who('31', ['a`b']), "`a'b` · <@31>");
+});
+test('the fourth button is red, has the bin on it, and the small print says what the two without a role are for', () => {
+    const { state, post } = withPost(asked({ 1: 50 }), { list: true }), own = withPost(asked({ 1: 0 }));
+    for (const message of [R.render(state, post, names), R.render(own.state, own.post, names)]) {
+        const remove = buttonsOf(message).at(-1);
+        assert.deepStrictEqual([remove.label, remove.style, remove.emoji, R.readButton(remove.custom_id).action], ['Remove', 4, { name: '🗑️' }, 'remove']);
+        assert.match(textOf(message), /\*\*XYIAN\*\* and \*\*ProjectXY\*\* give the Guild Verified role[^\n]*\*\*Handled\*\*: taken care of another way\. 🗑️ \*\*Remove\*\*: wrong or not allowed\. Both only take the name off the list\.$/);
+    }
+    assert.strictEqual(R.ROWS, 6, 'a member takes 6 parts now: the line, the row and four buttons');
+    assert.strictEqual(R.text.leftLog({ userId: '31' }, ['m31']), '👋 **Verification list:** `m31` · <@31> left the server, so they are off the list.');
 });
 test('the list: one short line for each member with how long they have waited, then their buttons', () => {
     const { state, post } = withPost(asked({ 1: 50, 2: 30, 3: 13 }), { list: true });
@@ -280,14 +308,14 @@ test('the list: one short line for each member with how long they have waited, t
     assert.strictEqual(message.content, undefined, 'Discord takes no plain text next to this kind of post');
     assert.deepStrictEqual(box.components.map((c) => c.type), [10, 10, 1, 10, 1, 10, 1, 10]);
     assert.strictEqual(box.components[0].content, '### ⚔️ 3 members are waiting to be verified');
-    assert.deepStrictEqual([1, 3, 5].map((n) => box.components[n].content), [[1, 50], [2, 30], [3, 13]].map(([u, h]) => `<@${u}> (\`m${u}\`) · asked <t:${(NOW - h * HOUR) / 1000}:R>`));
+    assert.deepStrictEqual([1, 3, 5].map((n) => box.components[n].content), [[1, 50], [2, 30], [3, 13]].map(([u, h]) => `\`m${u}\` · <@${u}> · asked <t:${(NOW - h * HOUR) / 1000}:R>`));
     assert.deepStrictEqual(message.allowedMentions, { parse: [] });
     assert.match(R.render(...Object.values(withPost(asked({ 1: 50 }), { list: true })).reverse(), names).components[0].components[0].content, /1 member is waiting/);
 });
 test('somebody who is done stays in their place on the list, without buttons', () => {
     const { state, post } = withPost(asked({ 1: 50, 2: 30, 3: 13 }), { list: true });
     const message = R.render(closed(state, '2'), post, names);
-    assert.match(textOf(message), /2 members are waiting[^]*<@1>[^]*✅ <@2> \(`m2`\): \*\*XYIAN Guild Verified\*\*, by <@71>\n<@3>/);
+    assert.match(textOf(message), /2 members are waiting[^]*<@1>[^]*✅ `m2` · <@2>: \*\*XYIAN Guild Verified\*\*, by <@71>\n`m3` · <@3>/);
     assert.deepStrictEqual([...new Set(buttonsOf(message).map((b) => R.readButton(b.custom_id).id))], [idOf(state, '1'), idOf(state, '3')]);
 });
 test('when everybody is done, the list says so and has no buttons', () => {
@@ -338,6 +366,7 @@ test('the answer to somebody who was too late says who was faster, or that it wa
     assert.strictEqual(late(GIVEN), 'ℹ️ <@71> was faster: <@1> has the role **XYIAN Guild Verified** now.');
     assert.strictEqual(late(GIVEN, '71'), 'ℹ️ You did this already: <@1> has the role **XYIAN Guild Verified** now.');
     assert.strictEqual(late({ how: 'handled', by: '71' }), 'ℹ️ <@71> was faster: <@1> is off the list.');
+    assert.strictEqual(late({ how: 'removed', by: '71' }), 'ℹ️ <@71> was faster: <@1> is off the list.');
     assert.match(late({ how: 'verified', guild: 'projectxy' }), /has the role \*\*ProjectXY Guild Verified\*\* already/);
     assert.match(late({ how: 'left' }), /left the server/);
 });
