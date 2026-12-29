@@ -99,3 +99,15 @@ missed capital `Rune`; one used a ±260-character window to find an exemption an
 picked the phrase up from a different sentence.
 
 Each was found by sabotaging the input, not by reading the test.
+
+## A script that hangs on purpose has to end by itself
+
+Two tests start a script that never answers, to see that the drawing is ended in time. On 24 December 2026 the time
+limit was taken out of a copy, to see whether the test notices. The test then waited forever and was killed from outside,
+and the script went on alone, on a full core, for 20 hours. Nothing in the bot was wrong.
+
+- **Write such a script with an end:** `const end = Date.now() + 10000; while (Date.now() < end);`, never `for (;;);`.
+  The test then also fails by itself when the limit is missing, where before it stood still.
+- **Killing a test does not kill what it started.** A tool that runs tests with a time limit has to end the whole group
+  (in Python `start_new_session=True`, then `os.killpg`).
+- After a round of sabotage, look for leftovers: `ps -Ao pid,ppid,etime,pcpu,command | grep node`. Parent 1 and a full core is one.

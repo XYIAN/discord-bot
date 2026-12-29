@@ -8,6 +8,9 @@ through Chrome on the Mac. Rules for that forum are in
 [`../OFFICIAL-DISCORD.md`](../OFFICIAL-DISCORD.md): one thread per guild family,
 no bumping, so this edits the thread we have and adds one reply.
 
+**When it is picked up:** the old text asks for research and for donations. Since 24 December 2026 that is one
+thing for Kyle, 2 a day, because the game takes donations in Guild Research. So one line instead of two.
+
 Thread: [`1546626243204489236`](https://discord.com/channels/1268830572743102505/1546626243204489236),
 opened 2026-09-07. Power numbers come from `lib/guild-requirements.js`.
 
