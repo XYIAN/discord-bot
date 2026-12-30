@@ -536,7 +536,7 @@ test('typed ideas in several closed votes that show who voted for what: one try 
     await boot();
 });
 test('a picture of theirs in the setup of an official: the look says it, and so does the answer', async () => {
-    const saved = everything(), sample = SAMPLES()['picture-collect'];
+    const saved = everything(), sample = SAMPLES(Date.now())['picture-collect'];
     sample.collection.by = CAL;
     sample.collection.panels = [{ id: 'd9', entries: ['e1', 'e2'] }];
     sample.collection.entries[1].picked = 2;
@@ -686,7 +686,7 @@ test('a badge she earned a moment before: no role and no post about it once she 
     assert.deepStrictEqual([...members[ANA].roles.cache.keys()], []);
 });
 test('a picture sent in for a vote: a save that fails stops everything, and nothing is half gone', async () => {
-    const sample = SAMPLES()['picture-collect'];
+    const sample = SAMPLES(Date.now())['picture-collect'];
     sample.collection.question = `Is <@${BEN}> right?`;
     write('picture-collect', sample);
     await boot();
@@ -798,7 +798,7 @@ const pressGiveaway = async (from, customId) => {
     return heard.join('\n');
 };
 test('…and a giveaway that she enters meanwhile: she is not in it, and the others are', async () => {
-    const { all: [open] } = SAMPLES().giveaway, ongoing = { requests: [{ id: 'r9', userId: ANA, at: Date.now() - HOUR, via: 'official', by: CAL }], posts: [{ key: 'k9', ids: ['r9'], channelId: LEAD, messageId: '89', done: 0, at: Date.now() - HOUR, list: true, day: '2099-01-01' }], day: '2099-01-01', adopted: 1 };
+    const { all: [open] } = SAMPLES(Date.now()).giveaway, ongoing = { requests: [{ id: 'r9', userId: ANA, at: Date.now() - HOUR, via: 'official', by: CAL }], posts: [{ key: 'k9', ids: ['r9'], channelId: LEAD, messageId: '89', done: 0, at: Date.now() - HOUR, list: true, day: '2099-01-01' }], day: '2099-01-01', adopted: 1 };
     await setHer({ 'open-requests': ongoing, giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [BEN] }] } });
     const slow = slowChannel(LEAD, 'edit');
     try {
@@ -814,7 +814,7 @@ test('…and a giveaway that she enters meanwhile: she is not in it, and the oth
     assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN]]);
 });
 test('she wins while she is being forgotten: the result goes out first, and only then the answer says that she is gone', async () => {
-    const { all: [open] } = SAMPLES().giveaway;
+    const { all: [open] } = SAMPLES(Date.now()).giveaway;
     await setHer({ giveaway: { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] } });
     const slow = slowChannel('5');
     let answered = false, ending, forgetting;
@@ -831,14 +831,14 @@ test('she wins while she is being forgotten: the result goes out first, and only
     assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].rounds[0].messageId], [['forgotten.json'], 'sent']);
 });
 test('somebody put an old giveaway file back: what the bot knows is right, not what is in there', async () => {
-    const { all: [open] } = SAMPLES().giveaway, old = { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] };
+    const { all: [open] } = SAMPLES(Date.now()).giveaway, old = { last: 1, drafts: [], all: [{ ...open, entries: [ANA] }] };
     await setHer({ giveaway: { ...old, all: [{ ...open, entries: [BEN, CAL] }] } });
     write('giveaway', old);
     assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
     assert.deepStrictEqual([holding(ANA), file('giveaway').all[0].entries], [['forgotten.json'], [BEN, CAL]]);
 });
 test('a giveaway file that cannot be saved: the answer names it and what is left, and the same command again finishes it', async () => {
-    const { all: [open, hers, over] } = SAMPLES().giveaway, { saveState } = store();
+    const { all: [open, hers, over] } = SAMPLES(Date.now()).giveaway, { saveState } = store();
     await setHer({ giveaway: { last: 3, drafts: [], all: [open, { ...hers, n: 2 }, over] } });
     store().saveState = (name, value) => name !== 'giveaway' && saveState(name, value);
     try { assert.match(await forget(`<@${ANA}> real`), /^⚠️ \*\*Not finished[\s\S]*Could not be saved: `giveaway\.json`\.[\s\S]*Still there:\*\*\n• \*\*Giveaways:\*\* 2 they entered, 1 they won, 1 they started that has no result yet, 1 text with a tag of them\n/); }
@@ -973,7 +973,7 @@ test('she wrote in the trap channel and nobody has decided yet: both answers say
     } finally { guild.members.me = null; members[CAL].roles.cache.delete('XYIAN OFFICIAL'); }
 });
 test('the file of the trap channel cannot be saved: the answer names it, and the next try finishes it', async () => {
-    const [kase] = SAMPLES()['trap-channel'].cases;
+    const [kase] = SAMPLES(Date.now())['trap-channel'].cases;
     await setHer({ 'trap-channel': { cases: [kase] } });
     const { saveState } = store();
     store().saveState = (name, value) => name !== 'trap-channel' && saveState(name, value);
@@ -982,7 +982,7 @@ test('the file of the trap channel cannot be saved: the answer names it, and the
     assert.deepStrictEqual([file('trap-channel').cases, holding(ANA)], [[], ['forgotten.json']]);
 });
 test('the file of the trap channel is put back from an old copy while the bot runs: it goes on with what it knows, without her', async () => {
-    const [mine, , open] = SAMPLES()['trap-channel'].cases;
+    const [mine, , open] = SAMPLES(Date.now())['trap-channel'].cases;
     await setHer({ 'trap-channel': { cases: [mine, open] } });
     assert.match(await forget(`<@${ANA}> real`), /^🧹 \*\*Forgotten/);
     write('trap-channel', { cases: [mine] });
