@@ -116,6 +116,7 @@ async function collectHistory(guild, wanted, { archAiId, since = 0, keepMessages
                 events.push(evt);
                 // A question is what the bot would answer, by the rule it uses live: in the channel itself, not in
                 // its threads. History does not say who had the AI role back then, so everyone counts as if they had it.
+                // Nor whom the bot had just answered: a question in a reply to another member (`inConversation`) is not counted here.
                 if (ch.id === archAiId && archAiIntake.decide({ ...intakeFacts(m, me && me.id), hasAccess: true }).action === 'answer') {
                     events.push({ type: 'aiQuestion', messageId: m.id, userId: m.author.id, username: m.author.username, channelId: ch.id, parentId, ts: m.createdTimestamp + 1 });
                 }

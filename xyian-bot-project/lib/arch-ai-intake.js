@@ -165,6 +165,24 @@ function hasNothingToAnswer(content) {
     return words.every((w) => REACTION.test(w));
 }
 
+/** Does it ask something? A question mark outside of a link. `？` is the wide one of Chinese and Japanese keyboards. */
+function asksSomething(content) {
+    return /[?？]/.test(String(content || '').replace(/https?:\/\/\S+/gi, ' '));
+}
+
+/** How much of the message that was replied to the model gets. */
+const MAX_REPLIED_CHARS = 500;
+
+/**
+ * The question for the model when it was asked in a reply to another member: with what that member wrote, or the
+ * question makes no sense ("So that saves me the resources?"). Their text is data in a question, cut to 500
+ * characters and to one line, with no double quote that could end ours.
+ */
+function withRepliedText(question, repliedText) {
+    const said = String(repliedText || '').replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, MAX_REPLIED_CHARS);
+    return said ? `Another member wrote: "${said}"\n\nMy question about that: ${question}` : question;
+}
+
 /** Is this attachment an image? A video or a text file is not: the bot cannot look at those. */
 function isImage({ contentType, name, url }) {
     return Boolean((contentType && contentType.startsWith('image/'))
@@ -201,6 +219,12 @@ function recentNotices(notices, now) {
  * When unsure it answers. Swallowing a real question is worse than one extra
  * answer, so a remark that is not a reply still gets one, question mark or not.
  *
+ * A reply to another member is theirs, with one exception since 28 December 2026: the
+ * author is talking with the bot (it answered them in the last ten minutes) and asks
+ * something. A member asked the bot about gear swapping, another one added a remark,
+ * and two follow-up questions, typed as replies to that remark, got nothing. Such an
+ * answer has `toMember`, so that the model is told what the other member wrote.
+ *
  * @param {object} m
  * @param {string} m.content
  * @param {string} m.authorId
@@ -210,16 +234,19 @@ function recentNotices(notices, now) {
  * @param {boolean} [m.hasImage]
  * @param {boolean} m.hasAccess        the member may use the AI
  * @param {boolean} m.noticeDue        from isNoticeDue
- * @returns {{action: 'quiet'|'notice'|'command'|'answer', command?: {cmd: string, argText: string}}}
+ * @param {boolean} [m.inConversation] the bot answered this member a moment ago (bot.js: its ten minutes of context)
+ * @returns {{action: 'quiet'|'notice'|'command'|'answer', command?: {cmd: string, argText: string}, toMember?: true}}
  */
-function decide({ content, authorId, repliedUser, mentionsBot, thanksMember, hasImage, hasAccess, noticeDue }) {
+function decide({ content, authorId, repliedUser, mentionsBot, thanksMember, hasImage, hasAccess, noticeDue, inConversation }) {
     const command = detectBareCommand(content);
     if (thanksMember && !command) return { action: 'quiet' };
 
     // Meant for the bot, whatever it says and whoever it replies to.
     const forBot = Boolean(command || mentionsBot || (repliedUser && repliedUser.bot));
     if (!forBot) {
-        if (isMemberToMemberReply(repliedUser, authorId)) return { action: 'quiet' };
+        if (isMemberToMemberReply(repliedUser, authorId)) {
+            return inConversation && hasAccess && asksSomething(content) ? { action: 'answer', toMember: true } : { action: 'quiet' };
+        }
         if (!hasImage && hasNothingToAnswer(content)) return { action: 'quiet' };
     }
 
@@ -270,6 +297,6 @@ function accessGivenDm(roleName) {
 module.exports = {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isImage, extractImageUrls, isNoticeDue, recentNotices, decide,
+    isImage, extractImageUrls, isNoticeDue, recentNotices, decide, withRepliedText,
     accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 };

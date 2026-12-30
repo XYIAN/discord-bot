@@ -4138,6 +4138,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
         ...intakeFacts(message, client.user && client.user.id),
         hasAccess: hasAIAccess(message.member),
         noticeDue: archAiIntake.isNoticeDue(accessNotices, message.author.id, Date.now()),
+        inConversation: getUserContext(message.author.id).length > 0,
     });
     if (intake.action === 'quiet') return;
 
@@ -4243,9 +4244,14 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             answer = result.reply;
             visionCandidates = result.candidates || [];
         } else {
-            const textQuestion = visionStripped && !message.content.trim()
+            let textQuestion = visionStripped && !message.content.trim()
                 ? 'I shared a screenshot, but vision is paused right now — anything general you can tell me?'
                 : message.content;
+            // A question in a reply to another member: the model needs what that member wrote. Without it, the question alone.
+            if (intake.toMember) {
+                const replied = message.reference ? await message.channel.messages.fetch(message.reference.messageId).catch(() => null) : null;
+                textQuestion = archAiIntake.withRepliedText(textQuestion, replied && replied.content);
+            }
             recordAiQuestion(message).catch((e) => console.error(`❌ Achievement AI hook: ${e.message}`));
             answer = await askAI(textQuestion, message.author.username, message.author.id);
         }

@@ -43,7 +43,9 @@ require('../bot.js');
 
 const elder = { id: '900', username: 'elder', bot: true };
 client.user = elder;
-const channel = { id: ARCH_AI, name: 'arch-ai', type: 0, isThread: () => false, sendTyping: async () => {}, send: async () => ({ id: 's' }) };
+let referenced = null;                                   // the message a reply points at, when Discord has it
+const channel = { id: ARCH_AI, name: 'arch-ai', type: 0, isThread: () => false, sendTyping: async () => {}, send: async () => ({ id: 's' }),
+    messages: { fetch: async () => { if (!referenced) throw new Error('Unknown Message'); return referenced; } } };
 client.channels.fetch = async () => channel;
 const aiRole = { id: 'r-ai', name: 'AI Enabled' }, trusted = { id: 'r-legend', name: 'Arch Legend' };
 const members = {};
@@ -98,6 +100,19 @@ test('a reply to another member that @mentions the bot does', async () => {
 test('a reply to the bot and a reply to your own message do', async () => {
     assert.strictEqual((await say('ana', 'and for pvp?', { replied: elder })).asked.length, 1);
     assert.strictEqual((await say('ana', 'for pve I mean', { replied: members.ana })).asked.length, 1);
+});
+// Ben and nobody else: the rebuild at the end counts Ana's and Leg's questions, and history cannot know who was
+// talking with the bot at that moment.
+test('a question in a reply to another member reaches the model, with that message, while its author talks with the bot', async () => {
+    assert.deepStrictEqual(await say('ben', 'So the godforge levels move with the swap?', { replied: members.ana }), SILENT, 'the bot has not answered Ben yet');
+    assert.strictEqual((await say('ben', 'can I godforge a swapped set')).asked.length, 1);
+    referenced = { content: 'Need 1 chaotic to unlock it, but you can forge Mythic 3s' };
+    const r = await say('ben', 'So the godforge levels move with the swap?', { replied: members.ana });
+    assert.deepStrictEqual(r.asked, ['Another member wrote: "Need 1 chaotic to unlock it, but you can forge Mythic 3s"\n\nMy question about that: So the godforge levels move with the swap?']);
+    assert.match(r.replies[0], /An answer from the model/);
+    assert.deepStrictEqual(await say('ben', 'ok, that is what I thought', { replied: members.ana }), SILENT, 'no question mark');
+    referenced = null;                                  // Discord does not give us the message
+    assert.deepStrictEqual((await say('ben', 'And weapon skins?', { replied: members.ana })).asked, ['And weapon skins?']);
 });
 test('a lone emoji and a "lol" bring nothing', async () => {
     assert.deepStrictEqual(await say('ana', '<:laugh:123456789012345678>'), SILENT);

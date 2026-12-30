@@ -14,7 +14,7 @@ const path = require('path');
 const {
     MIN_ARG_CHARS, MAX_ECHO_CHARS, NOTICE_EVERY_MS,
     detectBareCommand, bareCommandReply, isMemberToMemberReply, hasNothingToAnswer,
-    isNoticeDue, recentNotices, decide, accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
+    isNoticeDue, recentNotices, decide, withRepliedText, accessGateText, isAccessNotice, asksForAccess, robotAnswer, accessGivenDm,
 } = require('../lib/arch-ai-intake');
 const welcome = require('../lib/welcome');
 
@@ -219,6 +219,32 @@ test('a screenshot in a reply to another member is for them too', () => {
 });
 test('unless it @mentions the bot', () => {
     assert.strictEqual(says('<@1> is that right?', { repliedUser: member, mentionsBot: true }), 'answer');
+});
+// 28 December 2026, reworded: a member asked the bot about Godforge and gear swapping and got an answer. Another
+// member added a remark, and the first one asked two more questions as replies to that remark. Both got nothing.
+test('a question in a reply to another member is answered while its author is talking with the bot', () => {
+    for (const t of [
+        'I want to swap my whole chaotic griffin set to dragoon. Can I then salvage dragoon pieces for godforge?',
+        'Hmm. So does the swap turn my godforged griffin pieces into godforged dragoon pieces? I want to be sure.',
+        '那神铸等级会一起换过去吗？',
+    ]) assert.deepStrictEqual(decide({ content: t, authorId: 'me', repliedUser: member, hasAccess: true, noticeDue: true, inConversation: true }), { action: 'answer', toMember: true }, t);
+});
+test('not without a question mark, and not from somebody the bot has not just answered', () => {
+    assert.strictEqual(says('Right, so the levels move with the swap', { repliedUser: member, inConversation: true }), 'quiet');
+    assert.strictEqual(says('see https://example.com/a?b=1', { repliedUser: member, inConversation: true }), 'quiet', 'a ? inside a link is no question');
+    assert.strictEqual(says('Is any epic worth it for pve then? Dracoola or seraph?', { repliedUser: member }), 'quiet');
+    assert.strictEqual(says('Is any epic worth it for pve then?', { repliedUser: member, inConversation: false }), 'quiet');
+});
+test('a plain answer does not say toMember', () => {
+    assert.deepStrictEqual(decide({ content: 'and for pvp?', authorId: 'me', repliedUser: elder, hasAccess: true, noticeDue: true, inConversation: true }), { action: 'answer' });
+    assert.deepStrictEqual(decide({ content: '<@1> is that right?', authorId: 'me', repliedUser: member, mentionsBot: true, hasAccess: true, noticeDue: true, inConversation: true }), { action: 'answer' });
+});
+test('what the model is told about the message that was replied to', () => {
+    assert.strictEqual(withRepliedText('Can I salvage them?', 'You can forge Mythic 3s'), 'Another member wrote: "You can forge Mythic 3s"\n\nMy question about that: Can I salvage them?');
+    assert.strictEqual(withRepliedText('Can I salvage them?', '  '), 'Can I salvage them?');
+    assert.strictEqual(withRepliedText('Can I salvage them?', null), 'Can I salvage them?');
+    assert.strictEqual(withRepliedText('Why?', 'x'.repeat(900)).length, 'Another member wrote: ""\n\nMy question about that: Why?'.length + 500, 'at most 500 characters of it');
+    assert.strictEqual(withRepliedText('Why?', 'a "quoted" word\nand a line'), 'Another member wrote: "a \'quoted\' word and a line"\n\nMy question about that: Why?');
 });
 test('"thanks" to another member stays quiet, also in a reply to the bot', () => {
     assert.strictEqual(says('thanks <@2>', { thanksMember: true }), 'quiet');

@@ -148,7 +148,9 @@ for a test and not as Kyle, except with an account made for testing.
   path: it catches mistyped knowledge commands, owns the one copy of the
   access-gate text (self-serve 🤖, not "ask an admin"), and its `decide()` says
   what happens to every message there: a reply to another member, a lone emoji or
-  a "lol" gets nothing, and the access gate shows at most once in 24 hours per
+  a "lol" gets nothing (one exception: a question, with a question mark, from a member the
+  bot answered in the last ten minutes; the model then gets what the other member wrote,
+  `withRepliedText()`), and the access gate shows at most once in 24 hours per
   member. Since v3.54.0 the 🤖 that gives the role is under that notice
   (`offerAiAccess()` in bot.js). `lib/history.js` uses the same `decide()`, so a rebuild counts what the
   bot would answer. Kept narrow on purpose — "suggest a build" is a question; its
