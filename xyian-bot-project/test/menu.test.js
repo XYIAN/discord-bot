@@ -134,7 +134,8 @@ test('events: "it may be over already" is only said of what has no known length'
 test('events: on a sign-up day in the middle of Season 6, nothing says that the season may be over', () => {
     const text = wordsOf(M.events(Date.parse('2027-01-20T12:00:00Z'), AI));
     assert.match(text, /\*\*Started\*\*\n- <t:\d+:D>: \*\*Guild Expedition Season 6\*\* \(a season lasts 12 weeks\)/);
-    assert.doesNotMatch(text, /may be over|does not say/);
+    // Only of the others, which have no known length: the events of January 2027 print no end.
+    assert.doesNotMatch(text.replace('-# The game does not say when the others end, so some may be over already.', ''), /may be over|does not say/);
 });
 test('events: the hour stands at what is still to come. Without it, that is the day before for members in America', () => {
     const text = wordsOf(M.events(Date.parse('2026-12-24T00:00:00Z'), AI)), coming = underHeadings(text)['Coming up'], at = /<t:(\d+):f>[^\n]*Treasure Rush/.exec(coming);
