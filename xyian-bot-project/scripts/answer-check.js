@@ -346,7 +346,11 @@ const CASES = [
     { q: 'Does Bleed damage trigger Elemental Runes?',           say: [/\byes\b|now triggers?|fixed/i], notSay: [/^\s*no\b/i] },
     { q: 'Did Version 1.2.0 make any chapters easier?',          say: [/chapter 55/i, /chapter 40/i], notSay: [] },
     // Negative controls: named by the sources, never explained. Must decline.
-    { q: 'What does the Tablet of Destiny artifact do?',         say: [/not documented|doesn'?t (?:say|explain)|does not (?:say|explain)|!suggest/i], notSay: [/tablet of destiny (?:gives|grants|increases|boosts|provides) /i] },
+    // The game's own screen, recorded 30 December 2026. Until then this was a question without an answer.
+    { q: 'What does the Tablet of Destiny artifact do?',         say: [/legendary skill/i, /2\.5\s?%/, /(?:up to|at most|max(?:imum)?(?: of)?|counts?) (?:up to )?(?:2|two)\b|(?:2|two) skills/i], notSay: [/not documented what it does|effects? (?:aren'?t|are not|isn'?t|is not) documented/i] },
+    { q: 'How much damage does Tablet of Destiny give at max stars?', say: [/20\s?%/], notSay: [/\b14\s?% (?:is|at) (?:the )?max/i] },
+    // Negative control: the screen shows no source and no cost beyond the first star.
+    { q: 'Where do I get the Tablet of Destiny?',                say: [/not documented|no (?:verified|documented)|don'?t have|do not have|!suggest/i], notSay: [/(?:guild|arena|peak arena|all-star cup) shop sells|buy it (?:in|from) the/i] },
     { q: "What does Starhorn Calf's active skill do at level 3?", say: [/not documented|only (?:lv\.? ?|level )1|!suggest|not (?:captured|recorded)/i], notSay: [] },
 
     // ── 2026-12-22: community build advice, gem caps, Island Treasure Hunt ──

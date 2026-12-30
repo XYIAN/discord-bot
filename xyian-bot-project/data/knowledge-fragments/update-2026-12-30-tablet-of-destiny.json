@@ -1,0 +1,12 @@
+{
+  "_meta": {
+    "source": "The game's own screen: a 17-second screen recording of the Tablet of Destiny detail dialog and its star list, made by guild owner XYIAN on 30 December 2026; sixteen frames, each row read in at least two of them.",
+    "confidence": "Word for word from the game's screen. The list was scrolled to its end. 'Rainbow' for the third star colour is our word. 'Up to X% with 2 Legendary skills' is the product of the two printed numbers. Unknown and said so: whether Base Stats grow with stars, the cost of stars, the source of the Artifact.",
+    "transcript": "docs/game-knowledge/updates/2026-12-30-tablet-of-destiny.md",
+    "conflictsWithLive": []
+  },
+  "collectibles": {
+    "tablet_of_destiny": "Tablet of Destiny is a Mythic Artifact of the Anniversary Artifact Series (game screen, recorded by guild owner XYIAN on 30 December 2026). The game says: 'This Artifact's effect is permanent once obtained'. What it does (its Special Stat): for each Legendary skill owned in a run, character DMG Bonus +2.5% at zero stars, and it counts up to 2 skills, so at most +5% at zero stars. Base Stats at zero stars: ATK PWR +360 and Max HP +1440. The bonus per Legendary skill grows with the Artifact's stars, 16 levels in all: zero stars 2.5%; yellow stars 1 to 5: 3.5%, 4.5%, 6%, 7%, 8%; red stars 1 to 5: 9%, 10.5%, 12%, 13%, 14%; rainbow stars 1 to 5: 15%, 16%, 17%, 18%, 20%. At the highest level that is +20% for each Legendary skill, at most +40% with 2 of them. The number of skills that count stays 2 at every level. Star Up shows 0/10 of the Artifact's own item at zero stars. Not documented: whether the Base Stats grow with stars, what later stars cost, where the Artifact or its shards come from, and what exactly counts as a Legendary skill owned in a run. If asked, say so and point at !suggest."
+  },
+  "custom_facts": []
+}
