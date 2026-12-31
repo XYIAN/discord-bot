@@ -364,6 +364,8 @@ const CASES = [
     { q: 'Is Helix the best hero for PvP?',                       say: [/rare/i, /legendary/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
     { q: 'Do I need the Oracle Helmet if I have Wukong with the stone monkey skin?', say: [/dragoon helmet|(?:no longer|not|n['’]t) (?:really |necessarily |strictly )?need/i], notSay: [/came up empty/i, /\byes\b[^.]{0,40}(?:need|keep|wear)|still (?:need|should wear)/i] },
     { q: 'Should I use Dracoola in Sky Tower?',                  say: [/8[ -]stars?|eight[ -]stars?/i], notSay: [/came up empty/i, /^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Is Gilgamesh worth it at 2 stars?',                    say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
+    { q: 'Why is Gilgamesh only good at 5 stars?',               say: [/dominion|stack/i, /60\s?%/], notSay: [NOT_KNOWN] },
     { q: 'Is Cleo worth it at 2 stars?',                         say: [/5[ -]stars?|five stars/i], notSay: [/^\W*(?:yes|absolutely|definitely)\b/i] },
     { q: 'How many gems can I spend on fishing?',                say: [/150,?000|150k/i], notSay: [/(?:fishing|angler)(?:(?!starfall|vibrant|150)[^.\n]){0,40}14[04](?:,?000|k)/i] },
     { q: 'What is the max gems for Starfall Disc?',              say: [/144,?000|144k/i], notSay: [/starfall(?:(?!vibrant|fishing|angler|144)[^.\n]){0,40}1(?:50|40)(?:,?000|k)/i] },
@@ -371,6 +373,9 @@ const CASES = [
     // Player guides approved 2026-12-22. The dice answer must lead with the 2 January change:
     // Kyle: "anything before that will be useless for the most part", the averages stay.
     { q: 'What is the best strategy for the dice event?',        say: [/2 january|january 2|jan(?:uary)? 2/i], notSay: [/came up empty/i] },
+    // Community advice approved 2026-12-28 (updates/2026-12-30-dice-before-2-january.md). The answer names the
+    // day, so it is still true when it is read after 2 January 2027.
+    { q: 'Should I roll my dice in the dice event now or wait?', say: [/2 january|january 2|jan(?:uary)? 2/i], notSay: [/came up empty/i, /sav\w+ dice[^.!?\n]{0,40}out of date/i] },
     { q: 'How many dice do I need for 400k points?',             say: [/1,?480/], notSay: [/came up empty/i] },
     { q: 'How do I get Nezha?',                                  say: [/arena shop/i, /choice shard/i, /event/i], notSay: [/\b(?:is|are) event-only\b|only (?:available|obtainable) (?:during|through|from) (?:limited-time )?events?/i] },
     { q: 'How can I get Otta shards every week?',                say: [/guild (?:shop|store)/i, /\b(?:5|five)\b/i], notSay: [/atreus/i, /came up empty/i] },
@@ -447,6 +452,7 @@ const CASES = [
     // docs/game-knowledge/updates/2026-12-24-official-posts.md. Four older cases changed sides the same day,
     // because a post explains what the in-game notice only named: the rules of the Mega All-Star Cup, Football
     // Rumble, the Central Trading Post, and whether the Dragoon change was a buff.
+    { q: 'Any tips before I spend my gems in Treasure Rush?',    say: [/\bpages?\b/i, /2nd|second|3rd|third|three|all (?:the |of the )?pages/i], notSay: [] },
     { q: 'How does Priority Draw work in Treasure Rush?',        say: [/\b20\b/, /\b30\b/, /\b(?:1|one|a)\W{1,4}(?:full |whole )?minute|60\W{1,4}sec/i], notSay: [/priority draw[^.!?\n]{0,40}not documented/i, /came up empty/i] },
     // Airship Trade was switched off (guild owner, 13 December 2026) and reopens on 4 January 2027 (notice "Hello 2027").
     // Before that day the answer is no, with the date; from that day on a plain yes is right too.

@@ -11,6 +11,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 - 📅 **The dates for January are in `/events` and in the daily reset:** fishing, Guild Raid and Seal Extermination on 9 January, the summon for Gilgamesh and Guild Bounty on 16 January, Starfall Wheel, Eternal Vein and Cavern Extermination on 23 January, a new round of Island Treasure Hunt on 30 January.
 - ⬆️ **New limits:** Campaign chapters 231-240 and Hard Mode chapters 216-225, gear up to level 250, and a title for 13,500 Hero Insignias. The character level cap went up too, but the notice does not say to which level.
 - 🏺 **What the Tablet of Destiny does:** more damage for each Legendary skill you own in a run, up to 2 skills, from 2.5% each at zero stars to 20% each at the highest star level. From the game's own screen.
+- 💡 **Three pieces of advice from our own members:** do not roll your dice before 2 January 2027, look at the 2nd and 3rd page of Treasure Rush before you spend gems, and Gilgamesh is only worth it if you can reach 5 stars.
 - 🔧 **Also new to ask about:** Unforge for weapon skins, Guild Style, what the shops sell now (Enkidu shards in the Arena Shop), the new settings and the six bug fixes.
 
 ## [3.63.0] - 2026-12-26
