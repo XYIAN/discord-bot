@@ -245,7 +245,8 @@ const CASES = [
     // Re-pinned 2026-12-30: the notice "Hello 2027" has 'Guild Airship & Personal Trade Reopen (Jan 4)'.
     { q: 'When does Airship Trade open?',                        say: [/january 4|4 january|4th of january|jan\.? 4\b/i], notSay: [/\b(?:opens|opening|will open)\W+(?:on\W+)?(?:october 19|19 october)|should be (?:live|open)/i] },
     { q: 'What do I get from Guild Trade?',                      say: [/gear/i, /rune/i, /mystling/i], notSay: [] },
-    { q: 'What is Personal Trade?',                              say: [/personal airship/i, /cargo quality|quality/i], notSay: [] },
+    // 'your own airship' is the same thing: the model said it four times of four on 30 December 2026.
+    { q: 'What is Personal Trade?',                              say: [/personal airship|(?:your|their) own airship/i, /cargo quality|quality/i], notSay: [] },
     { q: 'What is a Trade Raid?',                                say: [/pvp|battle/i, /cargo|airship/i], notSay: [/trade raids? (?:is|are) (?:the same as|another name for|just) (?:a )?guild raid/i] },
     { q: 'How do I protect my cargo?',                           say: [/defense lineup/i], notSay: [] },
     { q: 'What is the Trade World?',                             say: [/trade map|map/i], notSay: [] },
