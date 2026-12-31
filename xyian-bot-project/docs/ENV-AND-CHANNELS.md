@@ -17,13 +17,13 @@ are gone: no code reads them, the last webhook of our own was deleted from Disco
 
 The bot needs **View Channel**, **Send Messages** and **Embed Links** in
 `#general`, `#cross-server`, the recruit channel, `#debug-logs`, `#leadership-roundtable` and the
-two channels of the lane reminder (`#gvg-expedition-strategy`, `#official-projectxy-guild`), plus
+channel of the lane reminder (`#gvg-expedition-strategy`), plus
 **Read Message History** in `#general` (the daily reset checks whether a member has posted
 before it cleans up the previous one), in `#general` and `#cross-server` (after a restart the bot
-looks whether a new member was welcomed already), in the two channels of the lane reminder (after a
+looks whether a new member was welcomed already), in the channel of the lane reminder (after a
 restart it looks for its own post before it sends one), and **Attach Files** in `#debug-logs`.
 It checks these at every start and logs
-`✅ Post channels healthy: general, recruit, admin, officials, crossServer, lanes-xyian, lanes-projectxy`, or names what is missing.
+`✅ Post channels healthy: general, recruit, admin, officials, crossServer, lanes`, or names what is missing.
 
 Not checked at start: **Manage Messages** in `#general` and the recruit
 channel. It is needed only to delete the daily resets and recruitment ads that
@@ -106,7 +106,7 @@ sees them.
 | Changelog (bot posts release notes on deploy) | changelog | `1424784471395274803` |
 | Achievements feed (every badge, rank-up and Member of the Month) | achievements | `1547116531161497600` |
 | Hero vote and picture votes with their results, and the game night poll; read-only for members. Also the button to send in a picture (`pictureCollect`) and the weekly quiz (`quiz`), each a setting of its own | community-votes | `1585131714437451866` |
-| Lane reminder for XYIAN (`lanesXyian`) and for ProjectXY (`lanesProjectxy`) | gvg-expedition-strategy, official-projectxy-guild | `1424147322811580518`, `1539266485648760844` |
+| Lane reminder (`lanes`), one post for both guilds | gvg-expedition-strategy | `1424147322811580518` |
 | Clips track | clips-and-highlights | `1419944149410648116` |
 | Dab Corner track | dab-corner | `1540418122996121720` |
 | What officials have to check: new suggestions, new server records, a picture vote that ended in a tie, pictures that members send in, somebody who wrote in the trap channel, a giveaway whose result cannot be posted, the result of a game night poll (these seven fall back to debug-logs) and verification requests | leadership-roundtable | `1498069222801277038` |

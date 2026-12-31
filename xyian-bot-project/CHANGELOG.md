@@ -4,6 +4,10 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.63.2] - 2026-12-31
+### The lane reminder comes once, not twice
+- ⚔️ **The Thursday reminder that lanes lock is now only in #gvg-expedition-strategy.** Both guilds talk about Guild Expedition there, so one post is enough. The copy in #official-projectxy-guild goes away after this week's lock.
+
 ## [3.63.1] - 2026-12-30
 ### Arch AI has read the new game notice, "Hello 2027"
 - 🆕 **Zone Showdown, a new mode, starts on 4 January.** Four Zones compete: guild tasks from Monday to Friday, a boss at the weekend. The game recommends Circles and Meteors for this season. Ask the bot how it works.

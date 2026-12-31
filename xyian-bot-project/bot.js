@@ -207,9 +207,9 @@ const CONFIG = {
         pictureCollect: '1585131714437451866',
         quiz: '1585131714437451866',           // where the weekly quiz and its result go: #community-votes for now
         runeBuilds: '1487582861912444979',     // #rune-and-gear-builds — also in strategyChannelIds
-        // Where each guild gets the Thursday reminder that lanes lock. Both are in guildHallChannelIds too.
-        lanesXyian: '1424147322811580518',     // #gvg-expedition-strategy
-        lanesProjectxy: '1539266485648760844', // #official-projectxy-guild
+        // Where the Thursday reminder that lanes lock goes: #gvg-expedition-strategy. Both guilds talk about Guild Expedition
+        // there, so it is one post, not one per guild (Kyle, 2026-12-31). It is in guildHallChannelIds too.
+        lanes: '1424147322811580518',
         trap: '1585748042173259980',           // do-not-post-here. Whoever writes there is muted, see lib/trap-channel.js. null: off
     },
     ignoreChannelNames: ['guild-recruit-chat', 'xyian-guild', 'guild-chat', 'recruit', 'guild-recruit'],
@@ -286,8 +286,7 @@ function postTargets() {
         admin: CONFIG.channels.debugLogs,
         officials: CONFIG.channels.leadership,
         crossServer: CONFIG.channels.crossServer,
-        'lanes-xyian': CONFIG.channels.lanesXyian,
-        'lanes-projectxy': CONFIG.channels.lanesProjectxy,
+        lanes: CONFIG.channels.lanes,
     };
 }
 
@@ -318,8 +317,7 @@ async function checkPostTargets() {
             // The weekly knowledge backup is posted to #debug-logs as a file.
             admin: ['AttachFiles'],
             // After a restart the lane reminder looks for its own post first. Without history it finds none and posts again.
-            'lanes-xyian': ['ReadMessageHistory'],
-            'lanes-projectxy': ['ReadMessageHistory'],
+            lanes: ['ReadMessageHistory'],
         },
     });
 
@@ -2443,12 +2441,12 @@ function setupHeroVote() {
 }
 
 // ── Lane reminder ───────────────────────────────────────────────────────────
-// Thursdays in a guild war season, one post per guild: lanes lock on Friday. All of it is in lib/lane-reminder.js.
+// Thursdays in a guild war season, one post in the channel both guilds use for it: lanes lock on Friday. All of it is in lib/lane-reminder.js.
 // Off until the owner types `!lanes on`.
 
 const laneReminder = createLaneReminder({
     client,
-    channelIds: [CONFIG.channels.lanesXyian, CONFIG.channels.lanesProjectxy],
+    channelIds: [CONFIG.channels.lanes],
     logId: CONFIG.channels.debugLogs,
     state: stateStore.loadState('lane-reminder', {}),
     save: (state) => stateStore.saveState('lane-reminder', state),
