@@ -222,8 +222,9 @@ for a test and not as Kyle, except with an account made for testing.
   when they close. Off until the owner types `!herovote on`. The daily reset links
   to an open vote. Members can only read that channel; whether they can vote there
   without chat rights is to be checked on the first real vote, 1 January 2027.
-- **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in each guild's
-  channel that lanes lock on Friday 12:00 UTC. Off until the owner types `!lanes on`. It only
+- **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in #gvg-expedition-strategy,
+  which both guilds use, that lanes lock on Friday 12:00 UTC (not one per guild: Kyle, 2026-12-31). A post in a channel
+  that is no longer on its list is deleted once its lanes are locked (`retire()`). Off until the owner types `!lanes on`. It only
   knows the weeks that have a "Guild Expedition sign-up" in `lib/event-calendar.js`; in any
   other week it posts nothing and leaves one line in #debug-logs. Never make it work out a
   date beyond those. It keeps its message ids in `data/lane-reminder.json`, not in

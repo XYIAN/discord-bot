@@ -1,9 +1,10 @@
 'use strict';
 
 // ── Lane reminder ───────────────────────────────────────────────────────────
-// Every Thursday of a Guild Expedition season, one post in each guild's channel: lanes
+// Every Thursday of a Guild Expedition season, one post in each channel it is given: lanes
 // lock on Friday, so check your arena preset and your lane. It replaces the post of the
-// week before.
+// week before. The bot gives it one channel, the one both guilds use for Guild Expedition.
+// A post in a channel it is no longer given goes away once its lanes are locked: retire().
 //
 // OFF until the owner types `!lanes on`. A lost or unreadable state file also means off.
 //
@@ -111,7 +112,7 @@ const NEEDS = { on: 'owner', off: 'owner' };
 /**
  * @param {object} deps
  * @param {import('discord.js').Client} deps.client
- * @param {string[]} deps.channelIds   one channel per guild
+ * @param {string[]} deps.channelIds   where the post goes; the tests use two
  * @param {string} deps.logId          #debug-logs
  * @param {object} deps.state          as loaded: { enabledAt, posts: { <channel id>: { lock, triedAt, messageId, old } } }
  * @param {(state: object) => boolean} deps.save
@@ -183,7 +184,25 @@ function createLaneReminder({ client, channelIds, logId, state, save, pings = nu
         if (failed.length) throw new Error(`last week's post is still there: ${failed[0].message}`);
     }
 
+    /**
+     * Posts in a channel that is not on the list any more. Nothing would ever replace them, so they go, but only once their
+     * lanes are locked: until then what they say is still true. A message that is gone already counts as deleted.
+     */
+    async function retire() {
+        for (const [channelId, slot] of Object.entries(state.posts)) {
+            if (channelId === logId || channelIds.includes(channelId) || now() < slot.lock) continue;
+            for (const id of [...(slot.old || []), slot.messageId].filter(Boolean)) {
+                try { await (await client.channels.fetch(channelId)).messages.delete(id); } catch (e) {
+                    if (e.status !== 403 && e.status !== 404) throw new Error(`the post in <#${channelId}> is still there: ${e.message}`);
+                }
+            }
+            delete state.posts[channelId];
+            mustSave();
+        }
+    }
+
     async function step() {
+        await retire();
         const lock = fridayOf(now());
         const tooLate = lock - LATEST_MS;
         if (!state.enabledAt || state.enabledAt >= tooLate) return;      // turned on too late for this week

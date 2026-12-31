@@ -74,7 +74,7 @@ function world({ now = at('2026-12-23T20:00Z'), disk = null } = {}) {
             if (hit) { life.dead = true; w.crash = null; return false; }
             return true;
         };
-        w.bot = createLaneReminder({ client, channelIds: [XY, PXY], logId: LOG, state: w.disk ? JSON.parse(w.disk) : {}, save, pings: w.pings, now: () => w.now, ...(locks ? { locks } : {}) });
+        w.bot = createLaneReminder({ client, channelIds: w.channels || [XY, PXY], logId: LOG, state: w.disk ? JSON.parse(w.disk) : {}, save, pings: w.pings, now: () => w.now, ...(locks ? { locks } : {}) });
         return w.bot;
     };
     /** Tick every `every` until `until`. `restart` gives a fresh bot before each tick. */
@@ -448,6 +448,35 @@ test('last week\'s post goes as before, with or without a ping, and what the log
     const quiet = await ringing(ringer(), { now: at('2026-12-24T18:00Z') });      // no round that week
     await quiet.bot.tick();
     assert.deepStrictEqual(quiet.sent.map((p) => [p.to, p.allowedMentions]), [[LOG, { parse: [] }]]);
+});
+test('a channel taken off the list: its post stays until those lanes are locked, then it goes, and no new one comes there', async () => {
+    const w = await running();
+    await w.run(DUE + 6 * HOUR, { every: 6 * HOUR });
+    assert.deepStrictEqual([w.ours(XY).length, w.ours(PXY).length], [1, 1]);
+    w.channels = [XY]; w.boot();
+    await w.run(FIRST - MIN, { every: HOUR });
+    assert.deepStrictEqual(w.ours(PXY).map(about), [FIRST], 'still true, so it stays');
+    await w.run(FIRST + HOUR, { every: 10 * MIN, restart: true });
+    assert.deepStrictEqual([w.ours(XY).map(about), w.ours(PXY)], [[FIRST], []]);
+    assert.deepStrictEqual(Object.keys(JSON.parse(w.disk).posts).filter((id) => id !== LOG), [XY]);
+    await w.run(FIRST + 8 * 24 * HOUR, { every: 6 * HOUR });
+    assert.deepStrictEqual([w.ours(XY).map(about), w.ours(PXY)], [[FIRST + 7 * 24 * HOUR], []]);
+    assert.deepStrictEqual(w.lines().filter((line) => line.startsWith('⚠️')), [], 'no line that a post is missing');
+});
+test('such a post that somebody deleted by hand, or that Discord will not delete yet', async () => {
+    const gone = await running();
+    await gone.run(DUE + 6 * HOUR, { every: 6 * HOUR });
+    gone.chat[PXY].length = 0; gone.channels = [XY]; gone.boot(); gone.now = FIRST + MIN;
+    await gone.bot.tick();
+    assert.deepStrictEqual(Object.keys(JSON.parse(gone.disk).posts).filter((id) => id !== LOG), [XY]);
+    const busy = await running();
+    await busy.run(DUE + 6 * HOUR, { every: 6 * HOUR });
+    busy.channels = [XY]; busy.boot(); busy.now = FIRST + MIN; busy.keep = true;
+    await busy.bot.tick();
+    assert.strictEqual(busy.ours(PXY).length, 1);
+    busy.keep = false; busy.now += 2 * HOUR;
+    await busy.bot.tick();
+    assert.strictEqual(busy.ours(PXY).length, 0);
 });
 
 (async () => {

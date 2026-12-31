@@ -5,7 +5,7 @@
 //
 // Same approach as hero-vote.bot.test.js: the login is a no-op, state lives in memory, and
 // channels record what is sent. The reminder itself is tested in lane-reminder.test.js; this
-// checks who may do what, that it is wired to both guild channels, that a start posts it, and
+// checks who may do what, that it is wired to the one channel both guilds use, that a start posts it, and
 // that a start posts nothing as long as nobody has turned it on.
 process.env.OPENAI_API_KEY = '';
 process.env.DISCORD_TOKEN = 'test';
@@ -102,20 +102,20 @@ test('it is shown where it is typed, also in #general, which is closed to most c
 });
 test('the owner turns it on; the command itself posts nothing', async () => {
     const { reply, posts } = await say('owner', '!lanes on');
-    assert.match(reply.content, new RegExp(`is \\*\\*on\\*\\*\\. The next one goes out in the next few minutes in <#${GVG}> and <#${PXY}>`));
+    assert.match(reply.content, new RegExp(`is \\*\\*on\\*\\*\\. The next one goes out in the next few minutes in <#${GVG}>\\. Those`));
     assert.deepStrictEqual(posts, []);
     assert.ok(saved['lane-reminder'].enabledAt);
 });
-test('a start posts the reminder that is due, once per guild, with no ping; and says which channel it may not read back', async () => {
-    channels[PXY].may = everything.filter((p) => p !== 'ReadMessageHistory');
+test('a start posts the reminder that is due, once, in the channel both guilds use, with no ping; and says when it may not read it back', async () => {
+    channels[GVG].may = everything.filter((p) => p !== 'ReadMessageHistory');
     const posts = () => sent.filter((p) => p.embeds && /lanes lock soon/.test(p.embeds[0].title));
     const alert = () => sent.find((p) => p.to === DEBUG && /Post channel degraded/.test(p.content || ''));
-    await start(() => posts().length >= 2 && alert());
-    assert.deepStrictEqual(posts().map((p) => p.to), [GVG, PXY]);
+    await start(() => posts().length >= 1 && alert());
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepStrictEqual(posts().map((p) => p.to), [GVG], 'nothing in the channel of one guild');
     assert.ok(posts().every((p) => p.allowedMentions.parse.length === 0 && p.enforceNonce));
-    assert.deepStrictEqual(Object.keys(saved['lane-reminder'].posts).sort(), [GVG, PXY]);
-    assert.match(alert().content, /`lanes-projectxy` — missing permission\(s\): ReadMessageHistory/);
-    assert.doesNotMatch(alert().content, /lanes-xyian/);
+    assert.deepStrictEqual(Object.keys(saved['lane-reminder'].posts).sort(), [GVG]);
+    assert.match(alert().content, /`lanes` — missing permission\(s\): ReadMessageHistory/);
     assert.match((await say('ben', '!lanes', ADMIN)).reply.content, /is \*\*on\*\*\. The next one goes out <t:1799344800:F>/);
 });
 test('it saves nothing about members, and never writes the knowledge base', async () => {
