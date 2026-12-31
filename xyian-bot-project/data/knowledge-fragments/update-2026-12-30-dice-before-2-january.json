@@ -1,0 +1,15 @@
+{
+  "_meta": {
+    "source": "Guild owner XYIAN in our guild channel on 22 December 2026, answering a member who asked for tips on Island Treasure Hunt before the change at the new year.",
+    "confidence": "Community advice, and the entry says so. Approved by guild owner XYIAN on 28 December 2026, and again for this release on 30 December 2026. That the rewards change on 2 January 2027 is from the official post of 1 December 2026. The numbers of dice are unchanged from the player guide of 17 December 2026.",
+    "transcript": "docs/game-knowledge/updates/2026-12-30-dice-before-2-january.md",
+    "conflictsWithLive": [
+      "game_modes.events.dice_event_strategy"
+    ]
+  },
+  "game_modes": {
+    "events": {
+      "dice_event_strategy": "Dice event (Island Treasure Hunt) strategy. The rewards change on 2 January 2027; island_treasure_hunt has the old and the new tiers. Community advice, December 2026: do not roll your dice before 2 January 2027. The new rewards give more Legendary shards for fewer tokens and dice. This advice is only about the days before 2 January 2027; from that day on the new rewards apply. It is about dice, not about tokens: tokens of the run before have to be spent by 1 January 2027 (island_treasure_hunt). The best plan for the new rewards is not known yet. How many dice a points total takes does not change (player guide in the official Archero 2 Discord, 17 December 2026, not official). Average dice to start with, before claiming tasks: 100,000 points 280 dice, 200,000 points 680 dice, 300,000 points about 1,080 dice, 400,000 points 1,480 dice, 500,000 points 1,880 dice. After that every 100,000 points takes about 400 more dice, so a die is worth about 250 points. How to roll: roll x10 only while you stand on one of the five x10 tiles (two on the left side of the board, three on the right) and x1 on every other tile."
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "_meta": {
+    "source": "1) Three members of our guild channel on 26 December 2026, on the pages of Treasure Rush. 2) Guild owner XYIAN and two members in our main chat on 26 December 2026, on when Gilgamesh is worth it; the reason with the numbers is XYIAN's.",
+    "confidence": "Community advice, and both entries say so. Approved by guild owner XYIAN on 26 December 2026. The ATK numbers agree with the skill levels copied from the Characters screens.",
+    "transcript": "docs/game-knowledge/updates/2026-12-26-treasure-rush-pages-gilgamesh.md",
+    "conflictsWithLive": [
+      "characters.gilgamesh.note",
+      "game_modes.events.treasure_rush"
+    ]
+  },
+  "characters": {
+    "gilgamesh": {
+      "note": "Weak until 5 stars, similar to Cleo. Worth investing in only if you can reach 5 stars, ideally with a skin. The main reason: from 5 stars on, each [Command Form] or [Conquest Form] gives him a [Dominion] stack with ATK +6%, up to 10 stacks, so ATK +60% at most. Cleo and Dracoola stop at ATK +40% (community advice, December 2026). All-new Legendary character of Version 1.2.0 (in-game Notice captured 7 December 2026, which describes him as 'The blades of his dominion circle him endlessly, driving off any enemy who tries to get close!'). Rarity is from that notice — the Characters screen prints none. The skill name and the four skill levels are copied from the Characters screen captured by XYIAN on 7 December 2026 with the hero locked (0/50 shards); grammar is as printed ('1 sets', '1 [Dominion] stacks'), and the (1)(2)(3) numbering is added here. Circle kit: the Lv.1 text says '[Dominion Blades] count as Circles' and prints his skill damage as Circle DMG; which Circle rune effects apply to the blades is not printed. Skin: Royal Soiree (skins.gilgamesh_royal_soiree)."
+    }
+  },
+  "game_modes": {
+    "events": {
+      "treasure_rush": "Treasure Rush opens on 26 December 2026 (UTC), in Week 2 of the 2nd Anniversary Celebration [Two Years Together] (Version 1.2.0 in-game Notice, captured 7 December 2026). You draw from a prize pool that you share with other players, so somebody else can take the last big prize. There are pools with 80 and with 120 boxes. Priority Draw protects you: in an 80-box pool you need at least 20 draws of your own in that pool and 20 or fewer rewards left; in a 120-box pool at least 30 draws of your own and 30 or fewer rewards left. Then leave the pool, enter it again and draw once. The final reward is now locked for you for 1 minute, and every further draw starts that minute again. If you do not draw for 1 full minute, everybody can win it again. Habby wrote these rules for 'Gem Treasure Rush' (official post, 13 November 2026). The in-game Notice says 'Treasure Rush'; that both are the same event is our reading of the name. Before you spend gems, look at all the pages of the event: there is a 2nd and a 3rd page, and many players miss them (community advice, December 2026). New Anniversary Artifacts debut alongside the event (collectibles.anniversary_artifact_series), and members use it to get skin cores (community advice, December 2026). The last Anniversary run was 27 December 2025 to 2 January 2026, with Christmas weapon reforges and Anniversary skins. Not documented: what one draw costs, a gem cap, this year's grand prizes and the closing date. Treasure Rush is not Alliance Treasure and not Island Treasure Hunt."
+    }
+  }
+}

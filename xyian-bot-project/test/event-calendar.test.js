@@ -96,9 +96,10 @@ test('the anniversary activities go with the celebration, a change for good stay
     assert.strictEqual(inside.length, 11);
     for (const e of inside) {
         assert.ok(names('2027-01-08').includes(`${e.name} (since`), `${e.name} is still on`);
-        assert.ok(!names('2027-01-09').includes(e.name), `${e.name} is not told any more`);
+        // With "(since": "Guild Raid opens again" of 9 January is another entry, and its name begins the same.
+        assert.ok(!names('2027-01-09').includes(`${e.name} (since`), `${e.name} is not told any more`);
     }
-    assert.match(names('2027-01-09'), /^Has started: Rumble Squad .*Guild Expedition Season 6 .*New Island Treasure Hunt rewards \(since 2 January 2027\)\. Has NOT/);
+    assert.match(names('2027-01-09'), /^Has started: Rumble Squad .*Guild Expedition Season 6 .*New Island Treasure Hunt rewards \(since 2 January 2027\), Zone Showdown \(since 4 January 2027, end not announced\), .*Guild Raid opens again \(since 9 January 2027, end not announced\), [^.]*\. Has NOT/);
     assert.ok(names('2027-03-21').includes('Season 6') && !names('2027-03-22').includes('Season 6'), '84 days');
     assert.strictEqual(names('2028-06-01'), 'Has started: New Island Treasure Hunt rewards (since 2 January 2027).');
     for (const e of EVENTS.filter((x) => x.told && x.told !== 'always')) assert.ok(e.end === null && parseDay(e.told) >= parseDay(e.start), e.name);

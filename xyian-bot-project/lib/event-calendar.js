@@ -32,6 +32,7 @@
 
 const V120 = 'docs/game-knowledge/updates/2026-12-07-version-1.2.0.md';
 const ADVICE = 'docs/game-knowledge/updates/2026-12-22-community-advice.md';
+const HELLO = 'docs/game-knowledge/updates/2026-12-30-hello-2027-notice.md';
 const GUILD = 'docs/game-knowledge/guild.md';
 
 /**
@@ -139,6 +140,65 @@ const EVENTS = Object.freeze([
         name: 'Carnival Tasks phase 3', start: '2027-01-02', end: null, told: CELEBRATION_END,
         why: 'the last phase, with a 7-day Privilege Trial Card to claim.',
         source: V120, knowledge: 'game_modes.events.carnival_tasks',
+    },
+
+    // January 2027, from the notice "Hello 2027" (captured 30 December 2026). It prints day and month, no year, no hour and
+    // no end. Two of them were in the list before under the same name, and a name is the code of an event in Discord's
+    // list, so these say "again".
+    {
+        name: 'Zone Showdown', start: '2027-01-04', end: null,
+        why: 'a new mode. Four Zones compete: guild tasks from Monday to Friday, a boss at the weekend.',
+        source: HELLO, knowledge: 'game_modes.zone_showdown',
+    },
+    {
+        name: 'Airship Trade is back', start: '2027-01-04', end: null,
+        why: 'the ships fly again. A cabin holds 7 now, and Personal Trade has a free 3rd berth.',
+        source: HELLO, knowledge: 'game_modes.airship_trade.overview',
+    },
+    {
+        name: "Angler's Bounty", start: '2027-01-09', end: null,
+        why: 'the fishing event, one of the main ways to get Etched runes.',
+        source: HELLO, knowledge: 'game_modes.events.january_2027_events',
+    },
+    {
+        name: 'Guild Raid opens again', start: '2027-01-09', end: null,
+        why: 'work toward a shared goal with your guild.',
+        source: HELLO, knowledge: 'guild.guild_raid.overview',
+    },
+    {
+        name: 'Seal Extermination', start: '2027-01-09', end: null,
+        why: 'new by name. The notice in the game gives only the name and the date.',
+        source: HELLO, knowledge: 'game_modes.events.january_2027_events',
+    },
+    {
+        name: 'Celestial Dominion returns (Gilgamesh)', start: '2027-01-16', end: null,
+        why: 'the summon for Gilgamesh is back for a limited time.',
+        source: HELLO, knowledge: 'game_modes.events.celestial_dominion_summon_event',
+    },
+    {
+        name: 'Guild Bounty opens again', start: '2027-01-16', end: null,
+        why: 'at 30,000 Bounty Coins your guild gets 2 Mythic Artifact Shard Choice Chests.',
+        source: HELLO, knowledge: 'guild.guild_bounty',
+    },
+    {
+        name: 'Starfall Wheel', start: '2027-01-23', end: null,
+        why: 'new by name. The notice in the game gives only the name and the date.',
+        source: HELLO, knowledge: 'game_modes.events.january_2027_events',
+    },
+    {
+        name: 'Eternal Vein', start: '2027-01-23', end: null,
+        why: 'an event with digging. The notice in the game gives no rules.',
+        source: HELLO, knowledge: 'game_modes.events.eternal_vein',
+    },
+    {
+        name: 'Cavern Extermination', start: '2027-01-23', end: null,
+        why: 'new by name. The notice in the game gives only the name and the date.',
+        source: HELLO, knowledge: 'game_modes.events.january_2027_events',
+    },
+    {
+        name: 'New round of Island Treasure Hunt', start: '2027-01-30', end: null,
+        why: 'the dice event starts again.',
+        source: HELLO, knowledge: 'game_modes.events.island_treasure_hunt',
     },
 ]);
 
