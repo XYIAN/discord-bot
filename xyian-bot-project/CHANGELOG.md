@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [Unreleased]
+## [3.66.0] - 2027-01-01
 ### The badges of 2027
 - 🗓️ **Seven new badges that only count 2027.** They start with 🪪 Certified Addict for 10 active days and end with 🛋️ Lives Here Now for 250. In between: 🪝 Hooked, 🫠 Beyond Saving, 🫶 Habit-Forming, 🪄 One More Question and 😈 Enabler.
 - Everybody started at zero on January 1, and what you did since then counts. Your progress is in `/badges`.
@@ -2778,7 +2778,7 @@ Trusted contributors can now drop an Archero 2 screenshot in #arch-ai and Arch A
 - Secure database operations
 - Error message sanitization
 
-## [Unreleased]
+## [3.66.0] - 2027-01-01
 
 ### Planned
 - Slash command implementation
