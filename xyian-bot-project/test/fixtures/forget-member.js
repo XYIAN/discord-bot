@@ -140,6 +140,7 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
     },
     'welcome-dm-messages': [['700', { userId: ANA, username: 'ana_name' }], ['701', { userId: BEN, username: 'ben_name' }]],
     'access-notices': { [ANA]: 1, [BEN]: 2 },
+    'year-awards': { year: 2026, counted: '2027-01-02T20:00:00Z', posted: '900', awards: { 'top-chatter': [{ place: 1, id: ANA, number: 200 }, { place: 2, id: BEN, number: 150 }], 'most-curious': [{ place: 1, id: ANA, number: 9 }] } },
     'year-cards': { year: 2026, counted: '2027-01-01T18:00:00Z', members: { [ANA]: [{ label: 'messages', number: 12 }], [BEN]: [{ label: 'messages', number: 7 }] } },
     feedback: [
         { question: `is <@${ANA}> right?`, answer: 'yes', emoji: '👍', userId: BEN, username: 'ben_name', timestamp: '2026-12-01T00:00:00.000Z' },

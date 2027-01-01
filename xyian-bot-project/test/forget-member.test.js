@@ -93,7 +93,7 @@ test('what it finds, place by place', () => {
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
         'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 }, quiz: { answers: 2, results: 2, counts: 1, news: 1 },
         giveaway: { entered: 2, won: 1, running: 1, started: 1, previews: 1, tags: 1, named: 1 }, 'open-questions': { named: 1 },
-        'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, 'year-cards': { year: 1 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
+        'welcome-dm-messages': { welcome: 1 }, 'access-notices': { notice: 1 }, 'year-cards': { year: 1 }, 'year-awards': { awards: 2 }, feedback: { rated: 1, ratedLoose: 1, credits: 1, tags: 1, named: 1 }, activity: { points: 1 },
     });
 });
 test('after cleaning only what stays on purpose is found, and the idea that is on a post', () => {

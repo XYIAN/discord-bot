@@ -449,6 +449,14 @@ const PLACES = {
     quiz: quizPlace,
     giveaway: giveawayPlace,
     'open-questions': questionsPlace,
+    'year-awards': {
+        title: 'Year awards',
+        look({ awards = {} }, { id }) {
+            const n = Object.values(awards).flat().filter((w) => w.id === id).length;
+            return [{ key: 'awards', n, text: `${count(n, 'award')} of 2026 (the post in #achievements stays: edit it by hand)` }];
+        },
+        clean: (data, { id }) => ({ ...data, awards: Object.fromEntries(Object.entries(data.awards || {}).map(([award, list]) => [award, list.filter((w) => w.id !== id)])) }),
+    },
     'year-cards': {
         title: 'My 2026',
         look: ({ members = {} }, { id }) => [{ key: 'year', n: Object.hasOwn(members, id) ? 1 : 0, text: 'the numbers on their card of 2026' }],

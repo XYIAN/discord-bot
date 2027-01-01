@@ -4,6 +4,10 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.65.0] - 2027-01-01
+### The awards of 2026
+- 🏆 **Six awards for the year 2026, three places each.** The winners are in #achievements, and your own awards are in your `/badges`.
+
 ## [3.64.0] - 2027-01-01
 ### My 2026: your own card of the year
 - 🎆 **The New Year post in #general gets a button today: My 2026.** Tap it and XY Elder draws your own card, with your name, your picture and your best three numbers of 2026. Only you see it.
