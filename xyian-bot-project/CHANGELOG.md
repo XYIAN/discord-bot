@@ -6,9 +6,9 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 ## [Unreleased]
 ### The hero vote: one post, every three months
-- 🗳️ **The next hero vote is one post for both: ⚔️ PvP and 🏰 PvE.** Five heroes each, with pictures. Tap your pick in each part, and change it until the vote closes.
+- 🗳️ **The next hero vote is one post for both: ⚔️ PvP and 🏰 PvE.** Six heroes for PvP and five for PvE, with pictures. Tap your pick in each part, and change it until the vote closes.
 - ✍️ **Your hero is not there? Tap "Other…" and type the name.** It shows up on the post with your name.
-- 📅 It comes every three months now: January, April, July and October. The next one is on April 1, 2027. The two polls that are open now run until January 8 as planned.
+- 📅 It comes every three months now: January, April, July and October. The first one is on April 1, 2027.
 
 ## [3.66.0] - 2027-01-01
 ### The badges of 2027

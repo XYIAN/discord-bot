@@ -175,7 +175,7 @@ they are playing names them if it closes before that.
   it, with the name they gave it. `!picvote page remove` deletes the page of the open vote with all its pictures, and
   with a number from `!picvote history` that of one of the last 200. A run-off after a tie has a page of its own,
   so look for that one too. An older page has to be deleted in the program that makes the pages, see its private repo.
-- **Votes in Discord's own polls:** the poll for a game night, and the hero vote of January 2027. The bot only reads how many
+- **Votes in Discord's own polls:** the poll for a game night. The bot only reads how many
   votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
   a vote out of it. Members can do that themselves while the poll is open.
 - **The owner's private record of 2026,** a folder on the owner's computer, in no repo: cards, counts and awards. Its README says which files and

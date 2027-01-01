@@ -221,7 +221,7 @@ for a test and not as Kyle, except with an account made for testing.
   posts one post for PvP and PvE in #community-votes, 10 AM Pacific on the first of January, April,
   July and October, and a ranking when it closes. The post and the picks are in `lib/hero-ballot.js`, its
   buttons start with `hv:`. Picks with member ids are in `data/hero-vote.json` only while the vote is open.
-  A round with `polls` is the one of January 2027, two of Discord's polls: it is only read and closed.
+  A round with `polls` is from before April 2027, two of Discord's polls: it is only read and closed.
   New heroes need new pictures (`scripts/make-hero-vote-pictures.js`), or the post goes out without any.
   Off until the owner types `!herovote on`. The daily reset links to an open vote.
 - **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in #gvg-expedition-strategy,

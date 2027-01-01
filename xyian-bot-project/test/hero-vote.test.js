@@ -18,10 +18,15 @@ const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const T = (iso) => Date.parse(iso);
 const HOUR = 3600e3, DAY = 24 * HOUR, MINUTE = 60e3;
-const WEEKLY = { ...CONFIG, every: 'week' }, MONTHLY = { ...CONFIG, every: 'month' };
+/** What these tests vote on, so that a new list in the config changes nothing here. The real lists have their own tests. */
+const LISTS = { pvp: ['Wukong', 'Thor', 'Gilgamesh', 'Otta', 'Loki'], pve: ['Wukong', 'Thor', 'Gilgamesh', 'Otta', 'Dracoola'] };
+const CFG = { ...CONFIG, polls: CONFIG.polls.map((p) => ({ ...p, heroes: LISTS[p.id] })) };
+const WEEKLY = { ...CFG, every: 'week' }, MONTHLY = { ...CFG, every: 'month' };
 const TYPED_ON = T('2026-12-23T20:00:00Z'), JAN_1 = T('2027-01-01T18:00:00Z'), APR_1 = T('2027-04-01T17:00:00Z');   // 10 AM, PST and then PDT
 
-/** The round that is open since January 1, 2027, as the version before this one saved it: two of Discord's own polls. */
+/** What the live bot saved when the two polls of January 2027 were cancelled, a few hours after the start. */
+const CANCELLED = { enabledAt: TYPED_ON, open: null, past: [{ period: '2027-01-01', label: 'January 2027', startedAt: JAN_1, cancelled: true }] };
+/** An open round of the version before this one: two of Discord's own polls. */
 const OLD_HEROES = { pvp: ['Artemis', 'Cleo', 'Demon King Atreus', 'Gilgamesh', 'Otta', 'Thor', 'Wukong', 'Loki', 'Phynx', 'Helix'], pve: ['Artemis', 'Cleo', 'Demon King Atreus', 'Gilgamesh', 'Otta', 'Thor', 'Wukong', 'Dracoola', 'Phynx', 'Rolla'] };
 const oldPoll = (id, messageId) => ({ heroes: OLD_HEROES[id].map((name) => ({ name, rarity: CONFIG.heroes[name] })), triedAt: JAN_1, messageId, closesAt: JAN_1 + 7 * DAY });
 const OLD_STATE = { enabledAt: TYPED_ON, open: { id: JAN_1, period: '2027-01-01', label: 'January 2027', startedAt: JAN_1, guildId: 'g', channelId: 'chat', polls: { pvp: oldPoll('pvp', '11'), pve: oldPoll('pve', '12') }, result: {} }, past: [] };
@@ -29,7 +34,7 @@ const OLD_STATE = { enabledAt: TYPED_ON, open: { id: JAN_1, period: '2027-01-01'
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const gone = () => Object.assign(new Error('Unknown Message'), { code: 10008 });
 
-function world({ at = TYPED_ON, cfg = CONFIG, pings = null, state = {}, picture = () => Buffer.from('a picture') } = {}) {
+function world({ at = TYPED_ON, cfg = CFG, pings = null, state = {}, picture = () => Buffer.from('a picture') } = {}) {
     const w = { pings, picture, now: at, disk: JSON.stringify(state), messages: [], sends: 0, edits: 0, reports: [], votes: {}, final: true, dropResults: false, onSend: null, onEdit: null, saveWorks: true, exists: new Set(['chat', 'lab']) };
     let seq = 0;
     for (const [id, s] of Object.entries(state.open && state.open.polls ? state.open.polls : {})) w.messages.push({ id: s.messageId, at: state.open.startedAt, channelId: 'chat', closesAt: s.closesAt, old: id, poll: { question: { text: id } } });
@@ -132,10 +137,11 @@ test('rarities match what Arch AI says, and every hero in a part is listed once'
         assert.strictEqual(rarity.toLowerCase(), knowledge.characters[name.toLowerCase().replace(/ /g, '_')].rarity, name);
     }
     for (const p of CONFIG.polls) {
-        assert.strictEqual(p.heroes.length, 5);
         assert.strictEqual(new Set(p.heroes).size, p.heroes.length);
         assert.ok(p.heroes.every((h) => CONFIG.heroes[h]), p.id);
     }
+    const { pvp, pve } = Object.fromEntries(CONFIG.polls.map((p) => [p.id, [...p.heroes].sort()]));
+    assert.deepStrictEqual([pvp, pve], [['Artemis', 'Cleo', 'Demeter', 'Gilgamesh', 'Otta', 'Wukong'], ['Dracoola', 'Gilgamesh', 'Otta', 'Thor', 'Wukong']], 'as the owner picked them on January 1, 2027');
     for (const name of Object.values(CONFIG.alsoCalled)) assert.ok(CONFIG.heroes[name], name);
 });
 test('a vote is over before the next one is due, and a late start cannot reach the next one', () => {
@@ -163,9 +169,25 @@ test('every three months: January, April, July and October. Monthly is the 1st, 
     assert.strictEqual(H.periodLabel('2027-01-04', WEEKLY), 'week of January 4, 2027');
 });
 
-// ── The round of January 2027, two polls of Discord ─────────────────────────
+// ── January 2027 was cancelled ──────────────────────────────────────────────
 
-test('THE OPEN POLLS of January stay as they are, get their result on January 8, and the next vote is in April', async () => {
+test('AFTER THE CANCELLED JANUARY: nothing on February 1 and March 1, the next vote is April 1, compared with nothing', async () => {
+    const w = world({ at: JAN_1 + DAY, state: CANCELLED });
+    assert.match(text(await w.say('')), new RegExp(`no vote yet\\. The first one starts <t:${APR_1 / 1000}:F>`));
+    await w.run(APR_1 - MINUTE);
+    assert.strictEqual(w.sends, 0);
+    await w.run(APR_1);
+    assert.match(words(w.posts()[0]), /Hero vote: April 2027/);
+    await w.cast({ pvp: { Wukong: 5 } });
+    await w.run(APR_1 + 7 * DAY);
+    assert.strictEqual(w.posts().length, 1);
+    assert.match(w.results()[0].description, /^\*\*⚔️ PvP: best hero\*\* · 5 votes\n🥇 \*\*Wukong\*\* \(Legendary\): 5 votes\n/);
+    assert.doesNotMatch(w.results()[0].description, /compared|January|new in the ranking/);
+});
+
+// ── A round of the version before, two polls of Discord ─────────────────────
+
+test('two open polls stay as they are, get their result when they close, and the next vote is in April', async () => {
     const w = world({ at: JAN_1 + DAY, state: OLD_STATE }), before = clone(w.messages);
     await w.run(JAN_1 + 7 * DAY - MINUTE);
     assert.deepStrictEqual([clone(w.messages), w.sends, w.edits], [before, 0, 0]);
@@ -240,8 +262,14 @@ test('ONE POST for both: PvP and PvE each with their own emoji, color, picture a
     assert.match(words(post), /^# 🗳️ Hero vote: January 2027\nTwo votes in one post: ⚔️ PvP and 🏰 PvE\. Pick one hero in each\. Compare them all at 5 stars, with their best skin\.$/m);
     assert.match(words(post), new RegExp(`0 members voted · closes <t:${(JAN_1 + 7 * DAY) / 1000}:R>`));
 });
+test('the real lists: buttons in rows of three under a picture in the same order, and with six heroes "Other…" has a row of its own', async () => {
+    const w = await january({ cfg: CONFIG }), rows = w.posts()[0].components.filter((c) => c.type === 17).map((c) => c.components.filter((r) => r.type === 1).map((r) => r.components.map((b) => b.label)));
+    assert.deepStrictEqual(rows, [[['Artemis', 'Cleo', 'Demeter'], ['Gilgamesh', 'Otta', 'Wukong'], ['Other…']], [['Gilgamesh', 'Otta', 'Thor'], ['Wukong', 'Dracoola', 'Other…']]]);
+    assert.match((await w.pick('ana', 'pvp', 'Demeter')).content, /your pick is \*\*Demeter\*\*/);
+    assert.match(words(w.posts()[0]), /\*\*Demeter\*\* · 1/);
+});
 test('the fullest post fits Discord: 40 parts, 4,000 characters, 5 buttons in a row, ids of 100, as discord.js really sends it', async () => {
-    const w = await january({ pings: ringer() });
+    const w = await january({ cfg: CONFIG, pings: ringer() });
     for (let i = 0; i < 9; i++) for (const poll of ['pvp', 'pve']) await w.pick(String(i).repeat(19), poll, `${'*_'.repeat(19)}${i}`);
     const [post] = w.posts(), body = sentBody({ flags: post.flags, components: post.components, allowedMentions: post.allowedMentions });
     const all = [...nodes(body.components)];
@@ -320,7 +348,7 @@ test('nothing but blanks typed, a button of another vote, and a press after the 
 });
 test('the pick itself is refused once the vote has closed, whoever asks', async () => {
     const { open } = (await january()).saved();
-    const pick = (now) => B.cast(open, { userId: 'ana', poll: 'pvp', choice: 0, now }, CONFIG);
+    const pick = (now) => B.cast(open, { userId: 'ana', poll: 'pvp', choice: 0, now }, CFG);
     assert.deepStrictEqual([pick(open.closesAt - 1).ok, pick(open.closesAt)], [true, { ok: false, reason: 'closed' }]);
 });
 test('a pick that cannot be saved is not counted, and the member hears it', async () => {
@@ -438,7 +466,7 @@ test('sixty different typed heroes still make a result that Discord takes', asyn
     assert.match(w.results()[0].description, /and 50 more/);
 });
 test('changing the hero list while a vote is open does not mix up its votes', async () => {
-    const cfg = structuredClone(CONFIG), w = await january({ cfg });
+    const cfg = structuredClone(CFG), w = await january({ cfg });
     await w.cast({ pvp: { Wukong: 9 } });
     cfg.polls[0].heroes = ['Alex', 'Hela', 'Mymu'];
     w.restart();

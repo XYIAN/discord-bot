@@ -1,13 +1,13 @@
 # Hero vote, rebuilt: one post, every three months
 
-Status: built, not released. Nothing members notice goes out before the owner has said yes to the exact
+Status: built, not released. The owner picked the heroes and the words of the post on January 1, 2027. Nothing members notice goes out before the owner has said yes to the exact
 post, the two lists and the pictures.
 
 ## Why
 
 The vote of January 1, 2027 was two of Discord's own polls, one for PvP and one for PvE. They looked
 like the same post twice. The owner asked for: every three months, both in one message, pictures, our own
-five heroes for each, and "Other" where a member types one.
+heroes for each, and "Other" where a member types one.
 
 ## What changes
 
@@ -15,8 +15,8 @@ five heroes for each, and "Other" where a member types one.
 |---|---|---|
 | When | The 1st of each month | January 1, April 1, July 1 and October 1, 10 AM Pacific, open 7 days |
 | Where a member votes | Two polls | One post with a red part (⚔️ PvP) and a green part (🏰 PvE) |
-| Heroes | Ten each | Five each, plus "Other…" with a box to type in |
-| Pictures | None, a poll cannot have them | One for each part, with the five heroes |
+| Heroes | Ten each | Our own, six for PvP and five for PvE, plus "Other…" with a box to type in |
+| Pictures | None, a poll cannot have them | One for each part, with its heroes |
 | Who sees what | Discord keeps the votes | The bot keeps one pick per member and part until the vote closes. Typed heroes show on the post with the name |
 
 The result post stays: a ranking for each part, compared with the last vote that had enough votes.
@@ -29,16 +29,21 @@ and the same cleaning of typed words. `lib/picture-vote.js` is not changed.
 
 ## Discord's limits
 
-- A post holds 40 parts, nested ones included. This one has 28. A section with a thumbnail for each of the
-  twelve choices would need more than 40, so each part has one large picture instead.
-- Five buttons in a row. Six choices make two rows of three, in the order of the picture above them.
+- A post holds 40 parts, nested ones included. This one has 30. A section with a thumbnail for each of the
+  thirteen choices would need more than 40, so each part has one large picture instead.
+- Five buttons in a row, but on a phone a row of four already wraps. So there are at most three, in the order of
+  the picture above them. With six heroes "Other…" has the last row for itself, and a bar across the picture.
 - 4,000 characters in all text of a post. So at most six typed heroes are listed in each part, then "and 3 more".
 - A poll cannot be edited and shows no pictures. This post can be edited, so the numbers on it are live.
 
-## The vote that is open now
+## January 2027
 
-The January round stays two polls until it closes on January 8. The new code still reads it, posts its
-result and compares April with it. It changes nothing in those two posts.
+The two polls were cancelled on January 1, a few hours after the start, and January has no result. So the first
+vote is the one of April 1, and it is compared with nothing.
+
+**The version before this one still votes every month.** Until this is released, it posts two polls again on
+February 1, 2027 at 10 AM Pacific, unless the owner types `!herovote off`. If that happens, the new code
+closes those polls and posts their result. It never edits them.
 
 ## Trying it out
 
