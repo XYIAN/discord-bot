@@ -33,12 +33,12 @@ Edit nothing yet. Send these as parallel calls:
 ```bash
 MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"   # main checkout: the only one with a .env
 cat "$MAIN/.claude/HANDOFF.md"
-git fetch -q origin; git worktree list; git -C "$MAIN" status -sb; git log --oneline -3 origin/main
+git fetch -q origin; git worktree list; git -C "$MAIN" status -sb; git log --oneline -3 origin/production; git log --oneline --first-parent origin/production..origin/development
 ```
 ```bash
 gh pr list --repo XYIAN/discord-bot; gh issue list --repo XYIAN/discord-bot
 gh api 'repos/XYIAN/discord-bot/deployments?per_page=1' --jq '.[0] | "deployed \(.sha[0:7]) at \(.created_at)"'
-git show origin/main:xyian-bot-project/CHANGELOG.md | grep -m3 '^## \['   # newest three
+git show origin/production:xyian-bot-project/CHANGELOG.md | grep -m3 '^## \['   # newest three
 ```
 ```bash
 MAIN="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
@@ -61,13 +61,13 @@ them, so look for each before you count on it:
 - **Reminders** made with `CronCreate`. Compare the handoff with `CronList` and
   make the missing ones again.
 
-The deployed commit should be the tip of `main`, and the last `Bot deployed!`
+The deployed commit should be the tip of `production`, and the last `Bot deployed!`
 notice should show the newest version. If not, that comes first: see "If a
 deploy goes wrong" in
 [`RELEASE-GUIDE.md`](../../../xyian-bot-project/docs/RELEASE-GUIDE.md).
 
-A main checkout with changes in it, or on a branch other than `main`, usually
-means a release in progress. Find out whose it is. Never stash, reset or commit it.
+A main checkout with changes in it, or on a branch other than `development`, usually
+means work in progress. Find out whose it is. Never stash, reset or commit it.
 
 ## 3. Reconcile the handoff
 

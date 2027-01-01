@@ -54,7 +54,7 @@ own folder instead, or you will change someone else's tree.
 
 | Step | Playbook | Watch for |
 |---|---|---|
-| Prepare | Step 0 | A new branch from `origin/main`, best in its own worktree. Clean tree, `sync-facts.js` dry run with nothing to add, and you hold `knowledge.json` (see `elder-threads`) |
+| Prepare | Step 0 | A new branch from `origin/development`, best in its own worktree. Clean tree, `sync-facts.js` dry run with nothing to add, and you hold `knowledge.json` (see `elder-threads`) |
 | Record | Step 1 | `docs/game-knowledge/updates/YYYY-MM-DD-<topic>.md`, plus its line in `game-knowledge/INDEX.md`. Images go under `screenshots/`, never in git. **No workflow? Two read-only subagents each compare every image with the record,** one in reverse order, before you draft. Nothing later looks at the images again |
 | Compare | Step 2 | Everything the source makes false, not only what it adds |
 | Draft | Step 3 | Repair an old entry before adding a new one. Prompt size is a budget |

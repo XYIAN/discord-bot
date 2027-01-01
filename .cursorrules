@@ -7,7 +7,7 @@
 - **Knowledge:** `xyian-bot-project/data/knowledge.json` — curated game facts + custom facts added via Discord.
 - **Feedback log:** `xyian-bot-project/data/feedback.json` — Q&A reaction feedback (auto-created).
 - **Documentation:** `xyian-bot-project/docs/` — ENV reference, restart plan.
-- **Old code:** the pre-v3 bots, scrapers and research scripts that used to sit in `archive/` were removed from `main`. They remain in git history (last present in commit `32cfbba`).
+- **Old code:** the pre-v3 bots, scrapers and research scripts that used to sit in `archive/` were removed. They remain in git history (last present in commit `32cfbba`).
 
 ## Railway deployment
 
@@ -36,9 +36,9 @@
 
 ## ⚠️ CRITICAL: Changelog & Version Rules (NEVER SKIP)
 
-**Every single push to main triggers a Railway deploy. The bot parses CHANGELOG.md on startup to determine the version and post release notes. If the changelog is wrong, the deploy is invisible — no debug log, no release notes, nothing.**
+**Work merges into `development`. Every single push to `production` triggers a Railway deploy. The bot parses CHANGELOG.md on startup to determine the version and post release notes. If the changelog is wrong, the deploy is invisible — no debug log, no release notes, nothing.**
 
-1. **ALWAYS update `xyian-bot-project/CHANGELOG.md` before committing.** No exceptions. Not for "small" changes. Not for "just docs." Every push to main = a new changelog entry.
+1. **ALWAYS update `xyian-bot-project/CHANGELOG.md` before committing.** No exceptions. Not for "small" changes. Not for "just docs." Every release to `production` = a new changelog entry.
 2. **Newest version MUST be the FIRST `## [x.x.x]` entry in the file.** The bot's `parseChangelog()` uses `md.match(/^## \[(\d+\.\d+\.\d+)\]/m)` which grabs the first match. If an older version is above a newer one, the bot will use the wrong version and skip posting.
 3. **Semver ordering must never be broken.** Entries go newest → oldest, top → bottom. `3.10.0` comes before `3.9.17` (because 10 > 9). If you add a patch, make sure its number is higher than the current top entry.
 4. **Bump the version correctly:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs.
