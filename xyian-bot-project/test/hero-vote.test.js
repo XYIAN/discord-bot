@@ -6,7 +6,7 @@
 // `world()` is a small Discord plus a disk. restart() throws the running vote
 // away and starts a new one from what was really saved, like a Railway redeploy.
 const assert = require('assert');
-const { MessagePayload } = require('discord.js');
+const { MessagePayload, Options } = require('discord.js');
 const H = require('../lib/hero-vote');
 const B = require('../lib/hero-ballot');
 const CONFIG = require('../lib/hero-vote-config');
@@ -123,7 +123,7 @@ function* nodes(list) { for (const c of list || []) { yield c; yield* nodes(c.co
 const words = (p) => [...nodes(p.components)].filter((c) => c.type === 10).map((c) => c.content).join('\n');
 const buttons = (p) => [...nodes(p.components)].filter((c) => c.type === 2);
 const text = (reply) => (typeof reply === 'string' ? reply : reply.components ? words(reply) : reply.embeds[0].description);
-const sentBody = (payload) => JSON.parse(JSON.stringify(new MessagePayload({ client: { options: {} } }, payload).resolveBody().body));
+const sentBody = (payload) => JSON.parse(JSON.stringify(new MessagePayload({ client: { options: { jsonTransformer: Options.createDefault().jsonTransformer || ((x) => x) } } }, payload).resolveBody().body));
 
 // ── The config ──────────────────────────────────────────────────────────────
 
@@ -277,7 +277,7 @@ test('one pick in each part, seen at once on the post; only the member sees the 
     const first = await w.pick('ana', 'pvp', 'Thor');
     assert.deepStrictEqual([first.content, first.flags, first.allowedMentions], ['✅ ⚔️ PvP: your pick is **Thor**. Now pick one for 🏰 PvE too.', 64, { parse: [] }]);
     assert.strictEqual((await w.pick('ana', 'pve', 'Otta')).content, '✅ 🏰 PvE: your pick is **Otta**.');
-    assert.match(words(w.posts()[0]), /🟥{6} \*\*Thor\*\* · 1[^]*🟩{6} \*\*Otta\*\* · 1[^]*1 member voted/);
+    assert.match(words(w.posts()[0]), /🟥{6} \*\*Thor\*\* · 1[^]*🟩{6} \*\*Otta\*\* · 1[^]*1 member voted/u);
     assert.strictEqual(w.sends, 1, 'an edit, no new post');
 });
 test('changing a pick moves the vote and never adds one. The same again changes nothing', async () => {
@@ -317,6 +317,11 @@ test('nothing but blanks typed, a button of another vote, and a press after the 
     assert.match((await w.click('ana', `hv:${key}:pvp:0`)).content, /closed/);
     assert.match((await w.click('ana', `hv:${key}:pvp:other`)).content, /closed/);
     assert.strictEqual(w.disk, before);
+});
+test('the pick itself is refused once the vote has closed, whoever asks', async () => {
+    const { open } = (await january()).saved();
+    const pick = (now) => B.cast(open, { userId: 'ana', poll: 'pvp', choice: 0, now }, CONFIG);
+    assert.deepStrictEqual([pick(open.closesAt - 1).ok, pick(open.closesAt)], [true, { ok: false, reason: 'closed' }]);
 });
 test('a pick that cannot be saved is not counted, and the member hears it', async () => {
     const w = await january();
@@ -368,6 +373,7 @@ test('an official takes off what somebody typed: the vote counts, the words are 
     assert.match(words(w.posts()[0]), /\*\*Other\*\* · 1/);
     assert.match((await w.pick('123456', 'pve', 'rude again')).content, /counts, but it is not shown/);
     assert.doesNotMatch(words(w.posts()[0]), /rude/);
+    assert.ok(!w.disk.includes('rude'), 'nor in the file');
     assert.match(await w.say('hide 999'), /Nothing/);
     await w.cast({ pvp: { Thor: 5 } });
     await w.run(JAN_1 + 7 * DAY);
@@ -384,6 +390,8 @@ test('when it closes: no buttons any more, one ranking with the typed heroes, an
     const [post] = w.posts();
     assert.strictEqual(buttons(post).length, 0);
     assert.match(words(post), /Closed <t:\d+:D> · 14 members voted/);
+    assert.match(words(post), /\*\*Other\*\* · 6/);
+    assert.doesNotMatch(words(post), /<@/, 'who typed what is off the post: later `!forget` could not find it any more');
     assert.ok(w.results()[0].description.startsWith([
         '**⚔️ PvP: best hero** · 14 votes',
         '🥇 **Wukong** (Legendary): 6 votes',
@@ -652,6 +660,11 @@ test('started by hand between two votes it has the name of its own month, and th
     assert.match(await w.say('start'), /February 2027 vote is open/);
     await w.run(APR_1);
     assert.deepStrictEqual(w.posts().map((p) => /Hero vote: (\w+)/.exec(words(p))[1]), ['February', 'April']);
+});
+test('started by hand long after a vote that never ran: it does not get the name of that one', async () => {
+    const w = world({ at: T('2027-02-10T20:00:00Z') });
+    await w.say('on');
+    assert.match(await w.say('start'), /February 2027 vote is open/);
 });
 test('cancel removes the post, does not repost it, and a new vote can be started right away', async () => {
     const w = await january();

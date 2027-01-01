@@ -218,10 +218,12 @@ for a test and not as Kyle, except with an account made for testing.
   long as its requests, also when nothing on it can change any more, because `!forget` has to write it
   again. `done: -1` on a post means that this is still to be done, and nothing may drop it before.
 - **Hero vote** (`lib/hero-vote.js`, heroes and timing in `lib/hero-vote-config.js`)
-  posts two polls in #community-votes on the first, 10 AM Pacific, and a ranking
-  when they close. Off until the owner types `!herovote on`. The daily reset links
-  to an open vote. Members can only read that channel; whether they can vote there
-  without chat rights is to be checked on the first real vote, 1 January 2027.
+  posts one post for PvP and PvE in #community-votes, 10 AM Pacific on the first of January, April,
+  July and October, and a ranking when it closes. The post and the picks are in `lib/hero-ballot.js`, its
+  buttons start with `hv:`. Picks with member ids are in `data/hero-vote.json` only while the vote is open.
+  A round with `polls` is the one of January 2027, two of Discord's polls: it is only read and closed.
+  New heroes need new pictures (`scripts/make-hero-vote-pictures.js`), or the post goes out without any.
+  Off until the owner types `!herovote on`. The daily reset links to an open vote.
 - **Lane reminder** (`lib/lane-reminder.js`): Thursdays 18:00 UTC, one post in #gvg-expedition-strategy,
   which both guilds use, that lanes lock on Friday 12:00 UTC (not one per guild: Kyle, 2026-12-31). A post in a channel
   that is no longer on its list is deleted once its lanes are locked (`retire()`). Off until the owner types `!lanes on`. It only

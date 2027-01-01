@@ -18,7 +18,7 @@ are linked below. Read the page again before you build on a limit.
 | **Cutting place and camera out of a photo** | Every picture a member sends in for a vote | `lib/clean-picture.js` |
 | **Answers only one person sees,** after that person pressed something | "Your vote: …" under a picture vote, and the list behind "Who voted?". Under a request to be verified, only when something is in the way. "Ban …?" for an official, under a post about the trap channel. The whole quiz is one such answer that changes with every press. "You are in" under a giveaway, or why not | `whisper` in `lib/picture-vote-desk.js`, `lib/open-requests-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` and `lib/giveaway-desk.js` |
 | **Private messages** | Welcome and the answer to a ⚔️ under it, a badge or role earned, what became of a suggestion, a refused record, a vote and its result, a message in the trap channel | `bot.js`, `lib/private-chats.js`, `lib/server-records-desk.js`, `lib/picture-vote-desk.js`, `lib/trap-channel-desk.js`, `lib/quiz-desk.js` |
-| **Polls,** Discord's own, without pictures | The monthly hero vote, the poll for a game night | `lib/hero-vote.js`, `lib/game-night-desk.js` |
+| **Polls,** Discord's own, without pictures | The poll for a game night | `lib/game-night-desk.js` |
 | **Events of the server,** the kind that is in no voice channel | "Events" at the top of the channel list, once Kyle has typed `!events on`: the dated entries of the game calendar | `lib/event-list.js`, `lib/event-list-desk.js` |
 | **Roles** | Badges and ranks, AI access with 🤖 (under a welcome, under the notice in `#arch-ai`, or typed in `#community-ai-discussion`), guild members with `!verify` | `lib/achievement-tracks.js`, `giveAiRole` in `bot.js` |
 | **A ping for one person** | The line in `#cross-server` for a new member: `allowedMentions: { users: [id] }`, at most 3 in 10 minutes | `lib/newcomers-desk.js`, text in `lib/welcome.js` |
@@ -59,7 +59,7 @@ are still there for everybody. The full list is in the [README](../README.md), t
 | Not possible | What we do instead | Source |
 |---|---|---|
 | Pictures in Discord's own polls. A question is text, an answer is text of at most 55 characters and one emoji, and there are at most 10 answers | Picture votes | [Poll][poll] |
-| Changing a poll after it is posted, or a bot voting in one | `!herovote preview` first | [Poll][poll] |
+| Changing a poll after it is posted, or a bot voting in one | Look at the words before it goes out | [Poll][poll] |
 | An anonymous poll | Picture votes do not show who picked which picture, unless a vote was started with that option. Then its post says so | [Polls FAQ][faq] |
 | Plain text, an embed or a poll next to a container. A post that uses containers cannot go back | Text goes inside the container | [Components][comp], [Message][msg] |
 | More than 40 parts or 4,000 characters in a post with containers. Nested parts count | At most 6 choices. The panel leaves the vote buttons out of its preview when they do not fit | [Components][comp] |
@@ -169,7 +169,7 @@ for the trap channels). **Anything members notice needs Kyle's yes first:** `!he
 | see whether a post looks good | skill `post-looks` |
 | change roles, their order, channel rights or the bot's profile text, or add a channel | skill `discord-server-settings` |
 | change the server icon or the bot's picture | the private icons repo |
-| let members vote on the best hero | It runs by itself on the first of each month, once Kyle has typed `!herovote on`. `!herovote` shows the next date, `!herovote preview` the text. `!herovote start` opens real polls in `#community-votes` **at once**. Still open on the first, they replace that month's vote |
+| let members vote on the best hero | It runs by itself on the first of January, April, July and October, once Kyle has typed `!herovote on`. `!herovote` shows the next date. In `#debug-logs`, `!herovote preview` shows the post and `!herovote test` opens one that works. `!herovote start` opens the real one in `#community-votes` **at once**. Still open on one of those days, it replaces that vote |
 | remind both guilds on Thursdays that lanes lock, with one post in #gvg-expedition-strategy | It runs by itself in a Guild Expedition season, once Kyle has typed `!lanes on`. `!lanes` shows the next date, `!lanes preview` the text. The weeks come from the sign-up entries in `lib/event-calendar.js`: a new season has to be added there, or #debug-logs says every Thursday that there is no round |
 | let members play a quiz | It runs by itself every Friday, once Kyle has typed `!quiz on`. `!quiz test` in `#beta-testing` shows all of it and changes nothing. `!quiz start` opens a real round in `#community-votes` **at once** |
 | add or correct a quiz question | `lib/quiz-questions.js`; the top of that file has the rules. A new or changed one waits with `checked: false` until an official has read it |

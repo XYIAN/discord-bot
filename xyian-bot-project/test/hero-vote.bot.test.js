@@ -108,7 +108,7 @@ test('the vote only ever writes its own file, never the knowledge base', () => {
 });
 test('!help names it for members, officials and the owner', () => {
     const { members, officials, owner } = helpAbout(/!herovote/);
-    assert.deepStrictEqual([members, officials, owner].map((l) => l.length), [1, 1, 1]);
+    assert.deepStrictEqual([members, officials, owner].map((l) => l.length), [1, 2, 1]);
     assert.match(owner[0], /^`!herovote on` \/ `off`/);
 });
 

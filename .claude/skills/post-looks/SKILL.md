@@ -51,8 +51,8 @@ node --env-file="$MAIN/xyian-bot-project/.env" <scratch>/sample.js
   For text only, `{ content: '…' }`. A color or footer that `bot.js` adds is missing here.
 - **Built inside `bot.js`,** like most embeds? Move it into a function in `lib/` first.
   Never `require` `bot.js`: it logs in, and that is a second copy.
-- **Not for Discord's own polls.** `!herovote preview` shows the words of the hero polls,
-  as the live bot has them.
+- **Not for Discord's own polls.** For the hero vote, type `!herovote preview` in #debug-logs: it shows the
+  post with its pictures, as the live bot has them.
 - **A vote with a picture for each choice** also needs its large picture. Make it first, and give
   `createVote` its name as `board`: `board-other.webp` for 3 or 5 pictures with Other, or else
   `board.webp`. The tile is `<worktree>/xyian-bot-project/assets/picture-vote-other.png`, and only

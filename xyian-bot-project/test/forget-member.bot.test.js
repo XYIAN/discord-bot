@@ -54,7 +54,7 @@ samples.quiz.news = [];                                               // the sta
 samples.quiz.players[ANA].rounds = 4; samples.quiz.players[ANA].perfect = samples.quiz.players[BEN].perfect = 0;      // the same: no badge yet
 delete samples.achievements;                                         // comes from the history below, with a rebuild
 for (const [name, value] of Object.entries(samples)) write(name, value);
-for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'hero-vote': {}, 'lane-reminder': { enabledAt: null, posts: { '1424147322811580518': { lock: Date.parse('2027-01-01T12:00:00Z'), triedAt: 1, messageId: '702', old: [] } } }, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
+for (const [name, value] of Object.entries({ 'sync-report-state': { ledgerMark: null, lastWeeklyReportAt: now.toISOString() }, 'schedule-state': { lastRecruitmentPostedAt: now.toISOString() }, usage: {}, 'rotating-posts': {}, 'lane-reminder': { enabledAt: null, posts: { '1424147322811580518': { lock: Date.parse('2027-01-01T12:00:00Z'), triedAt: 1, messageId: '702', old: [] } } }, 'ai-switch': { on: true, by: 'XYIAN' }, 'reaction-role-messages': ['701'] })) write(name, value);
 /** An open poll, that nobody's deletion and no start may touch. */
 const GAME_NIGHT = { on: true, real: { id: 'g1', preview: false, guildId: 'g', channelId: '5', evenings: [1, 2, 3], hours: 72, startedAt: 1, triedAt: 1, messageId: '66', closesAt: 9e15 }, preview: null };
 write('game-night', GAME_NIGHT);
