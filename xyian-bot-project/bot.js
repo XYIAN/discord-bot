@@ -18,7 +18,7 @@
  *   - Auto-delete stale scheduled messages when no user activity
  *   - Debug/errors → #debug-logs
  *
- * ⚠️  CHANGELOG RULE: ALWAYS update CHANGELOG.md BEFORE pushing to main.
+ * ⚠️  CHANGELOG RULE: ALWAYS update CHANGELOG.md BEFORE a release to `production`.
  *     The bot parses CHANGELOG.md on startup to determine the version and
  *     post release notes. Newest version MUST be the first ## [x.x.x] entry.
  *     If the changelog is wrong, the deploy is invisible (no debug log, no
@@ -496,7 +496,7 @@ function getRandomFact() {
 // ── Feedback log ────────────────────────────────────────────────────────────
 
 // Also entered in the bot's page in Discord's developer portal, and linked in the privacy channel.
-const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/main/legal';
+const LEGAL_URL = 'https://github.com/XYIAN/discord-bot/blob/production/legal';       // what is true for the bot that is live
 
 /** Which answer got 👍 or 👎, and from whom. */
 function logFeedback(question, answer, emoji, user) {

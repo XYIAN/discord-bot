@@ -1,8 +1,9 @@
 # Weekly dependency PRs. Minor and patch bumps arrive as one grouped PR per
 # ecosystem; majors come one at a time so each can be read on its own.
 #
-# Merging any of these to main deploys to Railway like every other push, so
-# they wait for a human and the `test` workflow, same as hand-written changes.
+# They go to the default branch, `development`, which deploys nothing. They wait for
+# a human and the `test` workflow, same as hand-written changes, and go live with
+# the next release (`development` into `production`).
 version: 2
 updates:
   - package-ecosystem: npm

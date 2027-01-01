@@ -77,6 +77,10 @@ test('the count fails: a kind word, one line in the log, and it is tried again',
     assert.match(d.told[1], /My 2026: counted, 2 members have a card/);
 });
 
+test('the line after January 31, word for word: the bot deleted its numbers, and it does not say that there is no copy', () => {
+    assert.equal(M.text.over(), 'The 2026 cards are closed, and the bot has deleted the numbers behind them. Thank you for a great year!');
+});
+
 test('a tap: only they see it, with their name, their card, the words of the private messages, and the button for a copy', async () => {
     const d = desk(); await d.my.start();
     const said = await d.press('ana');
