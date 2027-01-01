@@ -176,6 +176,8 @@ they are playing names them if it closes before that.
 - **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
   votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
   a vote out of it. Members can do that themselves while the poll is open.
+- **The owner's private record of 2026,** a folder on the owner's computer, in no repo: cards, counts and awards. Its README says which files and
+  fields to take the member out of. The privacy page promises it, so do it the same day.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.

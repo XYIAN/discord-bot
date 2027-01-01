@@ -53,13 +53,13 @@ nothing else does: **no tap, no message.**
 
 - **Where the numbers come from:** `achievements.json` has one total for everything and goes on growing, so a year cannot be read from it. The first
   start with this feature reads the history of the server once, which takes some minutes, and saves only what is on the cards, in `data/year-cards.json`.
-  Then the log on Railway says "My 2026: counted". Until then the button says that it is still counting. It tries again after 10 minutes when that fails.
+  Then `#debug-logs` says "My 2026: counted". Until then the button says that it is still counting. It tries again after 10 minutes when that fails.
 - **It counts until 8:10 PM Pacific on 31 December** (`UNTIL`), like the picture in the post and the cards of the New Year night. Checked on 1 January 2027: all 76 members
   have the same three numbers as on the cards drawn that night.
 - **The letters are not quite the same** as on those cards: the server has no font, so they come from the rank card. A name in signs we do not have is not on
   the picture. It is in the words above it.
-- **After 31 January 2027** the numbers are deleted and the button says so (`END`). Take it off then: `scripts/add-year-button.js … --remove --send`.
-- **The order of the release:** merge, wait for "My 2026: counted", then `scripts/add-year-button.js`. The other way round, the button answers nothing.
+- **After 31 January 2027** the bot deletes the numbers and the button says so (`END`). The owner has a private record of the year outside the bot. Take it off then: `scripts/add-year-button.js … --remove --send`.
+- **The order of the release:** merge into `production`, wait for "My 2026: counted", then `scripts/add-year-button.js`. The other way round, the button answers nothing.
 - **Going back to an older version:** take the button off first. An older version does not know it, so a press would fail.
 
 ## Pings that members pick

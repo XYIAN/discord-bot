@@ -37,9 +37,10 @@ function countYear(events, tracks, isOut) {
  * @param {(state: object) => boolean} deps.save        false when the write failed
  * @param {() => Promise<{events: object[], skipped: string[]}>} deps.history   everything ever written, from lib/history.js
  * @param {object} deps.tracks
+ * @param {(line: string) => void} deps.tell          for #debug-logs: counted, could not count (once), deleted. Without it: the log
  * @param {(userId: string) => boolean} deps.isOut      somebody who asked to be forgotten
  */
-function createMyYear({ state: saved, save, history, tracks, isOut, draw = drawYearCard, loadAvatar = fetchAvatar, now = Date.now, later = (fn, ms) => setTimeout(fn, ms).unref(), log = console.log }) {
+function createMyYear({ state: saved, save, history, tracks, isOut, draw = drawYearCard, loadAvatar = fetchAvatar, now = Date.now, later = (fn, ms) => setTimeout(fn, ms).unref(), log = console.log, tell = log }) {
     let state = saved && saved.year === M.YEAR && saved.members ? saved : null;
     /** Memory follows the disk: when the write fails, nothing has happened. */
     function replace(next) {
@@ -51,15 +52,16 @@ function createMyYear({ state: saved, save, history, tracks, isOut, draw = drawY
 
     // ── The numbers ─────────────────────────────────────────────────────────
 
-    let counting = null;
+    let counting = null, failed = false;
     async function count() {
         try {
             const { events, skipped } = await history(), members = countYear(events, tracks, isOut);
             if (!Object.keys(members).length) throw new Error('nobody was found');
             if (!replace({ year: M.YEAR, counted: new Date(now()).toISOString(), members })) throw new Error('could not save data/year-cards.json');
-            log(`🎆 My ${M.YEAR}: counted, ${Object.keys(members).length} members have a card${skipped.length ? `. Not read: ${skipped.join(', ')}` : ''}`);
+            tell(`🎆 My ${M.YEAR}: counted, ${Object.keys(members).length} members have a card${skipped.length ? `. Not read: ${skipped.join(', ')}` : ''}`);
         } catch (e) {
-            log(`⚠️ My ${M.YEAR}: could not count, next try in ${M.AGAIN_MS / 60000} minutes: ${e.message}`);
+            (failed ? log : tell)(`⚠️ My ${M.YEAR}: could not count, next try in ${M.AGAIN_MS / 60000} minutes: ${e.message}`);
+            failed = true;
             later(start, M.AGAIN_MS);
         }
     }
@@ -67,7 +69,7 @@ function createMyYear({ state: saved, save, history, tracks, isOut, draw = drawY
     function putAway() {
         if (!isOver()) return later(putAway, M.LOOK_MS);
         if (!state || Object.keys(state.members).length) {
-            if (replace({ year: M.YEAR, members: {} })) log(`🎆 My ${M.YEAR}: the numbers are deleted`);
+            if (replace({ year: M.YEAR, members: {} })) tell(`🎆 My ${M.YEAR}: the numbers are deleted`);
             else later(putAway, M.LOOK_MS);
         }
     }

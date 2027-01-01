@@ -2866,6 +2866,7 @@ const myYear = createMyYear({
     history: () => collectHistory(home.of(client), channelsFor(home.of(client), Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }),
     tracks: TRACKS,
     isOut: isForgotten,
+    tell: (line) => { console.log(line); sendToAdmin(line); },
 });
 
 // ── Buttons, menus and text boxes ───────────────────────────────────────────

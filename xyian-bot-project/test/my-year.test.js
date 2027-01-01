@@ -23,12 +23,12 @@ const HISTORY = [
 
 /** A desk with a small Discord around it. */
 function desk({ saved = null, history = async () => ({ events: HISTORY, skipped: [] }), out = [], draw = async () => Buffer.from('picture'), saves = true, at = LATER } = {}) {
-    const box = { time: at, files: [], logs: [], waits: [], saves, drawn: [], refuse: null, dms: [], counted: 0 };
+    const box = { time: at, files: [], logs: [], told: [], waits: [], saves, drawn: [], refuse: null, dms: [], counted: 0 };
     const my = createMyYear({
         state: saved, save: (s) => { if (box.saves) box.files.push(structuredClone(s)); return box.saves; },
         history: () => { box.counted++; return history(); }, tracks: TRACKS, isOut: (id) => out.includes(id),
         draw: (card, avatar, o) => { box.drawn.push(card); return draw(card, avatar, o); }, loadAvatar: async () => Buffer.from('face'),
-        now: () => box.time, later: (fn, ms) => box.waits.push({ fn, ms }), log: (l) => box.logs.push(l),
+        now: () => box.time, later: (fn, ms) => box.waits.push({ fn, ms }), log: (l) => box.logs.push(l), tell: (l) => box.told.push(l),
     });
     const press = async (id, what = 'card', member = { displayName: `${id} here` }) => {
         const said = [];
@@ -69,9 +69,12 @@ test('the count fails: a kind word, one line in the log, and it is tried again',
     await d.my.start();
     assert.equal(d.files.length, 0);
     assert.equal((await d.press('ana'))[0].content, M.text.counting());
+    await d.waits.find((w) => w.ms === M.AGAIN_MS).fn();
+    assert.equal(d.told.length, 1, 'the officials read about it once, not every ten minutes');
     fine = true;
     await d.waits.find((w) => w.ms === M.AGAIN_MS).fn();
     assert.equal(d.files.length, 1);
+    assert.match(d.told[1], /My 2026: counted, 2 members have a card/);
 });
 
 test('a tap: only they see it, with their name, their card, the words of the private messages, and the button for a copy', async () => {
