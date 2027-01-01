@@ -4,6 +4,12 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [3.64.0] - 2027-01-01
+### My 2026: your own card of the year
+- 🎆 **The New Year post in #general gets a button today: My 2026.** Tap it and XY Elder draws your own card, with your name, your picture and your best three numbers of 2026. Only you see it.
+- 📬 **Want to keep it? Tap "Send me a copy"** and it comes as a private message. Nobody gets one without asking.
+- The cards are there until January 31, 2027. After that the bot deletes the numbers behind them.
+
 ## [3.63.2] - 2026-12-31
 ### The lane reminder comes once, not twice
 - ⚔️ **The Thursday reminder that lanes lock is now only in #gvg-expedition-strategy.** Both guilds talk about Guild Expedition there, so one post is enough. The copy in #official-projectxy-guild goes away after this week's lock.

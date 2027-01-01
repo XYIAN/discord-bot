@@ -161,6 +161,7 @@ async function restart() {
     ticks = [];
     delete require.cache[require.resolve('../bot.js')];
     for (const k of ['log', 'warn', 'error']) console[k] = () => {};
+    require('../lib/my-year').END = 0;            // My 2026 is over here: its count would write to #debug-logs in between
     require('../bot.js');
     for (const k of ['log', 'warn', 'error']) console[k] = (...args) => { logged.push(args.join(' ')); };
     client.rest.request = request;

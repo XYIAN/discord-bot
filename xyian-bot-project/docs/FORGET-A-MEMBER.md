@@ -54,6 +54,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `trap-channel` | What happened after they wrote in the trap channel, once it is over: decided, left, or the 7 days are up. Their name as the official who decided. The posts in `#leadership-roundtable` are written again: one about them without who it was and what they wrote, one that they decided with "an official" | A case that is still open, with its mute, its post and its buttons. What was done and how it ended, on the post. A ban, and a mute that still runs for somebody who left |
 | `quiz` | Their answers in a quiz that is open, how many they finished and won, and a new badge that has not been announced yet. In a closed quiz, who they were | In a closed quiz, how many questions they had right, without a name. So the number of players, the places and the winners of the others stay true. In an open one, that somebody was taken out, as a number. `!quiz` then says "and 1 more" or "1 person" in place of the name |
 | `giveaway` | Their entry, open or drawn. Their name as a winner, their previews, their name as the official who started one. Tags of them in the name of a prize | **The draw of everybody else:** the order that was drawn only closes up, the other winners have still won, nobody moves up into an empty place, and a `reroll` cannot find somebody who was taken out. How many entered, once it is drawn. If they started one that is still open, a code made from their number until the draw, because they cannot win it. The message of their preview, until an official presses a button under it: it does not work any more |
+| `year-cards` | The numbers on their card of 2026. The button then says that there is no card | |
 | `welcome-dm-messages`, `access-notices`, `activity` | Their entry | |
 | `feedback` | Who gave the rating. Tags of them, and their name where the AI said "(by …)" | The rating, the question and the answer |
 
@@ -87,7 +88,7 @@ quiz, the post about a new quiz badge, a giveaway that is being posted or drawn,
 with somebody else's request or case, also with `!untimeout`. Anything else an
 official starts in the same second, for example `!picvote new`, can still be saved after it. Look once more afterwards.
 
-What is only in memory (the last questions to the AI, when somebody may ask again, their rank card of the last 5 minutes, that somebody showed their rank to everybody) goes
+What is only in memory (the last questions to the AI, when somebody may ask again, their rank card or card of 2026 of the last 5 minutes, that somebody showed their rank to everybody) goes
 too, except the notes about private messages of an open vote, which go when it closes, and who wrote
 which message during the last hour, which goes with the hour: the trap channel deletes spam by it. The
 other files hold nothing about a member; `NO_MEMBER_DATA` in
@@ -175,6 +176,8 @@ they are playing names them if it closes before that.
 - **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
   votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
   a vote out of it. Members can do that themselves while the poll is open.
+- **The owner's private record of 2026,** a folder on the owner's computer, in no repo: cards, counts and awards. Its README says which files and
+  fields to take the member out of. The privacy page promises it, so do it the same day.
 - **The weekly backups in `#debug-logs`.** Older ones still have everything.
 - **Old copies on the volume** (`….before-restore-….json`, `….damaged-….json`). The answer
   names the ones with something of theirs. Delete them in a shell on the service.

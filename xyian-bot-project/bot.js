@@ -51,6 +51,7 @@ const { createVotePages } = require('./lib/vote-page');
 const { createEventList } = require('./lib/event-list-desk');
 const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { createGiveaways } = require('./lib/giveaway-desk');
+const { createMyYear } = require('./lib/my-year-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2856,6 +2857,18 @@ function setupSavedAnswers() {
     savedAnswers.tick();
 }
 
+// ── My 2026 ─────────────────────────────────────────────────────────────────
+// The button under the New Year post (lib/my-year.js, lib/my-year-desk.js).
+
+const myYear = createMyYear({
+    state: stateStore.loadState('year-cards', null),
+    save: (state) => stateStore.saveState('year-cards', state),
+    history: () => collectHistory(home.of(client), channelsFor(home.of(client), Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }),
+    tracks: TRACKS,
+    isOut: isForgotten,
+    tell: (line) => { console.log(line); sendToAdmin(line); },
+});
+
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
 // The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
 // The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
@@ -2870,6 +2883,7 @@ const DESKS = {
     'mn:': menu,
     'pr:': pings,
     'sa:': savedAnswers,
+    'yr:': myYear,
 };
 
 // Discord's own commands (lib/app-commands.js). Each feature brings its own list.
@@ -3117,7 +3131,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state, 'year-cards': myYear.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -3134,11 +3148,12 @@ const forgetDesk = createForgetDesk({
         quiz: quiz.replace,
         giveaway: giveaways.replace,
         'open-questions': savedAnswers.questions.replace,
+        'year-cards': myYear.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
     saveState: stateStore.saveState,
-    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept, menu.shown],
+    memory: [conversationHistory, visionCooldown, suggestCooldown, rankCards.kept, menu.shown, ...myYear.memory],
     seeds: () => ({ knowledge: readSeed('knowledge.json'), suggestions: readSeed('suggestions.json') }),
     people: () => parseContributors(process.env.CONTRIBUTORS).people,
     ownerId: configuredOwnerId,
@@ -4474,6 +4489,7 @@ client.once('clientReady', async () => {
     setupGiveaways();
     menu.start();
     setupSavedAnswers();
+    myYear.start();
     setupWeeklyKnowledgeReport();
 
     // Self-heal contributor ranks: backfill approver attribution, then make

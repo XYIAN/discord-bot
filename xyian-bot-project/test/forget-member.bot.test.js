@@ -140,6 +140,7 @@ async function boot() {
     for (const k of ['log', 'warn', 'error']) console[k] = (...a) => said.push(a.join(' '));
     for (const key of Object.keys(require.cache)) if (key.startsWith(at(''))) delete require.cache[key];
     if (fs.existsSync(at('lib', 'home-server.js'))) require(at('lib', 'home-server.js')).id = 'g';       // came to main with 3.49.2, after this was started
+    require(at('lib/my-year.js')).END = Infinity;            // on 1 February 2027 the bot deletes that file by itself
     require(at('bot.js'));
     client.user = { id: ID(9), username: 'elder', tag: 'elder', bot: true };
     client.channels.fetch = async (id) => channels.get(id) || channelNamed(id, `channel ${String(id).slice(-3)}`);
@@ -201,7 +202,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'quiz', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'quiz', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages', 'year-cards'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });
