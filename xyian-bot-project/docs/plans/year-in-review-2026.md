@@ -1,7 +1,24 @@
 # Year in review 2026: the plan
 
-Written on 31 December 2026. **Nothing here is built, and nothing here is approved.** Each thing that members would notice
-(a post, a picture, a badge, a role, a message) needs Kyle's yes to exactly that thing first.
+Written on 31 December 2026, with Kyle's answers from 1 January 2027 below. Each thing that members would notice
+(a post, a picture, a badge, a role, a message) still needs his yes to exactly that thing first.
+
+## What Kyle decided
+
+On the night of the year, faster than this plan: a post in #general at midnight with one picture for the server, and a personal card by private message to
+30 members. Drawn by hand on a Mac (pull request #106), so sections 2 and 6 no longer describe the pictures. The layout of those cards is the one to keep.
+
+On 1 January 2027:
+
+| Question | His answer, in his words |
+|---|---|
+| How everybody else gets their card | "option A add it to the existing happy new year message form the bot". Option A was "A button in the server: tap to get yours (Recommended)": XY Elder answers privately to whoever taps, and sends a copy by private message only if they ask. So the button goes onto the post that is there. No new post |
+| The six awards for 2026 (section 4 A) | "As badges without roles (Recommended)" |
+| The six badges for 2027 (section 4 B) | "Yes, the six in the plan (Recommended)" |
+| Whether he can win or appear | "No, keep me out, as for Member of the Month (Recommended)". He gets his own personal card like anybody |
+
+**Still open:** names on next year's picture, with a notice before it and a way to stay off it (section 5). The exact names of the awards, and the exact
+words on the button and in its answers.
 
 The idea (Kyle, 31 December 2026): a year-end summary of the community. One picture for the whole server with the top chatters, the
 members with the most achievements and those who talked to the AI most; a personal one with a member's own top 3 or top 7 numbers; and
@@ -10,6 +27,8 @@ achievements that carry a year, such as "2026 Guild Expert" and "Cross Server Go
 This repo is public, so this page has counts and rounded sizes, never who.
 
 ## In short
+
+As it was recommended on 31 December.
 
 | Question | Recommendation |
 |---|---|
