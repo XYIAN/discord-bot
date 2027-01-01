@@ -1,6 +1,6 @@
 # Release Guide — Commit, Push & Deploy
 
-Every merge or push to `main` triggers a Railway deploy, docs-only changes included. The bot reads `CHANGELOG.md` on startup and posts to Discord automatically. This guide ensures nothing gets missed. The short, ordered version is the project skill `.claude/skills/elder-release/SKILL.md`.
+Work merges into `development`, the default branch, and that deploys nothing. **A release is a merge of `development` into `production`:** every push to `production` triggers a Railway deploy, docs-only changes included. The bot reads `CHANGELOG.md` on startup and posts to Discord automatically. This guide ensures nothing gets missed. The short, ordered version is the project skill `.claude/skills/elder-release/SKILL.md`.
 
 ## Before You Push
 
@@ -18,9 +18,9 @@ This is the single source of truth. The bot parses the latest entry on startup a
 - Use emoji prefixes for visual scanning
 ```
 
-**A branch that waits for its turn** has its notes on top under `## [Unreleased]`. The bot never posts those, and its
-version stays the one below. At its release: merge `main` into it first, put its notes on top again, then give them the
-next free number and the day of the release. Only the section on top is posted, so two features in one release are one
+**Until the release** the notes of each pull request stand on top under `## [Unreleased]`, in `development` too. The bot
+never posts those, and its version stays the one below. For the release, give them the next free number and the day of the
+release, in a last pull request into `development` or in the last one that goes in. Only the section on top is posted, so two features in one release are one
 section.
 
 **Version bumps:**
@@ -62,22 +62,35 @@ that never happens.
 
 ## The Push
 
-Work goes through a branch and a pull request. Kyle says yes before the merge,
-because the merge is the deploy.
+Work goes through a branch and a pull request into `development`:
 
 ```bash
 git fetch origin
-git switch -c feat/<name> origin/main   # never from whatever happens to be checked out
+git switch -c feat/<name> origin/development   # never from whatever happens to be checked out
 git add <files>          # by name, never -A
-git commit -m "vX.Y.Z: Short description of what changed"
+git commit -m "feat: short description of what changed"
 git push -u origin HEAD
-git log --oneline origin/main..HEAD     # only this release's commits
-gh pr create --repo XYIAN/discord-bot --base main
+git log --oneline origin/development..HEAD     # only this branch's commits
+gh pr create --repo XYIAN/discord-bot --base development
+gh pr checks <n>         # both Node versions green
+gh pr merge <n> --repo XYIAN/discord-bot --merge     # deploys nothing
+```
+
+The release is a pull request of its own. Kyle says yes before this merge, because it is the deploy:
+
+```bash
+git fetch origin
+git log --oneline --first-parent origin/production..origin/development     # all of this goes live
+gh pr create --repo XYIAN/discord-bot --base production --head development --title "vX.Y.Z: short description"
 gh pr checks <n>         # both Node versions green
 gh pr merge <n> --repo XYIAN/discord-bot --merge     # after Kyle's yes
 ```
 
-**Commit message format:** Start with the version number so it's easy to trace deploys to commits. No `Co-Authored-By` or `Generated with` lines.
+**Always `--merge` for a release, never squash or rebase.** With those the two branches would no longer share their
+commits, and the next release would bring conflicts. Never delete `development` after it, and commit nothing to
+`production` directly.
+
+**Titles:** the release pull request starts with the version number, so it's easy to trace deploys to commits. No `Co-Authored-By` or `Generated with` lines.
 
 **Do not merge from ten minutes before the daily reset until its post is up**
 (midnight UTC, which is 4 PM Pacific in winter and 5 PM in summer). The reset post is a timer set at boot, and nothing
@@ -86,12 +99,12 @@ posts it by hand, at any hour: the post names the game day it is in, and the nex
 automatic one still goes out.
 
 **Stacked pull requests** need a step between merges. The repo keeps merged
-branches, so GitHub does not move the next one to `main` by itself, and merging it
-as it is lands on the old branch and deploys nothing. After the base is merged and
-checked: `gh pr edit <n> --repo XYIAN/discord-bot --base main`, then on its branch
-`git merge origin/main` and push, so CI runs on what will be deployed. Before
+branches, so GitHub does not move the next one to `development` by itself, and merging it
+as it is lands on the old branch and is in no release. After the base is merged and
+checked: `gh pr edit <n> --repo XYIAN/discord-bot --base development`, then on its branch
+`git merge origin/development` and push, so CI runs on what will be merged. Before
 merging, `gh pr view <n> --repo XYIAN/discord-bot --json baseRefName` must say
-`main`.
+`development`.
 
 **Nothing a member would notice?** Dependencies, internal docs, tooling and skills
 may go without a changelog entry and without a version in the title. CI and
@@ -117,10 +130,10 @@ Copy this for each release:
 - [ ] CHANGELOG.md updated with new version entry (or nothing a member would notice)
 - [ ] README.md updated (if features/commands/docs changed)
 - [ ] knowledge.json valid (if edited)
-- [ ] Commit message starts with version number
+- [ ] Release pull request (`development` into `production`) starts with the version number
 - [ ] New roles created (if the version grants any)
-- [ ] Kyle said yes, pull request merged, not around midnight UTC
-- [ ] CI green for the pushed commit (`gh run list --limit 1`)
+- [ ] Kyle said yes, release merged with `--merge`, not around midnight UTC
+- [ ] CI green for the pushed commit (`gh run list --branch production --limit 1`)
 - [ ] Verified deploy in #debug-logs
 - [ ] Verified changelog posted (or correctly skipped) in #changelog
 - [ ] `!achievements rebuild dry`, then `!achievements rebuild` (if a badge, track or threshold was added or changed; a raised tier threshold also needs `!achievements recalibrate`)
@@ -179,18 +192,20 @@ match.
 **Roll back code if the bot is down or the cause is unclear.** Both ways need Kyle:
 
 1. *Fastest:* Railway, the service's Deployments tab, the three dots on the last
-   good deployment, **Rollback**. Kyle clicks it. `main` still holds the bad
-   change, so do step 2 before anything else is merged.
-2. *In git:* on a branch from `origin/main`, undo the code but keep the changelog
+   good deployment, **Rollback**. Kyle clicks it. `production` still holds the bad
+   change, so do step 2 before the next release.
+2. *In git:* on a branch from `origin/development`, undo the code but keep the changelog
    and the knowledge files:
    ```bash
-   git revert -m 1 --no-commit <merge commit>
+   git revert -m 1 --no-commit <merge commit of the bad change in development>
    git checkout HEAD -- xyian-bot-project/CHANGELOG.md xyian-bot-project/data \
        xyian-bot-project/seeds xyian-bot-project/test/knowledge-render.test.js
    ```
    Add a new patch entry on top that says what was undone, and run `npm test`. If
    the undone code was the prompt renderer, re-pin the render test. Then pull
-   request and merge as usual.
+   request, merge and release as usual. Is there something in `development` that is not ready to go
+   live? Undo it on a branch from `origin/production` instead, merge that into `production`, and then
+   merge `production` into `development`.
 
 **What a rollback does not undo:**
 

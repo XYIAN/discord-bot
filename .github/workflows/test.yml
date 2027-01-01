@@ -1,7 +1,7 @@
 # Runs the same two checks CLAUDE.md asks for before every commit, on a clean
 # checkout: bot.js parses, and every test/*.test.js passes.
 #
-# Why this exists: Railway deploys `main` on push whether or not the tests
+# Why this exists: Railway deploys `production` on push whether or not the tests
 # pass, and until 2026-12-07 nothing ran them except whoever remembered to.
 # The suite is free and offline by design (the paid, model-calling check is
 # scripts/answer-check.js and is deliberately NOT run here).
@@ -12,7 +12,7 @@ name: test
 
 on:
   push:
-    branches: [main]
+    branches: [development, production]
   pull_request:
 
 permissions:

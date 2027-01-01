@@ -105,7 +105,7 @@ node --check xyian-bot-project/bot.js  # syntax check for the large file
 ```
 
 The suite is offline and free: it makes no Discord or OpenAI calls. GitHub
-Actions runs both commands on every pull request and every push to `main`
+Actions runs both commands on every pull request and every push to `development` or `production`
 ([test.yml](.github/workflows/test.yml)).
 
 One check is deliberately outside CI. `scripts/answer-check.js` asks the real
@@ -114,7 +114,8 @@ model real questions and asserts on the answers. It costs money and takes about
 
 ## Releases and deploys
 
-Railway deploys every push to `main` and probes `GET /health`. How it builds, starts
+Work merges into `development`, the default branch. A release is a merge of `development` into
+`production`. Railway deploys every push to `production` and probes `GET /health`. How it builds, starts
 and restarts the bot stands in the service's settings:
 [docs/ENV-AND-CHANNELS.md](xyian-bot-project/docs/ENV-AND-CHANNELS.md#railway-settings).
 
