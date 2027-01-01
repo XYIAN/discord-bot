@@ -53,7 +53,7 @@ nothing else does: **no tap, no message.**
 
 - **Where the numbers come from:** `achievements.json` has one total for everything and goes on growing, so a year cannot be read from it. The first
   start with this feature reads the history of the server once, which takes some minutes, and saves only what is on the cards, in `data/year-cards.json`.
-  Then `#debug-logs` says "My 2026: counted". Until then the button says that it is still counting. It tries again after 10 minutes when that fails.
+  Then the log on Railway says "My 2026: counted". Until then the button says that it is still counting. It tries again after 10 minutes when that fails.
 - **It counts until 8:10 PM Pacific on 31 December** (`UNTIL`), like the picture in the post and the cards of the New Year night. Checked on 1 January 2027: all 76 members
   have the same three numbers as on the cards drawn that night.
 - **The letters are not quite the same** as on those cards: the server has no font, so they come from the rank card. A name in signs we do not have is not on

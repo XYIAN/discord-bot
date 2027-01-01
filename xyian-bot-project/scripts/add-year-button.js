@@ -8,7 +8,7 @@
 //   node --env-file=<.env> scripts/add-year-button.js general <message id> --send
 //   node --env-file=<.env> scripts/add-year-button.js general <message id> --remove --send
 //
-// FIRST the release with lib/my-year-desk.js, and the line "My 2026: counted" in #debug-logs. Before that the button would answer nothing.
+// FIRST the release with lib/my-year-desk.js, and the line "My 2026: counted" in the log on Railway. Before that the button would answer nothing.
 
 const { isDeepStrictEqual, parseArgs } = require('util');
 const { createDiscord } = require('../lib/discord-send');
