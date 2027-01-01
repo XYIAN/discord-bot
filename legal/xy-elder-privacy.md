@@ -6,7 +6,7 @@ XY Elder is the bot of the ARCH2 Addicts Discord server. It sees the messages in
 
 | What | Why | How long |
 |---|---|---|
-| Id, username, badges, first and last activity, counts (messages, active days, replies, pictures, reactions, thanks, AI questions and more), some per channel group. Not the texts | Badges, ranks, Member of the Month | No end date |
+| Id, username, badges, first and last activity, counts (messages, active days, replies, pictures, reactions, thanks, AI questions and more), some per channel group, some for the year 2027 alone. Not the texts | Badges, ranks, Member of the Month | No end date |
 | When you join: your id, the time, and whether you wrote something since. Not what you wrote | To welcome you once, and to count how many new members stay | 7 days. After that only the numbers, without ids |
 | Your name and picture in the server, on your rank card | To draw the card when somebody looks up your rank, or when you reach a new one | 5 minutes, in memory only. The posts with the card stay |
 | If you won one of the six awards of 2026: your id, your place and your number | For the post with the winners in #achievements, and for your badges | No end date |

@@ -4,6 +4,11 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
+## [Unreleased]
+### The badges of 2027
+- 🗓️ **Seven new badges that only count 2027.** They start with 🪪 Certified Addict for 10 active days and end with 🛋️ Lives Here Now for 250. In between: 🪝 Hooked, 🫠 Beyond Saving, 🫶 Habit-Forming, 🪄 One More Question and 😈 Enabler.
+- Everybody started at zero on January 1, and what you did since then counts. Your progress is in `/badges`.
+
 ## [3.65.0] - 2027-01-01
 ### The awards of 2026
 - 🏆 **Six awards for the year 2026, three places each.** The winners are in #achievements, and your own awards are in your `/badges`.

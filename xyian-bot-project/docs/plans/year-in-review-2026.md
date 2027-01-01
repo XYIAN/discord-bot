@@ -14,7 +14,7 @@ On 1 January 2027:
 |---|---|
 | How everybody else gets their card | "option A add it to the existing happy new year message form the bot". Option A was "A button in the server: tap to get yours (Recommended)": XY Elder answers privately to whoever taps, and sends a copy by private message only if they ask. So the button goes onto the post that is there. No new post |
 | The six awards for 2026 (section 4 A) | "As badges without roles (Recommended)" |
-| The six badges for 2027 (section 4 B) | "Yes, the six in the plan (Recommended)" |
+| The badges for 2027 (section 4 B) | "Yes, the six in the plan (Recommended)", later that day seven with other names and bars, see there |
 | Whether he can win or appear | "No, keep me out, as for Member of the Month (Recommended)". He gets his own personal card like anybody |
 | Names on the picture of 2027 | "Names, after a notice two days before with a way to opt out (Recommended)". The option said: a short post two days ahead, and whoever taps opt-out is shown without a name. Nothing to build for it now |
 
@@ -30,7 +30,7 @@ As it was recommended on 31 December.
 | Personal picture | One card, 1200 x 675 like the rank card: up to 7 numbers, the best 3 of them large. Only numbers worth showing |
 | How a member gets it | They tap **My 2026** under the server picture. Only they see the answer. A second button, **Send me a copy**, sends it as a private message. Nobody gets a message they did not ask for |
 | Awards for 2026 | Six categories, places 1 to 3, as badges that nobody can earn any more. No roles at first |
-| Achievements for 2027 | Six badges that only count 2027, with thresholds taken from what members did in 2026 |
+| Achievements for 2027 | Seven badges that only count 2027, with thresholds taken from what members did in 2026 |
 | Cost | No new service. Less than one cent of Railway use, see "Cost" |
 
 ## 1. What we know about 2026
@@ -198,20 +198,26 @@ already: progress, rebuild, `/badges`, `!forget`. "Would have it" is how many of
 
 | Badge | Rule (2027 only, Pacific time) | Would have it |
 |---|---|---|
-| Class of 2027 | Active on 10 different days | 32 |
-| Steady in 2027 | Active on 50 different days | 13 |
-| All Through 2027 | Active on 150 different days | 6 |
-| Good Neighbor 2027 | 100 replies to others | 11 |
-| Well Liked 2027 | 50 appreciated posts | 13 |
-| Curious in 2027 | 10 questions to Arch AI | 5 |
+| 🪪 Certified Addict 2027 | Active on 10 different days | 32 |
+| 🪝 Hooked 2027 | Active on 50 different days | 13 |
+| 🫶 Habit-Forming 2027 | 150 posts with a reaction | 7 |
+| 🫠 Beyond Saving 2027 | Active on 150 different days | 6 |
+| 🪄 One More Question 2027 | 10 questions to Arch AI | 5 |
+| 😈 Enabler 2027 | 500 replies to others | 2 |
+| 🛋️ Lives Here Now 2027 | Active on 250 different days | 1 |
 
+The first six names were plain ("Class of 2027", "Steady in 2027" and so on). Kyle on January 1: "i like them but they are too boring and not on theme with the discord", then on the
+second set: "set B but increase enabler to like 500 or something or maybe add a new top one for junkie or something". The bars and the top badge are his choice from the picker:
+"These bars, Enabler at 500 (Recommended)" and "🛋️ Lives Here Now 2027".
+
+- **The owner takes no part,** as for Member of the Month. His answer on this was about the awards and the picture. This plan had left it open for the badges.
 - **No roles, no messages counted** (writing more is not the goal), and no thank-you points: only Community may have that count (`docs/ACHIEVEMENTS.md`).
 - **The tests to come:** nothing of 2026 or 2028 counts, at the minute; each badge at its threshold and one below; the lifetime tracks count as before; a rebuild in the middle of January gives
   the same as counting live; after 2027 they are hidden for whoever has none; `validateTracks()` takes the new track.
 - **No ties:** whoever gets there has it, also somebody who leaves and comes back.
 - **It can start late.** After the release one `!achievements rebuild` counts from 1 January. The boot notice asks for it by itself.
 - **After 2027** the badges stay with whoever has them. For everybody else they are hidden and do not count in "of 116" any more.
-- Each unlock is posted and sent as a private message, as for every badge today. That is at most six more in a year for each member.
+- Each unlock is posted and sent as a private message, as for every badge today. That is at most seven more in a year for each member.
 - **The top awards come again** at the end of 2027 with the same code. Guild Expert and Cross Server God are awards of that kind, not badges with a threshold.
 
 ## 5. Privacy and fairness
@@ -245,7 +251,7 @@ Each one starts with its failing tests and is one pull request. **A merge is a r
 | 3 | **The cards.** `lib/card-kit.js`, server and personal card | The rank card is dot for dot the same. Longest names, no avatar, no signs, 0 to 7 numbers, no number below its floor, nothing smaller than 36 | Yes to the pictures, one look on a phone |
 | 4 | **The post,** with "My 2026", "Send me a copy" and `/year` | Only the one who taps gets their own numbers. No message without the second tap. 50007 gives words, not an error. A restart between two steps posts nothing twice | Yes to the exact post |
 | 5 | **Awards for 2026** in `/badges` | The rules of section 4 A. "of 116" does not change. No private message goes out | Yes to names and categories |
-| 6 | **2027 badges** | The year's borders, hidden afterwards, the other tracks count as before | Yes to the six badges, then `!achievements rebuild` typed as Kyle |
+| 6 | **2027 badges** | The year's borders, hidden afterwards, the other tracks count as before | Yes to the seven badges, then `!achievements rebuild` typed as Kyle |
 
 **When, honestly:** the year ends at midnight Pacific on 31 December, so nothing with final numbers can be out before 1 January. That morning the Member of the Month (9 AM) and the
 hero vote (10 AM) come by themselves, and the daily reset at 4 PM. Better not on that day.
