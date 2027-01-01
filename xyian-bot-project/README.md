@@ -192,6 +192,7 @@ Members earn 1 point per message anywhere in the server except the bot's own cha
 | `!executeorder66 preview` / `cancel real` / `cancel preview` | Owner only | Try it out in the channel where you type it, with a poll of one hour, or remove a poll without a result |
 | `!executeorder66 on` / `off` | Owner only | The switch for the poll. Off at first. An open poll stays open and still gets its result, one that is not out yet does not go out |
 | `!forget @user` | Owner only, in #debug-logs | What the bot has saved about somebody. Changes nothing. `!forget @user real` deletes it, `!forget @user back` counts them again from zero. For somebody who left, the number of the account. [How it works](docs/FORGET-A-MEMBER.md) |
+| `!yearawards` / `!yearawards post` | Owner only, in #debug-logs | Count the six awards of 2026 and show the post, then post it once in #achievements |
 | `!post-changelog [x.y.z]` | Owner only | Post a CHANGELOG entry to #changelog by hand |
 | `!ai status` / `!ai on` / `!ai off` | Owner only | Master kill switch for OpenAI Q&A in #arch-ai |
 
@@ -372,6 +373,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 - `lib/` — Logic extracted from `bot.js`, each file with a test in `test/`
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
 - `data/achievements.json` — Badge and rank stats per member (auto-created)
+- `data/year-awards.json` — Who won the awards of 2026 (auto-created)
 - `data/year-cards.json` — The numbers on the cards of 2026, until 31 January 2027 (auto-created)
 - `data/monthly-award.json` — Past Members of the Month (auto-created)
 - `data/suggestions.json` — Suggestion queue and contribution ledger (auto-created, never committed: it holds member ids)
