@@ -248,6 +248,17 @@ const CATALOG = Object.freeze({
     'quiz-regular':     { name: 'Quiz Regular',     emoji: '📚', stat: 'quizRounds',  threshold: 5,    description: 'Finished 5 quizzes' },                             // 5 weeks at the earliest; about half a year for somebody who plays every fifth week
     'flawless':         { name: 'Flawless',         emoji: '💯', stat: 'quizPerfect', threshold: 1,    description: 'Had every answer of a quiz right' },               // pure guessing: 1 in 1,024
     'quiz-champion':    { name: 'Quiz Champion',    emoji: '🧠', stat: 'quizWins',    threshold: 3,    description: 'Won 3 quizzes with 5 or more players, alone or shared' },   // 3 weeks at the earliest. The 5 is minPlayersForWin in lib/quiz-config.js; a test compares them
+
+    // ── 2027-01-01: the badges of 2027 ──────────────────────────────────────
+    // Only for the track `year-2027`, which counts that one year. The names and bars are Kyle's
+    // choice. Beside each: how many would have had it in 2026, without the owner.
+    'certified-addict-2027': { name: 'Certified Addict 2027', emoji: '🪪', stat: 'days',      threshold: 10,  description: '10 days here in 2027. It always starts with one quick chapter' },   // 31
+    'hooked-2027':      { name: 'Hooked 2027',      emoji: '🪝', stat: 'days',        threshold: 50,   description: '50 days here in 2027. Just one more run, right?' },       // 12
+    'habit-forming-2027': { name: 'Habit-Forming 2027', emoji: '🫶', stat: 'appreciated', threshold: 150, description: '150 of your posts got a reaction in 2027. People check your posts like their dailies' },   // 6
+    'beyond-saving-2027': { name: 'Beyond Saving 2027', emoji: '🫠', stat: 'days',     threshold: 150,  description: '150 days here in 2027. Your gear gets more rest than you do' },   // 5
+    'one-more-question-2027': { name: 'One More Question 2027', emoji: '🪄', stat: 'aiQuestions', threshold: 10, description: '10 questions to Arch AI in 2027. The Elder is out of energy. You are not' },   // 4
+    'enabler-2027':     { name: 'Enabler 2027',     emoji: '😈', stat: 'replies',     threshold: 500,  description: '500 replies to others in 2027. You are the guildmate who says "one more run"' },   // 1
+    'lives-here-now-2027': { name: 'Lives Here Now 2027', emoji: '🛋️', stat: 'days',  threshold: 250,  description: '250 days here in 2027. We put your name on the couch' },   // 0; the next member had 204
 });
 
 // ── state ───────────────────────────────────────────────────────────────────
@@ -307,6 +318,19 @@ function tracksForChannel(tracks, key) {
     }
     return out;
 }
+
+/** The Pacific year of a moment. */
+const yearOf = (ts) => Number(dayKey(ts).slice(0, 4));
+
+/**
+ * Does this member take part in the track, and does this moment count for it? Two optional
+ * fields decide: `without` lists who is left out (the owner, in the badges of a year), and
+ * `year` is the only year that counts. `ts` is the time of the message, also for a reaction.
+ */
+function takesPart(track, userId, ts) {
+    return !isLeftOut(track, userId) && (track.year === undefined || yearOf(ts) === track.year);
+}
+function isLeftOut(track, userId) { return (track.without || []).includes(userId); }
 
 /**
  * Does this channel, or the parent of this thread, belong to a track that keeps
@@ -454,6 +478,7 @@ function applyMessage(state, tracks, evt) {
     const trackIds = tracksForChannel(tracks, key);
     for (const trackId of evt.userId ? trackIds : []) {
         const track = tracks[trackId];
+        if (!takesPart(track, evt.userId, evt.ts)) continue;
         const user = ensureUser(state, trackId, evt.userId, evt.username);
         if (!user.firstAt) user.firstAt = nowIso;
 
@@ -505,7 +530,7 @@ function applyAiQuestion(state, tracks, evt) {
     const nowIso = new Date(evt.ts).toISOString();
     for (const trackId of tracksForChannel(tracks, key)) {
         const track = tracks[trackId];
-        if (!trackRecords(track, 'aiQuestions')) continue;
+        if (!trackRecords(track, 'aiQuestions') || !takesPart(track, evt.userId, evt.ts)) continue;
         const user = ensureUser(state, trackId, evt.userId, evt.username);
         if (!user.firstAt) user.firstAt = nowIso;
         user.aiQuestions += 1;
@@ -615,7 +640,9 @@ function quizCounts(state) {
  * A reaction from someone other than the author. A message counts as
  * appreciated ONCE, remembered by id — so toggling a reaction on and off
  * cannot farm it, and a peer reaction after the author's own still counts.
- * evt = { messageId, authorId, authorUsername, reactorId, channelId, parentId, ts }.
+ * evt = { messageId, authorId, authorUsername, reactorId, channelId, parentId, ts, messageTs }.
+ * `messageTs` is when the post was written. History has no time for a reaction, so a track with
+ * a `year` goes by the post, or live counting and a rebuild would differ.
  */
 function applyReaction(state, tracks, evt) {
     const unlocked = [];
@@ -625,7 +652,7 @@ function applyReaction(state, tracks, evt) {
     const nowIso = new Date(evt.ts).toISOString();
     for (const trackId of tracksForChannel(tracks, key)) {
         const track = tracks[trackId];
-        if (!trackRecords(track, 'appreciated')) continue;
+        if (!trackRecords(track, 'appreciated') || !takesPart(track, evt.authorId, evt.messageTs || evt.ts)) continue;
         const user = ensureUser(state, trackId, evt.authorId, evt.authorUsername);
         if (!Array.isArray(user.appreciatedIds)) user.appreciatedIds = [];
         if (user.appreciatedIds.includes(evt.messageId)) continue;
@@ -784,7 +811,17 @@ function reconcilePlan(state, tracks, heldRoles) {
 }
 
 // ── views ───────────────────────────────────────────────────────────────────
-// `hide` lists stats to leave out, badges, totals and progress alike.
+// `hide` lists stats to leave out, badges, totals and progress alike. `now` decides whether the year of a track is over.
+
+/**
+ * The badges of a track that this member is shown, without the tiers. None for somebody who is
+ * left out. Once the year of the track is over, only what they have: the rest cannot be earned any more.
+ */
+function shownBadges(trackId, track, user, userId, { hide, now }) {
+    if (isLeftOut(track, userId)) return [];
+    const over = track.year !== undefined && yearOf(now) > track.year;
+    return resolveTrack(trackId, track).filter((a) => !a.tier && !hide.includes(a.stat) && (!over || Boolean(user && user.unlocked[a.key])));
+}
 
 function progressText(a, user) {
     return `${Math.min(user[a.stat] || 0, a.threshold)}/${a.threshold} ${STAT_LABELS[a.stat]}`;
@@ -807,12 +844,12 @@ function tierStatus(track, user) {
     return { pts, current, next, bar: '█'.repeat(filled) + '░'.repeat(10 - filled), stat };
 }
 
-function rankView(state, tracks, userId, { hide = [] } = {}) {
+function rankView(state, tracks, userId, { hide = [], now = Date.now() } = {}) {
     const out = { tracks: [], badges: { unlocked: 0, total: 0 } };
     for (const [trackId, track] of Object.entries(tracks || {})) {
         const user = state.tracks[trackId] && state.tracks[trackId].users[userId];
-        const resolved = resolveTrack(trackId, track);
-        const badges = resolved.filter((a) => !a.tier && !hide.includes(a.stat));
+        const badges = shownBadges(trackId, track, user, userId, { hide, now });
+        if (track.year !== undefined && !badges.length) continue;
         const unlockedCount = user ? badges.filter((a) => user.unlocked[a.key]).length : 0;
         out.badges.unlocked += unlockedCount;
         out.badges.total += badges.length;
@@ -833,14 +870,15 @@ function leaderboard(state, tracks, trackId, n) {
         .slice(0, n || 10);
 }
 
-function achievementsView(state, tracks, userId, { hide = [] } = {}) {
+function achievementsView(state, tracks, userId, { hide = [], now = Date.now() } = {}) {
     const out = [];
     for (const [trackId, track] of Object.entries(tracks || {})) {
         const user = (state.tracks[trackId] && state.tracks[trackId].users[userId]) || emptyUser('');
         const unlocked = [];
         const locked = [];
-        for (const a of resolveTrack(trackId, track)) {
-            if (a.tier || hide.includes(a.stat)) continue;
+        const badges = shownBadges(trackId, track, user, userId, { hide, now });
+        if (track.year !== undefined && !badges.length) continue;
+        for (const a of badges) {
             if (user.unlocked[a.key]) unlocked.push({ ...a, when: user.unlocked[a.key] });
             else locked.push({ ...a, progress: progressText(a, user) });
         }
@@ -889,6 +927,8 @@ function validateTracks(tracks) {
         const c = t.channels || {};
         if (!Array.isArray(c.include) && !Array.isArray(c.exclude)) errors.push(`${trackId}: channels needs include[] or exclude[]`);
         try { resolveTrack(trackId, t); } catch (e) { errors.push(e.message); }
+        if (t.year !== undefined && !(Number.isInteger(t.year) && t.year >= 2000)) errors.push(`${trackId}: year must be a whole number such as 2027 (${t.year})`);
+        if (t.without !== undefined && !Array.isArray(t.without)) errors.push(`${trackId}: without must be a list of member ids`);
         const tiers = t.tiers || [];
         for (let i = 1; i < tiers.length; i++) {
             if (!(tiers[i].threshold > tiers[i - 1].threshold)) errors.push(`${trackId}: tier thresholds must ascend (${tiers[i - 1].role} ${tiers[i - 1].threshold} → ${tiers[i].role} ${tiers[i].threshold})`);

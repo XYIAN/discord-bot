@@ -39,6 +39,7 @@ const CH = {
     archAi: '1424322391160393790',
     runeBuilds: '1487582861912444979',
     guildHalls: ['1424140203152375989', '1539266485648760844', '1424147322811580518', '1487167727608266863', '1487167728556052752', '1487167729910677564'],
+    owner: process.env.OWNER_ID,          // takes no part in the badges of a year
 };
 const TRACKS = buildTracks(CH);
 
