@@ -55,8 +55,10 @@ function preload({ seed, knowledge, messages, paths, script }) {
             setImmediate(() => done(res));
         } };
     };
+    globalThis.fetch = async (url, { body }) => { posts.push({ path: new URL(url).pathname, body: JSON.parse(body) }); return Response.json({ id: 'dm' }); };
     process.on('exit', () => require('fs').writeSync(1, `\n@@${JSON.stringify({ written, posts })}`));
-    require(script);
+    const { main } = require(script);                       // one that gives out main() starts by itself only from the command line
+    main?.(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }
 
 function run(script, args = [], { contributors = PEOPLE, owner = ID(9), messages = OLD, seed = JSON.stringify(KNOWN) } = {}) {
