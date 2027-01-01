@@ -90,6 +90,7 @@ test('what it finds, place by place', () => {
         knowledge: { facts: 5, opinions: 1, named: 1 },
         'server-records': { board: 1, waiting: 1, old: 1, checked: 2, tags: 1, named: 1 },
         'picture-vote': { ideas: 2, shown: 2, letters: 2, setups: 2, tags: 1, named: 1, picks: 2, quiet: 1 },
+        'hero-vote': { picks: 1 },
         'picture-collect': { sent: 1, tries: 1, started: 1, named: 1 },
         'open-requests': { open: 1, closed: 1, put: 1, answered: 1 }, newcomers: { joined: 1, welcome: 1 }, 'trap-channel': { over: 1, decided: 1 }, quiz: { answers: 2, results: 2, counts: 1, news: 1 },
         giveaway: { entered: 2, won: 1, running: 1, started: 1, previews: 1, tags: 1, named: 1 }, 'open-questions': { named: 1 },

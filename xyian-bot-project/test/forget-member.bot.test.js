@@ -202,7 +202,7 @@ test('the set-up: she has badges, a rank from her posts, and is in every file', 
     assert.ok(counted(ANA) && counted(BEN));
     assert.ok(members[ANA].roles.cache.has('Arch Tactician'), 'the bot gave her the rank');
     before = everything();
-    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'quiz', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages', 'year-awards', 'year-cards'].map((s) => `${s}.json`));
+    assert.deepStrictEqual(holding(ANA), ['access-notices', 'achievements', 'activity', 'feedback', 'giveaway', 'hero-vote', 'monthly-award', 'newcomers', 'open-requests', 'picture-collect', 'picture-vote', 'quiz', 'server-records', 'suggestions', 'trap-channel', 'welcome-dm-messages', 'year-awards', 'year-cards'].map((s) => `${s}.json`));
 });
 test('only the owner, and only in #debug-logs', async () => {
     const denied = await say(CAL, `!forget <@${ANA}> real`, { channel: DEBUG });

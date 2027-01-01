@@ -31,7 +31,8 @@ for (const k of ['log', 'warn']) console[k] = quiet[k];
 const sent = [];
 const asPayload = (p) => (typeof p === 'string' ? { content: p } : p);
 const channelNamed = (id, name) => ({ id, name, type: 0, guildId: 'g', isThread: () => false,
-    send: async (p) => { sent.push({ to: id, ...asPayload(p) }); return { id: String(sent.length), poll: null }; } });
+    send: async (p) => { sent.push({ to: id, ...asPayload(p) }); return { id: String(sent.length) }; }, messages: { edit: async (m, p) => { edits.push(p); } } });
+const edits = [];
 const channels = { [DEBUG]: channelNamed(DEBUG, 'debug-logs'), [VOTES]: channelNamed(VOTES, 'community-votes'), [GENERAL]: channelNamed(GENERAL, 'general'), [RESET]: channelNamed(RESET, 'general') };
 client.channels.fetch = async (id) => { if (!channels[id]) throw new Error('Unknown Channel'); return channels[id]; };
 
@@ -47,8 +48,10 @@ async function say(from, text, { channel = GENERAL, held = [] } = {}) {
         reply: async (p) => { sent.push({ to: channel, reply: true, ...asPayload(p) }); return { id: 'r' }; },
     };
     for (const fn of client.listeners('messageCreate')) await fn(message);
-    return { reply: sent.find((p) => p.reply), log: sent.filter((p) => p.to === DEBUG), polls: sent.filter((p) => p.poll) };
+    return { reply: sent.find((p) => p.reply), log: sent.filter((p) => p.to === DEBUG), posts: sent.filter((p) => p.to === VOTES) };
 }
+const words = (list) => (list || []).flatMap((c) => [c.content, ...words(c.components)]).filter(Boolean).join('\n').split('\n');
+const shown = (p) => words(p.components).join('\n');
 const ADMIN = { held: ['XYIAN OFFICIAL'] };
 
 const tests = [];
@@ -59,34 +62,41 @@ test('any member can look, also in #general', async () => {
     assert.match(reply.embeds[0].description, /no vote yet/);
 });
 test('a member is refused the rest, with a line in #debug-logs, and nothing changes', async () => {
-    for (const word of ['on', 'off', 'preview', 'start', 'cancel']) {
-        const { reply, log, polls } = await say('ana', `!herovote ${word}`);
+    for (const word of ['on', 'off', 'preview', 'test', 'start', 'cancel', 'hide 123']) {
+        const { reply, log, posts } = await say('ana', `!herovote ${word}`);
         assert.match(reply.content, /owner-only|needs \*\*XYIAN OFFICIAL\*\*/, word);
         assert.match(log[0].content, new RegExp(`Denied.*!herovote ${word}`));
-        assert.strictEqual(polls.length, 0);
+        assert.strictEqual(posts.length, 0);
     }
     assert.strictEqual(saved['hero-vote'], undefined);
 });
-test('an admin can preview, but cannot turn it on, and start does nothing while it is off', async () => {
-    assert.match((await say('ben', '!herovote preview', ADMIN)).reply.content, /nothing is posted[^]*○ Wukong \(Legendary\)/);
+test('an admin can preview in #debug-logs and nowhere else, cannot turn it on, and start does nothing while it is off', async () => {
+    assert.match((await say('ben', '!herovote preview', ADMIN)).reply.content, /only works in <#/);
+    assert.match(shown((await say('ben', '!herovote preview', { ...ADMIN, channel: DEBUG })).reply), /Preview, nothing is posted[^]*⚔️ PvP[^]*\*\*Wukong\*\* · 0[^]*🏰 PvE/);
     assert.match((await say('ben', '!herovote on', ADMIN)).reply.content, /owner-only/);
-    const { reply, polls } = await say('ben', '!herovote start', ADMIN);
+    const { reply, posts } = await say('ben', '!herovote start', ADMIN);
     assert.match(reply.content, /is off/);
-    assert.strictEqual(polls.length, 0);
+    assert.strictEqual(posts.length, 0);
 });
-test('the preview fits in one Discord message', async () => {
-    assert.ok((await say('ben', '!herovote preview', ADMIN)).reply.content.length <= 2000);
-});
-test('the owner turns it on without posting; then an admin can start it, in #community-votes, pinging nobody', async () => {
+test('the owner turns it on without posting; then an admin can start it, as one post in #community-votes, pinging nobody', async () => {
     const on = await say('owner', '!herovote on');
     assert.match(on.reply.content, /is \*\*on\*\*/);
-    assert.strictEqual(on.polls.length, 0);
+    assert.strictEqual(on.posts.length, 0);
     assert.ok(saved['hero-vote'].enabledAt);
-    const { reply, polls } = await say('ben', '!herovote start', ADMIN);
+    const { reply, posts } = await say('ben', '!herovote start', ADMIN);
     assert.match(reply.content, /vote is open in <#1585131714437451866>/);
-    assert.deepStrictEqual(polls.map((p) => p.to), [VOTES, VOTES]);
-    assert.ok(polls.every((p) => p.enforceNonce && p.nonce.length <= 25 && p.allowedMentions.parse.length === 0));
+    assert.strictEqual(posts.length, 1);
+    assert.ok(posts[0].enforceNonce && posts[0].nonce.length <= 25 && posts[0].allowedMentions.parse.length === 0 && !posts[0].allowedMentions.roles);
     assert.match((await say('ana', '!herovote')).reply.embeds[0].description, /Open now/);
+});
+test('a press on the post reaches the vote: bot.js passes on what starts with `hv:`', async () => {
+    const answers = [], customId = `hv:${saved['hero-vote'].open.id.toString(36)}:pve:0`;
+    const press = { customId, guildId: 'g', user: { id: 'ana' }, isButton: () => true, isModalSubmit: () => false, isChatInputCommand: () => false, isAutocomplete: () => false, isContextMenuCommand: () => false, isMessageContextMenuCommand: () => false, isCommand: () => false, reply: async (p) => { answers.push(p); } };
+    for (const fn of client.listeners('interactionCreate')) await fn(press);
+    assert.match(answers[0].content, /🏰 PvE: your pick is \*\*Gilgamesh\*\*/);
+    assert.ok(saved['hero-vote'].open.ballots.ana);
+    for (let i = 0; i < 10; i++) await new Promise(setImmediate);
+    assert.match(shown(edits.at(-1)), /\*\*Gilgamesh\*\* · 1/);
 });
 test('the daily reset in #general mentions the open vote', async () => {
     await say('ben', '!reset', { ...ADMIN, channel: DEBUG });
