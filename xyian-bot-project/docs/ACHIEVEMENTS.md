@@ -363,7 +363,7 @@ them.
 
 ## Current calibration snapshot (2026-12-22, for drift checks)
 
-116 badges across 11 tracks, catalog of 112, from 107 community members. The three
+116 badges across 11 tracks, catalog of 112, from 107 community members (since January 1, 2027: 123 across 12, catalog of 119, with the badges of 2027). The three
 Server Records badges and the three of the quiz open with no holders.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
 11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least

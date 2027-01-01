@@ -146,7 +146,7 @@ test('a thread or forum post counts for its parent channel', () => {
     // category, and bot.js must pass null for those (threadParentId). Review caught it.
     assert.strictEqual(A.channelKey({ id: 'thread-9', parentId: 's1' }), 's1');
     assert.strictEqual(A.channelKey({ id: 's1', parentId: null }), 's1');
-    assert.deepStrictEqual(A.tracksForChannel(TRACKS, 's1').sort(), ['community', 'strategy']);
+    assert.deepStrictEqual(A.tracksForChannel(TRACKS, 's1').sort(), ['community', 'strategy', 'year-2027']);
     assert.deepStrictEqual(A.tracksForChannel(TRACKS, 'debug'), [], 'excluded channels belong to no track');
 });
 
@@ -394,7 +394,7 @@ test('the !achievements embed fits Discord\'s limits for the real config, whatev
         if (i % 2) u.unlocked[a.key] = 'x';
     });
     for (const [label, s] of [['nothing', A.emptyState()], ['half', half], ['everything', everything]]) {
-        const fields = A.achievementFields(A.achievementsView(s, TRACKS, 'u1'));
+        const fields = A.achievementFields(A.achievementsView(s, TRACKS, 'u1', { now: T('2027-06-01T12:00:00Z') }));     // the badges of 2027 are shown in that year
         assert.strictEqual(fields.length, Object.keys(TRACKS).length, `${label}: every track is shown`);
         for (const f of fields) assert.ok(f.value.length > 0 && f.value.length < 1024, `${label}: ${f.name} is ${f.value.length} long, so it was cut`);
         const total = fields.reduce((n, f) => n + f.name.length + f.value.length, 0);

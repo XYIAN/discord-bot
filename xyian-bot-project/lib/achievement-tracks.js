@@ -21,6 +21,7 @@
  * @param {string}   ch.archAi
  * @param {string}   ch.runeBuilds       #rune-and-gear-builds (also one of the strategy channels)
  * @param {string[]} ch.guildHalls       both guilds' own channels
+ * @param {string}   [ch.owner]          the owner's id, who takes no part in the badges of a year
  */
 function buildTracks(ch) {
     return {
@@ -200,6 +201,22 @@ function buildTracks(ch) {
             channels: { include: [] },
             stats: ['quizRounds', 'quizPerfect', 'quizWins'],
             achievements: ['quiz-regular', 'flawless', 'quiz-champion'],
+            leaderboard: false,
+        },
+
+        // Only what happens in 2027, in the channels of Community. No roles, and no count of
+        // messages. When the year is over, only who has one of these still sees them, so the
+        // track stays here for good. docs/ACHIEVEMENTS.md, "The badges of 2027".
+        'year-2027': {
+            name: 'Year 2027', emoji: '🗓️',
+            year: 2027,
+            without: ch.owner ? [ch.owner] : [],
+            channels: { exclude: ch.communityExclude },
+            stats: ['days', 'appreciated', 'replies', 'aiQuestions'],
+            achievements: [
+                'certified-addict-2027', 'hooked-2027', 'habit-forming-2027', 'beyond-saving-2027',
+                'one-more-question-2027', 'enabler-2027', 'lives-here-now-2027',
+            ],
             leaderboard: false,
         },
     };
