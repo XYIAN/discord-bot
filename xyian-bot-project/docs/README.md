@@ -27,6 +27,7 @@ the work on Discord itself. Each one points back at the doc here that owns the d
 | [PERSONA.md](PERSONA.md) | You are writing anything in Arch AI's voice |
 | [recruitment/](recruitment/) | You need the recruitment copy and its images |
 | [brainstorms/dab-corner-gamification.md](brainstorms/dab-corner-gamification.md) | You want the reasoning behind the #dab-corner rules |
+| [plans/year-in-review-2026.md](plans/year-in-review-2026.md) | You are building the year in review, the awards for 2026 or the badges for 2027. A plan: nothing in it is built or approved yet |
 
 ## Game knowledge
 
