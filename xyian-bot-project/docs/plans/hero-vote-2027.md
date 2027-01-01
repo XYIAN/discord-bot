@@ -1,7 +1,6 @@
 # Hero vote, rebuilt: one post, every three months
 
-Status: built, not released. The owner picked the heroes and the words of the post on January 1, 2027. Nothing members notice goes out before the owner has said yes to the exact
-post, the two lists and the pictures.
+Status: released as 3.67.0 on January 1, 2027. The owner picked the heroes, the words and the nine paintings that day.
 
 ## Why
 
