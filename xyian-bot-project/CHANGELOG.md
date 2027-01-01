@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [Unreleased]
+## [3.67.0] - 2027-01-01
 ### The hero vote: one post, every three months
 - 🗳️ **The next hero vote is one post for both: ⚔️ PvP and 🏰 PvE.** Six heroes for PvP and five for PvE, with pictures. Tap your pick in each part, and change it until the vote closes.
 - ✍️ **Your hero is not there? Tap "Other…" and type the name.** It shows up on the post with your name.
@@ -2784,7 +2784,7 @@ Trusted contributors can now drop an Archero 2 screenshot in #arch-ai and Arch A
 - Secure database operations
 - Error message sanitization
 
-## [3.66.0] - 2027-01-01
+## [Unreleased]
 
 ### Planned
 - Slash command implementation
