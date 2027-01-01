@@ -372,6 +372,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 - `lib/` — Logic extracted from `bot.js`, each file with a test in `test/`
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
 - `data/achievements.json` — Badge and rank stats per member (auto-created)
+- `data/year-cards.json` — The numbers on the cards of 2026, until 31 January 2027 (auto-created)
 - `data/monthly-award.json` — Past Members of the Month (auto-created)
 - `data/suggestions.json` — Suggestion queue and contribution ledger (auto-created, never committed: it holds member ids)
 - `seeds/suggestions.json` — The reviewed contributions, with a key per contributor instead of an id — see [Fact Sync](docs/FACT-SYNC.md#who-a-contributor-is-keys-not-ids)

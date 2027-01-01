@@ -27,6 +27,7 @@ are linked below. Read the page again before you build on a limit.
 | **/ commands,** and one under "Apps" when somebody holds a message | `/menu`, `/rank`, `/badges`, `/leaderboard`, `/events`, `/vote`, `/records`, `/notifications`, "Save for Arch AI" | `lib/app-commands.js`; each feature brings its own list |
 | **A post with buttons that stays and is kept up to date** | `!menu post` | `lib/menu-desk.js` |
 | **A picture drawn for one member** | The rank card behind `/rank`, with avatar, name and numbers. The letters come from a picture, because the server has no font | `lib/rank-card.js`, drawn by `lib/rank-card-draw.js` in a process of its own (`lib/draw-apart.js`) |
+| **A private answer with a picture, and a copy by private message on a second tap** | The button "My 2026" under the New Year post | `lib/my-year-desk.js` |
 | **A ping only for members who want it** | Roles they give themselves with `/notifications` or the button "Pings" on a post | `pings.bell(kind)` in `lib/ping-roles-desk.js` |
 | **Posts that follow a file,** also after a lost answer or a day without Discord | Suggestions for the officials, "Arch AI could not answer this" | `lib/kept-posts.js` |
 | **Reading pictures** | Screenshots in `#arch-ai`, from trusted roles | `bot.js`, `lib/vision-response.js` |

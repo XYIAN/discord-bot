@@ -449,6 +449,11 @@ const PLACES = {
     quiz: quizPlace,
     giveaway: giveawayPlace,
     'open-questions': questionsPlace,
+    'year-cards': {
+        title: 'My 2026',
+        look: ({ members = {} }, { id }) => [{ key: 'year', n: Object.hasOwn(members, id) ? 1 : 0, text: 'the numbers on their card of 2026' }],
+        clean: (data, { id }) => ({ ...data, members: without(data.members || {}, id) }),
+    },
     'welcome-dm-messages': {
         title: 'Welcome message',
         look: (data, { id }) => { const n = data.filter(([, info]) => info && info.userId === id).length; return [{ key: 'welcome', n, text: 'where it is, so that ⚔️ under it asks for the guild role' }]; },

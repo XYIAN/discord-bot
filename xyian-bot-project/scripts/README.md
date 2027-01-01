@@ -21,6 +21,7 @@
 | **`make-year-cards.js`** | The picture for the server and one for each member in that file, with the text for each. Posts nothing. Needs Chrome, runs on a Mac. |
 | **`post-year-card.js`** | One post as XY Elder with a text and one picture. Pings nobody. Without `--send` it only prints. |
 | **`send-year-cards.js`** | The private message with their own card to each member in the file of `year-top.js`. Nobody gets it twice. Without `--send` it only prints. Needs Kyle's yes. |
+| **`add-year-button.js`** | Put the button "My 2026" under the New Year post, or take it off: `<channel> <message id> [--remove]`. Changes nothing else and reads the post back. Without `--send` it only says what it would do. |
 | **`restore-backup.js`** | Put a weekly backup from #debug-logs back on the Railway volume: the suggestions ledger or the knowledge base. Runs inside the service (`railway ssh`); changes nothing without `--apply`. Steps: [FACT-SYNC.md](../docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it). |
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that are not in `seeds/suggestions.json`. Read-only. `sync-facts.js` credits a missing `!addfact`; a `!suggest` counts once an official approves it. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |

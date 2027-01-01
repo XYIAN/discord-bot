@@ -2,7 +2,8 @@
 
 // ── The year in one card ────────────────────────────────────────────────────
 // Who was at the top in a year, what each of them gets to read, and the two pictures as a page that Chrome takes a picture of
-// (scripts/make-year-cards.js). Pure: no Discord, no files. It runs on a Mac, never in the bot, so there are fonts here.
+// (scripts/make-year-cards.js). Pure: no Discord, no files. The pictures are for a Mac, where there are fonts. The bot uses the counting and
+// the words, and draws its own in lib/year-card-draw.js.
 //
 // The numbers come from two dumps of scripts/achievements-report.js: one with --since the first day of the year, one of everything.
 // Badges need the second one: a replay that starts in January gives a badge for work of the year before once more.
@@ -59,6 +60,19 @@ function bestOf(all, id, most = 3) {
     return STATS.filter((s) => all[id][s.id] >= s.floor)
         .map((s, order) => ({ ...s, order, number: all[id][s.id], place: ranked(all, s.id).indexOf(id) }))
         .sort((a, b) => a.place - b.place || a.order - b.order).slice(0, most).map(({ label, number: n }) => ({ label, number: n }));
+}
+
+const ONE = { messages: 'message', 'achievements earned': 'achievement earned', 'questions to Arch AI': 'question to Arch AI', 'days active': 'day active', 'replies to others': 'reply to others', 'posts with a reaction': 'post with a reaction' };
+/** When fewer than three numbers are above their floor: what fills up the card, if it is not 0. */
+const FILL = ['chat', 'days', 'badges', 'ai', 'replies', 'appreciated', 'bestStreak'];
+/** What is on a member's card: their best three, or as many as there are. "1 day in a row" is none. */
+function shownOf(all, id) {
+    const shown = bestOf(all, id);
+    for (const stat of FILL) {
+        const { label } = STATS.find((s) => s.id === stat), n = all[id][stat];
+        if (shown.length < 3 && n >= (stat === 'bestStreak' ? 2 : 1) && !shown.some((s) => s.label === label)) shown.push({ label, number: n });
+    }
+    return shown.map((s) => (s.number === 1 ? { ...s, label: ONE[s.label] || s.label } : s));
 }
 
 /** Messages that count (no bots, no commands), from the number of events: a question and a post with a reaction are an event more each. */
@@ -155,4 +169,4 @@ function memberCard({ year, member }, { background, faces = {} } = {}) {
 ${stats}<div class="foot" style="top:584px;left:48px;text-align:left;font-size:44px;line-height:54px">Thank you, and a<br>happy ${year + 1}!</div>`);
 }
 
-module.exports = { CATEGORIES, STATS, SIZES, LEAST, numbersOf, ranked, topOf, bestOf, totalsOf, plain, dmText, serverCard, memberCard };
+module.exports = { CATEGORIES, STATS, SIZES, LEAST, numbersOf, ranked, topOf, bestOf, shownOf, totalsOf, plain, dmText, serverCard, memberCard };

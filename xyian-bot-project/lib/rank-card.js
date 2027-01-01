@@ -103,9 +103,9 @@ const drawCard = (card, avatar, { ms, script = DRAW } = {}) => apart.drawApart({
 
 /**
  * The cards of the last minutes, one for each member. A card is only used again when everything on it is still the same, so nobody ever
- * sees an old number, and people who ask at the same moment wait for the same picture.
+ * sees an old number, and people who ask at the same moment wait for the same picture. The cards of the year use it too: `title` is for the log.
  */
-function createRankCards({ draw = drawCard, loadAvatar = fetchAvatar, now = Date.now, limits = LIMITS } = {}) {
+function createRankCards({ draw = drawCard, loadAvatar = fetchAvatar, now = Date.now, limits = LIMITS, title = 'Rank card' } = {}) {
     const kept = new Map();
     let clock;
     /** Takes away what is too old, now and again when the next one is. Nobody has to ask for a card for that: the privacy page says how long they stay. */
@@ -125,7 +125,7 @@ function createRankCards({ draw = drawCard, loadAvatar = fetchAvatar, now = Date
 
     async function make(card, avatarUrl, until) {
         // Without the avatar the card has the sign of the rank there. The next one tries again.
-        const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch((e) => { console.log(`🖼️ Rank card: an avatar could not be loaded: ${e.message}`); return null; }) : null;
+        const avatar = avatarUrl ? await loadAvatar(avatarUrl).catch((e) => { console.log(`🖼️ ${title}: an avatar could not be loaded: ${e.message}`); return null; }) : null;
         let face = avatar;
         const attempt = () => {
             const ms = until - now();                                           // the board of a vote can have been drawn meanwhile
@@ -137,7 +137,7 @@ function createRankCards({ draw = drawCard, loadAvatar = fetchAvatar, now = Date
                 if (!face || now() >= until) throw e;
                 face = null;                                                    // it can be what stopped the drawing
                 const without = await attempt();
-                console.log(`🖼️ Rank card: drawn without the avatar, because with it: ${e.message}`);
+                console.log(`🖼️ ${title}: drawn without the avatar, because with it: ${e.message}`);
                 return without;
             }
         });
