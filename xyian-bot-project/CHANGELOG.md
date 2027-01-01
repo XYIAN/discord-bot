@@ -4,7 +4,7 @@ All notable changes to the Arch 2 Addicts Discord Bot project will be documented
 
 **Versioning:** Major = rebuilds, Minor = new features, Patch = fact syncs / bug fixes / docs. Every fact sync from the live bot into the repo gets a patch bump and its own entry here.
 
-## [Unreleased]
+## [3.65.0] - 2027-01-01
 ### The awards of 2026
 - 🏆 **Six awards for the year 2026, three places each.** The winners are in #achievements, and your own awards are in your `/badges`.
 
