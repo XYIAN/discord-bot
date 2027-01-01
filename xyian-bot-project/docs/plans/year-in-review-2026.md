@@ -16,15 +16,9 @@ On 1 January 2027:
 | The six awards for 2026 (section 4 A) | "As badges without roles (Recommended)" |
 | The six badges for 2027 (section 4 B) | "Yes, the six in the plan (Recommended)" |
 | Whether he can win or appear | "No, keep me out, as for Member of the Month (Recommended)". He gets his own personal card like anybody |
+| Names on the picture of 2027 | "Names, after a notice two days before with a way to opt out (Recommended)". The option said: a short post two days ahead, and whoever taps opt-out is shown without a name. Nothing to build for it now |
 
-**Still open:** names on next year's picture, with a notice before it and a way to stay off it (section 5). The exact names of the awards, and the exact
-words on the button and in its answers.
-
-The idea (Kyle, 31 December 2026): a year-end summary of the community. One picture for the whole server with the top chatters, the
-members with the most achievements and those who talked to the AI most; a personal one with a member's own top 3 or top 7 numbers; and
-achievements that carry a year, such as "2026 Guild Expert" and "Cross Server God 2026", and new ones for 2027.
-
-This repo is public, so this page has counts and rounded sizes, never who.
+**Still open:** the exact names and emojis of the awards and badges, how the awards are announced, and the exact words on the button and in its answers.
 
 ## In short
 
@@ -181,8 +175,14 @@ They get a small file of their own, `data/year-awards.json`, settled once like M
 - **Places:** 1, 2 and 3, as 🥇🥈🥉 on the same badge.
 - **Ties share the place,** and the next one is left out: 14, 10, 10, 8 gives places 1, 2, 2. No draw and no second rule, so anybody can check it. There are real ties in this year's numbers.
   With more than three names in a row, the picture has three and "+2", and the post has all.
+- **Counted on 1 January 2027,** with the whole year: 19 places for 9 different members, and four of them have a first place. Each award has three winners,
+  only Most Curious has four, because two members share place 3. The picture of the New Year post had room for three names, so it shows one of these two.
 - **Who left:** not in it, the next one moves up. Only when Discord clearly says that the member is gone (10007). After any other error the whole thing waits. Who leaves later keeps the
   entry in the file, and their name on the picture.
+- **What a member sees:** the line "🏆 Year awards" in `/badges`, with for example "🥇 Top Chatter 2026". How everybody hears of it is open: one post in #achievements with all
+  six awards, which pings nobody, or nothing at all.
+- **The tests to come:** each rule of the table at its edge (23:59 and 00:00 Pacific, one below the least number); 14, 10, 10, 8 gives 1, 2, 2; the owner, bots, who left and who was
+  forgotten; an error of Discord settles nothing, and a second run changes nothing; "of 116" stays; no role and no private message; `!forget` finds the file.
 - **Who was forgotten** (`!forget`): not in it, and taken out of the file later too. A place that gets empty that way stays empty.
 - **The owner:** left out, like for Member of the Month. Otherwise Kyle would be first in several of these, from testing the AI as well.
 - **One member can win several.** Without the owner, the first places go to at least four different people.
@@ -206,6 +206,8 @@ already: progress, rebuild, `/badges`, `!forget`. "Would have it" is how many of
 | Curious in 2027 | 10 questions to Arch AI | 5 |
 
 - **No roles, no messages counted** (writing more is not the goal), and no thank-you points: only Community may have that count (`docs/ACHIEVEMENTS.md`).
+- **The tests to come:** nothing of 2026 or 2028 counts, at the minute; each badge at its threshold and one below; the lifetime tracks count as before; a rebuild in the middle of January gives
+  the same as counting live; after 2027 they are hidden for whoever has none; `validateTracks()` takes the new track.
 - **No ties:** whoever gets there has it, also somebody who leaves and comes back.
 - **It can start late.** After the release one `!achievements rebuild` counts from 1 January. The boot notice asks for it by itself.
 - **After 2027** the badges stay with whoever has them. For everybody else they are hidden and do not count in "of 116" any more.
@@ -222,7 +224,7 @@ already: progress, rebuild, `/badges`, `!forget`. "Would have it" is how many of
 | #dab-corner | Nobody: no list, and its badges do not count here. A post there is one message among all others, as in `/rank` |
 | Who somebody talks to most, at what hours, about what | Not worked out at all. Discord's rule 16, and nobody asked for it |
 
-- **Opting out before it is public:** two days before the card, a short notice with one button, **Leave me out**. Whoever taps it is in no public list and no award, and the next one moves up.
+- **Opting out before it is public:** two days before the card, a short notice with one button, **Leave me out**. Kyle's answer for 2027: whoever taps it keeps the place and is shown without a name.
   They can take that back until the card is made. Their own card is still there for them. Without the notice, the first time they hear of it would be their name on a picture.
 - **Opting out later:** the same button under the card. The award and the line in the post go. The picture is drawn again without them, which a bot can do with its own post.
 - **Little activity:** a number below its floor is not on the card: 10 messages, 3 days, a streak of 3, 5 replies, 5 appreciated posts, 1 question, 3 badges. Of the 90 members 47 have three numbers or more.
