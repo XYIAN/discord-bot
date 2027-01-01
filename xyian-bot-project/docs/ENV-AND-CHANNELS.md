@@ -87,6 +87,7 @@ sees them.
 
 | Setting | Value | Why |
 |---|---|---|
+| Deploy branch | `production` | Work merges into `development`, and that deploys nothing |
 | Builder | Nixpacks | It picks Node 24 from `engines` in `package.json`. Railway calls it deprecated. After a change to another one: `!picvote preview` with three pictures in `#beta-testing`, because `sharp` has to work there too |
 | Start command | `node xyian-bot-project/bot.js` | Never through npm: npm reports an ordinary restart as a crash |
 | Health check | `/health`, 30 seconds | A version that does not come up is thrown away, and the one before it goes on running |

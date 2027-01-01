@@ -2,7 +2,7 @@
 
 Discord bot for the **Arch 2 Addicts** community and the **XYIAN OFFICIAL**
 guild in **Archero 2** (Habby). CommonJS Node, discord.js v14, deployed on
-Railway (auto-deploy from `main`). The bot lives in `xyian-bot-project/`.
+Railway (auto-deploy from `production`; work merges into `development`, the default branch, and a release is a merge of `development` into `production`). The bot lives in `xyian-bot-project/`.
 
 Sibling project: `../discord-bot-tempest` (Wittle Defender). Newer, TypeScript,
 better structured — worth copying *decisions* from, not its architecture.
@@ -43,7 +43,7 @@ detail; when a step changes, fix the doc.
 - `elder-threads` — split work across threads, what two threads must not share, and what to do while Kyle is away.
 - `elder-thread-reminder` — a one-minute check: is independent work waiting that a thread could be doing?
 - `knowledge-drop` — new game facts, from an official notice, screenshots or community advice, to release.
-- `elder-release` — ship a version and prove it works. Read it before merging anything to `main`.
+- `elder-release` — ship a version and prove it works. Read it before merging anything to `production`.
 - `elder-health` — read-only health check of the bot and the repo.
 - `achievements` — add or retune badges, ranks and tracks.
 - `official-discord` — read the official Archero 2 server safely. Read it before opening any Discord server in Chrome.
@@ -67,9 +67,9 @@ Put `Closes #<n>` into the pull request that finishes it.
 - `node --check xyian-bot-project/bot.js` — bot.js is a large single file; check
   syntax before committing.
 - **CI** — `.github/workflows/test.yml` runs both of the above on every push to
-  `main` and on PRs (`gh run list` to read it). It does NOT gate the deploy by
-  itself: Railway deploys on push regardless unless "Wait for CI" is enabled on
-  the service. A red run after a push means production is already running it.
+  `development` or `production` and on PRs (`gh run list` to read it). It does NOT gate the deploy by
+  itself: Railway deploys a push to `production` regardless unless "Wait for CI" is enabled on
+  the service. A red run on `production` means the bot is already running it.
 - `node xyian-bot-project/scripts/answer-check.js` — asks the REAL model the real
   questions and asserts on the ANSWER. Needs `OPENAI_API_KEY`, ~$2.35 and ~21
   minutes for 232 cases (it paces itself under the 2M/min token limit) — run

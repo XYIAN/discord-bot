@@ -337,9 +337,9 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 
 ### ⚠️ CRITICAL: Changelog Rules
 
-> **Every push to main = a Railway deploy. The bot parses `CHANGELOG.md` to get the version and release notes. If the changelog is wrong or missing, the deploy is INVISIBLE — no debug log, no release notes, no notification.**
+> **Every push to `production` = a Railway deploy, and a release is a merge of `development` into it. The bot parses `CHANGELOG.md` to get the version and release notes. If the changelog is wrong or missing, the deploy is INVISIBLE — no debug log, no release notes, no notification.**
 
-1. **Update CHANGELOG.md before merging to main.** The one exception is a merge members would not notice (dependencies, internal docs, tooling, skills): it may go without an entry, and #changelog then posts nothing.
+1. **Update CHANGELOG.md before the release, in `development`.** The one exception is a release members would not notice (dependencies, internal docs, tooling, skills): it may go without an entry, and #changelog then posts nothing.
 2. **Newest version MUST be the first `## [x.x.x]` entry.** The bot regex grabs the first match. If an older version is above a newer one, the wrong version is used.
 3. **Semver order: newest → oldest, top → bottom.** `3.10.0` comes before `3.9.17` (10 > 9).
 4. **Verify after push:** #changelog and #debug-logs should show the new version within ~60 seconds.
@@ -372,6 +372,7 @@ The bot posts release notes to #changelog (`1424784471395274803`) on every deplo
 - `lib/` — Logic extracted from `bot.js`, each file with a test in `test/`
 - `data/knowledge.json` — Game facts (characters, skills, resources, custom facts) — see [Knowledge Guide](docs/KNOWLEDGE-GUIDE.md)
 - `data/achievements.json` — Badge and rank stats per member (auto-created)
+- `data/year-cards.json` — The numbers on the cards of 2026, until 31 January 2027 (auto-created)
 - `data/monthly-award.json` — Past Members of the Month (auto-created)
 - `data/suggestions.json` — Suggestion queue and contribution ledger (auto-created, never committed: it holds member ids)
 - `seeds/suggestions.json` — The reviewed contributions, with a key per contributor instead of an id — see [Fact Sync](docs/FACT-SYNC.md#who-a-contributor-is-keys-not-ids)
