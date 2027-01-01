@@ -52,6 +52,7 @@ const { createEventList } = require('./lib/event-list-desk');
 const { createTrapChannel } = require('./lib/trap-channel-desk');
 const { createGiveaways } = require('./lib/giveaway-desk');
 const { createMyYear } = require('./lib/my-year-desk');
+const { createYearAwards } = require('./lib/year-awards-desk');
 const { threadParentId, messageEvent, channelsFor, collectHistory, withLive, reactedByOthers } = require('./lib/history');
 const { thanksReply } = require('./lib/thanks');
 const serverRecords = require('./lib/server-records');
@@ -2869,6 +2870,18 @@ const myYear = createMyYear({
     tell: (line) => { console.log(line); sendToAdmin(line); },
 });
 
+// The six awards of 2026 (lib/year-awards.js). Only `!yearawards` starts anything.
+const yearAwards = createYearAwards({
+    state: stateStore.loadState('year-awards', null),
+    save: (state) => stateStore.saveState('year-awards', state),
+    history: () => collectHistory(home.of(client), channelsFor(home.of(client), Object.values(TRACKS)), { archAiId: CONFIG.channels.archAi }),
+    tracks: TRACKS,
+    members: async () => new Map([...(await home.of(client).members.fetch()).values()].map((m) => [m.id, { name: m.displayName, bot: m.user.bot }])),
+    isOut: (id) => isForgotten(id) || id === home.of(client).ownerId || id === configuredOwnerId(),
+    feed: () => client.channels.fetch(CONFIG.channels.achievements),
+    botId: () => client.user.id,
+});
+
 // ── Buttons, menus and text boxes ───────────────────────────────────────────
 // The bot's only listener for them, and for the / commands. The first three characters of an id say whose it is.
 // The pictures from members (`pc:`) are heard by the picture vote, which passes them on.
@@ -3131,7 +3144,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state, 'year-cards': myYear.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state, 'year-cards': myYear.state, 'year-awards': yearAwards.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -3149,6 +3162,7 @@ const forgetDesk = createForgetDesk({
         giveaway: giveaways.replace,
         'open-questions': savedAnswers.questions.replace,
         'year-cards': myYear.replace,
+        'year-awards': yearAwards.replace,
         'welcome-dm-messages': savedThen('welcome-dm-messages', (next) => { welcomeDmMessages.clear(); for (const [id, info] of next) welcomeDmMessages.set(id, info); }),
         'access-notices': savedThen('access-notices', (next) => fill(accessNotices, next)),
     },
@@ -3242,9 +3256,11 @@ function badgesAnswer(targetUser, channel) {
     const hide = hiddenStats(channel);
     const view = achievements.achievementsView(achievementState, TRACKS, targetUser.id, { hide });
     const perks = achievementTracks.PERKS.map((p) => `${achievementTracks.perkAllowed(achievementState, targetUser.id, p.command) ? '🔓' : '🔒'} ${p.emoji} \`${p.usage}\` — ${p.description}`);
+    const awards = yearAwards.linesFor(targetUser.id, { hide });
     const embed = new EmbedBuilder()
         .setTitle(`🏆 ${targetUser.username}'s achievements`)
         .setDescription(hide.includes('thanked') ? null : `🙏 Thank-you points: ${thanksTotal(targetUser.id)} — reply "thanks" to someone who helped you and they get one`)
+        .addFields(awards.length ? [{ name: '🏆 Year awards', value: awards.join('\n') }] : [])
         .addFields(achievements.achievementFields(view))
         .addFields({ name: '🔑 Perks', value: perks.join('\n') })
         .setColor(0x5865f2)
@@ -3911,6 +3927,14 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
             case 'forget': {
                 if (!isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!forget\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 return forgetDesk.command(message, argText);
+            }
+
+            case 'yearawards': {
+                if (!isOwner(message.author)) return message.reply(ownerDenialMessage());
+                if (message.channel.id !== CONFIG.channels.debugLogs) return message.reply(`That only works in <#${CONFIG.channels.debugLogs}>, because it shows the winners before the post.`);
+                if (!argText) await message.reply('🏆 Counting the year. This takes some minutes.').catch(() => null);
+                for (const content of await yearAwards.command(argText)) await message.channel.send({ content, allowedMentions: { parse: [] } });
+                return;
             }
 
             case 'syncreport': {
