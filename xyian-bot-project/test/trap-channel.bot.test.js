@@ -38,6 +38,8 @@ const waiting = { ...T.newCase('71', hourAgo), muted: hourAgo, swept: true, told
 const saved = { 'trap-channel': { cases: [unfinished, waiting], armed: { channelId: TRAP, at: hourAgo } }, forgotten: { 40012: {} } };
 stateStore.loadState = (name, defaults) => (name in saved ? JSON.parse(JSON.stringify(saved[name])) : defaults);
 stateStore.saveState = (name, value) => { saved[name] = JSON.parse(JSON.stringify(value)); return true; };
+/** Is this id in there, as a whole number? The ids here have five digits, and a time or a message id can contain the same five by chance. */
+const mentions = (value, id) => new RegExp(`(?<!\\d)${id}(?!\\d)`).test(JSON.stringify(value));
 const casesOf = (userId) => saved['trap-channel'].cases.filter((k) => k.userId === userId);
 
 // Everything as bot.js wires it, except the id, which is null until the channel exists.
@@ -369,7 +371,7 @@ test('`!forget` while the trap is on: nothing while the case is open. Then it go
     await until('the post is closed', () => !post().components.length);
     await forget();
     assert.deepStrictEqual(casesOf(HER), []);
-    assert.ok(!JSON.stringify(post().embeds).includes(HER), JSON.stringify(post()));
+    assert.ok(!mentions(post().embeds, HER), JSON.stringify(post()));
     assert.match(field(post(), 'Decided'), /thanks to an official/);
     for (const what of ['ban', 'yes', 'free']) assert.match((await press(OFFICIAL, `tc:${what}:${id}`, post())).content, /The bot has deleted this case/);
     write(HER, TRAP, 'from before', { id: idOf(at) });
@@ -392,7 +394,7 @@ test('an official is forgotten in the middle of their `!untimeout`: that ends fi
     arrive();
     await until('the answer', () => debugLines().some((l) => /Forgotten|Not finished/.test(l)));
     await until('the post says so', () => /thanks to an official/.test(field(postAbout(HER), 'Decided')));
-    assert.deepStrictEqual([casesOf(HER)[0].end.by, JSON.stringify(saved['trap-channel']).includes(BY)], ['removed', false]);
+    assert.deepStrictEqual([casesOf(HER)[0].end.by, mentions(saved['trap-channel'], BY)], ['removed', false]);
 });
 test('the list of who was forgotten was repaired by hand, without a time: whoever is on it is muted there all the same', async () => {
     join('40012');
