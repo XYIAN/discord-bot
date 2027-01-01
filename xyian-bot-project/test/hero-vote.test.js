@@ -6,6 +6,9 @@
 // `world()` is a small Discord plus a disk. restart() throws the running vote
 // away and starts a new one from what was really saved, like a Railway redeploy.
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const sharp = require('sharp');
 const { MessagePayload, Options } = require('discord.js');
 const H = require('../lib/hero-vote');
 const B = require('../lib/hero-ballot');
@@ -85,7 +88,7 @@ function world({ at = TYPED_ON, cfg = CFG, pings = null, state = {}, picture = (
         } },
     };
     w.restart = (channelId = 'chat') => {
-        w.vote = H.createHeroVote({ client, channelId, testChannelId: 'lab', cfg, pings: w.pings, picture: (name) => w.picture(name), now: () => w.now, state: JSON.parse(w.disk),
+        w.vote = H.createHeroVote({ client, channelId, testChannelId: 'lab', cfg, pings: w.pings, ...(w.picture ? { picture: (name) => w.picture(name) } : {}), now: () => w.now, state: JSON.parse(w.disk),
             save: (s) => { if (w.saveWorks) w.disk = JSON.stringify(s); return w.saveWorks; }, report: async (t) => { w.reports.push(t); } });
         return w;
     };
@@ -147,6 +150,22 @@ test('rarities match what Arch AI says, and every hero in a part is listed once'
 test('a vote is over before the next one is due, and a late start cannot reach the next one', () => {
     const days = { week: 7, month: 28, quarter: 90 }[CONFIG.every];
     assert.ok(CONFIG.openDays <= days && CONFIG.catchUpDays < days);
+});
+
+const ASSETS = path.join(__dirname, '..', 'assets', 'hero-vote');
+const nameFor = (poll) => B.pictureName(poll, B.ballot(poll, CONFIG));
+test('EVERY HERO OF THE LISTS IS IN A PICTURE: a new list needs a new one from scripts/make-hero-vote-pictures.js', () => {
+    assert.deepStrictEqual(fs.readdirSync(ASSETS).filter((f) => f.endsWith('.webp')).sort(), CONFIG.polls.map(nameFor).sort());
+});
+test('the pictures: as wide as three tiles, small enough for a phone connection, and nothing in them about where they come from', async () => {
+    for (const poll of CONFIG.polls) {
+        const file = path.join(ASSETS, nameFor(poll)), meta = await sharp(file).metadata();
+        assert.deepStrictEqual([meta.format, meta.width, meta.height], ['webp', 1200, poll.heroes.length === 6 ? 970 : 800], poll.id);
+        assert.ok(fs.statSync(file).size < 300 * 1024, `${poll.id}: ${fs.statSync(file).size} bytes`);
+        assert.deepStrictEqual([meta.exif, meta.xmp, meta.iptc, meta.icc], [undefined, undefined, undefined, undefined], poll.id);
+        const chunks = fs.readFileSync(file).toString('latin1');
+        assert.ok(!/c2pa|jumbf/i.test(chunks), poll.id);
+    }
 });
 
 // ── When ────────────────────────────────────────────────────────────────────
@@ -532,6 +551,12 @@ test('preview: the real post with dead buttons and the next date, only in #debug
     assert.match(words(reply), new RegExp(`Hero vote: April 2027[^]*Preview, nothing is posted[^]*<t:${APR_1 / 1000}:F>`));
     assert.deepStrictEqual([buttons(reply).length, buttons(reply).filter((b) => !b.disabled).length, reply.files.length, w.sends, w.pings.asked], [12, 0, 2, 0, []]);
     assert.ok([...nodes(sentBody({ ...reply, files: [] }).components)].length <= 40);
+});
+test('the bot finds its own pictures: with the real lists the preview has both and says nothing about a missing one', async () => {
+    const reply = await world({ cfg: CONFIG, picture: null }).say('preview');
+    assert.deepStrictEqual(reply.files.map((f) => f.name), CONFIG.polls.map(nameFor));
+    assert.ok(reply.files.every((f) => f.attachment.length > 10000));
+    assert.doesNotMatch(words(reply), /[Mm]issing/);
 });
 test('test: a working vote in #debug-logs beside the real one, without a ping, and the second `test` closes it', async () => {
     const w = world({ at: JAN_1 + DAY, state: OLD_STATE, pings: ringer() }), real = clone(w.saved().open);
