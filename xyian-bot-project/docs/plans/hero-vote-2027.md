@@ -54,3 +54,7 @@ in #debug-logs, where no member can look. A test pings nobody and is in no histo
 `scripts/make-hero-vote-pictures.js` draws the two pictures from one painting for each hero. Names are drawn
 by the script, never painted. The heroes are in the file name, so a changed list never goes out with an old
 picture: then the post goes out without one, and #debug-logs says so.
+
+The two pictures came after 3.67.0, in pull request 121 on January 1, 2027. The owner chose a quiet release for
+them, with no post in #changelog. So they have no entry in `CHANGELOG.md` and no version of their own: the bot posts
+whatever version is on top there, and it stays 3.67.0. Members see the pictures in the first vote on April 1, 2027.
