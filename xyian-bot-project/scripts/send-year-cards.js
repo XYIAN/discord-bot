@@ -3,7 +3,7 @@
 
 // A private message with their own year card to each member in the file of year-top.js, and to nobody else. Without --send it sends nothing.
 //
-//   node --env-file=<.env> scripts/send-year-cards.js --top top-2026.json --cards <folder of make-year-cards.js> --sent sent.json [--only <id>] [--send]
+//   node --env-file=<.env> scripts/send-year-cards.js --top top-2026.json --cards <folder of make-year-cards.js> --sent sent.json [--only <id>] [--pause 8000] [--send]
 //
 // Discord wants a member's own permission before a bot writes to them, so keep this list short. NOBODY GETS IT TWICE: whoever is in --sent is
 // left out. They are written down BEFORE the message goes out, so one that may or may not have arrived is not sent again either.
@@ -19,8 +19,10 @@ const PAUSE = 2500;
 const STOP = (e) => e.status === 401 || e.status === 429 || e.code === 40003 || e.code === 20026;
 
 async function main(argv, { env = process.env, log = console.log, fetch: ask, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-    const { values: a } = parseArgs({ args: argv, options: { top: { type: 'string' }, cards: { type: 'string' }, sent: { type: 'string' }, only: { type: 'string' }, send: { type: 'boolean' }, dry: { type: 'boolean' } } });
+    const { values: a } = parseArgs({ args: argv, options: { top: { type: 'string' }, cards: { type: 'string' }, sent: { type: 'string' }, only: { type: 'string' }, pause: { type: 'string' }, send: { type: 'boolean' }, dry: { type: 'boolean' } } });
     if (!a.top || !a.cards || !a.sent) throw new Error('Usage: send-year-cards.js --top <file> --cards <folder> --sent <file> [--only <id>] [--send]');
+    const pause = a.pause === undefined ? PAUSE : Number(a.pause);
+    if (!Number.isInteger(pause) || pause < PAUSE) throw new Error(`--pause is in milliseconds and at least ${PAUSE}.`);
     const real = Boolean(a.send && !a.dry), sent = fs.existsSync(a.sent) ? JSON.parse(fs.readFileSync(a.sent, 'utf8')) : {};
     const members = JSON.parse(fs.readFileSync(a.top, 'utf8')).members.filter((m) => !a.only || m.id === a.only);
     if (!members.length) throw new Error('There is nobody to send to.');
@@ -38,7 +40,7 @@ async function main(argv, { env = process.env, log = console.log, fetch: ask, wa
     for (const { m, message } of letters) {
         if (Object.hasOwn(sent, m.id)) { count.before++; log(`- ${m.name}: left out, already "${sent[m.id].state}"`); continue; }
         if (!real) { log(`[dry run] would write to ${m.name} (${m.id}), with ${message.file.path} (${message.file.size} bytes):\n${message.body.content}\n`); continue; }
-        if (!first) await wait(PAUSE);
+        if (!first) await wait(pause);
         first = false;
         note(m.id, 'unknown');
         try {

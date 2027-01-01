@@ -113,3 +113,11 @@ test('private messages: a lost answer is not tried again, and "too fast" stops i
     await assert.rejects(letters.main([...f.args, '--send'], { ...quiet, fetch: fast.fetch }), /Stopped/);
     assert.deepEqual(Object.keys(f.sent()), ['ana']); assert.equal(fast.posts().length, 0);
 });
+
+test('private messages: --pause makes it slower, never faster', async () => {
+    const f = folder(), waits = [], d = discord(), io = { ...quiet, fetch: d.fetch, wait: async (ms) => { waits.push(ms); } };
+    for (const bad of ['100', '0', 'x', '']) await assert.rejects(letters.main([...f.args, '--pause', bad, '--send'], io), /at least 2500/);
+    assert.equal(d.calls.length, 0);
+    await letters.main([...f.args, '--pause', '8000', '--send'], io);
+    assert.deepEqual(waits, [8000, 8000]);
+});
