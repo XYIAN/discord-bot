@@ -256,6 +256,27 @@ bot.js (`runMonthlyAward`), state in `data/monthly-award.json`.
 - `!motm` shows past winners. `!motm preview` (owner) sends the month so far to
   #debug-logs. It is not public, because live standings invite farming.
 
+## Year awards
+
+Six awards for 2026 (`lib/year-awards.js` rules and words, `lib/year-awards-desk.js` the command and the post). They are places, not thresholds, so they are not in `CATALOG`:
+nobody sees a badge that can no longer be earned, and the number of badges stays what it is.
+
+| Award | Who gets it (only 2026, Pacific time) | Least |
+|---|---|---|
+| Top Chatter 2026 | Most messages, one a minute at most | 100 |
+| Badge Collector 2026 | Most badges earned in 2026, without ranks and without #dab-corner | 10 |
+| Most Curious 2026 | Most questions to Arch AI | 5 |
+| 2026 Guild Expert | Most active days in the channels of both guilds | 30 |
+| Cross Server God 2026 | Most active days in #cross-server | 30 |
+| Helping Hand 2026 | Most thank-you points | 5 |
+
+- **Places 1 to 3,** as 🥇🥈🥉. The same number shares the place and the next one is left out: 14, 10, 10, 8 gives 1, 2, 2. No draw.
+- **Out:** the owner, as for Member of the Month, who has left the server, and who was forgotten. The next one moves up.
+- **No role, no private message, no ping.** Names are plain text. They never go through `announceUnlocks()`, which writes to everybody it names.
+- **How it is run,** by the owner in #debug-logs: `!yearawards` counts from the history (some minutes) and shows the post exactly as it will be. `!yearawards post` posts it in
+  #achievements, once. From then on `/badges` has a line "Year awards" for the winners. If somebody left in between, it has to be counted again.
+- **Kept** in `data/year-awards.json`: ids, places and numbers. `!forget` takes a member out. The post itself stays and has to be edited by hand.
+
 ## Calibration: how the 2026-11-03 numbers were derived
 
 ```bash

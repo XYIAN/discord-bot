@@ -176,6 +176,7 @@ function sections({ mention, visionRoles, webPages = false, secret, extra = {} }
                         '`!post-changelog [x.y.z]`: Post the notes of a version to #changelog (without a number: the newest)',
                         '`!achievements rebuild [dry]`: Count every badge and rank again, from all channels',
                         '`!achievements recalibrate [dry]`: After a rank got harder: take it from members below it',
+                        '`!yearawards`: Count the awards of 2026 and show the post (`!yearawards post` posts it)',
                         '`!motm preview`: This month so far, sent to #debug-logs',
                         '`!herovote on` / `off`: The monthly hero vote',
                         '`!lanes on` / `off`: The lane reminder on Thursdays',
