@@ -26,7 +26,7 @@ module.exports = {
 
     /** Every hero with a known rarity, so swapping one into a part is one word. */
     heroes: {
-        'Artemis': 'Legendary', 'Cleo': 'Legendary', 'Demon King Atreus': 'Legendary', 'Gilgamesh': 'Legendary', 'Morty': 'Legendary',
+        'Artemis': 'Legendary', 'Cleo': 'Legendary', 'Demeter': 'Legendary', 'Demon King Atreus': 'Legendary', 'Gilgamesh': 'Legendary', 'Morty': 'Legendary',
         'Otta': 'Legendary', 'Rick': 'Legendary', 'Thor': 'Legendary', 'Wukong': 'Legendary',
         'Dracoola': 'Epic', 'Enkidu': 'Epic', 'Loki': 'Epic', 'Nezha': 'Epic', 'Phynx': 'Epic', 'Rolla': 'Epic', 'Seraph': 'Epic',
         'Alex': 'Rare', 'Hela': 'Rare', 'Helix': 'Rare', 'Hou Yi': 'Rare', 'Mymu': 'Rare', 'Nyanja': 'Rare',
@@ -39,11 +39,11 @@ module.exports = {
     testHours: 1,
 
     /**
-     * Five heroes each: with "Other…" that is two rows of three buttons. Shown by rarity, then by name, so the order here does not matter.
+     * Five or six heroes each: with "Other…" that is two or three rows of buttons. Shown by rarity, then by name, so the order here does not matter.
      * A new list needs a new picture, from scripts/make-hero-vote-pictures.js.
      */
     polls: [
-        { id: 'pvp', label: 'PvP', emoji: '⚔️', square: '🟥', color: 0xe74c3c, button: 'red', heroes: ['Wukong', 'Thor', 'Gilgamesh', 'Otta', 'Loki'] },
+        { id: 'pvp', label: 'PvP', emoji: '⚔️', square: '🟥', color: 0xe74c3c, button: 'red', heroes: ['Wukong', 'Gilgamesh', 'Cleo', 'Otta', 'Demeter', 'Artemis'] },
         { id: 'pve', label: 'PvE', emoji: '🏰', square: '🟩', color: 0x2ecc71, button: 'green', heroes: ['Wukong', 'Thor', 'Gilgamesh', 'Otta', 'Dracoola'] },
     ],
 };

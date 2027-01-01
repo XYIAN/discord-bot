@@ -5,7 +5,7 @@
 // hero, and a ranking when it closes. The heroes and the timing are in
 // lib/hero-vote-config.js, the post and the picks in lib/hero-ballot.js.
 //
-// The round of January 2027 was two of Discord's own polls. Such a round has `polls`
+// Before April 2027 a vote was two of Discord's own polls. Such a round has `polls`
 // where a new one has `ballots`; it is read and closed here, and never posted again.
 //
 // OFF until the owner types `!herovote on`. A lost or unreadable state file also

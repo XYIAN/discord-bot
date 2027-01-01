@@ -1,7 +1,7 @@
 'use strict';
 
 // ── Hero vote: the post, the picks and the words ────────────────────────────
-// One post with two parts, PvP and PvE. Each has a picture with our five heroes, a
+// One post with two parts, PvP and PvE. Each has a picture with our heroes, a
 // button for each of them, and "Other…", where a member types a hero. Discord's own
 // polls can show no pictures and take no typed answers.
 //
@@ -87,7 +87,7 @@ function hide(round, userId) {
 
 const withoutMember = (round, userId) => (Object.hasOwn(round.ballots || {}, userId) ? { ...round, ballots: Object.fromEntries(Object.entries(round.ballots).filter(([id]) => id !== userId)) } : round);
 
-/** { total, rows: [{ name, rarity, votes }] for our five, typed: [{ userId, name, hidden }], the newest first }. */
+/** { total, rows: [{ name, rarity, votes }] for our heroes, typed: [{ userId, name, hidden }], the newest first }. */
 function tally(round, pollId) {
     const picks = Object.entries(round.ballots).filter(([, b]) => b[pollId]).map(([userId, b]) => ({ userId, hidden: Boolean(b.hidden), ...b[pollId] }));
     return {
@@ -97,7 +97,7 @@ function tally(round, pollId) {
     };
 }
 
-/** What is kept after the vote: our five and each typed hero with its votes, and nobody's id. `hidden`: votes for what was taken off. */
+/** What is kept after the vote: our heroes and each typed hero with its votes, and nobody's id. `hidden`: votes for what was taken off. */
 function finalRows(round, pollId) {
     const { rows, typed, total } = tally(round, pollId), more = new Map(), seen = typed.filter((t) => !t.hidden);
     for (const { name, rarity } of seen) {
@@ -122,6 +122,9 @@ function typedLines(typed) {
     return seen.length > shown.length ? [...shown, `> and ${seen.length - shown.length} more`] : shown;
 }
 
+/** Three in a row, here and in the picture above the buttons. On a phone a row of four buttons wraps. */
+const inRows = (all) => Array.from({ length: Math.ceil(all.length / 3) }, (_, i) => all.slice(i * 3, i * 3 + 3));
+
 function part(round, poll, { state, pictures }) {
     const { total, rows, typed } = tally(round, poll.id);
     const buttons = [...rows.map((r, i) => ({ type: TYPE.button, style: BUTTON[poll.button], label: r.name, custom_id: `hv:${keyOf(round)}:${poll.id}:${i}` })),
@@ -132,8 +135,7 @@ function part(round, poll, { state, pictures }) {
             text(`## ${nameOf(poll)}: who is the best hero?`),
             ...(pictures ? [{ type: TYPE.gallery, items: [{ media: { url: `attachment://${pictureName(poll, round.heroes[poll.id])}` }, description: `${poll.label}: ${rows.map((r) => r.name).join(', ')}, or another hero` }] }] : []),
             text([...rows.map((r) => line(r.name, r.votes, total, poll.square)), line('Other', typed.length, total, poll.square), ...(state === 'closed' ? [] : typedLines(typed))].join('\n')),
-            // Three and three, in the order of the picture above them.
-            ...(state === 'closed' ? [] : [buttons.slice(0, 3), buttons.slice(3)].map((components) => ({ type: TYPE.row, components }))),
+            ...(state === 'closed' ? [] : inRows(buttons).map((components) => ({ type: TYPE.row, components }))),
         ],
     };
 }
