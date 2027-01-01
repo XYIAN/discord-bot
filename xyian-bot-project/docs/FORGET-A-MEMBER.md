@@ -47,6 +47,7 @@ does. A number that Discord does not know and that is in no file is taken for a 
 | `open-questions` | Tags of them. There should be none, because the bot takes them out before it saves a question, and nobody saved who asked | The question, and their name if somebody typed it as a word: the answer names it as "question 7". Until 30 days after it was last asked |
 | `knowledge` | The name on facts and opinions. Found by the name, because no id is saved there. Tags of them | The fact |
 | `server-records` | Everything except the number of the record. Tags of them in the reason on somebody else's | |
+| `hero-vote` | Their picks in a vote that is open, and a hero they typed, also on the post | Nothing. A closed vote has no ids, only the heroes and their votes |
 | `picture-vote` | Typed ideas, also on the posts. Who voted for what in a closed vote, notes about private messages, setups | The pick in an open vote, until it closes. The number of votes: "Who voted?" then says "and 1 more" in place of the name. The wish for no messages |
 | `picture-collect` | The picture they sent in for a vote, with its message to the officials. How often they tried, and who asked for pictures | A picture that is in a vote already, on its post and on its web page. Neither says who sent it. For the web page there is `!picvote page remove`, see [What it cannot reach](#what-it-cannot-reach). **A setup that an official has open with such a picture cannot start any more:** `!picvote new` has to be typed again. Both answers say when there is one. The message of that setup still shows the picture, until **Throw away** is pressed under it |
 | `open-requests` | Their requests for a guild role, open or answered. Their name as the official who put somebody on the list or answered. The posts with the buttons and the list in `#leadership-roundtable` are written again, without them | Everything else about the requests of others: who waits, since when, what the answer was. They say "an official" then. The day of the last list |
@@ -174,7 +175,7 @@ they are playing names them if it closes before that.
   it, with the name they gave it. `!picvote page remove` deletes the page of the open vote with all its pictures, and
   with a number from `!picvote history` that of one of the last 200. A run-off after a tie has a page of its own,
   so look for that one too. An older page has to be deleted in the program that makes the pages, see its private repo.
-- **Votes in Discord's own polls:** the hero vote and the poll for a game night. The bot only reads how many
+- **Votes in Discord's own polls:** the poll for a game night. The bot only reads how many
   votes each answer got. Who voted is kept by Discord and can be seen on the poll. The bot cannot take
   a vote out of it. Members can do that themselves while the poll is open.
 - **The owner's private record of 2026,** a folder on the owner's computer, in no repo: cards, counts and awards. Its README says which files and
