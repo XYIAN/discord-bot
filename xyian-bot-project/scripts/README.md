@@ -17,6 +17,10 @@
 | **`create-achievement-roles.js`** | Create any missing role from `ACHIEVEMENT_ROLES` and put it above ArchAddict so its color shows. Skips roles that exist. `--dry` first; run it BEFORE deploying a version that grants a new role. |
 | **`make-rank-card-letters.js`** | Make the letters of the rank card again: `<folder of @fontsource/montserrat>`. Writes `assets/rank-card/letters-*.png` and `letters.json`. The only time a font is used: the server has none. Needs Chrome, runs on a Mac. Only for a new sign or another font. |
 | **`make-rank-card-art.js`** | Make the pictures of the rank card again: `<folder of @fontsource/montserrat> [rank or month]`. Everything on them is drawn in this script. Needs Chrome. For a new rank or another look: change it here and in `RANKS` of `lib/rank-card.js`, then look at the card at 360 dots wide. |
+| **`year-top.js`** | Who was at the top in a year, from two dumps of `achievements-report.js`. Read-only. Its file has names and ids: never into this repo. |
+| **`make-year-cards.js`** | The picture for the server and one for each member in that file, with the text for each. Posts nothing. Needs Chrome, runs on a Mac. |
+| **`post-year-card.js`** | One post as XY Elder with a text and one picture. Pings nobody. Without `--send` it only prints. |
+| **`send-year-cards.js`** | The private message with their own card to each member in the file of `year-top.js`. Nobody gets it twice. Without `--send` it only prints. Needs Kyle's yes. |
 | **`restore-backup.js`** | Put a weekly backup from #debug-logs back on the Railway volume: the suggestions ledger or the knowledge base. Runs inside the service (`railway ssh`); changes nothing without `--apply`. Steps: [FACT-SYNC.md](../docs/FACT-SYNC.md#the-weekly-backup-and-how-to-restore-from-it). |
 | **`audit-contributions.js`** | Find `!suggest` / `!addfact` / `!opinion` messages that are not in `seeds/suggestions.json`. Read-only. `sync-facts.js` credits a missing `!addfact`; a `!suggest` counts once an official approves it. |
 | **`add-patch-notes.js`** | The v1.1.7 patch-notes drop (one-shot, pre-dates the fragment workflow; kept for the record). |
