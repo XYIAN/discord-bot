@@ -13,14 +13,15 @@ and are not part of a health check.
 
 Send the blocks as parallel calls, from the repo root.
 
-**Production.** What is live, and is it what `main` says?
+**Production.** What is live, and is it what `production` says?
 
 ```bash
 git fetch -q origin
-git log -1 --format='main     %h %cI' origin/main
+git log -1 --format='production %h %cI' origin/production
+git log --oneline --first-parent origin/production..origin/development     # merged, not live yet
 gh api 'repos/XYIAN/discord-bot/deployments?per_page=1' --jq '.[0] | "deployed \(.sha[0:7]) \(.created_at)"'
-git show origin/main:xyian-bot-project/CHANGELOG.md | grep -m1 '^## \['
-gh run list --repo XYIAN/discord-bot --branch main --limit 3
+git show origin/production:xyian-bot-project/CHANGELOG.md | grep -m1 '^## \['
+gh run list --repo XYIAN/discord-bot --branch production --limit 3
 ```
 
 **The bot's own log.** Last boot, then problems and finished rebuilds, then what
@@ -44,7 +45,7 @@ node "$MAIN/xyian-bot-project/scripts/read-channel.js" general 100 | grep -B1 'D
 ```
 
 **The repo.** Tests, audit and links check the folder you are in, so say which
-branch that was. For `main`, the CI line above is the proof. `npm ci` first if
+branch that was. For `production`, the CI line above is the proof. `npm ci` first if
 `node_modules` is missing:
 
 ```bash
@@ -73,7 +74,7 @@ node "$MAIN/xyian-bot-project/scripts/achievements-report.js" > "$SCRATCH/achiev
 
 ## 2. Read the results
 
-- **Deployed commit, `main` and boot notice should agree.** A boot notice with an
+- **Deployed commit, `production` and boot notice should agree.** A boot notice with an
   older version means the deploy failed or the changelog order is wrong. See "If a
   deploy goes wrong" in
   [`RELEASE-GUIDE.md`](../../../xyian-bot-project/docs/RELEASE-GUIDE.md).

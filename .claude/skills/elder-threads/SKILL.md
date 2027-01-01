@@ -35,8 +35,8 @@ changes one of the files below holds it until it is merged or closed.
 | OpenAI, through `answer-check.js` and `ask.js` | 2 million tokens a minute for the whole organisation, and one prompt is about 97,000: some 20 questions a minute, the live bot included. One full run fits, or two halves with `ANSWER_CHECK_PACING_MS=4800` each. A second full run beside it can make both fail |
 | Kyle's Chrome on the Mac | One signed-in browser. All Discord work that acts as Kyle goes through it |
 | `data/knowledge.json`, its `seeds/` mirror, and the pinned numbers in `test/knowledge-render.test.js` | They change together. Two drops at once cannot be merged by hand |
-| The top of `CHANGELOG.md` | The first heading is the version the bot runs. Only the PR being released adds one. Other threads put their release note in the PR description |
-| `main` | Every merge deploys. One release at a time, each checked before the next |
+| The top of `CHANGELOG.md` | The first heading is the version the bot runs. Each PR puts its notes under `## [Unreleased]`. Only the release gives them a number |
+| `production` | Every merge deploys. Work goes into `development`, which deploys nothing. One release at a time, each checked before the next |
 
 **One writer per set of files.** A reviewer or tester only reads.
 
@@ -58,7 +58,7 @@ changes one of the files below holds it until it is merged or closed.
 **The brief has to work for someone who has seen nothing.** Include:
 
 1. The job, and what done looks like. First step: `git fetch origin`, then
-   `git merge --ff-only origin/main`, so it does not start from an old `main`.
+   `git merge --ff-only origin/development`, so it does not start from an old one.
 2. What is already true, with the date: version live, branch, what was ruled out.
 3. Files it owns, and files it must not touch because someone else has them.
 4. Resources from the table above that it may not use.
