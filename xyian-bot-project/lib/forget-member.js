@@ -24,6 +24,7 @@ const newcomers = require('./newcomers');
 const trap = require('./trap-channel');
 const quizzes = require('./quiz');
 const giveaways = require('./giveaway');
+const { withoutMember: heroWithout } = require('./hero-ballot');
 
 /** Who is not counted: { [id]: { at, marks?, back?, names? } }. The file with this list is the only one that has to keep the id. `names` only until a deletion is finished. */
 const LIST_STORE = 'forgotten';
@@ -449,6 +450,18 @@ const PLACES = {
     quiz: quizPlace,
     giveaway: giveawayPlace,
     'open-questions': questionsPlace,
+    // Their picks in a vote that is open, and a hero they typed. A closed one has no ids.
+    'hero-vote': {
+        title: 'Hero vote',
+        look(data, { id }) {
+            const n = ['open', 'trial'].filter((key) => data[key] && Object.hasOwn(data[key].ballots || {}, id)).length;
+            return [{ key: 'picks', n, text: `their picks in ${count(n, 'open hero vote')}` }];
+        },
+        clean(data, { id }) {
+            const open = data.open && heroWithout(data.open, id), trial = data.trial && heroWithout(data.trial, id);
+            return open === data.open && trial === data.trial ? data : { ...data, open, trial };
+        },
+    },
     'year-awards': {
         title: 'Year awards',
         look({ awards = {} }, { id }) {
@@ -488,7 +501,6 @@ const NO_MEMBER_DATA = {
     'rotating-posts': 'ids of the bot\'s own posts',
     'schedule-state': 'when the bot last posted what',
     'sync-report-state': 'when the last weekly backup went out, and which week of new members it had',
-    'hero-vote': 'the polls and how many votes each hero got; who voted is only known to Discord',
     'lane-reminder': 'since when it is on, and the ids of the bot\'s own posts; not who turned it on',
     'event-list': 'ids of the bot\'s own events in the event list of the server; who pressed "Interested" is only known to Discord',
     menu: 'where the buttons of `!menu post` are: ids of the bot\'s own posts; not who posted them',

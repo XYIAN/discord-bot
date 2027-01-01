@@ -70,6 +70,10 @@ const SAMPLES = (now = Date.parse('2026-12-23T12:00:00Z')) => ({
         quiet: [ANA, BEN],
         fixes: [{ id: 'offer-x', channelId: '5', messageId: '6', content: `✅ <@${ANA}> started the run-off`, at: 1 }],
     },
+    'hero-vote': {
+        enabledAt: 1, past: [{ period: '2027-01-01', label: 'January 2027', startedAt: 1, closedAt: 2, results: {} }], trial: null,
+        open: { id: 5, period: '2027-04-01', label: 'April 2027', startedAt: 1, closesAt: 9e15, channelId: '5', counter: 3, heroes: { pvp: [], pve: [] }, ballots: { [ANA]: { pvp: { hero: 'Thor', n: 1 }, pve: { typed: 'my own', n: 2 } }, [BEN]: { pvp: { hero: 'Otta', n: 3 } } }, post: { messageId: '6' }, result: {} },
+    },
     'picture-collect': {
         collection: {
             id: 'c1', question: 'New icon?', guildId: 'g', channelId: '5', messageId: '6', by: ANA, startedAt: 1, closesAt: 9e15, tries: { [ANA]: 2, [BEN]: 1 }, panels: [{ id: 'd2', entries: ['e1', 'e2'] }],

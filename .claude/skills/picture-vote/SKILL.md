@@ -1,6 +1,6 @@
 ---
 name: picture-vote
-description: "Run a picture vote in the Arch 2 Addicts Discord from idea to result: get the pictures ready, try it in #beta-testing, set it up with !picvote, get Kyle's yes, start it in #community-votes, post the intro, and close it, or let members send in the pictures first. Use when Kyle wants members to vote on pictures or to send some in (a new server icon, hero art, a banner), says picvote, picture vote, image poll or \"let the server decide\", or wants to end, cancel, moderate or look back at one. Not for the monthly hero polls (!herovote)."
+description: "Run a picture vote in the Arch 2 Addicts Discord from idea to result: get the pictures ready, try it in #beta-testing, set it up with !picvote, get Kyle's yes, start it in #community-votes, post the intro, and close it, or let members send in the pictures first. Use when Kyle wants members to vote on pictures or to send some in (a new server icon, hero art, a banner), says picvote, picture vote, image poll or \"let the server decide\", or wants to end, cancel, moderate or look back at one. Not for the hero vote every three months (!herovote)."
 ---
 
 # Run a picture vote

@@ -2431,6 +2431,7 @@ const pings = createPingRoles({
 const heroVote = createHeroVote({
     client,
     channelId: CONFIG.channels.communityVotes,
+    testChannelId: CONFIG.channels.debugLogs,
     state: stateStore.loadState('hero-vote', {}),
     save: (state) => stateStore.saveState('hero-vote', state),
     report: (text) => sendToAdmin({ content: clip(text) }),
@@ -2589,7 +2590,7 @@ const quiz = createQuiz({
     },
 });
 
-/** After setupHeroVote(): when both are due in the same minute, which is the 1st on a Friday in summer, the quiz must not land between the two polls. */
+/** After setupHeroVote(): when both are due in the same minute, which is the 1st on a Friday in summer, the quiz comes after the vote. */
 function setupQuiz() {
     const tick = () => heroVote.idle().then(quiz.tick);
     setInterval(tick, 60 * 1000);
@@ -2890,6 +2891,7 @@ const yearAwards = createYearAwards({
 const DESKS = {
     'pv:': pictureVote,
     'pc:': pictureVote,
+    'hv:': heroVote,
     'gv:': requestDesk,
     'tc:': trapChannel,
     'qz:': quiz,
@@ -3145,7 +3147,7 @@ const forgetDesk = createForgetDesk({
     list: () => forgottenList, saveList: saveForgottenList,
     held: {
         achievements: () => achievementState, 'monthly-award': () => monthlyAwardState, knowledge: () => knowledge, suggestions: loadSuggestions,
-        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'open-questions': savedAnswers.questions.state, 'year-cards': myYear.state, 'year-awards': yearAwards.state,
+        'picture-vote': () => pictureVotes, 'picture-collect': pictureCollect.state, 'open-requests': requestDesk.state, newcomers: newcomers.state, 'trap-channel': trapChannel.state, quiz: quiz.state, giveaway: giveaways.state, 'hero-vote': heroVote.state, 'open-questions': savedAnswers.questions.state, 'year-cards': myYear.state, 'year-awards': yearAwards.state,
         'welcome-dm-messages': () => [...welcomeDmMessages.entries()], 'access-notices': () => accessNotices,
     },
     save: {
@@ -3161,6 +3163,7 @@ const forgetDesk = createForgetDesk({
         'trap-channel': trapChannel.replace,
         quiz: quiz.replace,
         giveaway: giveaways.replace,
+        'hero-vote': heroVote.replace,
         'open-questions': savedAnswers.questions.replace,
         'year-cards': myYear.replace,
         'year-awards': yearAwards.replace,
@@ -3436,7 +3439,7 @@ client.on('messageCreate', home.only((m) => m.guildId, async (message) => {
                 const needs = heroVote.needs(argText);
                 if (needs === 'owner' && !isOwner(message.author)) { await sendToAdmin({ content: `🚫 **Denied** \`!herovote ${argText}\` — ${message.author.username} (${message.author.id})` }); return message.reply(ownerDenialMessage()); }
                 if (needs === 'admin' && !isOwner(message.author) && !isAdmin(message.member)) return denyAndLog(message, `herovote ${argText}`, '**XYIAN OFFICIAL**, **ProjectXY Official** or **Admin**');
-                return message.reply(await heroVote.command(argText));
+                return message.reply(await heroVote.command(argText, { channelId: message.channel.id }));
             }
             case 'lanes': {
                 const needs = laneReminder.needs(argText);
