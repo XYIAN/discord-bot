@@ -862,6 +862,7 @@ const TRACKS = achievementTracks.buildTracks({
     archAi: CONFIG.channels.archAi,
     runeBuilds: CONFIG.channels.runeBuilds,
     guildHalls: CONFIG.guildHallChannelIds,
+    owner: configuredOwnerId(),
 });
 for (const problem of achievements.validateTracks(TRACKS)) console.error(`❌ achievement tracks: ${problem}`);
 
@@ -1070,7 +1071,7 @@ async function recordReactionActivity(reaction, user) {
     if (!achievements.eligibleMessage({ authorBot: m.author.bot, webhookId: m.webhookId, system: m.system, guildId: m.guildId, content: m.content })) return;
     const evt = counted({
         type: 'reaction', messageId: m.id, authorId: m.author.id, authorUsername: m.author.username, reactorId: user.id,
-        channelId: m.channel.id, parentId: threadParentId(m.channel), ts: Date.now(),
+        channelId: m.channel.id, parentId: threadParentId(m.channel), ts: Date.now(), messageTs: m.createdTimestamp,
     });
     if (!evt) return;
     noteForRebuild(evt);
@@ -3209,6 +3210,7 @@ async function rankAnswer(targetUser, channel, { card = true } = {}) {
         else if (t.id === 'leadership') bits.push(`${u.roleGrants} members let in`);
         else if (t.id === 'records') bits.push(`${u.recordsHeld} record type${u.recordsHeld === 1 ? '' : 's'} held`);
         else if (t.id === 'quiz') bits.push(`${u.quizRounds} quiz${u.quizRounds === 1 ? '' : 'zes'} finished`, `${u.quizWins} won with 5 or more players`);
+        else if (t.id.startsWith('year-')) bits.push(`${u.days} day${u.days === 1 ? '' : 's'}`);
         else { bits.push(`${u.msgs} msgs`); if (u.days) bits.push(`${u.days} days`); }
         return `${t.emoji} ${t.name}: ${bits.join(' · ')} · ${t.badges.unlocked}/${t.badges.total} badges`;
     });

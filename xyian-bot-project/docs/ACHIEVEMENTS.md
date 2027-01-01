@@ -81,6 +81,7 @@ the badges a wrong server record gave (see "Server records").
 | arch-ai | wizardry | aiQuestions (Arch Adept 1 → Oracle's Equal 250) | — |
 | leadership | the roundtable | roleGrants (Door Opener 1 → Realm Builder 250) | — |
 | records | the record book | recordsHeld (Record Holder 1 → Triple Crown 3 → One for the Books 5) | — |
+| year-2027 | the year 2027, for fun | days (Certified Addict 10 → Lives Here Now 250), appreciated (150), aiQuestions (10), replies (500) | — |
 | quiz | the quiz show | quizRounds (Quiz Regular 5), quizPerfect (Flawless 1), quizWins (Quiz Champion 3) | — |
 
 **Bold** rungs also grant a Discord role: Arch Mentor, Build Theorist, Runesmith,
@@ -277,6 +278,31 @@ nobody sees a badge that can no longer be earned, and the number of badges stays
   #achievements, once. From then on `/badges` has a line "Year awards" for the winners. If somebody left in between, it has to be counted again.
 - **Kept** in `data/year-awards.json`: ids, places and numbers. `!forget` takes a member out. The post itself stays and has to be edited by hand.
 
+## The badges of 2027
+
+One track, `year-2027`, in the channels of Community. Its field `year: 2027` makes the engine count only what happened in that year, Pacific time.
+
+| Badge | Rule (2027 only) | Would have had it in 2026, without the owner |
+|---|---|---|
+| 🪪 Certified Addict 2027 | 10 active days | 31 |
+| 🪝 Hooked 2027 | 50 active days | 12 |
+| 🫶 Habit-Forming 2027 | 150 posts with a reaction | 6 |
+| 🫠 Beyond Saving 2027 | 150 active days | 5 |
+| 🪄 One More Question 2027 | 10 questions to Arch AI | 4 |
+| 😈 Enabler 2027 | 500 replies to others | 1 |
+| 🛋️ Lives Here Now 2027 | 250 active days | 0 |
+
+- **What decides the year** is the Pacific day of the message. For a reaction it is the day of the post it is on, not the day of the reaction: history only knows the post,
+  so live counting and a rebuild give the same. In 2028 a reaction on a post of 2027 can still count.
+- **The owner is out,** as for Member of the Month. `without` in the track config lists who takes no part: the bot fills it from `OWNER_ID`. He has no record in this track, does not see it
+  in `/badges`, and it is not in his total. His other badges go on as before.
+- **No roles, no leaderboard, no thank-you points,** and messages are not counted: writing more is not the goal.
+- **When the year is over** nobody is shown a badge that cannot be earned any more. Who has some keeps them, and only those count in "of 123". For everybody else the track is gone from
+  `/badges` and `/rank`.
+- **After the release** one `!achievements rebuild` counts from January 1. The boot notice asks for it. What was earned by then is added without a post; every later one is posted in
+  #achievements and sent as a private message, like all badges.
+- **The next year** is a new track with its own `year` and its own badges. This one stays in the config, or who has its badges would not see them any more.
+
 ## Calibration: how the 2026-11-03 numbers were derived
 
 ```bash
@@ -337,7 +363,7 @@ them.
 
 ## Current calibration snapshot (2026-12-22, for drift checks)
 
-116 badges across 11 tracks, catalog of 112, from 107 community members. The three
+116 badges across 11 tracks, catalog of 112, from 107 community members (since January 1, 2027: 123 across 12, catalog of 119, with the badges of 2027). The three
 Server Records badges and the three of the quiz open with no holders.
 Holders of the role rungs, all still in the server: Hearthguard 12, Ambassador
 11, Build Theorist 10, Runesmith 7, Clip Director 5; 18 members hold at least
