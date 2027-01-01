@@ -68,7 +68,7 @@ function createMyYear({ state: saved, save, history, tracks, isOut, draw = drawY
     /** Once at the end of January: who was how active in 2026 is nobody's business after that. */
     function putAway() {
         if (!isOver()) return later(putAway, M.LOOK_MS);
-        if (!state || Object.keys(state.members).length) {
+        if (state && Object.keys(state.members).length) {
             if (replace({ year: M.YEAR, members: {} })) tell(`🎆 My ${M.YEAR}: the numbers are deleted`);
             else later(putAway, M.LOOK_MS);
         }

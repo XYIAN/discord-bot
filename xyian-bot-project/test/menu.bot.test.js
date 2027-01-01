@@ -50,6 +50,7 @@ let menu;
 let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const quiet = {}, logged = []; for (const k of ['log', 'warn', 'error']) { quiet[k] = console[k]; console[k] = (...a) => { logged.push(a.join(' ')); }; }
+require('../lib/my-year').END = 0;            // My 2026 is over here: its count would write to #debug-logs in between
 require('../bot.js');
 const VERSION = require('../lib/changelog').parseChangelog(fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8')).version;
 

@@ -49,6 +49,7 @@ let client;
 Client.prototype.login = async function () { client = this; return 'test'; };
 const real = {}; for (const k of ['log', 'warn', 'error']) { real[k] = console[k]; console[k] = () => {}; }
 require('../lib/home-server').id = SERVER;                 // the server these tests play in
+require('../lib/my-year').END = 0;            // My 2026 is over here: its count would write to #debug-logs in between
 require('../bot.js');
 const logged = [];
 for (const k of ['log', 'warn', 'error']) console[k] = (...args) => { logged.push(args.join(' ')); };
