@@ -23,6 +23,10 @@ never posts those, and its version stays the one below. For the release, give th
 release, in a last pull request into `development` or in the last one that goes in. Only the section on top is posted, so two features in one release are one
 section.
 
+**A quiet release** (the owner wants no post in #changelog) has no entry and no number of its own, because the bot posts
+whatever number is new on top. Take its notes out of `## [Unreleased]`, or the next release posts them, and write them in
+the plan of the feature. The deploy notice then shows the version before it and `already posted — skipped`.
+
 **Version bumps:**
 - **Major** (X.0.0) — Breaking changes or full rebuilds
 - **Minor** (3.X.0) — New features, commands, systems

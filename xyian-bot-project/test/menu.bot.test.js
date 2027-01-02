@@ -352,6 +352,16 @@ test('#88: an older version was posted by hand under the notes of this one: a st
     assert.strictEqual(inChannel(CHANGELOG).length, 3);
     assert.match(inChannel(DEBUG).map((m) => m.body.content).join('\n'), new RegExp(`v${VERSION.replace(/\./g, '\\.')} already posted`));
 });
+test('a quiet release, with no new version on top of the changelog: nothing in #changelog, and the deploy notice says so', async () => {
+    posted.length = 0;
+    note(VERSION);
+    await start();
+    assert.strictEqual(inChannel(CHANGELOG).length, 1, 'only the notes that were there');
+    const notices = inChannel(DEBUG).map((m) => m.body.content || '').filter((c) => c.includes('Bot deployed!'));
+    assert.strictEqual(notices.length, 1);
+    const lines = notices[0].split('\n');
+    assert.deepStrictEqual([lines[0], lines[3]], [`🚀 **Bot deployed!** v${VERSION}`, `⏭️ v${VERSION} already posted — skipped`]);
+});
 test('the notes of this version are not there yet: a start posts them, once', async () => {
     posted.length = 0;
     note('3.12.0'); note(`${VERSION}0`); note(VERSION, { id: ANA });
